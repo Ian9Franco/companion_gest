@@ -24,7 +24,8 @@ export function AvatarEditorModal({
   onSave,
 }: AvatarEditorModalProps) {
   const [src, setSrc] = useState<string>(initialUrl ?? "");
-  const [zoom, setZoom] = useState(1.2);
+  const [natSize, setNatSize] = useState<{ w: number; h: number } | null>(null);
+  const [zoom, setZoom] = useState(1.1);
   const [offsetX, setOffsetX] = useState(0);
   const [offsetY, setOffsetY] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -43,8 +44,14 @@ export function AvatarEditorModal({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
-        setSrc(reader.result);
-        setZoom(1.15);
+        const result = reader.result;
+        const probe = new Image();
+        probe.onload = () => {
+          setNatSize({ w: probe.naturalWidth, h: probe.naturalHeight });
+        };
+        probe.src = result;
+        setSrc(result);
+        setZoom(1);
         setOffsetX(0);
         setOffsetY(0);
       }
@@ -130,7 +137,7 @@ export function AvatarEditorModal({
             />
           </label>
 
-          {/* Vista previa circular arrastrable */}
+          {/* Área de encuadre amplia con máscara circular (128px) visible sin recortar antes de tiempo */}
           <div className="flex flex-col items-center gap-3">
             <div
               onPointerDown={(e) => {
@@ -146,26 +153,48 @@ export function AvatarEditorModal({
               onPointerMove={(e) => {
                 if (!dragging) return;
                 setOffsetX(
-                  Math.max(-64, Math.min(64, dragStart.current.ox + (e.clientX - dragStart.current.x)))
+                  Math.max(-180, Math.min(180, dragStart.current.ox + (e.clientX - dragStart.current.x)))
                 );
                 setOffsetY(
-                  Math.max(-64, Math.min(64, dragStart.current.oy + (e.clientY - dragStart.current.y)))
+                  Math.max(-180, Math.min(180, dragStart.current.oy + (e.clientY - dragStart.current.y)))
                 );
               }}
               onPointerUp={() => setDragging(false)}
               onPointerLeave={() => setDragging(false)}
-              className="w-32 h-32 rounded-full border-2 border-[#4A1426] bg-[#EFE8D2] overflow-hidden relative flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
+              className="w-56 h-56 rounded-2xl border border-[#E6E2D8] bg-[#EFE8D2] overflow-hidden relative flex items-center justify-center cursor-grab active:cursor-grabbing select-none touch-none"
             >
               {src ? (
-                <img
-                  src={src}
-                  alt="Preview"
-                  draggable={false}
-                  style={{
-                    transform: `translate(${offsetX}px, ${offsetY}px) scale(${zoom})`,
-                  }}
-                  className="w-full h-full object-cover pointer-events-none"
-                />
+                <>
+                  {(() => {
+                    const minDim = natSize ? Math.min(natSize.w, natSize.h) : 128;
+                    const baseScale = 128 / minDim;
+                    const drawW = natSize ? natSize.w * baseScale * zoom : 128 * zoom;
+                    const drawH = natSize ? natSize.h * baseScale * zoom : 128 * zoom;
+                    return (
+                      <img
+                        src={src}
+                        alt="Preview"
+                        draggable={false}
+                        onLoad={(e) => {
+                          const el = e.currentTarget;
+                          if (!natSize && el.naturalWidth && el.naturalHeight) {
+                            setNatSize({ w: el.naturalWidth, h: el.naturalHeight });
+                          }
+                        }}
+                        style={{
+                          width: `${drawW}px`,
+                          height: `${drawH}px`,
+                          maxWidth: "none",
+                          maxHeight: "none",
+                          transform: `translate(${offsetX}px, ${offsetY}px)`,
+                        }}
+                        className="pointer-events-none shrink-0"
+                      />
+                    );
+                  })()}
+                  {/* Máscara circular guía 128x128: muestra el resto de la imagen atenuado */}
+                  <div className="pointer-events-none absolute w-32 h-32 rounded-full border-2 border-white shadow-[0_0_0_9999px_rgba(20,20,19,0.48)]" />
+                </>
               ) : (
                 <span className="text-[11px] font-semibold text-[#5C5A55] text-center px-3">
                   Sube una foto para encuadrarla
@@ -180,8 +209,8 @@ export function AvatarEditorModal({
                   <span className="w-12 font-semibold">Zoom</span>
                   <input
                     type="range"
-                    min={1}
-                    max={2.8}
+                    min={0.6}
+                    max={3}
                     step={0.05}
                     value={zoom}
                     onChange={(e) => setZoom(Number(e.target.value))}
@@ -192,8 +221,8 @@ export function AvatarEditorModal({
                   <span className="w-16 font-semibold">Horizontal</span>
                   <input
                     type="range"
-                    min={-64}
-                    max={64}
+                    min={-180}
+                    max={180}
                     step={1}
                     value={offsetX}
                     onChange={(e) => setOffsetX(Number(e.target.value))}
@@ -204,8 +233,8 @@ export function AvatarEditorModal({
                   <span className="w-16 font-semibold">Vertical</span>
                   <input
                     type="range"
-                    min={-64}
-                    max={64}
+                    min={-180}
+                    max={180}
                     step={1}
                     value={offsetY}
                     onChange={(e) => setOffsetY(Number(e.target.value))}
