@@ -43,7 +43,7 @@ type TabId = "contact" | "strategy" | "ads" | "changelog" | string;
  * y crear solapas personalizadas adicionales (+ Nueva solapa).
  */
 export function ClientDossierPage({ clientId }: { clientId: string }) {
-  const { clients, tasks, updateClientDossier, currentUser } = useAppStore();
+  const { clients, tasks, updateClientFields, updateClientDossier, currentUser } = useAppStore();
   const client = clients.find((c) => c.id === clientId);
 
   const [activeTab, setActiveTab] = useState<TabId>("contact");
@@ -398,7 +398,19 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-white/85 px-3.5 py-1.5 text-xs font-bold text-[#141413]">
+          {client.websiteUrl && (
+            <a
+              href={client.websiteUrl}
+              target="_blank"
+              rel="noreferrer"
+              title={`Visitar ${client.websiteUrl}`}
+              className="keep-light inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-bold text-[#141413] hover:bg-white transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-[#3B82F6]" />
+              <span>Sitio Web</span>
+            </a>
+          )}
+          <span className="keep-light rounded-full bg-white/85 px-3.5 py-1.5 text-xs font-bold text-[#141413]">
             {client.nextMilestone}
           </span>
           <span className="rounded-full bg-[#141413] text-white px-3.5 py-1.5 text-xs font-bold tabular-nums">
@@ -499,10 +511,41 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
       {/* Contenido amplio */}
       {activeTab === "contact" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-5 rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-3">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
-              Teléfonos y Contactos
-            </h2>
+          <div className="lg:col-span-5 rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-4">
+            <div>
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-1.5">
+                Sitio Web del Cliente
+              </h2>
+              <div className="flex items-center gap-2">
+                <input
+                  type="url"
+                  value={client.websiteUrl ?? ""}
+                  onChange={(e) =>
+                    updateClientFields(client.id, {
+                      websiteUrl: e.target.value,
+                    })
+                  }
+                  placeholder="https://sitio-del-cliente.com"
+                  className="flex-1 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#141413]"
+                />
+                {client.websiteUrl && (
+                  <a
+                    href={client.websiteUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Abrir sitio web"
+                    className="w-9 h-9 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#3B82F6] shrink-0"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-2 border-t border-[#E6E2D8]">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+                Teléfonos y Contactos
+              </h2>
             <div className="space-y-2">
               {dossier.contacts.map((ct) => (
                 <div
@@ -537,6 +580,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                 <Plus className="w-4 h-4" />
               </button>
             </form>
+            </div>
           </div>
 
           <div className="lg:col-span-7 space-y-5">

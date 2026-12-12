@@ -32,23 +32,26 @@ const NAV_ITEMS = [
 ];
 
 /**
- * Barra lateral tipo "isla flotante oscura" (#121212) con marca del Flavor activo (Palo Alto),
- * perfil con icono único y botón de cierre/cambio de sesión.
+ * Barra lateral flotante con scroll independiente.
+ * En modo Noche invierte su paleta a marfil claro (#F2EFE9) sobre el lienzo oscuro.
  */
 export function SidebarIsland() {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(true);
-  const { isOffline, pendingMutations, currentUser, logout } = useAppStore();
+  const { isOffline, pendingMutations, currentUser, resolvedTheme, logout } =
+    useAppStore();
+
+  const isNight = resolvedTheme === "night";
 
   return (
     <>
       <motion.aside
         animate={{ width: expanded ? 220 : 76 }}
         transition={MOTION_SPRINGS.gentle}
-        className="hidden lg:flex flex-col justify-between shrink-0 lg:h-full lg:overflow-y-auto bg-[#121212] text-[#F7F5F0] rounded-[24px] p-3.5 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative"
+        className="hidden lg:flex flex-col justify-between shrink-0 lg:h-full lg:overflow-y-auto bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] p-3.5 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative transition-colors"
       >
         <div>
-          {/* Marca Flavor con logo oficial y botón de colapso flotante (no tapa el logo) */}
+          {/* Marca Flavor */}
           <div
             className={`relative flex items-center ${
               expanded ? "justify-between px-1.5" : "justify-center"
@@ -56,7 +59,9 @@ export function SidebarIsland() {
           >
             <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
               <img
-                src={ACTIVE_FLAVOR.logoDarkBg}
+                src={
+                  isNight ? ACTIVE_FLAVOR.logoLightBg : ACTIVE_FLAVOR.logoDarkBg
+                }
                 alt={ACTIVE_FLAVOR.agencyName}
                 className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
               />
@@ -66,10 +71,10 @@ export function SidebarIsland() {
                   animate={{ opacity: 1 }}
                   className="leading-tight whitespace-nowrap"
                 >
-                  <span className="font-editorial text-lg font-bold tracking-tight block">
+                  <span className="font-editorial text-lg font-bold tracking-tight block text-[var(--text-sidebar)]">
                     {ACTIVE_FLAVOR.agencyName}
                   </span>
-                  <span className="text-[9px] uppercase tracking-widest text-[#9A968E] font-semibold">
+                  <span className="text-[9px] uppercase tracking-widest text-[var(--text-sidebar-muted)] font-semibold">
                     by {ACTIVE_FLAVOR.baseProduct}
                   </span>
                 </motion.div>
@@ -83,8 +88,8 @@ export function SidebarIsland() {
               className={`${
                 expanded
                   ? "w-7 h-7"
-                  : "absolute -right-6 top-3 w-6 h-6 border border-[#2C2C30] shadow-md"
-              } rounded-full bg-[#1F1F22] hover:bg-[#2C2C30] flex items-center justify-center text-[#A9A69E] hover:text-white transition-colors cursor-pointer shrink-0 z-20`}
+                  : "absolute -right-6 top-3 w-6 h-6 border border-black/15 shadow-md"
+              } rounded-full bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] transition-colors cursor-pointer shrink-0 z-20`}
             >
               {expanded ? (
                 <ChevronLeft className="w-4 h-4" />
@@ -94,7 +99,7 @@ export function SidebarIsland() {
             </button>
           </div>
 
-          {/* Navegación sin puntitos ni exceso de píldoras */}
+          {/* Navegación */}
           <nav className="space-y-1">
             {NAV_ITEMS.map(({ href, label, Icon }) => {
               const active =
@@ -105,32 +110,28 @@ export function SidebarIsland() {
                   href={href}
                   className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13.5px] font-medium transition-colors ${
                     active
-                      ? "text-[#121212]"
-                      : "text-[#B4B0A8] hover:text-white hover:bg-[#1F1F22]"
+                      ? "text-[var(--text-sidebar-active)]"
+                      : "text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)]"
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="sidebar-active-card"
                       transition={MOTION_SPRINGS.snappy}
-                      className="keep-light absolute inset-0 rounded-xl bg-[#FAF8F3]"
+                      className="absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
                     />
                   )}
                   <span
                     className={`relative z-10 w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
                       active
-                        ? "bg-[#121212] text-[#FAF8F3]"
-                        : "bg-[#1F1F22] text-[#B4B0A8] group-hover:text-white"
+                        ? "bg-[var(--text-sidebar-active)] text-[var(--bg-sidebar-active)]"
+                        : "bg-[var(--bg-sidebar-card)] text-[var(--text-sidebar-muted)] group-hover:text-[var(--text-sidebar)]"
                     }`}
                   >
                     <Icon className="w-4 h-4" />
                   </span>
                   {expanded && (
-                    <span
-                      className={`relative z-10 whitespace-nowrap font-bold ${
-                        active ? "text-[#121212]" : ""
-                      }`}
-                    >
+                    <span className="relative z-10 whitespace-nowrap font-bold">
                       {label}
                     </span>
                   )}
@@ -140,12 +141,12 @@ export function SidebarIsland() {
           </nav>
         </div>
 
-        {/* Pie: Controlador de música + Estado local + Perfil + Versión */}
-        <div className="pt-4 border-t border-white/10 space-y-3">
+        {/* Pie: Música + Sync + Perfil + Versión */}
+        <div className="pt-4 border-t border-black/10 space-y-2.5">
           <SidebarMediaWidget expanded={expanded} />
 
           <div
-            className={`flex items-center gap-2.5 rounded-xl bg-[#1C1C1F] px-2.5 py-2 ${
+            className={`flex items-center gap-2.5 rounded-xl bg-[var(--bg-sidebar-card)] px-2.5 py-2 ${
               expanded ? "" : "justify-center"
             }`}
           >
@@ -160,14 +161,14 @@ export function SidebarIsland() {
             />
             {expanded && (
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-[#F7F5F0] truncate">
+                <p className="text-[11px] font-semibold text-[var(--text-sidebar)] truncate">
                   {isOffline
                     ? "Modo offline"
                     : pendingMutations > 0
                     ? "Sincronizando..."
                     : "Al día"}
                 </p>
-                <p className="text-[10px] text-[#9A968E] truncate tabular-nums">
+                <p className="text-[10px] text-[var(--text-sidebar-muted)] truncate tabular-nums">
                   {pendingMutations} pendientes
                 </p>
               </div>
@@ -189,10 +190,10 @@ export function SidebarIsland() {
                 />
                 {expanded && (
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold truncate">
+                    <p className="text-xs font-semibold truncate text-[var(--text-sidebar)]">
                       {currentUser.name}
                     </p>
-                    <p className="text-[10px] text-[#9A968E] truncate">
+                    <p className="text-[10px] text-[var(--text-sidebar-muted)] truncate">
                       {currentUser.role}
                     </p>
                   </div>
@@ -204,7 +205,7 @@ export function SidebarIsland() {
                   type="button"
                   onClick={logout}
                   title="Cambiar de usuario / Cerrar sesión"
-                  className="w-7 h-7 rounded-full hover:bg-[#1F1F22] flex items-center justify-center text-[#9A968E] hover:text-white cursor-pointer shrink-0"
+                  className="w-7 h-7 rounded-full hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] cursor-pointer shrink-0"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                 </button>
@@ -212,11 +213,10 @@ export function SidebarIsland() {
             </div>
           )}
 
-          {/* Versión de la app + Info hacia el portfolio */}
           <div
             className={`flex items-center ${
               expanded ? "justify-between px-1" : "justify-center"
-            } pt-1 text-[10px] text-[#9A968E]`}
+            } pt-1 text-[10px] text-[var(--text-sidebar-muted)]`}
           >
             {expanded && (
               <span className="font-mono tracking-tight">
@@ -228,7 +228,7 @@ export function SidebarIsland() {
               target="_blank"
               rel="noreferrer"
               title="Acerca del autor — Ian Pontorno"
-              className="w-6 h-6 rounded-full bg-[#1C1C1F] hover:bg-[#2C2C30] flex items-center justify-center text-[#9A968E] hover:text-white transition-colors"
+              className="w-6 h-6 rounded-full bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] transition-colors"
             >
               <Info className="w-3.5 h-3.5" />
             </a>
@@ -237,7 +237,7 @@ export function SidebarIsland() {
       </motion.aside>
 
       {/* Móvil: Barra flotante inferior */}
-      <nav className="lg:hidden fixed bottom-3 left-3 right-3 z-40 bg-[#121212] text-[#F7F5F0] rounded-full px-2 py-1.5 flex items-center justify-around shadow-[0_12px_30px_rgba(0,0,0,0.28)]">
+      <nav className="lg:hidden fixed bottom-3 left-3 right-3 z-40 bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-2xl px-2 py-1.5 flex items-center justify-around shadow-[0_12px_30px_rgba(0,0,0,0.28)]">
         {NAV_ITEMS.slice(0, 5).map(({ href, label, Icon }) => {
           const active =
             href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -245,15 +245,17 @@ export function SidebarIsland() {
             <Link
               key={href}
               href={href}
-              className={`relative flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-colors ${
-                active ? "text-[#121212]" : "text-[#B4B0A8]"
+              className={`relative flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                active
+                  ? "text-[var(--text-sidebar-active)]"
+                  : "text-[var(--text-sidebar-muted)]"
               }`}
             >
               {active && (
                 <motion.span
                   layoutId="mobile-nav-pill"
                   transition={MOTION_SPRINGS.snappy}
-                  className="absolute inset-0 rounded-full bg-[#FAF8F3]"
+                  className="absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
                 />
               )}
               <Icon className="w-4 h-4 relative z-10" />

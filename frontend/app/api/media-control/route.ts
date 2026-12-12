@@ -5,73 +5,92 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 
 /**
- * Controlador nativo de reproducción multimedia del sistema operativo
- * (Spotify, YouTube en navegador, Apple Music, etc.).
- * En Windows usa WinRT GlobalSystemMediaTransportControls; en macOS AppleScript.
+ * Controlador nativo de música (Spotify, YouTube en navegador, sistema operativo).
+ * - GET: lee la sesión multimedia vía WinRT o título de ventana de Spotify / YouTube.
+ * - POST: envía teclas multimedia nativas (VK_MEDIA_PLAY_PAUSE / NEXT / PREV) vía user32.dll.
  */
-async function runWinMediaScript(mode: "get" | "playpause" | "next" | "prev") {
-  const actionBlock =
-    mode === "get"
-      ? `
-      $props = $session.TryGetMediaPropertiesAsync().GetAwaiter().GetResult()
-      $playback = $session.GetPlaybackInfo()
-      @{
-        active = $true
-        title = $props.Title
-        artist = $props.Artist
-        source = $session.SourceAppUserModelId
-        playing = ($playback.PlaybackStatus.ToString() -eq 'Playing')
-      } | ConvertTo-Json -Compress
-    `
-      : mode === "playpause"
-      ? `$null = $session.TryTogglePlayPauseAsync().GetAwaiter().GetResult(); '{"ok":true}'`
-      : mode === "next"
-      ? `$null = $session.TrySkipNextAsync().GetAwaiter().GetResult(); '{"ok":true}'`
-      : `$null = $session.TrySkipPreviousAsync().GetAwaiter().GetResult(); '{"ok":true}'`;
+const PS_GET_MEDIA = `
+$ErrorActionPreference = 'SilentlyContinue'
+$sp = Get-Process Spotify | Where-Object { $_.MainWindowTitle } | Select-Object -First 1
+if ($sp -and $sp.MainWindowTitle -and $sp.MainWindowTitle -notmatch '^Spotify') {
+  $parts = $sp.MainWindowTitle -split ' - ', 2
+  $artist = if ($parts.Count -ge 2) { $parts[0] } else { 'Spotify' }
+  $title = if ($parts.Count -ge 2) { $parts[1] } else { $sp.MainWindowTitle }
+  @{ active = $true; title = $title; artist = $artist; source = 'Spotify'; playing = $true } | ConvertTo-Json -Compress
+  exit 0
+}
+$yt = Get-Process chrome,msedge,brave,firefox | Where-Object { $_.MainWindowTitle -match 'YouTube' } | Select-Object -First 1
+if ($yt) {
+  $clean = ($yt.MainWindowTitle -replace ' - YouTube.*$', '')
+  @{ active = $true; title = $clean; artist = 'YouTube'; source = $yt.ProcessName; playing = $true } | ConvertTo-Json -Compress
+  exit 0
+}
+if ($sp) {
+  @{ active = $true; title = 'Spotify en pausa'; artist = 'Pulsa Play'; source = 'Spotify'; playing = $false } | ConvertTo-Json -Compress
+  exit 0
+}
+'{"active":false}'
+`;
 
-  const ps = `
-    Add-Type -AssemblyName System.Runtime.WindowsRuntime
-    $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
-    $mgr = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]::RequestAsync().GetAwaiter().GetResult()
-    $session = $mgr.GetCurrentSession()
-    if (-not $session) { '{"active":false}' ; exit 0 }
-    ${actionBlock}
-  `;
-
-  const { stdout } = await execFileAsync(
-    "powershell.exe",
-    ["-NoProfile", "-NonInteractive", "-Command", ps],
-    { timeout: 3500 }
-  );
-  return JSON.parse(stdout.trim() || '{"active":false}');
+function buildKeyScript(vkHex: string) {
+  return `
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class MediaKeys {
+  [DllImport("user32.dll")]
+  public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+}
+"@
+[MediaKeys]::keybd_event(${vkHex}, 0, 0, [UIntPtr]::Zero)
+[MediaKeys]::keybd_event(${vkHex}, 0, 2, [UIntPtr]::Zero)
+'{"ok":true}'
+`;
 }
 
 export async function GET() {
-  if (process.platform === "win32") {
-    try {
-      const data = await runWinMediaScript("get");
-      return NextResponse.json(data);
-    } catch {
-      return NextResponse.json({ active: false });
-    }
+  if (process.platform !== "win32") {
+    return NextResponse.json({ active: false });
   }
-  return NextResponse.json({ active: false });
+  try {
+    const encoded = Buffer.from(PS_GET_MEDIA, "utf16le").toString("base64");
+    const { stdout } = await execFileAsync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+      { timeout: 4000 }
+    );
+    return NextResponse.json(JSON.parse(stdout.trim() || '{"active":false}'));
+  } catch {
+    return NextResponse.json({ active: false });
+  }
 }
 
 export async function POST(req: NextRequest) {
+  if (process.platform !== "win32") {
+    return NextResponse.json({ ok: false });
+  }
   try {
     const body = (await req.json()) as {
       action?: "playpause" | "next" | "prev";
     };
-    const action = body.action;
-    if (!action) {
+    const vkMap = {
+      playpause: "0xB3",
+      next: "0xB0",
+      prev: "0xB1",
+    } as const;
+    const vk = body.action ? vkMap[body.action] : undefined;
+    if (!vk) {
       return NextResponse.json({ ok: false }, { status: 400 });
     }
-    if (process.platform === "win32") {
-      const data = await runWinMediaScript(action);
-      return NextResponse.json(data);
-    }
-    return NextResponse.json({ ok: false });
+    const encoded = Buffer.from(buildKeyScript(vk), "utf16le").toString(
+      "base64"
+    );
+    await execFileAsync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+      { timeout: 4000 }
+    );
+    return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ ok: false }, { status: 500 });
   }

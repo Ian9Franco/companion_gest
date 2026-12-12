@@ -169,6 +169,7 @@ export interface Client {
   industryCategory: IndustryCategory;
   palette: PaletteKey;
   nextMilestone: string;
+  websiteUrl?: string;
   memberIds: string[];
   description: string;
   dossier: ClientDossier;

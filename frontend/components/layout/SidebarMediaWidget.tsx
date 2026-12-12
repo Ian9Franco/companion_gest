@@ -13,7 +13,7 @@ interface MediaState {
 
 /**
  * Controlador nativo de música (Spotify / YouTube / Sistema Operativo)
- * integrado en la Sidebar.
+ * adaptado a los tokens de la Sidebar (incluyendo modo Noche invertido).
  */
 export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
   const [media, setMedia] = useState<MediaState>({ active: false });
@@ -31,8 +31,8 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
   };
 
   useEffect(() => {
-    const t = setTimeout(fetchMedia, 400);
-    const interval = setInterval(fetchMedia, 10_000);
+    const t = setTimeout(fetchMedia, 300);
+    const interval = setInterval(fetchMedia, 6000);
     return () => {
       clearTimeout(t);
       clearInterval(interval);
@@ -40,13 +40,16 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
   }, []);
 
   const sendAction = async (action: "playpause" | "next" | "prev") => {
+    if (action === "playpause") {
+      setMedia((m) => ({ ...m, playing: !m.playing }));
+    }
     try {
       await fetch("/api/media-control", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
-      setTimeout(fetchMedia, 250);
+      setTimeout(fetchMedia, 350);
     } catch {
       // Ignorar errores de control
     }
@@ -62,7 +65,7 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
             ? `${media.title} — ${media.artist}`
             : "Control multimedia (Spotify / YouTube)"
         }
-        className="w-9 h-9 mx-auto rounded-xl bg-[#1C1C1F] hover:bg-[#2C2C30] flex items-center justify-center text-[#B3C48A] cursor-pointer"
+        className="w-9 h-9 mx-auto rounded-xl bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[#22C55E] cursor-pointer"
       >
         <Disc3 className={`w-4 h-4 ${media.playing ? "animate-spin" : ""}`} />
       </button>
@@ -70,16 +73,16 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
   }
 
   return (
-    <div className="rounded-xl bg-[#1C1C1F] p-2.5 space-y-2 border border-white/5">
+    <div className="rounded-xl bg-[var(--bg-sidebar-card)] p-2.5 space-y-2 border border-black/10">
       <div className="flex items-center gap-2 min-w-0">
-        <span className="w-7 h-7 rounded-lg bg-[#22C55E]/20 text-[#22C55E] flex items-center justify-center shrink-0">
+        <span className="w-7 h-7 rounded-lg bg-[#22C55E]/20 text-[#16A34A] flex items-center justify-center shrink-0">
           <Disc3 className={`w-3.5 h-3.5 ${media.playing ? "animate-spin" : ""}`} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-bold text-[#F7F5F0] truncate">
+          <p className="text-[11px] font-bold text-[var(--text-sidebar)] truncate">
             {media.active && media.title ? media.title : "Spotify / YouTube"}
           </p>
-          <p className="text-[10px] text-[#9A968E] truncate">
+          <p className="text-[10px] text-[var(--text-sidebar-muted)] truncate">
             {media.active && media.artist
               ? media.artist
               : "Sin reproducción activa"}
@@ -92,7 +95,7 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
           type="button"
           onClick={() => sendAction("prev")}
           title="Anterior"
-          className="flex-1 h-7 rounded-lg bg-[#252529] hover:bg-[#323238] flex items-center justify-center text-[#F7F5F0] cursor-pointer"
+          className="flex-1 h-7 rounded-lg bg-black/10 hover:bg-black/20 flex items-center justify-center text-[var(--text-sidebar)] cursor-pointer"
         >
           <SkipBack className="w-3 h-3" />
         </button>
@@ -100,7 +103,7 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
           type="button"
           onClick={() => sendAction("playpause")}
           title={media.playing ? "Pausar" : "Reproducir"}
-          className="flex-1 h-7 rounded-lg bg-[#FAF8F3] text-[#121212] hover:opacity-90 flex items-center justify-center cursor-pointer"
+          className="flex-1 h-7 rounded-lg bg-[var(--bg-sidebar-active)] text-[var(--text-sidebar-active)] hover:opacity-90 flex items-center justify-center cursor-pointer"
         >
           {media.playing ? (
             <Pause className="w-3.5 h-3.5" />
@@ -112,7 +115,7 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
           type="button"
           onClick={() => sendAction("next")}
           title="Siguiente"
-          className="flex-1 h-7 rounded-lg bg-[#252529] hover:bg-[#323238] flex items-center justify-center text-[#F7F5F0] cursor-pointer"
+          className="flex-1 h-7 rounded-lg bg-black/10 hover:bg-black/20 flex items-center justify-center text-[var(--text-sidebar)] cursor-pointer"
         >
           <SkipForward className="w-3 h-3" />
         </button>

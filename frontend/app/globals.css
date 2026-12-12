@@ -60,6 +60,38 @@ body {
   color: var(--text-muted);
 }
 
+/* Botones activos oscuros (#141413) pasan a marfil con tinta oscura en Modo Noche */
+[data-theme="night"] .bg-\[\#141413\]:not(.pastel-surface *):not(.keep-dark) {
+  background-color: #F4F1EA !important;
+  color: #141413 !important;
+}
+
+/* Contraste y estilo unificado para todos los <select> y <option> */
+[data-theme="morning"],
+[data-theme="afternoon"] {
+  color-scheme: light;
+}
+
+[data-theme="night"] {
+  color-scheme: dark;
+}
+
+select {
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+[data-theme="morning"] select option,
+[data-theme="afternoon"] select option {
+  background-color: #FFFFFF;
+  color: #141413;
+}
+
+[data-theme="night"] select,
+[data-theme="night"] select option {
+  background-color: #1C1C21;
+  color: #F4F1EA;
+}
+
 /* Mantener tinta oscura legible dentro de tarjetas pastel en cualquier tema */
 .pastel-surface {
   color: #141413;

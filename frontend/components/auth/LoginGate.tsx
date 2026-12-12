@@ -2,9 +2,10 @@
 
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Sparkles, UserPlus } from "lucide-react";
+import { ArrowRight, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { ACTIVE_FLAVOR } from "@/lib/flavors";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import {
   PROFILE_COLORS,
@@ -14,16 +15,19 @@ import {
 } from "@/components/ui/ProfileIcon";
 
 /**
- * Pantalla de acceso / selector de integrante del equipo.
- * Respeta la regla: 4 iconos únicos (no repetibles), color libre repetible.
+ * Pantalla de acceso conectada a Supabase Auth (cuando hay variables de entorno)
+ * o modo local/demo cuando no están configuradas.
  */
 export function LoginGate() {
-  const { members, loginAs, registerMember } = useAppStore();
+  const { members, loginAs, loginWithEmail, registerMember } = useAppStore();
+  const hasSupabase = isSupabaseConfigured();
+
   const [mode, setMode] = useState<"pick" | "register">(
-    members.length === 0 ? "register" : "pick"
+    !hasSupabase && members.length > 0 ? "pick" : hasSupabase ? "pick" : "register"
   );
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [anydeskId, setAnydeskId] = useState("");
   const [role, setRole] = useState("Marketing & Contenido");
   const takenIcons = members.map((m) => m.icon);
@@ -32,13 +36,41 @@ export function LoginGate() {
   const [icon, setIcon] = useState<ProfileIconId>(firstFreeIcon);
   const [color, setColor] = useState<string>(PROFILE_COLORS[0]);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim()) return;
-    const res = registerMember({ name, email, role, icon, color, anydeskId });
+    setError("");
+    setNotice("");
+    setLoading(true);
+    const res = await loginWithEmail(email, password);
+    setLoading(false);
     if (!res.ok && res.error) {
       setError(res.error);
+    }
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !email.trim()) return;
+    setError("");
+    setNotice("");
+    setLoading(true);
+    const res = await registerMember({
+      name,
+      email,
+      password,
+      role,
+      icon,
+      color,
+      anydeskId,
+    });
+    setLoading(false);
+    if (!res.ok && res.error) {
+      setError(res.error);
+    } else if (res.notice) {
+      setNotice(res.notice);
     }
   };
 
@@ -50,7 +82,6 @@ export function LoginGate() {
         transition={MOTION_SPRINGS.gentle}
         className="w-full max-w-lg rounded-[28px] bg-white border border-[#E6E2D8] p-6 md:p-8 shadow-[var(--shadow-float)] space-y-6"
       >
-        {/* Marca Flavor con logo oficial */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
@@ -68,24 +99,25 @@ export function LoginGate() {
             </div>
           </div>
           <span className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1 text-[11px] font-semibold text-[#5C5A55]">
-            {ACTIVE_FLAVOR.tagline}
+            {hasSupabase ? "Supabase Auth" : "Modo Local"}
           </span>
         </div>
 
         {/* Selector de modo */}
-        <div className="flex gap-2 rounded-full bg-[#FAF8F3] p-1 border border-[#E6E2D8]">
-          {members.length > 0 && (
+        <div className="flex gap-2 rounded-xl bg-[#FAF8F3] p-1 border border-[#E6E2D8]">
+          {(hasSupabase || members.length > 0) && (
             <button
               type="button"
               onClick={() => {
                 setMode("pick");
                 setError("");
+                setNotice("");
               }}
-              className={`flex-1 rounded-full py-2 text-xs font-bold cursor-pointer transition-colors ${
+              className={`flex-1 rounded-lg py-2 text-xs font-bold cursor-pointer transition-colors ${
                 mode === "pick" ? "bg-[#141413] text-white" : "text-[#5C5A55]"
               }`}
             >
-              Ingresar con mi perfil
+              {hasSupabase ? "Iniciar sesión" : "Ingresar con mi perfil"}
             </button>
           )}
           <button
@@ -93,47 +125,91 @@ export function LoginGate() {
             onClick={() => {
               setMode("register");
               setError("");
+              setNotice("");
             }}
-            className={`flex-1 rounded-full py-2 text-xs font-bold cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
+            className={`flex-1 rounded-lg py-2 text-xs font-bold cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
               mode === "register" ? "bg-[#141413] text-white" : "text-[#5C5A55]"
             }`}
           >
             <UserPlus className="w-3.5 h-3.5" />
-            <span>Nuevo integrante</span>
+            <span>Crear cuenta</span>
           </button>
         </div>
 
         {mode === "pick" ? (
-          <div className="space-y-2.5">
-            <p className="text-xs text-[#5C5A55]">
-              Elige tu usuario del equipo para ver tus tareas, asignaciones y notificaciones:
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {members.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => loginAs(m.id)}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6E2D8] hover:border-[#141413] bg-[#FAF8F3]/60 hover:bg-[#FAF8F3] p-3 text-left transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <ProfileAvatar icon={m.icon} color={m.color} size="md" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#141413] truncate">
-                        {m.name}
-                      </p>
-                      <p className="text-[11px] text-[#5C5A55] truncate">
-                        {m.role}
-                      </p>
+          hasSupabase ? (
+            <form onSubmit={handleLoginSubmit} className="space-y-3.5">
+              <div>
+                <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="ian@paloalto.agencia"
+                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2.5 text-xs focus:outline-none focus:border-[#141413]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
+                  Contraseña
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2.5 text-xs focus:outline-none focus:border-[#141413]"
+                />
+              </div>
+
+              {error && (
+                <p className="text-xs font-semibold text-[#EF4444]">{error}</p>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-xl bg-[#141413] text-white py-2.5 text-xs font-bold hover:bg-[#2A2A28] disabled:opacity-50 cursor-pointer"
+              >
+                {loading ? "Ingresando..." : "Ingresar"}
+              </button>
+            </form>
+          ) : (
+            <div className="space-y-2.5">
+              <p className="text-xs text-[#5C5A55]">
+                Elige tu usuario del equipo para ver tus tareas, asignaciones y notificaciones:
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {members.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => loginAs(m.id)}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6E2D8] hover:border-[#141413] bg-[#FAF8F3]/60 hover:bg-[#FAF8F3] p-3 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <ProfileAvatar icon={m.icon} color={m.color} size="md" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#141413] truncate">
+                          {m.name}
+                        </p>
+                        <p className="text-[11px] text-[#5C5A55] truncate">
+                          {m.role}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-[#9A968E] shrink-0" />
-                </button>
-              ))}
+                    <ArrowRight className="w-4 h-4 text-[#9A968E] shrink-0" />
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )
         ) : (
-          <form onSubmit={handleRegister} className="space-y-4">
+          <form onSubmit={handleRegister} className="space-y-3.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
@@ -144,7 +220,7 @@ export function LoginGate() {
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ej. Sofía"
+                  placeholder="Ej. Ian"
                   className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
                 />
               </div>
@@ -164,7 +240,7 @@ export function LoginGate() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
-                  Email (Meet, Mail y notificaciones)
+                  Email (Meet, Mail y Auth)
                 </label>
                 <input
                   type="email"
@@ -175,18 +251,35 @@ export function LoginGate() {
                   className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
-                  AnyDesk ID (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={anydeskId}
-                  onChange={(e) => setAnydeskId(e.target.value)}
-                  placeholder="Ej. 842 190 311"
-                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#141413]"
-                />
-              </div>
+              {hasSupabase ? (
+                <div>
+                  <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
+                    Contraseña (mín. 6)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
+                    AnyDesk ID (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={anydeskId}
+                    onChange={(e) => setAnydeskId(e.target.value)}
+                    placeholder="Ej. 842 190 311"
+                    className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#141413]"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Selector de los 4 iconos únicos */}
@@ -220,7 +313,6 @@ export function LoginGate() {
               </div>
             </div>
 
-            {/* Selector de color (libre / repetible) */}
             <div>
               <label className="block text-[11px] font-bold text-[#5C5A55] mb-1.5">
                 Color personal (puede repetirse)
@@ -243,14 +335,21 @@ export function LoginGate() {
             {error && (
               <p className="text-xs font-semibold text-[#EF4444]">{error}</p>
             )}
+            {notice && (
+              <p className="text-xs font-semibold text-[#15803D] bg-[#DCFCE7] rounded-xl p-2.5">
+                {notice}
+              </p>
+            )}
 
             <button
               type="submit"
-              disabled={takenIcons.length >= 4}
-              className="w-full rounded-full bg-[#141413] text-white py-2.5 text-xs font-bold hover:bg-[#2A2A28] disabled:opacity-40 cursor-pointer"
+              disabled={loading || takenIcons.length >= 4}
+              className="w-full rounded-xl bg-[#141413] text-white py-2.5 text-xs font-bold hover:bg-[#2A2A28] disabled:opacity-40 cursor-pointer"
             >
               {takenIcons.length >= 4
                 ? "Los 4 iconos iniciales ya están asignados"
+                : loading
+                ? "Creando cuenta..."
                 : "Crear perfil y entrar"}
             </button>
           </form>

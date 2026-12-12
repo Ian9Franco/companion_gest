@@ -58,6 +58,7 @@ export const SEED_CLIENTS: Client[] = [
     industryCategory: "Arquitectura & Diseño",
     palette: "rose",
     nextMilestone: "Jue 14 · Entrega Web + Flyers",
+    websiteUrl: "https://studionomada.com",
     memberIds: ["m1", "m2", "m4"],
     description: "Sitio web institucional, gestión de redes y pauta en Meta Ads.",
     dossier: {
@@ -102,6 +103,7 @@ export const SEED_CLIENTS: Client[] = [
     industryCategory: "E-Commerce",
     palette: "sage",
     nextMilestone: "Vie 15 · Catálogo E-Commerce",
+    websiteUrl: "https://verdebotanica.com",
     memberIds: ["m1", "m3", "m4"],
     description: "Tienda online WooCommerce/Next, reels de producto y campañas de mailing.",
     dossier: {

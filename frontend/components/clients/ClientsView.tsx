@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { FolderOpen, Layers, Plus } from "lucide-react";
+import { ExternalLink, FolderOpen, Layers, Plus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -29,6 +29,8 @@ export function ClientsView() {
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [industry, setIndustry] = useState("");
+  const [phone, setPhone] = useState("");
+  const [websiteUrl, setWebsiteUrl] = useState("");
   const [industryCategory, setIndustryCategory] =
     useState<IndustryCategory>("Gastronomía");
   const [palette, setPalette] = useState<PaletteKey>("peach");
@@ -53,16 +55,25 @@ export function ClientsView() {
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    const cleanUrl = websiteUrl.trim();
+    const formattedUrl =
+      cleanUrl && !/^https?:\/\//i.test(cleanUrl)
+        ? `https://${cleanUrl}`
+        : cleanUrl;
+
     addClient({
       name: name.trim(),
       industry: industry.trim() || industryCategory,
       industryCategory,
       palette,
       nextMilestone: "Próxima semana · Kickoff",
+      websiteUrl: formattedUrl || undefined,
       memberIds: ["m1", "m2"],
       description: "Cuenta de agencia.",
       dossier: {
-        contacts: [],
+        contacts: phone.trim()
+          ? [{ id: "ct_init", label: "Principal", phone: phone.trim() }]
+          : [],
         locations: [],
         responseProtocol: "",
         brief: "",
@@ -78,6 +89,8 @@ export function ClientsView() {
     });
     setName("");
     setIndustry("");
+    setPhone("");
+    setWebsiteUrl("");
     setShowForm(false);
   };
 
@@ -147,7 +160,7 @@ export function ClientsView() {
       {showForm && (
         <form
           onSubmit={handleCreate}
-          className="rounded-[22px] bg-white border border-[#E6E2D8] p-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end shadow-xs"
+          className="rounded-[22px] bg-white border border-[#E6E2D8] p-4 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end shadow-xs"
         >
           <div>
             <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
@@ -159,6 +172,30 @@ export function ClientsView() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ej. Atelier Luz"
+              className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
+              Teléfono / WhatsApp
+            </label>
+            <input
+              type="text"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="Ej. +54 9 11..."
+              className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
+              Sitio web (URL)
+            </label>
+            <input
+              type="text"
+              value={websiteUrl}
+              onChange={(e) => setWebsiteUrl(e.target.value)}
+              placeholder="https://..."
               className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
             />
           </div>
@@ -182,18 +219,6 @@ export function ClientsView() {
           </div>
           <div>
             <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
-              Sub-especialidad
-            </label>
-            <input
-              type="text"
-              value={industry}
-              onChange={(e) => setIndustry(e.target.value)}
-              placeholder="Ej. Café de especialidad"
-              className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
               Paleta
             </label>
             <div className="flex gap-1.5 py-1">
@@ -212,7 +237,7 @@ export function ClientsView() {
           </div>
           <button
             type="submit"
-            className="rounded-full bg-[#141413] text-white py-2 px-4 text-xs font-semibold cursor-pointer"
+            className="rounded-xl bg-[#141413] text-white py-2 px-4 text-xs font-semibold cursor-pointer"
           >
             Guardar cliente
           </button>
@@ -274,9 +299,22 @@ export function ClientsView() {
                 </div>
 
                 <div className="px-1.5 pt-3.5">
-                  <h2 className="font-editorial text-xl font-bold text-[#141413]">
-                    {client.name}
-                  </h2>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-editorial text-xl font-bold text-[#141413] truncate">
+                      {client.name}
+                    </h2>
+                    {client.websiteUrl && (
+                      <a
+                        href={client.websiteUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={`Abrir sitio web (${client.websiteUrl})`}
+                        className="w-7 h-7 rounded-lg bg-[var(--bg-canvas)] border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#3B82F6] shrink-0 transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
                   <p className="text-xs text-[#5C5A55] mt-1 line-clamp-2">
                     {client.description}
                   </p>

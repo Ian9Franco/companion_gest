@@ -8,6 +8,11 @@
   --bg-surface: #FFFFFF;
   --bg-sidebar-island: #121212;
   --bg-sidebar-hover: #1F1F22;
+  --bg-sidebar-card: #1C1C1F;
+  --text-sidebar: #F7F5F0;
+  --text-sidebar-muted: #9A968E;
+  --bg-sidebar-active: #FAF8F3;
+  --text-sidebar-active: #121212;
   --border-subtle: #E6E2D8;
   --border-strong: #141413;
 
@@ -27,6 +32,11 @@
   --bg-surface: #FCF9F4;
   --bg-sidebar-island: #1B1714;
   --bg-sidebar-hover: #2A241F;
+  --bg-sidebar-card: #26211D;
+  --text-sidebar: #F9F4EC;
+  --text-sidebar-muted: #A99E90;
+  --bg-sidebar-active: #FCF9F4;
+  --text-sidebar-active: #1B1714;
   --border-subtle: #DFD4C3;
   --border-strong: #1B1714;
 
@@ -40,18 +50,23 @@
 }
 
 [data-theme="night"] {
-  /* NOCHE (20:00 - 05:59): Grafito profundo descansado para la vista */
+  /* NOCHE (20:00 - 05:59): Grafito profundo + Sidebar invertida en marfil cálido */
   --bg-canvas: #111114;
   --bg-canvas-alt: #18181C;
   --bg-surface: #1C1C21;
-  --bg-sidebar-island: #09090B;
-  --bg-sidebar-hover: #18181B;
+  --bg-sidebar-island: #F2EFE9;
+  --bg-sidebar-hover: #E6E1D6;
+  --bg-sidebar-card: #E6E1D6;
+  --text-sidebar: #141413;
+  --text-sidebar-muted: #5C5A55;
+  --bg-sidebar-active: #141413;
+  --text-sidebar-active: #FAF8F3;
   --border-subtle: #2B2B33;
   --border-strong: #F4F1EA;
 
   --text-primary: #F4F1EA;
-  --text-secondary: #A9A69E;
-  --text-muted: #6E6C66;
+  --text-secondary: #B4B0A8;
+  --text-muted: #7C7A74;
   --text-on-dark: #F4F1EA;
 
   --shadow-card: 0 2px 14px rgba(0, 0, 0, 0.28);

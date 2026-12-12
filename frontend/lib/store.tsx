@@ -23,6 +23,7 @@ import {
 } from "./seedData";
 import { ProfileIconId } from "@/components/ui/ProfileIcon";
 import { ENV_CONFIG } from "./supabase/config";
+import { getSupabaseClient } from "./supabase/client";
 
 export type SearchScope = "all" | "clients" | "tasks" | "resources" | "messages";
 export type TimeTheme = "morning" | "afternoon" | "night";
@@ -61,14 +62,19 @@ interface AppState {
 
 interface AppContextValue extends AppState {
   loginAs: (memberId: string) => void;
+  loginWithEmail: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   registerMember: (input: {
     name: string;
     email: string;
+    password?: string;
     role: string;
     icon: ProfileIconId;
     color: string;
     anydeskId?: string;
-  }) => { ok: boolean; error?: string };
+  }) => Promise<{ ok: boolean; error?: string; notice?: string }>;
   updateOwnProfile: (icon: ProfileIconId, color: string) => { ok: boolean; error?: string };
   updateAnydeskId: (anydeskId: string) => void;
   notifyIncomingEmail: (fromName: string, subject: string) => void;
@@ -90,6 +96,7 @@ interface AppContextValue extends AppState {
   deleteTask: (taskId: string) => void;
   addTask: (task: Omit<TaskItem, "id" | "createdBy">) => void;
   addClient: (client: Omit<Client, "id">) => void;
+  updateClientFields: (clientId: string, patch: Partial<Client>) => void;
   updateClientDossier: (clientId: string, dossier: ClientDossier) => void;
   addResource: (resource: Omit<ResourceItem, "id" | "updatedAt">) => void;
   sendMessage: (
@@ -204,6 +211,57 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    const loadSupabaseTeam = async () => {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const user = sessionData.session?.user;
+        if (user) {
+          setCurrentUserId(user.id);
+        }
+
+        const { data: profiles } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("flavor_id", ENV_CONFIG.activeFlavor);
+
+        if (Array.isArray(profiles) && profiles.length > 0) {
+          const mapped: TeamMember[] = profiles.map((p) => ({
+            id: p.id,
+            name: p.display_name || "Usuario",
+            email: p.email || "",
+            role: p.role || "Colaborador",
+            icon: (p.profile_icon as ProfileIconId) || "sparkles",
+            color: p.profile_color || "#F6C8E4",
+            status: (p.status as TeamMember["status"]) || "online",
+            anydeskId: p.anydesk_id || undefined,
+          }));
+          setMembers(mapped);
+        }
+      } catch {
+        // Silencioso si aún no corrieron las migraciones en Supabase
+      }
+    };
+
+    loadSupabaseTeam();
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        setCurrentUserId(session.user.id);
+        loadSupabaseTeam();
+      } else {
+        setCurrentUserId(null);
+      }
+    });
+
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!hydrated) return;
     try {
       localStorage.setItem(
@@ -310,18 +368,57 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCurrentUserId(memberId);
   };
 
+  const loginWithEmail = async (email: string, password: string) => {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      return { ok: false, error: "Supabase no está configurado." };
+    }
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (error || !data.user) {
+      return {
+        ok: false,
+        error: error?.message ?? "No se pudo iniciar sesión.",
+      };
+    }
+
+    // Asegurar que exista su fila en public.profiles
+    const meta = data.user.user_metadata ?? {};
+    await supabase.from("profiles").upsert({
+      id: data.user.id,
+      flavor_id: ENV_CONFIG.activeFlavor,
+      display_name: meta.display_name || email.split("@")[0],
+      email: data.user.email || email.trim(),
+      role: meta.role || "Colaborador",
+      profile_icon: meta.profile_icon || "sparkles",
+      profile_color: meta.profile_color || "#F6C8E4",
+      anydesk_id: meta.anydesk_id || "",
+      status: "online",
+    });
+
+    setCurrentUserId(data.user.id);
+    return { ok: true };
+  };
+
   const logout = () => {
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      supabase.auth.signOut().catch(() => {});
+    }
     setCurrentUserId(null);
   };
 
-  const registerMember = (input: {
+  const registerMember = async (input: {
     name: string;
     email: string;
+    password?: string;
     role: string;
     icon: ProfileIconId;
     color: string;
     anydeskId?: string;
-  }) => {
+  }): Promise<{ ok: boolean; error?: string; notice?: string }> => {
     const iconTaken = members.some((m) => m.icon === input.icon);
     if (iconTaken) {
       return {
@@ -329,6 +426,78 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         error: "Ese icono ya está en uso por otro integrante. Elige uno disponible.",
       };
     }
+
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      if (!input.password || input.password.length < 6) {
+        return {
+          ok: false,
+          error: "La contraseña debe tener al menos 6 caracteres.",
+        };
+      }
+      const { data, error } = await supabase.auth.signUp({
+        email: input.email.trim(),
+        password: input.password,
+        options: {
+          data: {
+            display_name: input.name.trim(),
+            role: input.role.trim() || "Colaborador",
+            profile_icon: input.icon,
+            profile_color: input.color,
+            anydesk_id: input.anydeskId?.trim() || "",
+            flavor_id: ENV_CONFIG.activeFlavor,
+          },
+        },
+      });
+
+      if (error || !data.user) {
+        return {
+          ok: false,
+          error: error?.message ?? "No se pudo registrar en Supabase Auth.",
+        };
+      }
+
+      if (data.session) {
+        await supabase.from("profiles").upsert({
+          id: data.user.id,
+          flavor_id: ENV_CONFIG.activeFlavor,
+          display_name: input.name.trim(),
+          email: input.email.trim(),
+          role: input.role.trim() || "Colaborador",
+          profile_icon: input.icon,
+          profile_color: input.color,
+          anydesk_id: input.anydeskId?.trim() || "",
+          status: "online",
+        });
+      }
+
+      const newMember: TeamMember = {
+        id: data.user.id,
+        name: input.name.trim(),
+        email: input.email.trim(),
+        role: input.role.trim() || "Colaborador",
+        icon: input.icon,
+        color: input.color,
+        status: "online",
+        anydeskId: input.anydeskId?.trim(),
+      };
+      setMembers((prev) =>
+        prev.some((m) => m.id === newMember.id) ? prev : [...prev, newMember]
+      );
+
+      if (!data.session) {
+        return {
+          ok: true,
+          notice:
+            "Usuario creado en Supabase Auth. Revisa tu email para confirmar e iniciar sesión.",
+        };
+      }
+
+      setCurrentUserId(data.user.id);
+      pushAudit("team", "se unió", newMember.name, `Email: ${newMember.email}`);
+      return { ok: true };
+    }
+
     const newMember: TeamMember = {
       id: `m_${Date.now()}`,
       name: input.name.trim(),
@@ -575,6 +744,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setClients((prev) => [...prev, { ...client, id: `c_${Date.now()}` }]);
   };
 
+  const updateClientFields = (clientId: string, patch: Partial<Client>) => {
+    recordMutation();
+    setClients((prev) =>
+      prev.map((c) => (c.id === clientId ? { ...c, ...patch } : c))
+    );
+  };
+
   const updateClientDossier = (clientId: string, dossier: ClientDossier) => {
     recordMutation();
     const target = clients.find((c) => c.id === clientId);
@@ -672,6 +848,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isNewModalOpen,
         pushPermission,
         loginAs,
+        loginWithEmail,
         registerMember,
         updateOwnProfile,
         updateAnydeskId,
@@ -694,6 +871,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         deleteTask,
         addTask,
         addClient,
+        updateClientFields,
         updateClientDossier,
         addResource,
         sendMessage,
