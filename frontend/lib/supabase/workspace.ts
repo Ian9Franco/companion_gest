@@ -693,8 +693,8 @@ export async function saveMessage(
   flavorId: string,
   message: TeamMessage,
   userId: string
-): Promise<boolean> {
-  if (!isUuid(message.id)) return false;
+): Promise<string | null> {
+  if (!isUuid(message.id)) return "El mensaje no tiene un id válido.";
   const { error } = await supabase.from("team_messages").upsert(
     {
       id: message.id,
@@ -709,9 +709,9 @@ export async function saveMessage(
   );
   if (error) {
     logError("enviar mensaje", error);
-    return false;
+    return error.message || "No se pudo guardar el mensaje.";
   }
-  return true;
+  return null;
 }
 
 const MESSAGE_COLUMNS =

@@ -133,6 +133,18 @@ export function GlobalTopbar() {
 
   return (
     <header className="relative flex flex-wrap items-center justify-between gap-2 sm:gap-3 pb-4 border-b border-[var(--border-subtle)]">
+      {isOffline && (
+        <div className="w-full flex items-center justify-between gap-2 rounded-2xl bg-[#FAD4C0] px-3 py-2 text-xs font-semibold text-[#4A1E05]">
+          <span>Modo sin conexión: los mensajes no salen del teléfono.</span>
+          <button
+            type="button"
+            onClick={toggleOffline}
+            className="min-h-10 shrink-0 rounded-full bg-[#141413] text-white px-3 cursor-pointer"
+          >
+            Conectar
+          </button>
+        </div>
+      )}
       {/* Solo buscador arriba */}
       <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[220px] sm:max-w-xl">
         <div className="flex items-center gap-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl px-3 py-1.5 shadow-[var(--shadow-card)] focus-within:border-[var(--border-strong)] transition-colors">

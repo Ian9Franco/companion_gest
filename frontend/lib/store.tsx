@@ -714,7 +714,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           clients,
           tasks,
           resources,
-          messages,
+          messages: messages.filter(
+            (message) => message.sendState !== "failed" && message.sendState !== "sending"
+          ),
           audit_log: auditLog,
           updated_at: new Date().toISOString(),
         })
@@ -1532,13 +1534,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       return;
     }
-    const ok = await saveMessage(supabase, flavorKey(), message, currentUserId);
+    const reason = await saveMessage(supabase, flavorKey(), message, currentUserId);
+    if (reason) console.error("[chat] no se envió:", reason);
     setMessages((prev) =>
       prev.map((item) =>
-        item.id === message.id ? { ...item, sendState: ok ? "sent" : "failed", pendingSync: !ok } : item
+        item.id === message.id
+          ? {
+              ...item,
+              sendState: reason ? "failed" : "sent",
+              sendError: reason ?? undefined,
+              pendingSync: Boolean(reason),
+            }
+          : item
       )
     );
   };
+
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+  const wasOfflineRef = useRef(isOffline);
+  useEffect(() => {
+    const wasOffline = wasOfflineRef.current;
+    wasOfflineRef.current = isOffline;
+    if (!wasOffline || isOffline) return;
+    for (const message of messagesRef.current) {
+      if (message.sendState === "failed" && message.pendingSync) {
+        void deliverMessage(message);
+      }
+    }
+  }, [isOffline]);
 
   const retryMessage = async (messageId: string) => {
     const message = messages.find((item) => item.id === messageId);
@@ -1605,32 +1631,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       isMeetingInvite: options?.isMeetingInvite,
       pendingSync: isOffline,
       sendState: isOffline ? "failed" : "sending",
+      sendError: isOffline
+        ? "Modo sin conexión activo. Tocá Conectar en el aviso amarillo para enviar."
+        : undefined,
       createdAt: now.toISOString(),
     };
     setMessages((prev) => [...prev, newMsg]);
-    if (!isOffline) {
+    if (isOffline) {
+      console.warn("[chat] envío cancelado: modo sin conexión");
+    } else {
       const direct = chatChannels.some(
         (channel) => channel.id === channelId && channel.kind === "dm"
       );
       teamRealtimeRef.current?.publish(newMsg, direct ? "direct" : "shared");
       void deliverMessage(newMsg);
-    }
-
-    members
-      .filter((m) => m.id !== authorId)
-      .forEach((m) => {
-        publishNotice({
-          id: createId(),
-          recipientId: m.id,
-          actorId: authorId,
-          kind: "team_message",
-          title: `Nuevo mensaje de ${currentUser?.name ?? "Equipo"}`,
-          body: content.trim().slice(0, 70),
-          href: "/team",
-          createdAt: "Justo ahora",
-          read: false,
+      members
+        .filter((m) => m.id !== authorId)
+        .forEach((m) => {
+          publishNotice({
+            id: createId(),
+            recipientId: m.id,
+            actorId: authorId,
+            kind: "team_message",
+            title: `Nuevo mensaje de ${currentUser?.name ?? "Equipo"}`,
+            body: content.trim().slice(0, 70),
+            href: "/team",
+            createdAt: "Justo ahora",
+            read: false,
+          });
         });
-      });
+    }
   };
 
   const rememberChannel = (channel: ChatChannel | null) => {

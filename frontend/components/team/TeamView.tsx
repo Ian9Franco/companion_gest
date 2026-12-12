@@ -655,7 +655,8 @@ export function TeamView() {
                             <button
                               type="button"
                               onClick={() => void retryMessage(msg.id)}
-                              className="rounded-md bg-[#FAD4C0] px-2 py-0.5 text-[10px] font-bold text-[#4A1E05] cursor-pointer"
+                              title={msg.sendError || "No se pudo enviar"}
+                              className="min-h-10 rounded-md bg-[#FAD4C0] px-2 py-0.5 text-[10px] font-bold text-[#4A1E05] cursor-pointer"
                             >
                               No se envió · Reintentar
                             </button>
@@ -666,6 +667,9 @@ export function TeamView() {
                         </div>
                       </div>
                       <ChatMessageBody text={msg.content} onToast={setToast} />
+                      {msg.sendState === "failed" && msg.sendError && (
+                        <p className="mt-1 text-[10px] font-semibold text-[#7C2D12]">{msg.sendError}</p>
+                      )}
                       <div className="mt-2">
                         {savingNoteFor === msg.id ? (
                           <form
