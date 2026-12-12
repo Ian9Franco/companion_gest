@@ -1,0 +1,799 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ProfileIconId } from "@/components/ui/ProfileIcon";
+import type {
+  AuditEntry,
+  Client,
+  ClientDossier,
+  NotificationItem,
+  ResourceItem,
+  TaskItem,
+  TeamMember,
+  TeamMessage,
+} from "@/lib/types";
+
+export interface WorkspaceData {
+  flavorId: string;
+  members: TeamMember[];
+  /** Null means that table failed to load, so the caller must keep local data. */
+  clients: Client[] | null;
+  tasks: TaskItem[] | null;
+  resources: ResourceItem[] | null;
+  messages: TeamMessage[] | null;
+  notifications: NotificationItem[] | null;
+  auditLog: AuditEntry[] | null;
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const USER_LOCAL_ID_RE = /^(c|t|r|msg|n|aud)_\d{10,}/;
+
+const EMPTY_DOSSIER: ClientDossier = {
+  contacts: [],
+  locations: [],
+  responseProtocol: "",
+  brief: "",
+  communicationStrategy: "",
+  activePromos: "",
+  marketingBudget: "",
+  activeCampaigns: [],
+  budgetChangelog: [],
+  adsTracking: [],
+  webChangelog: [],
+  customTabs: [],
+};
+
+export function isUuid(value: string | null | undefined): value is string {
+  return Boolean(value && UUID_RE.test(value));
+}
+
+export function createId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => {
+    const rand = Math.floor(Math.random() * 16);
+    const n = ch === "x" ? rand : (rand & 0x3) | 0x8;
+    return n.toString(16);
+  });
+}
+
+function isUserCreatedLocalId(id: string): boolean {
+  return isUuid(id) || USER_LOCAL_ID_RE.test(id);
+}
+
+function clockFromIso(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+function labelFromIso(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  if (date.toDateString() === now.toDateString()) return `Hoy ${hh}:${mm}`;
+  const dd = String(date.getDate()).padStart(2, "0");
+  const mo = String(date.getMonth() + 1).padStart(2, "0");
+  return `${dd}/${mo} ${hh}:${mm}`;
+}
+
+function clamp(n: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function asDossier(value: unknown): ClientDossier {
+  const raw = (value && typeof value === "object" ? value : {}) as Partial<ClientDossier>;
+  return {
+    ...EMPTY_DOSSIER,
+    ...raw,
+    contacts: Array.isArray(raw.contacts) ? raw.contacts : [],
+    locations: Array.isArray(raw.locations) ? raw.locations : [],
+    activeCampaigns: Array.isArray(raw.activeCampaigns) ? raw.activeCampaigns : [],
+    budgetChangelog: Array.isArray(raw.budgetChangelog) ? raw.budgetChangelog : [],
+    adsTracking: Array.isArray(raw.adsTracking) ? raw.adsTracking : [],
+    webChangelog: Array.isArray(raw.webChangelog) ? raw.webChangelog : [],
+    customTabs: Array.isArray(raw.customTabs) ? raw.customTabs : [],
+  };
+}
+
+function mapMember(row: Record<string, unknown>): TeamMember {
+  return {
+    id: String(row.id),
+    name: String(row.display_name || "Usuario"),
+    email: String(row.email || ""),
+    role: String(row.role || "Colaborador"),
+    icon: (String(row.profile_icon || "sparkles") as ProfileIconId) || "sparkles",
+    color: String(row.profile_color || "#D9A7A8"),
+    avatarUrl: row.avatar_url ? String(row.avatar_url) : undefined,
+    status: (row.status as TeamMember["status"]) || "online",
+    anydeskId: row.anydesk_id ? String(row.anydesk_id) : undefined,
+  };
+}
+
+function mapClient(row: Record<string, unknown>): Client {
+  const memberIds = Array.isArray(row.member_ids)
+    ? row.member_ids.map((id) => String(id))
+    : [];
+  return {
+    id: String(row.id),
+    name: String(row.name || "Cliente"),
+    industry: String(row.industry || ""),
+    industryCategory: (row.industry_category as Client["industryCategory"]) || "Otros",
+    palette: (row.palette as Client["palette"]) || "rose",
+    nextMilestone: String(row.next_milestone || ""),
+    websiteUrl: row.website_url ? String(row.website_url) : undefined,
+    memberIds,
+    description: String(row.description || ""),
+    dossier: asDossier(row.dossier),
+  };
+}
+
+function mapTask(row: Record<string, unknown>): TaskItem {
+  const assigneeIds = Array.isArray(row.assignee_ids)
+    ? row.assignee_ids.map((id) => String(id))
+    : row.assigned_to
+      ? [String(row.assigned_to)]
+      : [];
+  return {
+    id: String(row.id),
+    clientId: String(row.client_id || ""),
+    title: String(row.title || ""),
+    description: String(row.description || ""),
+    status: (row.status as TaskItem["status"]) || "a_planificar",
+    priority: (row.priority as TaskItem["priority"]) || "media",
+    category: String(row.service_type || ""),
+    contentType: (row.content_type as TaskItem["contentType"]) || "Diseño",
+    platforms: Array.isArray(row.platforms)
+      ? (row.platforms as TaskItem["platforms"])
+      : [],
+    notes: String(row.notes || ""),
+    internalNotes: String(row.internal_notes || ""),
+    planYear: Number(row.plan_year) || new Date().getFullYear(),
+    planMonth: clamp(Number(row.plan_month), 0, 11, 0),
+    planDay: clamp(Number(row.plan_day), 1, 31, 1),
+    dayIndex: clamp(Number(row.day_index), 0, 6, 0),
+    durationDays: clamp(Number(row.duration_days), 1, 7, 1),
+    startTime: String(row.start_time || "10:00"),
+    endTime: String(row.end_time || "11:30"),
+    dueDate: row.due_date ? String(row.due_date).slice(0, 10) : "",
+    assigneeIds,
+    createdBy: String(row.created_by || ""),
+    subtasks: Array.isArray(row.subtasks) ? (row.subtasks as TaskItem["subtasks"]) : [],
+    tags: Array.isArray(row.tags) ? row.tags.map((tag) => String(tag)) : [],
+    localPaths: Array.isArray(row.local_paths)
+      ? row.local_paths.map((path) => String(path))
+      : [],
+    hasMeeting: Boolean(row.has_meeting),
+  };
+}
+
+function mapResource(row: Record<string, unknown>): ResourceItem {
+  return {
+    id: String(row.id),
+    clientId: row.client_id ? String(row.client_id) : undefined,
+    taskId: row.task_id ? String(row.task_id) : undefined,
+    title: String(row.title || ""),
+    description: String(row.description || ""),
+    kind: (row.kind as ResourceItem["kind"]) || "doc",
+    url: String(row.url || ""),
+    updatedAt: labelFromIso(String(row.updated_at || row.created_at || "")) || "Reciente",
+  };
+}
+
+function mapMessage(row: Record<string, unknown>): TeamMessage {
+  return {
+    id: String(row.id),
+    channelId: String(row.channel_id || "general"),
+    authorId: String(row.author_id || ""),
+    content: String(row.content || ""),
+    timestamp: clockFromIso(String(row.created_at || "")),
+    linkedTaskId: row.linked_task_id ? String(row.linked_task_id) : undefined,
+    isMeetingInvite: Boolean(row.is_meeting_invite),
+    pendingSync: false,
+  };
+}
+
+function mapNotification(row: Record<string, unknown>): NotificationItem {
+  return {
+    id: String(row.id),
+    recipientId: String(row.recipient_id || ""),
+    actorId: String(row.actor_id || ""),
+    kind: (row.kind as NotificationItem["kind"]) || "team_message",
+    title: String(row.title || ""),
+    body: String(row.body || ""),
+    href: String(row.link_href || "/"),
+    createdAt: labelFromIso(String(row.created_at || "")) || "Reciente",
+    read: Boolean(row.read_at),
+  };
+}
+
+function mapAudit(row: Record<string, unknown>): AuditEntry {
+  return {
+    id: String(row.id),
+    section: (row.section as AuditEntry["section"]) || "general",
+    actorName: String(row.actor_name || "Equipo"),
+    action: String(row.action || ""),
+    target: String(row.target || ""),
+    detail: String(row.detail || ""),
+    timestamp: labelFromIso(String(row.created_at || "")) || "",
+  };
+}
+
+function clientPayload(flavorId: string, client: Client) {
+  return {
+    id: client.id,
+    flavor_id: flavorId,
+    name: client.name,
+    industry: client.industry,
+    industry_category: client.industryCategory,
+    palette: client.palette,
+    next_milestone: client.nextMilestone,
+    website_url: client.websiteUrl ?? "",
+    member_ids: client.memberIds.filter((id) => isUuid(id)),
+    description: client.description,
+    dossier: client.dossier,
+  };
+}
+
+function taskPayload(flavorId: string, task: TaskItem) {
+  const assignees = task.assigneeIds.filter((id) => isUuid(id));
+  return {
+    id: task.id,
+    flavor_id: flavorId,
+    client_id: task.clientId,
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    priority: task.priority,
+    service_type: task.category || "Redes",
+    day_index: clamp(task.dayIndex, 0, 6, 0),
+    duration_days: clamp(task.durationDays, 1, 7, 1),
+    start_time: task.startTime || "10:00",
+    end_time: task.endTime || "11:30",
+    due_date: task.dueDate || null,
+    assigned_to: assignees[0] ?? null,
+    assignee_ids: assignees,
+    created_by: isUuid(task.createdBy) ? task.createdBy : null,
+    subtasks: task.subtasks,
+    tags: task.tags,
+    has_meeting: Boolean(task.hasMeeting),
+    content_type: task.contentType || "Diseño",
+    platforms: task.platforms,
+    notes: task.notes,
+    internal_notes: task.internalNotes,
+    plan_year: task.planYear,
+    plan_month: clamp(task.planMonth, 0, 11, 0),
+    plan_day: clamp(task.planDay, 1, 31, 1),
+    local_paths: task.localPaths ?? [],
+  };
+}
+
+function logError(action: string, error: { message?: string } | null) {
+  if (error) console.error(`[workspace] ${action}: ${error.message ?? "error"}`);
+}
+
+export async function ensureOwnProfile(
+  supabase: SupabaseClient,
+  user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> },
+  flavorId: string
+): Promise<void> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (error) {
+    logError("leer perfil propio", error);
+    return;
+  }
+  const meta = user.user_metadata ?? {};
+  if (!data) {
+    const { error: insertError } = await supabase.from("profiles").insert({
+      id: user.id,
+      flavor_id: flavorId,
+      display_name: String(meta.display_name || user.email?.split("@")[0] || "Usuario"),
+      email: user.email || "",
+      role: String(meta.role || "Colaborador"),
+      profile_icon: String(meta.profile_icon || "sparkles"),
+      profile_color: String(meta.profile_color || "#F6C8E4"),
+      avatar_url: String(meta.avatar_url || ""),
+      anydesk_id: String(meta.anydesk_id || ""),
+      status: "online",
+    });
+    logError("crear perfil", insertError);
+    return;
+  }
+  const { error: statusError } = await supabase
+    .from("profiles")
+    .update({ status: "online" })
+    .eq("id", user.id);
+  logError("marcar en línea", statusError);
+}
+
+export async function loadWorkspace(
+  supabase: SupabaseClient,
+  fallbackFlavorId: string
+): Promise<WorkspaceData | null> {
+  const [profilesRes, clientsRes, tasksRes, resourcesRes, messagesRes, notificationsRes, auditRes] =
+    await Promise.all([
+      supabase.from("profiles").select("*").order("created_at", { ascending: true }),
+      supabase.from("clients").select("*").is("deleted_at", null).order("created_at", { ascending: true }),
+      supabase.from("tasks").select("*").is("deleted_at", null).order("created_at", { ascending: false }),
+      supabase.from("resources").select("*").order("created_at", { ascending: false }),
+      supabase.from("team_messages").select("*").order("created_at", { ascending: true }),
+      supabase.from("notifications").select("*").order("created_at", { ascending: false }),
+      supabase.from("audit_log").select("*").order("created_at", { ascending: false }).limit(120),
+    ]);
+
+  if (profilesRes.error) {
+    logError("cargar perfiles", profilesRes.error);
+    return null;
+  }
+
+  for (const [name, result] of [
+    ["clientes", clientsRes],
+    ["tareas", tasksRes],
+    ["recursos", resourcesRes],
+    ["mensajes", messagesRes],
+    ["avisos", notificationsRes],
+    ["historial", auditRes],
+  ] as const) {
+    if (result.error) logError(`cargar ${name}`, result.error);
+  }
+
+  const members = (profilesRes.data ?? []).map((row) => mapMember(row));
+  const flavorId =
+    (profilesRes.data ?? []).find((row) => row.flavor_id)?.flavor_id || fallbackFlavorId;
+
+  return {
+    flavorId: String(flavorId),
+    members,
+    clients: clientsRes.error ? null : (clientsRes.data ?? []).map((row) => mapClient(row)),
+    tasks: tasksRes.error ? null : (tasksRes.data ?? []).map((row) => mapTask(row)),
+    resources: resourcesRes.error ? null : (resourcesRes.data ?? []).map((row) => mapResource(row)),
+    messages: messagesRes.error ? null : (messagesRes.data ?? []).map((row) => mapMessage(row)),
+    notifications: notificationsRes.error
+      ? null
+      : (notificationsRes.data ?? []).map((row) => mapNotification(row)),
+    auditLog: auditRes.error ? null : (auditRes.data ?? []).map((row) => mapAudit(row)),
+  };
+}
+
+export interface LocalWorkspaceSeed {
+  clients: Client[];
+  tasks: TaskItem[];
+  resources: ResourceItem[];
+  messages: TeamMessage[];
+  notifications: NotificationItem[];
+  auditLog: AuditEntry[];
+}
+
+/**
+ * Uploads records that exist only in this browser (created before sharing
+ * was wired up). Skips demo seed ids such as "c1" / "msg1". Client names
+ * already on the server are reused so two browsers don't duplicate them.
+ */
+export async function reconcileLocalWorkspace(
+  supabase: SupabaseClient,
+  flavorId: string,
+  userId: string,
+  local: LocalWorkspaceSeed
+): Promise<boolean> {
+  const localClients = local.clients.filter((client) => isUserCreatedLocalId(client.id));
+  const localTasks = local.tasks.filter((task) => isUserCreatedLocalId(task.id));
+  const localResources = local.resources.filter((resource) => isUserCreatedLocalId(resource.id));
+  const localMessages = local.messages.filter(
+    (message) => isUserCreatedLocalId(message.id) && message.authorId === userId
+  );
+  const localNotifications = local.notifications.filter((item) => isUserCreatedLocalId(item.id));
+  const localAudit = local.auditLog.filter((entry) => isUserCreatedLocalId(entry.id));
+
+  if (
+    localClients.length +
+      localTasks.length +
+      localResources.length +
+      localMessages.length +
+      localNotifications.length +
+      localAudit.length ===
+    0
+  ) {
+    return true;
+  }
+
+  const [serverClientsRes, serverTasksRes, serverMessagesRes, profilesRes] = await Promise.all([
+    supabase.from("clients").select("id, name").is("deleted_at", null),
+    supabase.from("tasks").select("id, client_id, title, plan_day"),
+    supabase.from("team_messages").select("id, channel_id, author_id, content"),
+    supabase.from("profiles").select("id"),
+  ]);
+  if (serverClientsRes.error || profilesRes.error) {
+    logError("leer workspace para conciliar", serverClientsRes.error || profilesRes.error);
+    return false;
+  }
+
+  const profileIds = new Set((profilesRes.data ?? []).map((row) => String(row.id)));
+  const idMap = new Map<string, string>();
+  const serverClients = serverClientsRes.data ?? [];
+  const byName = new Map(
+    serverClients.map((row) => [String(row.name || "").trim().toLowerCase(), String(row.id)])
+  );
+
+  const clientsToInsert = [];
+  for (const client of localClients) {
+    const existing = byName.get(client.name.trim().toLowerCase());
+    if (existing) {
+      idMap.set(client.id, existing);
+      continue;
+    }
+    const nextId = isUuid(client.id) ? client.id : createId();
+    idMap.set(client.id, nextId);
+    const memberIds = client.memberIds.filter((id) => profileIds.has(id));
+    clientsToInsert.push(
+      clientPayload(flavorId, {
+        ...client,
+        id: nextId,
+        memberIds: memberIds.length > 0 ? memberIds : [userId],
+      })
+    );
+    byName.set(client.name.trim().toLowerCase(), nextId);
+  }
+
+  if (clientsToInsert.length > 0) {
+    const { error } = await supabase.from("clients").upsert(clientsToInsert, { onConflict: "id" });
+    if (error) {
+      logError("subir clientes locales", error);
+      return false;
+    }
+  }
+
+  const knownClients = new Set<string>([
+    ...serverClients.map((row) => String(row.id)),
+    ...clientsToInsert.map((row) => String(row.id)),
+  ]);
+
+  const taskKeys = new Set(
+    (serverTasksRes.data ?? []).map(
+      (row) => `${row.client_id}|${String(row.title || "").trim().toLowerCase()}|${row.plan_day}`
+    )
+  );
+  const tasksToInsert = [];
+  for (const task of localTasks) {
+    const clientId = idMap.get(task.clientId) ?? (isUuid(task.clientId) ? task.clientId : "");
+    if (!clientId || !knownClients.has(clientId)) continue;
+    const key = `${clientId}|${task.title.trim().toLowerCase()}|${task.planDay}`;
+    if (taskKeys.has(key)) continue;
+    taskKeys.add(key);
+    const nextId = isUuid(task.id) ? task.id : createId();
+    idMap.set(task.id, nextId);
+    const createdBy = profileIds.has(task.createdBy) ? task.createdBy : userId;
+    tasksToInsert.push(
+      taskPayload(flavorId, {
+        ...task,
+        id: nextId,
+        clientId,
+        createdBy,
+        assigneeIds: task.assigneeIds.filter((id) => profileIds.has(id)),
+      })
+    );
+  }
+  if (tasksToInsert.length > 0) {
+    const { error } = await supabase.from("tasks").upsert(tasksToInsert, { onConflict: "id" });
+    if (error) logError("subir tareas locales", error);
+  }
+
+  const knownTasks = new Set(tasksToInsert.map((row) => String(row.id)));
+  const resourcesToInsert = [];
+  for (const resource of localResources) {
+    const clientId = resource.clientId
+      ? idMap.get(resource.clientId) ?? (isUuid(resource.clientId) ? resource.clientId : null)
+      : null;
+    const taskId = resource.taskId
+      ? idMap.get(resource.taskId) ?? (isUuid(resource.taskId) ? resource.taskId : null)
+      : null;
+    if (clientId && !knownClients.has(clientId)) continue;
+    if (taskId && !knownTasks.has(taskId) && !isUuid(taskId)) continue;
+    resourcesToInsert.push({
+      id: isUuid(resource.id) ? resource.id : createId(),
+      flavor_id: flavorId,
+      client_id: clientId,
+      task_id: taskId && (knownTasks.has(taskId) || isUuid(taskId)) ? taskId : null,
+      title: resource.title,
+      description: resource.description,
+      kind: resource.kind,
+      url: resource.url,
+      created_by: userId,
+      updated_at: new Date().toISOString(),
+    });
+  }
+  if (resourcesToInsert.length > 0) {
+    const { error } = await supabase
+      .from("resources")
+      .upsert(resourcesToInsert, { onConflict: "id" });
+    logError("subir recursos locales", error);
+  }
+
+  const messageKeys = new Set(
+    (serverMessagesRes.data ?? []).map(
+      (row) => `${row.author_id}|${row.channel_id}|${String(row.content || "").trim()}`
+    )
+  );
+  const messagesToInsert = [];
+  for (const message of localMessages) {
+    const channelId =
+      message.channelId === "general"
+        ? "general"
+        : idMap.get(message.channelId) ?? message.channelId;
+    const key = `${userId}|${channelId}|${message.content.trim()}`;
+    if (messageKeys.has(key)) continue;
+    messageKeys.add(key);
+    const linked = message.linkedTaskId
+      ? idMap.get(message.linkedTaskId) ?? message.linkedTaskId
+      : null;
+    messagesToInsert.push({
+      id: isUuid(message.id) ? message.id : createId(),
+      flavor_id: flavorId,
+      channel_id: channelId,
+      author_id: userId,
+      content: message.content,
+      linked_task_id: linked && isUuid(linked) ? linked : null,
+      is_meeting_invite: Boolean(message.isMeetingInvite),
+    });
+  }
+  if (messagesToInsert.length > 0) {
+    const { error } = await supabase
+      .from("team_messages")
+      .upsert(messagesToInsert, { onConflict: "id" });
+    logError("subir mensajes locales", error);
+  }
+
+  const notificationsToInsert = localNotifications
+    .filter((item) => profileIds.has(item.recipientId) && item.actorId === userId)
+    .map((item) => ({
+      id: isUuid(item.id) ? item.id : createId(),
+      flavor_id: flavorId,
+      recipient_id: item.recipientId,
+      actor_id: userId,
+      kind: item.kind,
+      title: item.title,
+      body: item.body,
+      link_href: item.href || "/",
+      read_at: item.read ? new Date().toISOString() : null,
+    }));
+  if (notificationsToInsert.length > 0) {
+    const { error } = await supabase
+      .from("notifications")
+      .upsert(notificationsToInsert, { onConflict: "id" });
+    logError("subir avisos locales", error);
+  }
+
+  if (localAudit.length > 0) {
+    const { error } = await supabase.from("audit_log").insert(
+      localAudit.slice(0, 80).map((entry) => ({
+        id: isUuid(entry.id) ? entry.id : createId(),
+        flavor_id: flavorId,
+        actor_name: entry.actorName,
+        section: entry.section,
+        action: entry.action,
+        target: entry.target,
+        detail: entry.detail,
+      }))
+    );
+    logError("subir historial local", error);
+  }
+
+  return true;
+}
+
+export async function saveClient(
+  supabase: SupabaseClient,
+  flavorId: string,
+  client: Client
+): Promise<void> {
+  if (!isUuid(client.id)) return;
+  const { error } = await supabase
+    .from("clients")
+    .upsert(clientPayload(flavorId, client), { onConflict: "id" });
+  logError("guardar cliente", error);
+}
+
+export async function saveTask(
+  supabase: SupabaseClient,
+  flavorId: string,
+  task: TaskItem
+): Promise<void> {
+  if (!isUuid(task.id) || !isUuid(task.clientId)) return;
+  const { error } = await supabase
+    .from("tasks")
+    .upsert(taskPayload(flavorId, task), { onConflict: "id" });
+  logError("guardar tarea", error);
+}
+
+export async function removeTask(supabase: SupabaseClient, taskId: string): Promise<void> {
+  if (!isUuid(taskId)) return;
+  const { error } = await supabase.from("tasks").delete().eq("id", taskId);
+  logError("eliminar tarea", error);
+}
+
+export async function saveResource(
+  supabase: SupabaseClient,
+  flavorId: string,
+  resource: ResourceItem,
+  userId: string
+): Promise<void> {
+  if (!isUuid(resource.id)) return;
+  const { error } = await supabase.from("resources").upsert(
+    {
+      id: resource.id,
+      flavor_id: flavorId,
+      client_id: isUuid(resource.clientId) ? resource.clientId : null,
+      task_id: isUuid(resource.taskId) ? resource.taskId : null,
+      title: resource.title,
+      description: resource.description,
+      kind: resource.kind,
+      url: resource.url,
+      created_by: userId,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "id" }
+  );
+  logError("guardar recurso", error);
+}
+
+export async function saveMessage(
+  supabase: SupabaseClient,
+  flavorId: string,
+  message: TeamMessage,
+  userId: string
+): Promise<void> {
+  if (!isUuid(message.id)) return;
+  const { error } = await supabase.from("team_messages").insert({
+    id: message.id,
+    flavor_id: flavorId,
+    channel_id: message.channelId || "general",
+    author_id: userId,
+    content: message.content,
+    linked_task_id: isUuid(message.linkedTaskId) ? message.linkedTaskId : null,
+    is_meeting_invite: Boolean(message.isMeetingInvite),
+  });
+  logError("enviar mensaje", error);
+}
+
+export async function saveNotification(
+  supabase: SupabaseClient,
+  flavorId: string,
+  item: NotificationItem,
+  actorId: string
+): Promise<void> {
+  if (!isUuid(item.id) || !isUuid(item.recipientId)) return;
+  const { error } = await supabase.from("notifications").insert({
+    id: item.id,
+    flavor_id: flavorId,
+    recipient_id: item.recipientId,
+    actor_id: actorId,
+    kind: item.kind,
+    title: item.title,
+    body: item.body,
+    link_href: item.href || "/",
+  });
+  logError("crear aviso", error);
+}
+
+export async function markNotificationReadRemote(
+  supabase: SupabaseClient,
+  id: string
+): Promise<void> {
+  if (!isUuid(id)) return;
+  const { error } = await supabase
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("id", id);
+  logError("marcar aviso", error);
+}
+
+export async function markAllNotificationsReadRemote(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<void> {
+  const { error } = await supabase
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("recipient_id", userId)
+    .is("read_at", null);
+  logError("marcar avisos", error);
+}
+
+export async function saveAudit(
+  supabase: SupabaseClient,
+  flavorId: string,
+  entry: AuditEntry
+): Promise<void> {
+  if (!isUuid(entry.id)) return;
+  const { error } = await supabase.from("audit_log").insert({
+    id: entry.id,
+    flavor_id: flavorId,
+    actor_name: entry.actorName,
+    section: entry.section,
+    action: entry.action,
+    target: entry.target,
+    detail: entry.detail,
+  });
+  logError("guardar historial", error);
+}
+
+export async function saveOwnProfile(
+  supabase: SupabaseClient,
+  userId: string,
+  patch: Record<string, string>
+): Promise<void> {
+  const { error } = await supabase.from("profiles").update(patch).eq("id", userId);
+  logError("actualizar perfil", error);
+}
+
+type ChangeEvent = "INSERT" | "UPDATE" | "DELETE";
+
+export interface WorkspaceHandlers {
+  onMember: (event: ChangeEvent, member: TeamMember | null, id: string) => void;
+  onClient: (event: ChangeEvent, client: Client | null, id: string) => void;
+  onTask: (event: ChangeEvent, task: TaskItem | null, id: string) => void;
+  onResource: (event: ChangeEvent, resource: ResourceItem | null, id: string) => void;
+  onMessage: (event: ChangeEvent, message: TeamMessage | null, id: string) => void;
+  onNotification: (event: ChangeEvent, item: NotificationItem | null, id: string) => void;
+  onAudit: (event: ChangeEvent, entry: AuditEntry | null, id: string) => void;
+}
+
+export function subscribeWorkspace(
+  supabase: SupabaseClient,
+  flavorId: string,
+  handlers: WorkspaceHandlers
+): () => void {
+  const channel = supabase.channel(`workspace:${flavorId}`);
+
+  const bind = <T>(
+    table: string,
+    map: (row: Record<string, unknown>) => T,
+    emit: (event: ChangeEvent, row: T | null, id: string) => void,
+    filterFlavor: boolean
+  ) => {
+    channel.on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table,
+        ...(filterFlavor ? { filter: `flavor_id=eq.${flavorId}` } : {}),
+      },
+      (payload) => {
+        const event = payload.eventType as ChangeEvent;
+        const source = (event === "DELETE" ? payload.old : payload.new) as Record<string, unknown>;
+        const id = String(source?.id || "");
+        if (!id) return;
+        if (event === "DELETE") {
+          emit(event, null, id);
+          return;
+        }
+        emit(event, map(source), id);
+      }
+    );
+  };
+
+  bind("profiles", mapMember, handlers.onMember, true);
+  bind("clients", mapClient, handlers.onClient, true);
+  bind("tasks", mapTask, handlers.onTask, true);
+  bind("resources", mapResource, handlers.onResource, true);
+  bind("team_messages", mapMessage, handlers.onMessage, true);
+  bind("notifications", mapNotification, handlers.onNotification, true);
+  bind("audit_log", mapAudit, handlers.onAudit, true);
+
+  channel.subscribe();
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
