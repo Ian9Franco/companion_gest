@@ -19,6 +19,7 @@ export const ENV_CONFIG = {
   supabaseAnonKey: (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").trim(),
   enableMockData: process.env.NEXT_PUBLIC_ENABLE_MOCK_DATA !== "false",
   activeFlavor: process.env.NEXT_PUBLIC_APP_FLAVOR ?? "palo-alto",
+  spotifyClientId: (process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID ?? "").trim(),
 } as const;
 
 export function isSupabaseConfigured(): boolean {

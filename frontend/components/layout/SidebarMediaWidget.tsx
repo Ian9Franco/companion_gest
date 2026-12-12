@@ -2,49 +2,111 @@
 
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Disc3, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { Disc3, LogOut, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { ENV_CONFIG } from "@/lib/supabase/config";
+import {
+  clearSpotifyTokens,
+  exchangeSpotifyCode,
+  fetchSpotifyPlayback,
+  getStoredSpotifyTokens,
+  sendSpotifyPlaybackCommand,
+  startSpotifyLogin,
+} from "@/lib/spotify/pkce";
 
 interface MediaState {
   active: boolean;
   title?: string;
   artist?: string;
-  source?: string;
+  albumArt?: string;
   playing?: boolean;
+  connectedSpotify?: boolean;
+  notice?: string;
 }
 
 /**
- * Controlador nativo de música (Spotify / YouTube / Sistema Operativo).
- * - Cuando la sidebar está colapsada, al hacer clic se expande solo el reproductor
- *   como popover flotante sin abrir toda la sidebar.
- * - El disco gira continuamente cuando hay música reproduciéndose.
+ * Controlador de música integrado en la Sidebar:
+ * - Si NEXT_PUBLIC_SPOTIFY_CLIENT_ID está configurado, conecta vía Spotify Web API (OAuth PKCE)
+ *   usando tu sesión abierta de Spotify (funciona en Vercel, Windows, Mac y móvil).
+ * - Como respaldo local en Windows, consulta /api/media-control.
  */
 export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
+  const spotifyClientId = ENV_CONFIG.spotifyClientId;
   const [media, setMedia] = useState<MediaState>({ active: false });
   const [miniOpen, setMiniOpen] = useState(false);
 
-  const fetchMedia = async () => {
+  const syncMedia = async () => {
+    if (spotifyClientId && getStoredSpotifyTokens()) {
+      const sp = await fetchSpotifyPlayback(spotifyClientId);
+      setMedia({
+        active: sp.active,
+        playing: sp.playing,
+        title: sp.title,
+        artist: sp.artist,
+        albumArt: sp.albumArt,
+        connectedSpotify: true,
+      });
+      return;
+    }
+
     try {
       const res = await fetch("/api/media-control");
       if (res.ok) {
         const data = (await res.json()) as MediaState;
-        setMedia(data);
+        setMedia({ ...data, connectedSpotify: false });
       }
     } catch {
-      // Silencioso si no hay sesión multimedia
+      // Silencioso en nube sin Spotify conectado
     }
   };
 
   useEffect(() => {
-    const t = setTimeout(fetchMedia, 300);
-    const interval = setInterval(fetchMedia, 6000);
+    const init = async () => {
+      if (typeof window !== "undefined" && spotifyClientId) {
+        const params = new URLSearchParams(window.location.search);
+        const code = params.get("code");
+        if (code) {
+          await exchangeSpotifyCode(spotifyClientId, code);
+          window.history.replaceState({}, "", window.location.pathname);
+        }
+      }
+      await syncMedia();
+    };
+
+    const t = setTimeout(init, 250);
+    const interval = setInterval(syncMedia, 5000);
     return () => {
       clearTimeout(t);
       clearInterval(interval);
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spotifyClientId]);
 
   const sendAction = async (action: "playpause" | "next" | "prev") => {
+    if (spotifyClientId && getStoredSpotifyTokens()) {
+      const spCmd =
+        action === "playpause"
+          ? media.playing
+            ? "pause"
+            : "play"
+          : action === "next"
+          ? "next"
+          : "previous";
+
+      if (action === "playpause") {
+        setMedia((m) => ({ ...m, playing: !m.playing }));
+      }
+      const res = await sendSpotifyPlaybackCommand(spotifyClientId, spCmd);
+      if (res.premiumRequired) {
+        setMedia((m) => ({
+          ...m,
+          notice: "Control remoto requiere Spotify Premium",
+        }));
+      }
+      setTimeout(syncMedia, 400);
+      return;
+    }
+
     if (action === "playpause") {
       setMedia((m) => ({ ...m, playing: !m.playing }));
     }
@@ -54,9 +116,9 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
-      setTimeout(fetchMedia, 350);
+      setTimeout(syncMedia, 350);
     } catch {
-      // Ignorar errores de control
+      // Ignorar
     }
   };
 
@@ -77,51 +139,84 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
   const playerControls = (
     <div className="space-y-2">
       <div className="flex items-center gap-2 min-w-0">
-        <span className="w-7 h-7 rounded-lg bg-[#22C55E]/20 text-[#16A34A] flex items-center justify-center shrink-0">
-          {spinningDisc}
-        </span>
+        {media.albumArt ? (
+          <img
+            src={media.albumArt}
+            alt={media.title ?? "Album"}
+            className="w-8 h-8 rounded-lg object-cover shrink-0"
+          />
+        ) : (
+          <span className="w-7 h-7 rounded-lg bg-[#22C55E]/20 text-[#16A34A] flex items-center justify-center shrink-0">
+            {spinningDisc}
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-bold text-[var(--text-sidebar)] truncate">
-            {media.active && media.title ? media.title : "Spotify / YouTube"}
+            {media.active && media.title ? media.title : "Spotify / Música"}
           </p>
           <p className="text-[10px] text-[var(--text-sidebar-muted)] truncate">
-            {media.active && media.artist
+            {media.notice
+              ? media.notice
+              : media.active && media.artist
               ? media.artist
               : "Sin reproducción activa"}
           </p>
         </div>
+        {media.connectedSpotify && (
+          <button
+            type="button"
+            onClick={() => {
+              clearSpotifyTokens();
+              setMedia({ active: false, connectedSpotify: false });
+            }}
+            title="Desconectar Spotify"
+            className="text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] cursor-pointer shrink-0"
+          >
+            <LogOut className="w-3 h-3" />
+          </button>
+        )}
       </div>
 
-      <div className="flex items-center justify-between gap-1">
+      {spotifyClientId && !media.connectedSpotify ? (
         <button
           type="button"
-          onClick={() => sendAction("prev")}
-          title="Anterior"
-          className="flex-1 h-7 rounded-lg bg-black/10 hover:bg-black/20 flex items-center justify-center text-[var(--text-sidebar)] cursor-pointer"
+          onClick={() => startSpotifyLogin(spotifyClientId)}
+          className="w-full rounded-lg bg-[#1DB954] text-black py-1.5 text-[11px] font-bold hover:opacity-90 cursor-pointer"
         >
-          <SkipBack className="w-3 h-3" />
+          Conectar Spotify
         </button>
-        <button
-          type="button"
-          onClick={() => sendAction("playpause")}
-          title={media.playing ? "Pausar" : "Reproducir"}
-          className="flex-1 h-7 rounded-lg bg-[var(--bg-sidebar-active)] text-[var(--text-sidebar-active)] hover:opacity-90 flex items-center justify-center cursor-pointer"
-        >
-          {media.playing ? (
-            <Pause className="w-3.5 h-3.5" />
-          ) : (
-            <Play className="w-3.5 h-3.5" />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={() => sendAction("next")}
-          title="Siguiente"
-          className="flex-1 h-7 rounded-lg bg-black/10 hover:bg-black/20 flex items-center justify-center text-[var(--text-sidebar)] cursor-pointer"
-        >
-          <SkipForward className="w-3 h-3" />
-        </button>
-      </div>
+      ) : (
+        <div className="flex items-center justify-between gap-1">
+          <button
+            type="button"
+            onClick={() => sendAction("prev")}
+            title="Anterior"
+            className="flex-1 h-7 rounded-lg bg-black/10 hover:bg-black/20 flex items-center justify-center text-[var(--text-sidebar)] cursor-pointer"
+          >
+            <SkipBack className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => sendAction("playpause")}
+            title={media.playing ? "Pausar" : "Reproducir"}
+            className="flex-1 h-7 rounded-lg bg-[var(--bg-sidebar-active)] text-[var(--text-sidebar-active)] hover:opacity-90 flex items-center justify-center cursor-pointer"
+          >
+            {media.playing ? (
+              <Pause className="w-3.5 h-3.5" />
+            ) : (
+              <Play className="w-3.5 h-3.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => sendAction("next")}
+            title="Siguiente"
+            className="flex-1 h-7 rounded-lg bg-black/10 hover:bg-black/20 flex items-center justify-center text-[var(--text-sidebar)] cursor-pointer"
+          >
+            <SkipForward className="w-3 h-3" />
+          </button>
+        </div>
+      )}
     </div>
   );
 
@@ -134,7 +229,7 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
           title={
             media.active
               ? `${media.title} — ${media.artist}`
-              : "Control multimedia (Spotify / YouTube)"
+              : "Control multimedia (Spotify)"
           }
           className="w-9 h-9 rounded-xl bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[#22C55E] cursor-pointer"
         >
@@ -148,7 +243,7 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={{ opacity: 0, x: -6, scale: 0.96 }}
               transition={MOTION_SPRINGS.snappy}
-              className="fixed left-24 bottom-24 z-50 w-52 rounded-2xl bg-[var(--bg-sidebar-island)] border border-black/15 p-3 shadow-2xl"
+              className="fixed left-24 bottom-24 z-50 w-56 rounded-2xl bg-[var(--bg-sidebar-island)] border border-black/15 p-3 shadow-2xl"
             >
               {playerControls}
             </motion.div>
