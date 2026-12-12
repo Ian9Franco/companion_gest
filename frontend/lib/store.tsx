@@ -258,10 +258,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           );
         }
 
-        const { data: profiles } = await supabase
+        const { data: profiles, error: profilesError } = await supabase
           .from("profiles")
           .select("*")
           .eq("flavor_id", activeFlavorKey);
+
+        if (profilesError) {
+          console.warn("[Supabase profiles]", profilesError.message);
+        }
 
         if (Array.isArray(profiles) && profiles.length > 0) {
           const mapped: TeamMember[] = profiles.map((p) => ({
@@ -278,11 +282,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setMembers(mapped);
         }
 
-        const { data: snap } = await supabase
+        const { data: snap, error: snapError } = await supabase
           .from("workspace_snapshots")
           .select("*")
           .eq("flavor_id", activeFlavorKey)
           .maybeSingle();
+
+        if (snapError) {
+          console.warn("[Supabase workspace_snapshots]", snapError.message);
+        }
 
         if (snap) {
           skipRemotePushRef.current = true;
@@ -291,6 +299,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (Array.isArray(snap.resources)) setResources(snap.resources as ResourceItem[]);
           if (Array.isArray(snap.messages)) setMessages(snap.messages as TeamMessage[]);
           if (Array.isArray(snap.audit_log)) setAuditLog(snap.audit_log as AuditEntry[]);
+        } else if (user && !snapError) {
+          // Primera vez: subir estado local actual a workspace_snapshots
+          await supabase.from("workspace_snapshots").upsert({
+            flavor_id: activeFlavorKey,
+            clients,
+            tasks,
+            resources,
+            messages,
+            audit_log: auditLog,
+            updated_at: new Date().toISOString(),
+          });
         }
         remoteReadyRef.current = true;
       } catch {
