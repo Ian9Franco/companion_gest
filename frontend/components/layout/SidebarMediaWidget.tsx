@@ -222,23 +222,39 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
             </div>
           </form>
         ) : (
-          <button
-            type="button"
-            onClick={() => {
-              if (spotifyClientId) {
-                startSpotifyLogin(spotifyClientId);
-              } else {
-                setAskClientId(true);
-                setMedia((m) => ({
-                  ...m,
-                  notice: "Requiere Client ID de App Spotify",
-                }));
-              }
-            }}
-            className="w-full rounded-lg bg-[#1DB954] text-black py-1.5 text-[11px] font-bold hover:opacity-90 cursor-pointer"
-          >
-            Conectar Spotify
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                if (spotifyClientId) {
+                  startSpotifyLogin(spotifyClientId);
+                } else {
+                  setAskClientId(true);
+                  setMedia((m) => ({
+                    ...m,
+                    notice: "Requiere Client ID de App Spotify",
+                  }));
+                }
+              }}
+              className="flex-1 rounded-lg bg-[#1DB954] text-black py-1.5 text-[11px] font-bold hover:opacity-90 cursor-pointer"
+            >
+              Conectar Spotify
+            </button>
+            {customClientId && !ENV_CONFIG.spotifyClientId && (
+              <button
+                type="button"
+                title="Cambiar Client ID"
+                onClick={() => {
+                  localStorage.removeItem("companion_spotify_client_id");
+                  setCustomClientId("");
+                  setAskClientId(true);
+                }}
+                className="rounded-lg bg-white/10 px-2 py-1.5 text-[10px] text-[var(--text-sidebar)] hover:bg-white/20 cursor-pointer"
+              >
+                ID
+              </button>
+            )}
+          </div>
         )
       ) : (
         <div className="flex items-center justify-between gap-1">
