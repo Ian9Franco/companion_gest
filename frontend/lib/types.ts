@@ -66,6 +66,8 @@ export interface TeamMember {
   role: string;
   icon: ProfileIconId;
   color: string;
+  /** Imagen de perfil comprimida (WebP 128x128) compartida en Supabase */
+  avatarUrl?: string;
   status: "online" | "focus" | "meeting";
   anydeskId?: string;
 }

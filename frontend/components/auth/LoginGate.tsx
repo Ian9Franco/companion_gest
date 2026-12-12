@@ -2,9 +2,9 @@
 
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, UserPlus } from "lucide-react";
+import { ArrowRight, Camera, RefreshCw, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { ACTIVE_FLAVOR } from "@/lib/flavors";
+import { FLAVORS } from "@/lib/flavors";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import {
@@ -13,13 +13,25 @@ import {
   ProfileAvatar,
   ProfileIconId,
 } from "@/components/ui/ProfileIcon";
+import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 
 /**
- * Pantalla de acceso conectada a Supabase Auth (cuando hay variables de entorno)
- * o modo local/demo cuando no están configuradas.
+ * Pantalla de acceso:
+ * 1) Si no hay flavor guardado en caché, permite elegir el flavor (ej. Palo Alto).
+ * 2) Al elegir, queda cacheado junto con la sesión. Al cerrar sesión permite cambiar de flavor.
+ * 3) Permite elegir 4 iconos únicos o subir/encuadrar una foto comprimida en WebP.
  */
 export function LoginGate() {
-  const { members, loginAs, loginWithEmail, registerMember } = useAppStore();
+  const {
+    selectedFlavorId,
+    activeFlavor,
+    selectFlavor,
+    clearFlavor,
+    members,
+    loginAs,
+    loginWithEmail,
+    registerMember,
+  } = useAppStore();
   const hasSupabase = isSupabaseConfigured();
 
   const [mode, setMode] = useState<"pick" | "register">(
@@ -35,9 +47,80 @@ export function LoginGate() {
     PROFILE_ICONS.find((i) => !takenIcons.includes(i.id))?.id ?? "sparkles";
   const [icon, setIcon] = useState<ProfileIconId>(firstFreeIcon);
   const [color, setColor] = useState<string>(PROFILE_COLORS[0]);
+  const [avatarUrl, setAvatarUrl] = useState<string>("");
+  const [avatarEditorOpen, setAvatarEditorOpen] = useState(false);
+
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Paso 1: Elegir Flavor en la primera visita (o al cerrar sesión y pedir cambio)
+  if (!selectedFlavorId) {
+    return (
+      <div className="min-h-screen bg-[#EFE8D2] flex items-center justify-center p-4">
+        <motion.div
+          initial={{ opacity: 0, y: 14, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={MOTION_SPRINGS.gentle}
+          className="w-full max-w-xl rounded-[28px] bg-white border border-[#E6E2D8] p-6 md:p-8 shadow-2xl space-y-6"
+        >
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-[#9A968E]">
+              companion · selección de espacio
+            </span>
+            <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413] mt-1">
+              ¿Con qué flavor vas a ingresar?
+            </h1>
+            <p className="text-xs text-[#5C5A55] mt-1">
+              Tu elección queda guardada en este navegador para no volver a pedirla.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {Object.values(FLAVORS).map((fl) => (
+              <button
+                key={fl.id}
+                type="button"
+                onClick={() => selectFlavor(fl.id)}
+                className="group text-left rounded-2xl border border-[#E6E2D8] hover:border-[#4A1426] p-4 transition-all cursor-pointer bg-[#FAF8F3]/60 hover:bg-white space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <img
+                    src={fl.logoLightBg}
+                    alt={fl.agencyName}
+                    className="h-10 w-auto rounded-xl object-contain"
+                  />
+                  <ArrowRight className="w-4 h-4 text-[#9A968E] group-hover:text-[#4A1426] transition-colors" />
+                </div>
+                <div>
+                  <h2 className="font-editorial text-lg font-bold text-[#141413]">
+                    {fl.agencyName}
+                  </h2>
+                  <p className="text-[11px] text-[#5C5A55]">{fl.tagline}</p>
+                </div>
+                <div className="flex items-center gap-1.5 pt-1">
+                  {[
+                    fl.colors.primary,
+                    fl.colors.secondary,
+                    fl.colors.olive,
+                    fl.colors.cream,
+                    fl.colors.dustyRose,
+                  ].map((hex) => (
+                    <span
+                      key={hex}
+                      title={hex}
+                      className="w-4 h-4 rounded-full border border-black/10"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </div>
+              </button>
+            ))}
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,6 +147,7 @@ export function LoginGate() {
       role,
       icon,
       color,
+      avatarUrl: avatarUrl || undefined,
       anydeskId,
     });
     setLoading(false);
@@ -75,32 +159,42 @@ export function LoginGate() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F3] flex items-center justify-center p-4">
+    <div
+      className="min-h-screen flex items-center justify-center p-4"
+      style={{ backgroundColor: activeFlavor.colors.cream }}
+    >
       <motion.div
         initial={{ opacity: 0, y: 14, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={MOTION_SPRINGS.gentle}
-        className="w-full max-w-lg rounded-[28px] bg-white border border-[#E6E2D8] p-6 md:p-8 shadow-[var(--shadow-float)] space-y-6"
+        className="w-full max-w-lg rounded-[28px] bg-white border border-[#E6E2D8] p-6 md:p-8 shadow-2xl space-y-5"
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
-              src={ACTIVE_FLAVOR.logoLightBg}
-              alt={ACTIVE_FLAVOR.agencyName}
+              src={activeFlavor.logoLightBg}
+              alt={activeFlavor.agencyName}
               className="h-11 w-auto rounded-xl object-contain"
             />
             <div>
               <span className="text-[10px] font-bold uppercase tracking-widest text-[#9A968E]">
-                {ACTIVE_FLAVOR.baseProduct} · flavor
+                {activeFlavor.baseProduct} · flavor
               </span>
               <h1 className="font-editorial text-2xl font-bold text-[#141413] leading-none">
-                {ACTIVE_FLAVOR.agencyName}
+                {activeFlavor.agencyName}
               </h1>
             </div>
           </div>
-          <span className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1 text-[11px] font-semibold text-[#5C5A55]">
-            {hasSupabase ? "Supabase Auth" : "Modo Local"}
-          </span>
+
+          <button
+            type="button"
+            onClick={clearFlavor}
+            title="Cambiar de flavor"
+            className="inline-flex items-center gap-1 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] hover:border-[#4A1426] px-2.5 py-1.5 text-[11px] font-bold text-[#5C5A55] cursor-pointer"
+          >
+            <RefreshCw className="w-3 h-3" />
+            <span>Cambiar flavor</span>
+          </button>
         </div>
 
         {/* Selector de modo */}
@@ -113,8 +207,13 @@ export function LoginGate() {
                 setError("");
                 setNotice("");
               }}
+              style={
+                mode === "pick"
+                  ? { backgroundColor: activeFlavor.colors.primary }
+                  : undefined
+              }
               className={`flex-1 rounded-lg py-2 text-xs font-bold cursor-pointer transition-colors ${
-                mode === "pick" ? "bg-[#141413] text-white" : "text-[#5C5A55]"
+                mode === "pick" ? "text-white" : "text-[#5C5A55]"
               }`}
             >
               {hasSupabase ? "Iniciar sesión" : "Ingresar con mi perfil"}
@@ -127,8 +226,13 @@ export function LoginGate() {
               setError("");
               setNotice("");
             }}
+            style={
+              mode === "register"
+                ? { backgroundColor: activeFlavor.colors.primary }
+                : undefined
+            }
             className={`flex-1 rounded-lg py-2 text-xs font-bold cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
-              mode === "register" ? "bg-[#141413] text-white" : "text-[#5C5A55]"
+              mode === "register" ? "text-white" : "text-[#5C5A55]"
             }`}
           >
             <UserPlus className="w-3.5 h-3.5" />
@@ -149,7 +253,7 @@ export function LoginGate() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="ian@paloalto.agencia"
-                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2.5 text-xs focus:outline-none focus:border-[#141413]"
+                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2.5 text-xs focus:outline-none focus:border-[#4A1426]"
                 />
               </div>
               <div>
@@ -162,7 +266,7 @@ export function LoginGate() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2.5 text-xs focus:outline-none focus:border-[#141413]"
+                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2.5 text-xs focus:outline-none focus:border-[#4A1426]"
                 />
               </div>
 
@@ -173,26 +277,29 @@ export function LoginGate() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-xl bg-[#141413] text-white py-2.5 text-xs font-bold hover:bg-[#2A2A28] disabled:opacity-50 cursor-pointer"
+                style={{ backgroundColor: activeFlavor.colors.primary }}
+                className="w-full rounded-xl text-white py-2.5 text-xs font-bold hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
                 {loading ? "Ingresando..." : "Ingresar"}
               </button>
             </form>
           ) : (
             <div className="space-y-2.5">
-              <p className="text-xs text-[#5C5A55]">
-                Elige tu usuario del equipo para ver tus tareas, asignaciones y notificaciones:
-              </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {members.map((m) => (
                   <button
                     key={m.id}
                     type="button"
                     onClick={() => loginAs(m.id)}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6E2D8] hover:border-[#141413] bg-[#FAF8F3]/60 hover:bg-[#FAF8F3] p-3 text-left transition-colors cursor-pointer"
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6E2D8] hover:border-[#4A1426] bg-[#FAF8F3]/60 hover:bg-[#FAF8F3] p-3 text-left transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <ProfileAvatar icon={m.icon} color={m.color} size="md" />
+                      <ProfileAvatar
+                        icon={m.icon}
+                        color={m.color}
+                        avatarUrl={m.avatarUrl}
+                        size="md"
+                      />
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-[#141413] truncate">
                           {m.name}
@@ -210,6 +317,23 @@ export function LoginGate() {
           )
         ) : (
           <form onSubmit={handleRegister} className="space-y-3.5">
+            <div className="flex items-center gap-3">
+              <ProfileAvatar
+                icon={icon}
+                color={color}
+                avatarUrl={avatarUrl || undefined}
+                size="lg"
+              />
+              <button
+                type="button"
+                onClick={() => setAvatarEditorOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E2D8] hover:border-[#4A1426] bg-[#FAF8F3] px-3 py-2 text-xs font-bold text-[#141413] cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>{avatarUrl ? "Cambiar / acomodar foto" : "Subir foto personalizada"}</span>
+              </button>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
@@ -221,18 +345,18 @@ export function LoginGate() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ej. Ian"
-                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
+                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#4A1426]"
                 />
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
-                  Rol en {ACTIVE_FLAVOR.agencyName}
+                  Rol en {activeFlavor.agencyName}
                 </label>
                 <input
                   type="text"
                   value={role}
                   onChange={(e) => setRole(e.target.value)}
-                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
+                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#4A1426]"
                 />
               </div>
             </div>
@@ -248,7 +372,7 @@ export function LoginGate() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="nombre@paloalto.agencia"
-                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
+                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#4A1426]"
                 />
               </div>
               {hasSupabase ? (
@@ -263,7 +387,7 @@ export function LoginGate() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
+                    className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#4A1426]"
                   />
                 </div>
               ) : (
@@ -276,16 +400,15 @@ export function LoginGate() {
                     value={anydeskId}
                     onChange={(e) => setAnydeskId(e.target.value)}
                     placeholder="Ej. 842 190 311"
-                    className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#141413]"
+                    className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#4A1426]"
                   />
                 </div>
               )}
             </div>
 
-            {/* Selector de los 4 iconos únicos */}
             <div>
               <label className="block text-[11px] font-bold text-[#5C5A55] mb-1.5">
-                Icono de perfil (único por integrante · 4 disponibles)
+                Icono de respaldo (único por integrante · 4 disponibles)
               </label>
               <div className="grid grid-cols-4 gap-2">
                 {PROFILE_ICONS.map(({ id, label, Icon }) => {
@@ -297,12 +420,12 @@ export function LoginGate() {
                       type="button"
                       disabled={taken}
                       onClick={() => setIcon(id)}
-                      className={`rounded-2xl py-2.5 px-2 border flex flex-col items-center gap-1 text-[11px] font-semibold transition-all ${
+                      className={`rounded-2xl py-2 px-2 border flex flex-col items-center gap-1 text-[11px] font-semibold transition-all ${
                         taken
                           ? "opacity-40 cursor-not-allowed bg-[#F2EFE9] border-[#E6E2D8]"
                           : selected
-                          ? "border-[#141413] bg-[#FAF8F3] ring-1 ring-[#141413] cursor-pointer"
-                          : "border-[#E6E2D8] bg-white hover:border-[#141413] cursor-pointer"
+                          ? "border-[#4A1426] bg-[#FAF8F3] ring-1 ring-[#4A1426] cursor-pointer"
+                          : "border-[#E6E2D8] bg-white hover:border-[#4A1426] cursor-pointer"
                       }`}
                     >
                       <Icon className="w-4 h-4" />
@@ -324,7 +447,7 @@ export function LoginGate() {
                     type="button"
                     onClick={() => setColor(c)}
                     className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform ${
-                      color === c ? "border-[#141413] scale-110" : "border-white"
+                      color === c ? "border-[#4A1426] scale-110" : "border-white"
                     }`}
                     style={{ backgroundColor: c }}
                   />
@@ -343,18 +466,22 @@ export function LoginGate() {
 
             <button
               type="submit"
-              disabled={loading || takenIcons.length >= 4}
-              className="w-full rounded-xl bg-[#141413] text-white py-2.5 text-xs font-bold hover:bg-[#2A2A28] disabled:opacity-40 cursor-pointer"
+              disabled={loading || (takenIcons.length >= 4 && !avatarUrl)}
+              style={{ backgroundColor: activeFlavor.colors.primary }}
+              className="w-full rounded-xl text-white py-2.5 text-xs font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer"
             >
-              {takenIcons.length >= 4
-                ? "Los 4 iconos iniciales ya están asignados"
-                : loading
-                ? "Creando cuenta..."
-                : "Crear perfil y entrar"}
+              {loading ? "Creando cuenta..." : "Crear perfil y entrar"}
             </button>
           </form>
         )}
       </motion.div>
+
+      <AvatarEditorModal
+        open={avatarEditorOpen}
+        initialUrl={avatarUrl || undefined}
+        onClose={() => setAvatarEditorOpen(false)}
+        onSave={(compressed) => setAvatarUrl(compressed)}
+      />
     </div>
   );
 }

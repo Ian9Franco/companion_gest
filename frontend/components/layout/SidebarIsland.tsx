@@ -18,8 +18,8 @@ import {
 } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { APP_VERSION, useAppStore } from "@/lib/store";
-import { ACTIVE_FLAVOR } from "@/lib/flavors";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
 
 const NAV_ITEMS = [
@@ -38,16 +38,40 @@ const NAV_ITEMS = [
 export function SidebarIsland() {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(true);
-  const { isOffline, pendingMutations, currentUser, resolvedTheme, logout } =
-    useAppStore();
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const {
+    activeFlavor,
+    isOffline,
+    pendingMutations,
+    currentUser,
+    resolvedTheme,
+    updateOwnAvatar,
+    logout,
+  } = useAppStore();
 
   const isNight = resolvedTheme === "night";
+  const isPaloAlto = activeFlavor.id === "palo-alto";
+
+  // Colorimetría oficial Palo Alto (#4A1426 bordó ciruela / #EFE8D2 crema / #D9A7A8 rosa empolvado)
+  const sidebarStyle =
+    !isNight && isPaloAlto
+      ? ({
+          "--bg-sidebar-island": "#4A1426",
+          "--bg-sidebar-hover": "#6B1F42",
+          "--bg-sidebar-card": "#6B1F42",
+          "--text-sidebar": "#EFE8D2",
+          "--text-sidebar-muted": "#D9A7A8",
+          "--bg-sidebar-active": "#EFE8D2",
+          "--text-sidebar-active": "#4A1426",
+        } as React.CSSProperties)
+      : undefined;
 
   return (
     <>
       <motion.aside
         animate={{ width: expanded ? 220 : 76 }}
         transition={MOTION_SPRINGS.gentle}
+        style={sidebarStyle}
         className="hidden lg:flex flex-col justify-between shrink-0 lg:h-full lg:overflow-y-auto lg:overflow-x-hidden bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] p-3.5 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative transition-colors"
       >
         <div>
@@ -62,9 +86,9 @@ export function SidebarIsland() {
             <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
               <img
                 src={
-                  isNight ? ACTIVE_FLAVOR.logoLightBg : ACTIVE_FLAVOR.logoDarkBg
+                  isNight ? activeFlavor.logoLightBg : activeFlavor.logoDarkBg
                 }
-                alt={ACTIVE_FLAVOR.agencyName}
+                alt={activeFlavor.agencyName}
                 className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
               />
               {expanded && (
@@ -74,10 +98,10 @@ export function SidebarIsland() {
                   className="leading-tight whitespace-nowrap"
                 >
                   <span className="font-editorial text-lg font-bold tracking-tight block text-[var(--text-sidebar)]">
-                    {ACTIVE_FLAVOR.agencyName}
+                    {activeFlavor.agencyName}
                   </span>
                   <span className="text-[9px] uppercase tracking-widest text-[var(--text-sidebar-muted)] font-semibold">
-                    by {ACTIVE_FLAVOR.baseProduct}
+                    by {activeFlavor.baseProduct}
                   </span>
                 </motion.div>
               )}
@@ -179,10 +203,16 @@ export function SidebarIsland() {
                 expanded ? "" : "justify-center"
               }`}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setAvatarModalOpen(true)}
+                title="Cambiar / acomodar foto de perfil"
+                className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer hover:opacity-85"
+              >
                 <ProfileAvatar
                   icon={currentUser.icon}
                   color={currentUser.color}
+                  avatarUrl={currentUser.avatarUrl}
                   name={currentUser.name}
                   size="sm"
                 />
@@ -196,13 +226,13 @@ export function SidebarIsland() {
                     </p>
                   </div>
                 )}
-              </div>
+              </button>
 
               {expanded && (
                 <button
                   type="button"
                   onClick={logout}
-                  title="Cambiar de usuario / Cerrar sesión"
+                  title="Cerrar sesión / Cambiar flavor"
                   className="w-7 h-7 rounded-full hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] cursor-pointer shrink-0"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -218,7 +248,7 @@ export function SidebarIsland() {
           >
             {expanded && (
               <span className="font-mono tracking-tight">
-                {APP_VERSION} · {ACTIVE_FLAVOR.baseProduct}
+                {APP_VERSION} · {activeFlavor.baseProduct}
               </span>
             )}
             <a
@@ -262,6 +292,14 @@ export function SidebarIsland() {
           );
         })}
       </nav>
+      <AvatarEditorModal
+        open={avatarModalOpen}
+        initialUrl={currentUser?.avatarUrl}
+        onClose={() => setAvatarModalOpen(false)}
+        onSave={(compressed) => {
+          updateOwnAvatar(compressed);
+        }}
+      />
     </>
   );
 }

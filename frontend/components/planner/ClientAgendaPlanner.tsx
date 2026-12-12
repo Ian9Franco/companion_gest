@@ -316,6 +316,7 @@ export function ClientAgendaPlanner({
                             <ProfileAvatar
                               icon={creator.icon}
                               color={creator.color}
+                              avatarUrl={creator.avatarUrl}
                               size="xs"
                             />
                           )}

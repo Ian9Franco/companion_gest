@@ -209,6 +209,7 @@ export function MasterDetailList({
                           <ProfileAvatar
                             icon={m.icon}
                             color={m.color}
+                            avatarUrl={m.avatarUrl}
                             size="xs"
                           />
                           <span>{m.name}</span>

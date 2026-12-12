@@ -17,17 +17,18 @@ export const PROFILE_ICONS: {
 ];
 
 export const PROFILE_COLORS = [
-  "#F6C8E4", // Rosa editorial
-  "#FCE694", // Ámbar manteca
-  "#B3C48A", // Salvia
+  "#D9A7A8", // Rosa empolvado Palo Alto
+  "#EFE8D2", // Crema Palo Alto
+  "#A09C3E", // Oliva Palo Alto
   "#C3D7F7", // Lavanda cielo
   "#FAD4C0", // Melocotón
-  "#E5DEFF", // Violeta suave
+  "#6B1F42", // Vino violáceo
 ];
 
 interface ProfileAvatarProps {
   icon: ProfileIconId;
   color: string;
+  avatarUrl?: string;
   name?: string;
   size?: "xs" | "sm" | "md" | "lg";
 }
@@ -40,17 +41,30 @@ const SIZE_MAP = {
 };
 
 /**
- * Avatar de usuario basado en su icono único elegido (4 disponibles) y color personal.
+ * Avatar de usuario: muestra la foto personalizada comprimida si existe,
+ * o su icono único elegido y color personal.
  */
 export function ProfileAvatar({
   icon,
   color,
+  avatarUrl,
   name,
   size = "sm",
 }: ProfileAvatarProps) {
   const entry = PROFILE_ICONS.find((i) => i.id === icon) ?? PROFILE_ICONS[0];
   const Icon = entry.Icon;
   const dims = SIZE_MAP[size];
+
+  if (avatarUrl) {
+    return (
+      <img
+        src={avatarUrl}
+        alt={name ?? "Avatar"}
+        title={name}
+        className={`${dims.box} rounded-full border-2 border-white object-cover shadow-xs shrink-0`}
+      />
+    );
+  }
 
   return (
     <span

@@ -24,7 +24,7 @@ import {
 import { ProfileIconId } from "@/components/ui/ProfileIcon";
 import { ENV_CONFIG } from "./supabase/config";
 import { getSupabaseClient } from "./supabase/client";
-import { ACTIVE_FLAVOR } from "./flavors";
+import { AgencyFlavor, getFlavorById } from "./flavors";
 
 export type SearchScope = "all" | "clients" | "tasks" | "resources" | "messages";
 export type TimeTheme = "morning" | "afternoon" | "night";
@@ -40,6 +40,8 @@ function detectTimeTheme(): TimeTheme {
 }
 
 interface AppState {
+  selectedFlavorId: string | null;
+  activeFlavor: AgencyFlavor;
   members: TeamMember[];
   currentUserId: string | null;
   currentUser: TeamMember | null;
@@ -62,6 +64,8 @@ interface AppState {
 }
 
 interface AppContextValue extends AppState {
+  selectFlavor: (flavorId: string) => void;
+  clearFlavor: () => void;
   loginAs: (memberId: string) => void;
   loginWithEmail: (
     email: string,
@@ -74,9 +78,11 @@ interface AppContextValue extends AppState {
     role: string;
     icon: ProfileIconId;
     color: string;
+    avatarUrl?: string;
     anydeskId?: string;
   }) => Promise<{ ok: boolean; error?: string; notice?: string }>;
   updateOwnProfile: (icon: ProfileIconId, color: string) => { ok: boolean; error?: string };
+  updateOwnAvatar: (avatarUrl: string) => Promise<void>;
   updateAnydeskId: (anydeskId: string) => void;
   notifyIncomingEmail: (fromName: string, subject: string) => void;
   logout: () => void;
@@ -112,11 +118,15 @@ interface AppContextValue extends AppState {
 }
 
 const STORAGE_KEY = "companion_palo_alto_v2";
+const FLAVOR_STORAGE_KEY = "companion_selected_flavor_v1";
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const useMocks = ENV_CONFIG.enableMockData;
 
+  const [selectedFlavorId, setSelectedFlavorId] = useState<string | null>(
+    useMocks ? ENV_CONFIG.activeFlavor : null
+  );
   const [members, setMembers] = useState<TeamMember[]>(
     useMocks ? SEED_MEMBERS : []
   );
@@ -190,6 +200,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         } else {
           setPushPermission("unsupported");
         }
+        const savedFlavor = localStorage.getItem(FLAVOR_STORAGE_KEY);
+        if (savedFlavor) {
+          setSelectedFlavorId(savedFlavor);
+        }
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
@@ -223,10 +237,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setCurrentUserId(user.id);
         }
 
+        const activeFlavorKey =
+          localStorage.getItem(FLAVOR_STORAGE_KEY) ?? ENV_CONFIG.activeFlavor;
+
         const { data: profiles } = await supabase
           .from("profiles")
           .select("*")
-          .eq("flavor_id", ENV_CONFIG.activeFlavor);
+          .eq("flavor_id", activeFlavorKey);
 
         if (Array.isArray(profiles) && profiles.length > 0) {
           const mapped: TeamMember[] = profiles.map((p) => ({
@@ -235,7 +252,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             email: p.email || "",
             role: p.role || "Colaborador",
             icon: (p.profile_icon as ProfileIconId) || "sparkles",
-            color: p.profile_color || "#F6C8E4",
+            color: p.profile_color || "#D9A7A8",
+            avatarUrl: p.avatar_url || undefined,
             status: (p.status as TeamMember["status"]) || "online",
             anydeskId: p.anydesk_id || undefined,
           }));
@@ -300,6 +318,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [themePreference]);
 
+  const activeFlavor = getFlavorById(selectedFlavorId);
+
+  const selectFlavor = (flavorId: string) => {
+    setSelectedFlavorId(flavorId);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(FLAVOR_STORAGE_KEY, flavorId);
+    }
+  };
+
+  const clearFlavor = () => {
+    setSelectedFlavorId(null);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem(FLAVOR_STORAGE_KEY);
+    }
+  };
+
   const currentUser = members.find((m) => m.id === currentUserId) ?? null;
 
   const fireBrowserNotification = (title: string, body: string) => {
@@ -309,7 +343,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       Notification.permission === "granted"
     ) {
       try {
-        new Notification(title, { body, icon: ACTIVE_FLAVOR.logoDarkBg });
+        new Notification(title, { body, icon: activeFlavor.logoDarkBg });
       } catch {
         // Algunos entornos móviles requieren ServiceWorkerRegistration.showNotification
       }
@@ -418,6 +452,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     role: string;
     icon: ProfileIconId;
     color: string;
+    avatarUrl?: string;
     anydeskId?: string;
   }): Promise<{ ok: boolean; error?: string; notice?: string }> => {
     const iconTaken = members.some((m) => m.icon === input.icon);
@@ -428,6 +463,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
+    const flavorKey = selectedFlavorId ?? ENV_CONFIG.activeFlavor;
     const supabase = getSupabaseClient();
     if (supabase) {
       if (!input.password || input.password.length < 6) {
@@ -447,8 +483,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             role: input.role.trim() || "Colaborador",
             profile_icon: input.icon,
             profile_color: input.color,
+            avatar_url: input.avatarUrl || "",
             anydesk_id: input.anydeskId?.trim() || "",
-            flavor_id: ENV_CONFIG.activeFlavor,
+            flavor_id: flavorKey,
           },
         },
       });
@@ -463,12 +500,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (data.session) {
         await supabase.from("profiles").upsert({
           id: data.user.id,
-          flavor_id: ENV_CONFIG.activeFlavor,
+          flavor_id: flavorKey,
           display_name: input.name.trim(),
           email: input.email.trim(),
           role: input.role.trim() || "Colaborador",
           profile_icon: input.icon,
           profile_color: input.color,
+          avatar_url: input.avatarUrl || "",
           anydesk_id: input.anydeskId?.trim() || "",
           status: "online",
         });
@@ -481,6 +519,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         role: input.role.trim() || "Colaborador",
         icon: input.icon,
         color: input.color,
+        avatarUrl: input.avatarUrl,
         status: "online",
         anydeskId: input.anydeskId?.trim(),
       };
@@ -508,6 +547,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       role: input.role.trim() || "Colaborador",
       icon: input.icon,
       color: input.color,
+      avatarUrl: input.avatarUrl,
       status: "online",
       anydeskId: input.anydeskId?.trim(),
     };
@@ -515,6 +555,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCurrentUserId(newMember.id);
     pushAudit("team", "se unió", newMember.name, `Email: ${newMember.email}`);
     return { ok: true };
+  };
+
+  const updateOwnAvatar = async (avatarUrl: string) => {
+    if (!currentUserId) return;
+    setMembers((prev) =>
+      prev.map((m) => (m.id === currentUserId ? { ...m, avatarUrl } : m))
+    );
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      await supabase
+        .from("profiles")
+        .update({ avatar_url: avatarUrl })
+        .eq("id", currentUserId);
+    }
+    pushAudit("team", "actualizó", "Foto de perfil", "Avatar comprimido WebP");
   };
 
   const updateAnydeskId = (anydeskId: string) => {
@@ -831,6 +886,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider
       value={{
+        selectedFlavorId,
+        activeFlavor,
         members,
         currentUserId,
         currentUser,
@@ -850,10 +907,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         pendingMutations,
         isNewModalOpen,
         pushPermission,
+        selectFlavor,
+        clearFlavor,
         loginAs,
         loginWithEmail,
         registerMember,
         updateOwnProfile,
+        updateOwnAvatar,
         updateAnydeskId,
         notifyIncomingEmail,
         logout,

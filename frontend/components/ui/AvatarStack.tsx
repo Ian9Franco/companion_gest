@@ -30,6 +30,7 @@ export function AvatarStack({ members, max = 3, size = "sm" }: AvatarStackProps)
           key={m.id}
           icon={m.icon}
           color={m.color}
+          avatarUrl={m.avatarUrl}
           name={`${m.name} (${m.role})`}
           size={size}
         />

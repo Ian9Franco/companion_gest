@@ -151,7 +151,7 @@ export function TeamView() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <ProfileAvatar icon={m.icon} color={m.color} size="sm" />
+                        <ProfileAvatar icon={m.icon} color={m.color} avatarUrl={m.avatarUrl} size="sm" />
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-[#141413] truncate">
                             {m.name}
@@ -241,6 +241,7 @@ export function TeamView() {
                     <ProfileAvatar
                       icon={author?.icon ?? "sparkles"}
                       color={author?.color ?? "#FCE694"}
+                      avatarUrl={author?.avatarUrl}
                       size="sm"
                     />
                     <div className="flex-1 rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3">
