@@ -4,9 +4,19 @@
  * o levantar en modo demo con mockups (NEXT_PUBLIC_ENABLE_MOCK_DATA=true).
  */
 
+function normalizeSupabaseUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return trimmed;
+  }
+}
+
 export const ENV_CONFIG = {
-  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-  supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+  supabaseUrl: normalizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""),
+  supabaseAnonKey: (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").trim(),
   enableMockData: process.env.NEXT_PUBLIC_ENABLE_MOCK_DATA !== "false",
   activeFlavor: process.env.NEXT_PUBLIC_APP_FLAVOR ?? "palo-alto",
 } as const;
