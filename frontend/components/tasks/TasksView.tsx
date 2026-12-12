@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { Check, UserCheck } from "lucide-react";
 import { useAppStore } from "@/lib/store";
@@ -12,6 +13,129 @@ import {
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { ProgressRing } from "@/components/ui/ProgressRing";
+import { getSupabaseClient } from "@/lib/supabase/client";
+
+interface TaskComment {
+  id: string;
+  taskId: string;
+  authorId: string;
+  body: string;
+  createdAt: string;
+}
+
+function TaskThread({
+  taskId,
+  highlightComment,
+}: {
+  taskId: string;
+  highlightComment?: string;
+}) {
+  const { members, addTaskComment, markNotificationsMatching } = useAppStore();
+  const [comments, setComments] = useState<TaskComment[]>([]);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    let cancelled = false;
+    const load = async () => {
+      const { data } = await supabase
+        .from("task_comments")
+        .select("id, task_id, author_id, body, created_at")
+        .eq("task_id", taskId)
+        .order("created_at", { ascending: true });
+      if (cancelled) return;
+      setComments(
+        (data ?? []).map((row) => ({
+          id: String(row.id),
+          taskId: String(row.task_id),
+          authorId: String(row.author_id),
+          body: String(row.body),
+          createdAt: String(row.created_at),
+        }))
+      );
+    };
+    void load();
+    const topic = `task-comments:${taskId}`;
+    for (const existing of supabase.getChannels()) {
+      if (existing.topic === `realtime:${topic}`) supabase.removeChannel(existing);
+    }
+    const channel = supabase
+      .channel(topic)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "task_comments", filter: `task_id=eq.${taskId}` },
+        () => void load()
+      )
+      .subscribe();
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [taskId]);
+
+  useEffect(() => {
+    if (!highlightComment) return;
+    markNotificationsMatching(`comment=${highlightComment}`);
+    const timer = window.setTimeout(() => {
+      document.getElementById(`comment-${highlightComment}`)?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }, 80);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlightComment, comments.length]);
+
+  return (
+    <div className="space-y-2 pt-1">
+      {comments.map((comment) => (
+        <div
+          key={comment.id}
+          id={`comment-${comment.id}`}
+          className={`rounded-xl bg-[#FAF8F3] px-2.5 py-2 ${
+            comment.id === highlightComment ? "task-flash" : ""
+          }`}
+        >
+          <p className="text-[11px] font-bold text-[#141413]">
+            {members.find((member) => member.id === comment.authorId)?.name ?? "Equipo"}
+          </p>
+          <p className="text-xs text-[#5C5A55] whitespace-pre-wrap">{comment.body}</p>
+        </div>
+      ))}
+      <form
+        className="flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setError("");
+          void addTaskComment(taskId, draft).then((reason) => {
+            if (reason) {
+              setError(reason);
+              console.error("[tareas] comentario:", reason);
+              return;
+            }
+            setDraft("");
+          });
+        }}
+      >
+        <input
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="Comentar la tarea"
+          className="min-h-11 flex-1 rounded-xl border border-[#E6E2D8] px-3 text-base"
+        />
+        <button
+          type="submit"
+          className="min-h-11 rounded-xl bg-[#141413] text-white px-3 text-xs font-bold cursor-pointer"
+        >
+          Enviar
+        </button>
+      </form>
+      {error && <p className="text-[11px] font-semibold text-[#7C2D12]">{error}</p>}
+    </div>
+  );
+}
 
 const STATUS_COLUMNS: TaskStatus[] = [
   "borrador",
@@ -35,7 +159,31 @@ export function TasksView() {
     searchQuery,
     updateTaskStatus,
     toggleSubtask,
+    markNotificationsMatching,
   } = useAppStore();
+  const searchParams = useSearchParams();
+  const requestedTask = searchParams.get("task") || "";
+  const requestedComment = searchParams.get("comment") || "";
+  const [openTaskId, setOpenTaskId] = useState(requestedTask);
+  const [seenTask, setSeenTask] = useState(requestedTask);
+  if (requestedTask && requestedTask !== seenTask) {
+    setSeenTask(requestedTask);
+    setOpenTaskId(requestedTask);
+  }
+
+  useEffect(() => {
+    if (!requestedTask) return;
+    markNotificationsMatching(`task=${requestedTask}`);
+    const timer = window.setTimeout(() => {
+      const element = document.getElementById(`task-${requestedTask}`);
+      element?.scrollIntoView({ behavior: "smooth", block: "center" });
+      element?.classList.add("task-flash");
+      window.setTimeout(() => element?.classList.remove("task-flash"), 1800);
+    }, 60);
+    return () => window.clearTimeout(timer);
+    // markNotificationsMatching is recreated every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedTask]);
 
   const archivedClientIds = useMemo(
     () => new Set(clients.filter((client) => client.archivedAt).map((client) => client.id)),
@@ -125,6 +273,7 @@ export function TasksView() {
                       key={task.id}
                       layout
                       transition={MOTION_SPRINGS.gentle}
+                      id={`task-${task.id}`}
                       className="rounded-[18px] bg-white border border-[#E6E2D8] p-3.5 shadow-xs space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -200,6 +349,19 @@ export function TasksView() {
                           ))}
                         </select>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setOpenTaskId((current) => (current === task.id ? "" : task.id))}
+                        className="min-h-10 text-left text-[11px] font-bold text-[#5C5A55] cursor-pointer"
+                      >
+                        {openTaskId === task.id ? "Ocultar comentarios" : "Comentar"}
+                      </button>
+                      {openTaskId === task.id && (
+                        <TaskThread
+                          taskId={task.id}
+                          highlightComment={requestedTask === task.id ? requestedComment : ""}
+                        />
+                      )}
                     </motion.div>
                   );
                 })}
@@ -216,7 +378,7 @@ export function TasksView() {
             {filtered
               .filter((task) => task.status === "finalizada")
               .map((task) => (
-                <div key={task.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#FAF8F3] px-3 py-2">
+                <div id={`task-${task.id}`} key={task.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#FAF8F3] px-3 py-2">
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-[#141413] truncate">{task.title}</p>
                     <p className="text-[11px] text-[#5C5A55]">

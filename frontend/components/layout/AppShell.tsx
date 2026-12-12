@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { MotionConfig } from "framer-motion";
 import { AppProvider, useAppStore } from "@/lib/store";
 import { SidebarIsland } from "./SidebarIsland";
@@ -10,13 +11,23 @@ import { LoginGate } from "@/components/auth/LoginGate";
 
 function ShellContent({ children }: { children: React.ReactNode }) {
   const { currentUser } = useAppStore();
+  const router = useRouter();
 
   useEffect(() => {
-    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js?v=3", { scope: "/" }).catch(() => {
-        // Ignorar si no está disponible en entorno dev restringido
-      });
-    }
+    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("/sw.js?v=4", { scope: "/" }).catch(() => {
+      // Ignorar si no está disponible en entorno dev restringido
+    });
+    const onMessage = (event: MessageEvent) => {
+      const url = event.data?.url;
+      if (event.data?.type !== "navigate" || typeof url !== "string") return;
+      router.push(url);
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+  }, [router]);
+
+  useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
     const syncKeyboard = () => {
