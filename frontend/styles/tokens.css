@@ -73,6 +73,87 @@
   --shadow-float: 0 16px 40px -10px rgba(0, 0, 0, 0.55);
 }
 
+/* ============================================================================
+ * Flavor: Palo Alto (Aislado por [data-flavor="palo-alto"] para no afectar
+ * futuros flavors). Paleta oficial:
+ *   Bordó ciruela #4A1426 · Vino violáceo #6B1F42 · Oliva #A09C3E
+ *   Crema #EFE8D2 · Rosa empolvado #D9A7A8
+ * ============================================================================ */
+[data-flavor="palo-alto"][data-theme="morning"] {
+  --bg-canvas: #F6F1E2;
+  --bg-canvas-alt: #EFE8D2;
+  --bg-surface: #FBF8F0;
+  --bg-sidebar-island: #4A1426;
+  --bg-sidebar-hover: #6B1F42;
+  --bg-sidebar-card: #5C1931;
+  --text-sidebar: #EFE8D2;
+  --text-sidebar-muted: #D9A7A8;
+  --bg-sidebar-active: #EFE8D2;
+  --text-sidebar-active: #4A1426;
+  --border-subtle: #DFD5BC;
+  --border-strong: #4A1426;
+
+  --text-primary: #2A0B15;
+  --text-secondary: #6B1F42;
+  --text-muted: #8E6C73;
+  --text-on-dark: #EFE8D2;
+
+  --accent-primary: #4A1426;
+  --accent-secondary: #6B1F42;
+  --accent-olive: #A09C3E;
+  --accent-rose: #D9A7A8;
+}
+
+[data-flavor="palo-alto"][data-theme="afternoon"] {
+  --bg-canvas: #EFE8D2;
+  --bg-canvas-alt: #E5DBC0;
+  --bg-surface: #F7F2E4;
+  --bg-sidebar-island: #6B1F42;
+  --bg-sidebar-hover: #4A1426;
+  --bg-sidebar-card: #581836;
+  --text-sidebar: #EFE8D2;
+  --text-sidebar-muted: #D9A7A8;
+  --bg-sidebar-active: #EFE8D2;
+  --text-sidebar-active: #4A1426;
+  --border-subtle: #D9A7A8;
+  --border-strong: #6B1F42;
+
+  --text-primary: #2A0B15;
+  --text-secondary: #6B1F42;
+  --text-muted: #7C6458;
+  --text-on-dark: #EFE8D2;
+
+  --accent-primary: #6B1F42;
+  --accent-secondary: #4A1426;
+  --accent-olive: #A09C3E;
+  --accent-rose: #D9A7A8;
+}
+
+[data-flavor="palo-alto"][data-theme="night"] {
+  --bg-canvas: #1D0810;
+  --bg-canvas-alt: #2A0D18;
+  --bg-surface: #33101E;
+  --bg-sidebar-island: #EFE8D2;
+  --bg-sidebar-hover: #E3D9BD;
+  --bg-sidebar-card: #E6DEC6;
+  --text-sidebar: #4A1426;
+  --text-sidebar-muted: #6B1F42;
+  --bg-sidebar-active: #4A1426;
+  --text-sidebar-active: #EFE8D2;
+  --border-subtle: #5B2036;
+  --border-strong: #D9A7A8;
+
+  --text-primary: #EFE8D2;
+  --text-secondary: #D9A7A8;
+  --text-muted: #B08B90;
+  --text-on-dark: #EFE8D2;
+
+  --accent-primary: #EFE8D2;
+  --accent-secondary: #D9A7A8;
+  --accent-olive: #A09C3E;
+  --accent-rose: #D9A7A8;
+}
+
 /* Familias Pastel Editorial */
 :root {
   --pastel-amber-bg: #FCE694;

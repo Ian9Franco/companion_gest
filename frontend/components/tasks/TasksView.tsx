@@ -72,7 +72,7 @@ export function TasksView() {
         </button>
       </div>
 
-      <div className="flex gap-4 overflow-x-auto pb-4 items-start">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7 gap-3.5 items-start">
         {STATUS_COLUMNS.map((statusKey) => {
           const meta = TASK_STATUS_META[statusKey];
           const colTasks = filtered.filter((t) => t.status === statusKey);
@@ -80,7 +80,7 @@ export function TasksView() {
           return (
             <div
               key={statusKey}
-              className="w-[290px] shrink-0 rounded-[22px] bg-[#F2EFE9]/75 border border-[#E6E2D8] p-3 space-y-3"
+              className="min-w-0 rounded-[22px] bg-[#F2EFE9]/75 border border-[#E6E2D8] p-3 space-y-3"
             >
               <div className="flex items-center justify-between px-1">
                 <div className="flex items-center gap-2">

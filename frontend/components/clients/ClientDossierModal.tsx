@@ -158,7 +158,7 @@ export function ClientDossierModal({
           </div>
 
           {/* Tabs */}
-          <div className="px-5 pt-3 pb-2 border-b border-[#E6E2D8] flex gap-2 overflow-x-auto bg-white">
+          <div className="px-5 pt-3 pb-2 border-b border-[#E6E2D8] flex flex-wrap gap-2 bg-white">
             {[
               { id: "contact", label: "Contactos & Protocolo", Icon: Phone },
               { id: "strategy", label: "Brief, Promos & Presupuesto", Icon: Megaphone },

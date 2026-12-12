@@ -302,6 +302,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [members, currentUserId, clients, tasks, resources, messages, notifications, auditLog, hydrated]);
 
   useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.setAttribute(
+        "data-flavor",
+        selectedFlavorId || "palo-alto"
+      );
+    }
+  }, [selectedFlavorId]);
+
+  useEffect(() => {
     const applyTheme = () => {
       const next: TimeTheme =
         themePreference === "auto" ? detectTimeTheme() : themePreference;

@@ -153,7 +153,7 @@ export function DashboardView() {
         </div>
 
         {/* Tira de Filtros Pill por Cliente */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="flex flex-wrap items-center gap-2 pb-1">
           <PillFilter
             label="Todos los clientes"
             active={activeClientFilter === "all"}

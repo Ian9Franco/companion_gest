@@ -14,6 +14,7 @@ body {
   color: var(--text-primary);
   font-family: var(--font-ui), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
   transition: background-color 0.35s ease, color 0.25s ease;
 }
 
@@ -66,6 +67,44 @@ body {
   color: #141413 !important;
 }
 
+/* ============================================================================
+ * Overrides exclusivos del Flavor Palo Alto en los 3 horarios
+ * ============================================================================ */
+[data-flavor="palo-alto"] .bg-white:not(.keep-light) {
+  background-color: var(--bg-surface);
+}
+
+[data-flavor="palo-alto"] .bg-\[\#FAF8F3\]:not(.keep-light):not(.pastel-surface *) {
+  background-color: var(--bg-canvas);
+}
+
+[data-flavor="palo-alto"] .bg-\[\#F2EFE9\]:not(.keep-light),
+[data-flavor="palo-alto"] .bg-\[\#F2EFE9\]\/75:not(.keep-light) {
+  background-color: var(--bg-canvas-alt);
+}
+
+[data-flavor="palo-alto"] .border-\[\#E6E2D8\] {
+  border-color: var(--border-subtle) !important;
+}
+
+[data-flavor="palo-alto"]:not([data-theme="night"]) .bg-\[\#141413\]:not(.pastel-surface *):not(.keep-dark) {
+  background-color: var(--accent-primary, #4A1426) !important;
+  color: #EFE8D2 !important;
+}
+
+[data-flavor="palo-alto"][data-theme="night"] .bg-\[\#141413\]:not(.pastel-surface *):not(.keep-dark) {
+  background-color: #EFE8D2 !important;
+  color: #4A1426 !important;
+}
+
+[data-flavor="palo-alto"] .text-\[\#141413\]:not(.pastel-surface):not(.pastel-surface *):not(.keep-light):not(.keep-light *) {
+  color: var(--text-primary);
+}
+
+[data-flavor="palo-alto"] .text-\[\#5C5A55\]:not(.pastel-surface):not(.pastel-surface *):not(.keep-light):not(.keep-light *) {
+  color: var(--text-secondary);
+}
+
 /* Contraste y estilo unificado para todos los <select> y <option> */
 [data-theme="morning"],
 [data-theme="afternoon"] {
@@ -90,6 +129,12 @@ select {
 [data-theme="night"] select option {
   background-color: #1C1C21;
   color: #F4F1EA;
+}
+
+[data-flavor="palo-alto"][data-theme="night"] select,
+[data-flavor="palo-alto"][data-theme="night"] select option {
+  background-color: #33101E;
+  color: #EFE8D2;
 }
 
 /* Mantener tinta oscura legible dentro de tarjetas pastel en cualquier tema */
