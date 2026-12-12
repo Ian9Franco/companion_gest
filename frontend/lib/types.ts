@@ -175,6 +175,7 @@ export interface Client {
   memberIds: string[];
   description: string;
   dossier: ClientDossier;
+  archivedAt?: string | null;
 }
 
 export interface Subtask {
@@ -190,7 +191,8 @@ export type TaskStatus =
   | "en_progreso"
   | "en_revision"
   | "completada"
-  | "descartada";
+  | "descartada"
+  | "finalizada";
 
 export const TASK_STATUS_META: Record<
   TaskStatus,
@@ -237,6 +239,12 @@ export const TASK_STATUS_META: Record<
     bg: "#FAD4C0",
     fg: "#7C2D12",
     dot: "#EF4444",
+  },
+  finalizada: {
+    label: "Finalizada",
+    bg: "#E7E5E4",
+    fg: "#44403C",
+    dot: "#78716C",
   },
 };
 
@@ -326,6 +334,7 @@ export interface ChatChannel {
   clientId?: string;
   participantIds: string[];
   archivedAt?: string | null;
+  archivedWithClient?: boolean;
   deletedAt?: string | null;
   createdBy?: string;
 }

@@ -49,22 +49,24 @@ export function PlannerView() {
   const [mode, setMode] = useState<PlannerMode>("agenda");
   const [reportOpen, setReportOpen] = useState(false);
 
+  const activeClients = clients.filter((client) => !client.archivedAt);
   const selectedClient =
-    clients.find((c) => c.id === selectedClientId) ?? clients[0];
+    activeClients.find((c) => c.id === selectedClientId) ?? activeClients[0];
 
   const matchingClients = useMemo(() => {
     const q = clientSearch.trim().toLowerCase();
-    if (!q) return clients;
-    return clients.filter(
+    if (!q) return activeClients;
+    return activeClients.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
         c.industryCategory.toLowerCase().includes(q)
     );
-  }, [clients, clientSearch]);
+  }, [activeClients, clientSearch]);
 
   const clientMonthTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tasks.filter((t) => {
+      if (t.status === "finalizada") return false;
       const matchClient = t.clientId === (selectedClient?.id ?? "c1");
       const matchPeriod = t.planMonth === month && t.planYear === year;
       const matchQ =

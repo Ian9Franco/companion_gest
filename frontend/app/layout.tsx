@@ -35,6 +35,11 @@ export const metadata: Metadata = {
     shortcut: ACTIVE_FLAVOR.logoDarkBg,
     apple: ACTIVE_FLAVOR.logoDarkBg,
   },
+  appleWebApp: {
+    capable: true,
+    title: ACTIVE_FLAVOR.agencyName,
+    statusBarStyle: "default",
+  },
 };
 
 export default function RootLayout({

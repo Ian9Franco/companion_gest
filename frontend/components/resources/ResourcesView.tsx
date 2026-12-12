@@ -37,7 +37,9 @@ export function ResourcesView() {
   const [kind, setKind] = useState<ResourceItem["kind"]>("tool");
 
   const filtered = useMemo(() => {
+    const archivedIds = new Set(clients.filter((client) => client.archivedAt).map((client) => client.id));
     return resources.filter((r) => {
+      if (r.clientId && archivedIds.has(r.clientId)) return false;
       const matchClient =
         activeClientFilter === "all" || r.clientId === activeClientFilter;
       const matchKind = kindFilter === "all" || r.kind === kindFilter;
@@ -48,7 +50,7 @@ export function ResourcesView() {
         r.description.toLowerCase().includes(q);
       return matchClient && matchKind && matchQ;
     });
-  }, [resources, activeClientFilter, kindFilter, searchQuery]);
+  }, [resources, clients, activeClientFilter, kindFilter, searchQuery]);
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,7 +158,7 @@ export function ResourcesView() {
               className="flex-1 rounded-xl border border-[#E6E2D8] px-2 py-2 text-xs"
             >
               <option value="general">Todo el equipo</option>
-              {clients.map((c) => (
+              {clients.filter((c) => !c.archivedAt).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>

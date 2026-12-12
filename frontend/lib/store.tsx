@@ -27,6 +27,7 @@ import { ProfileIconId } from "@/components/ui/ProfileIcon";
 import { ENV_CONFIG, isSupabaseConfigured } from "./supabase/config";
 import { getSupabaseClient } from "./supabase/client";
 import { ensureRealtimeAuth, openTeamRealtime, type TeamRealtime } from "./supabase/teamRealtime";
+import { registerDevicePush } from "./push/register";
 import {
   createClientChat as createClientChatRemote,
   fetchChannelPage,
@@ -156,6 +157,12 @@ interface AppContextValue extends AppState {
   deleteTask: (taskId: string) => void;
   addTask: (task: Omit<TaskItem, "id" | "createdBy">) => void;
   addClient: (client: Omit<Client, "id">) => void;
+  archiveClient: (clientId: string) => Promise<string | null>;
+  restoreClient: (clientId: string) => Promise<string | null>;
+  deleteClient: (clientId: string) => Promise<string | null>;
+  previewClientDelete: (
+    clientId: string
+  ) => Promise<{ chats: number; messages: number; tasks: number; notes: number; resources: number } | null>;
   updateClientFields: (clientId: string, patch: Partial<Client>) => void;
   updateClientDossier: (clientId: string, dossier: ClientDossier) => void;
   addResource: (resource: Omit<ResourceItem, "id" | "updatedAt">) => void;
@@ -184,6 +191,23 @@ interface AppContextValue extends AppState {
 
 const STORAGE_KEY = "companion_palo_alto_v2";
 const FLAVOR_STORAGE_KEY = "companion_selected_flavor_v1";
+const DELETED_CLIENTS_KEY = "companion_deleted_client_ids";
+
+function readDeletedClientIds(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = JSON.parse(localStorage.getItem(DELETED_CLIENTS_KEY) || "[]");
+    return new Set(Array.isArray(raw) ? raw.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function rememberDeletedClient(id: string) {
+  const ids = readDeletedClientIds();
+  ids.add(id);
+  localStorage.setItem(DELETED_CLIENTS_KEY, JSON.stringify([...ids]));
+}
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -271,6 +295,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const latestByChannel = useRef<Record<string, string>>({});
   const [clientNotes, setClientNotes] = useState<ClientSavedNote[]>([]);
   const [onlineIds, setOnlineIds] = useState<string[]>([]);
+  const deletedClientIds = useRef<Set<string>>(new Set());
+  const chatChannelsRef = useRef<ChatChannel[]>([]);
+
+  useEffect(() => {
+    chatChannelsRef.current = chatChannels;
+  }, [chatChannels]);
+
+  const purgeClient = (id: string) => {
+    deletedClientIds.current.add(id);
+    rememberDeletedClient(id);
+    const gone = new Set(
+      chatChannelsRef.current
+        .filter((channel) => channel.clientId === id || channel.id === id)
+        .map((channel) => channel.id)
+    );
+    gone.add(id);
+    setClients((prev) => prev.filter((client) => client.id !== id));
+    setTasks((prev) => prev.filter((task) => task.clientId !== id));
+    setResources((prev) => prev.filter((resource) => resource.clientId !== id));
+    setChatChannels((prev) => prev.filter((channel) => !gone.has(channel.id)));
+    setMessages((prev) => prev.filter((message) => !gone.has(message.channelId)));
+    setClientNotes((prev) => prev.filter((note) => note.clientId !== id));
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -293,9 +340,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed.members)) setMembers(parsed.members);
           if ("currentUserId" in parsed) setCurrentUserId(parsed.currentUserId);
-          if (Array.isArray(parsed.clients)) setClients(parsed.clients);
-          if (Array.isArray(parsed.tasks)) setTasks(parsed.tasks);
-          if (Array.isArray(parsed.resources)) setResources(parsed.resources);
+          const gone = readDeletedClientIds();
+          if (Array.isArray(parsed.clients)) {
+            setClients(parsed.clients.filter((client: Client) => !gone.has(client.id)));
+          }
+          if (Array.isArray(parsed.tasks)) {
+            setTasks(parsed.tasks.filter((task: TaskItem) => !gone.has(task.clientId)));
+          }
+          if (Array.isArray(parsed.resources)) {
+            setResources(
+              parsed.resources.filter((resource: ResourceItem) => !resource.clientId || !gone.has(resource.clientId))
+            );
+          }
           if (Array.isArray(parsed.messages)) setMessages(parsed.messages);
           if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
           if (Array.isArray(parsed.auditLog)) setAuditLog(parsed.auditLog);
@@ -324,9 +380,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       skipRemotePushRef.current = true;
       flavorIdRef.current = snap.flavorId;
       if (snap.members.length > 0) setMembers(snap.members);
-      if (snap.clients) setClients(snap.clients);
-      if (snap.tasks) setTasks(snap.tasks);
-      if (snap.resources) setResources(snap.resources);
+      if (snap.clients) {
+        setClients(snap.clients.filter((client) => !deletedClientIds.current.has(client.id)));
+      }
+      if (snap.tasks) {
+        setTasks(snap.tasks.filter((task) => !deletedClientIds.current.has(task.clientId)));
+      }
+      if (snap.resources) {
+        setResources(
+          snap.resources.filter((resource) => !resource.clientId || !deletedClientIds.current.has(resource.clientId))
+        );
+      }
       if (snap.messages) setMessages((prev) => mergeServerMessages(prev, snap.messages!));
       if (snap.notifications) setNotifications(snap.notifications);
       if (snap.auditLog) setAuditLog(snap.auditLog);
@@ -353,9 +417,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const applySnapshot = (row: Record<string, unknown>) => {
       skipRemotePushRef.current = true;
       remoteAuthoritative.current = true;
-      if (Array.isArray(row.clients)) setClients((prev) => mergeList(prev, row.clients));
-      if (Array.isArray(row.tasks)) setTasks((prev) => mergeList(prev, row.tasks));
-      if (Array.isArray(row.resources)) setResources((prev) => mergeList(prev, row.resources));
+      if (Array.isArray(row.clients)) {
+        const kept = row.clients.filter(
+          (client: Client) => client && !deletedClientIds.current.has(client.id)
+        );
+        setClients((prev) => mergeList(prev, kept));
+      }
+      if (Array.isArray(row.tasks)) {
+        const kept = row.tasks.filter(
+          (task: TaskItem) => task && !deletedClientIds.current.has(task.clientId)
+        );
+        setTasks((prev) => mergeList(prev, kept));
+      }
+      if (Array.isArray(row.resources)) {
+        const kept = row.resources.filter(
+          (resource: ResourceItem) => !resource?.clientId || !deletedClientIds.current.has(resource.clientId)
+        );
+        setResources((prev) => mergeList(prev, kept));
+      }
       if (Array.isArray(row.messages)) setMessages((prev) => mergeList(prev, row.messages));
       if (Array.isArray(row.audit_log)) {
         setAuditLog((prev) => mergeList(prev, row.audit_log).slice(0, 120));
@@ -407,6 +486,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setCurrentUserId(user.id);
+      const { data: deletions } = await supabase.from("client_deletions").select("id");
+      for (const row of deletions ?? []) {
+        deletedClientIds.current.add(String(row.id));
+        rememberDeletedClient(String(row.id));
+      }
 
       const flavorGuess =
         localStorage.getItem(FLAVOR_STORAGE_KEY) ?? ENV_CONFIG.activeFlavor;
@@ -532,6 +616,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setMembers((prev) => applyRow(prev, event, member, id));
           },
           onClient: (event, client, id) => {
+            if (event === "DELETE") {
+              purgeClient(id);
+              return;
+            }
+            if (client && deletedClientIds.current.has(client.id)) return;
             setClients((prev) => applyRow(prev, event, client, id));
           },
           onTask: (event, task, id) => {
@@ -716,17 +805,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const requestPushPermission = async () => {
-    if (typeof window === "undefined" || !("Notification" in window)) {
+    if (typeof window === "undefined" || !("Notification" in window) || !("serviceWorker" in navigator)) {
       setPushPermission("unsupported");
       return;
     }
     const perm = await Notification.requestPermission();
     setPushPermission(perm);
-    if (perm === "granted") {
-      fireBrowserNotification(
-        "Palo Alto · Notificaciones activadas",
-        "Recibirás avisos cuando te asignen tareas o lleguen mensajes del equipo."
-      );
+    if (perm !== "granted" || !currentUserId) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    try {
+      await registerDevicePush(supabase, currentUserId);
+    } catch (error) {
+      console.warn("[push]", error instanceof Error ? error.message : error);
     }
   };
 
@@ -1039,9 +1130,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!snap) return;
       remoteAuthoritative.current = true;
       if (snap.members.length > 0) setMembers(snap.members);
-      if (snap.clients) setClients(snap.clients);
-      if (snap.tasks) setTasks(snap.tasks);
-      if (snap.resources) setResources(snap.resources);
+      if (snap.clients) {
+        setClients(snap.clients.filter((client) => !deletedClientIds.current.has(client.id)));
+      }
+      if (snap.tasks) {
+        setTasks(snap.tasks.filter((task) => !deletedClientIds.current.has(task.clientId)));
+      }
+      if (snap.resources) {
+        setResources(
+          snap.resources.filter((resource) => !resource.clientId || !deletedClientIds.current.has(resource.clientId))
+        );
+      }
       if (snap.messages) setMessages((prev) => mergeServerMessages(prev, snap.messages!));
       if (snap.notifications) setNotifications(snap.notifications);
       if (snap.auditLog) setAuditLog(snap.auditLog);
@@ -1056,7 +1155,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const publishTask = (task: TaskItem) => {
     const supabase = remote();
-    if (supabase) void saveTask(supabase, flavorKey(), task);
+    if (supabase) void saveTask(supabase, flavorKey(), task, currentUserId ?? undefined);
   };
 
   const toggleSubtask = (taskId: string, subtaskId: string) => {
@@ -1099,7 +1198,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next);
 
-    if (!exists) {
+    const clientArchived = clients.some((client) => client.id === targetTask.clientId && client.archivedAt);
+    if (!exists && !clientArchived && !remote()) {
       const notif: NotificationItem = {
         id: createId(),
         recipientId: memberId,
@@ -1198,6 +1298,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     publishTask(newTask);
     pushAudit("planner", "creó tarea", newTask.title, `Día ${newTask.planDay}`);
 
+    const clientArchived = clients.some((client) => client.id === newTask.clientId && client.archivedAt);
+    if (!clientArchived && !remote()) {
     task.assigneeIds
       .filter((id) => id !== creatorId)
       .forEach((recipientId) => {
@@ -1213,15 +1315,73 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           read: false,
         });
       });
+    }
   };
 
   const addClient = (client: Omit<Client, "id">) => {
     recordMutation();
-    const created: Client = { ...client, id: createId() };
+    const memberIds = Array.from(
+      new Set([...(client.memberIds ?? []), ...(currentUserId ? [currentUserId] : [])])
+    );
+    const created: Client = { ...client, memberIds, archivedAt: null, id: createId() };
     setClients((prev) => [...prev, created]);
     const supabase = remote();
     if (supabase) void saveClient(supabase, flavorKey(), created);
     pushAudit("clients", "creó cliente", client.name, `Rubro: ${client.industry}`);
+  };
+
+  const setClientArchived = async (clientId: string, archived: boolean) => {
+    const supabase = remote();
+    if (!supabase) return "Sin conexión";
+    const { error } = await supabase.rpc("set_client_archived", {
+      p_client_id: clientId,
+      p_archived: archived,
+    });
+    if (error) return error.message;
+    const stamp = new Date().toISOString();
+    setClients((prev) =>
+      prev.map((client) => (client.id === clientId ? { ...client, archivedAt: archived ? stamp : null } : client))
+    );
+    setChatChannels((prev) =>
+      prev.map((channel) => {
+        const belongs = channel.clientId === clientId || channel.id === clientId;
+        if (!belongs) return channel;
+        if (archived) {
+          if (channel.archivedAt) return channel;
+          return { ...channel, archivedAt: stamp, archivedWithClient: true };
+        }
+        if (!channel.archivedWithClient) return channel;
+        return { ...channel, archivedAt: null, archivedWithClient: false };
+      })
+    );
+    return null;
+  };
+
+  const archiveClient = (clientId: string) => setClientArchived(clientId, true);
+  const restoreClient = (clientId: string) => setClientArchived(clientId, false);
+
+  const previewClientDelete = async (clientId: string) => {
+    const supabase = remote();
+    if (!supabase) return null;
+    const { data, error } = await supabase.rpc("client_delete_preview", { p_client_id: clientId });
+    if (error || !data) return null;
+    const row = data as Record<string, number>;
+    return {
+      chats: Number(row.chats) || 0,
+      messages: Number(row.messages) || 0,
+      tasks: Number(row.tasks) || 0,
+      notes: Number(row.notes) || 0,
+      resources: Number(row.resources) || 0,
+    };
+  };
+
+  const deleteClient = async (clientId: string) => {
+    const supabase = remote();
+    if (!supabase) return "Sin conexión";
+    const { error } = await supabase.rpc("delete_client", { p_client_id: clientId });
+    if (error) return error.message;
+    purgeClient(clientId);
+    return null;
   };
 
   const updateClientFields = (clientId: string, patch: Partial<Client>) => {
@@ -1649,6 +1809,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         deleteTask,
         addTask,
         addClient,
+        archiveClient,
+        restoreClient,
+        deleteClient,
+        previewClientDelete,
         updateClientFields,
         updateClientDossier,
         addResource,

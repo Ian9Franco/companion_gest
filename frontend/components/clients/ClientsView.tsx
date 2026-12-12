@@ -25,8 +25,10 @@ import { ProgressRing } from "@/components/ui/ProgressRing";
  * (o manualmente con el toggle "Por rubro").
  */
 export function ClientsView() {
-  const { clients, tasks, members, resources, addClient } = useAppStore();
+  const { clients, tasks, members, resources, addClient, currentUser, restoreClient } = useAppStore();
   const [showForm, setShowForm] = useState(false);
+  const [memberIds, setMemberIds] = useState<string[]>([]);
+  const [listMode, setListMode] = useState<"active" | "archived">("active");
   const [name, setName] = useState("");
   const [industry, setIndustry] = useState("");
   const [phone, setPhone] = useState("");
@@ -40,17 +42,21 @@ export function ClientsView() {
     IndustryCategory | "all"
   >("all");
 
-  const showCategoryDivision = clients.length > 10 || manualGroupByCategory;
+  const scopedClients = useMemo(
+    () => clients.filter((client) => (listMode === "archived" ? Boolean(client.archivedAt) : !client.archivedAt)),
+    [clients, listMode]
+  );
+  const showCategoryDivision = scopedClients.length > 10 || manualGroupByCategory;
 
   const filteredClients = useMemo(() => {
-    if (!showCategoryDivision || selectedCategory === "all") return clients;
-    return clients.filter((c) => c.industryCategory === selectedCategory);
-  }, [clients, showCategoryDivision, selectedCategory]);
+    if (!showCategoryDivision || selectedCategory === "all") return scopedClients;
+    return scopedClients.filter((c) => c.industryCategory === selectedCategory);
+  }, [scopedClients, showCategoryDivision, selectedCategory]);
 
   const categoriesPresent = useMemo(() => {
-    const set = new Set(clients.map((c) => c.industryCategory));
+    const set = new Set(scopedClients.map((c) => c.industryCategory));
     return INDUSTRY_CATEGORIES.filter((cat) => set.has(cat));
-  }, [clients]);
+  }, [scopedClients]);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,7 +74,7 @@ export function ClientsView() {
       palette,
       nextMilestone: "Próxima semana · Kickoff",
       websiteUrl: formattedUrl || undefined,
-      memberIds: members.map((member) => member.id),
+      memberIds: memberIds.length > 0 ? memberIds : currentUser ? [currentUser.id] : [],
       description: "Cuenta de agencia.",
       dossier: {
         contacts: phone.trim()
@@ -98,7 +104,7 @@ export function ClientsView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
-          Clientes ({clients.length})
+          {listMode === "archived" ? "Archivados" : "Clientes"} ({filteredClients.length})
         </h1>
 
         <div className="flex items-center gap-2">
@@ -117,7 +123,30 @@ export function ClientsView() {
 
           <button
             type="button"
-            onClick={() => setShowForm((s) => !s)}
+            onClick={() => setListMode("active")}
+            className={`inline-flex items-center rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer ${
+              listMode === "active" ? "bg-[#141413] text-white border-[#141413]" : "bg-white text-[#5C5A55] border-[#E6E2D8]"
+            }`}
+          >
+            Activos
+          </button>
+          <button
+            type="button"
+            onClick={() => setListMode("archived")}
+            className={`inline-flex items-center rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer ${
+              listMode === "archived" ? "bg-[#141413] text-white border-[#141413]" : "bg-white text-[#5C5A55] border-[#E6E2D8]"
+            }`}
+          >
+            Archivados
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowForm((open) => {
+                if (!open && currentUser) setMemberIds([currentUser.id]);
+                return !open;
+              });
+            }}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-4 py-2 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -235,6 +264,33 @@ export function ClientsView() {
               ))}
             </div>
           </div>
+          <div className="md:col-span-3 lg:col-span-6">
+            <p className="block text-[11px] font-bold text-[#5C5A55] mb-1">
+              Integrantes asignados
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {members.map((member) => {
+                const checked = memberIds.includes(member.id) || member.id === currentUser?.id;
+                return (
+                  <label key={member.id} className="inline-flex items-center gap-1.5 rounded-full bg-[#FAF8F3] border border-[#E6E2D8] px-2.5 py-1 text-[11px] font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={member.id === currentUser?.id}
+                      onChange={() =>
+                        setMemberIds((current) =>
+                          current.includes(member.id)
+                            ? current.filter((id) => id !== member.id)
+                            : [...current, member.id]
+                        )
+                      }
+                    />
+                    {member.name}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
           <button
             type="submit"
             className="rounded-xl bg-[#141413] text-white py-2 px-4 text-xs font-semibold cursor-pointer"
@@ -329,13 +385,28 @@ export function ClientsView() {
                   </span>
                 </div>
 
-                <Link
-                  href={`/clients/${client.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-3.5 py-1.5 text-xs font-bold hover:bg-[#2A2A28] transition-colors"
-                >
-                  <FolderOpen className="w-3.5 h-3.5" />
-                  <span>Ficha 360°</span>
-                </Link>
+                {client.archivedAt ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Link href={`/clients/${client.id}`} className="text-[11px] font-bold text-[#5C5A55] underline">
+                      Ficha
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => void restoreClient(client.id)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-3.5 py-1.5 text-xs font-bold cursor-pointer"
+                    >
+                      Reactivar
+                    </button>
+                  </span>
+                ) : (
+                  <Link
+                    href={`/clients/${client.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-3.5 py-1.5 text-xs font-bold hover:bg-[#2A2A28] transition-colors"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    <span>Ficha 360°</span>
+                  </Link>
+                )}
               </div>
             </motion.article>
           );

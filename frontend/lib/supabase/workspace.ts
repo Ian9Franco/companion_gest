@@ -137,6 +137,7 @@ function mapClient(row: Record<string, unknown>): Client {
     memberIds,
     description: String(row.description || ""),
     dossier: asDossier(row.dossier),
+    archivedAt: row.archived_at ? String(row.archived_at) : null,
   };
 }
 
@@ -203,6 +204,7 @@ function mapChatChannel(row: Record<string, unknown>): ChatChannel {
     clientId: row.client_id ? String(row.client_id) : undefined,
     participantIds: participants,
     archivedAt: row.archived_at ? String(row.archived_at) : null,
+    archivedWithClient: Boolean(row.archived_with_client),
     deletedAt: row.deleted_at ? String(row.deleted_at) : null,
     createdBy: row.created_by ? String(row.created_by) : undefined,
   };
@@ -264,7 +266,7 @@ function clientPayload(flavorId: string, client: Client) {
   };
 }
 
-function taskPayload(flavorId: string, task: TaskItem) {
+function taskPayload(flavorId: string, task: TaskItem, actorId?: string) {
   const assignees = task.assigneeIds.filter((id) => isUuid(id));
   return {
     id: task.id,
@@ -283,6 +285,7 @@ function taskPayload(flavorId: string, task: TaskItem) {
     assigned_to: assignees[0] ?? null,
     assignee_ids: assignees,
     created_by: isUuid(task.createdBy) ? task.createdBy : null,
+    updated_by: actorId && isUuid(actorId) ? actorId : null,
     subtasks: task.subtasks,
     tags: task.tags,
     has_meeting: Boolean(task.hasMeeting),
@@ -342,7 +345,7 @@ export async function loadWorkspace(
       supabase.from("clients").select("*").is("deleted_at", null).order("created_at", { ascending: true }),
       supabase.from("tasks").select("*").is("deleted_at", null).order("created_at", { ascending: false }),
       supabase.from("resources").select("*").order("created_at", { ascending: false }),
-      supabase.from("chat_channels").select("id, flavor_id, kind, name, client_id, participant_low, participant_high, archived_at, deleted_at, created_by, created_at").order("created_at", { ascending: true }),
+      supabase.from("chat_channels").select("id, flavor_id, kind, name, client_id, participant_low, participant_high, archived_at, archived_with_client, deleted_at, created_by, created_at").order("created_at", { ascending: true }),
       supabase.from("notifications").select("*").order("created_at", { ascending: false }),
       supabase.from("audit_log").select("*").order("created_at", { ascending: false }).limit(120),
     ]);
@@ -425,11 +428,12 @@ export async function reconcileLocalWorkspace(
     return true;
   }
 
-  const [serverClientsRes, serverTasksRes, serverMessagesRes, profilesRes] = await Promise.all([
+  const [serverClientsRes, serverTasksRes, serverMessagesRes, profilesRes, deletionsRes] = await Promise.all([
     supabase.from("clients").select("id, name").is("deleted_at", null),
     supabase.from("tasks").select("id, client_id, title, plan_day"),
     supabase.from("team_messages").select("id, channel_id, author_id, content"),
     supabase.from("profiles").select("id"),
+    supabase.from("client_deletions").select("id, name"),
   ]);
   if (serverClientsRes.error || profilesRes.error) {
     logError("leer workspace para conciliar", serverClientsRes.error || profilesRes.error);
@@ -437,6 +441,10 @@ export async function reconcileLocalWorkspace(
   }
 
   const profileIds = new Set((profilesRes.data ?? []).map((row) => String(row.id)));
+  const deletedIds = new Set((deletionsRes.data ?? []).map((row) => String(row.id)));
+  const deletedNames = new Set(
+    (deletionsRes.data ?? []).map((row) => String(row.name || "").trim().toLowerCase())
+  );
   const idMap = new Map<string, string>();
   const serverClients = serverClientsRes.data ?? [];
   const byName = new Map(
@@ -445,7 +453,9 @@ export async function reconcileLocalWorkspace(
 
   const clientsToInsert = [];
   for (const client of localClients) {
-    const existing = byName.get(client.name.trim().toLowerCase());
+    const normalized = client.name.trim().toLowerCase();
+    if (deletedIds.has(client.id) || deletedNames.has(normalized)) continue;
+    const existing = byName.get(normalized);
     if (existing) {
       idMap.set(client.id, existing);
       continue;
@@ -637,12 +647,13 @@ export async function saveClient(
 export async function saveTask(
   supabase: SupabaseClient,
   flavorId: string,
-  task: TaskItem
+  task: TaskItem,
+  actorId?: string
 ): Promise<void> {
   if (!isUuid(task.id) || !isUuid(task.clientId)) return;
   const { error } = await supabase
     .from("tasks")
-    .upsert(taskPayload(flavorId, task), { onConflict: "id" });
+    .upsert(taskPayload(flavorId, task, actorId), { onConflict: "id" });
   logError("guardar tarea", error);
 }
 

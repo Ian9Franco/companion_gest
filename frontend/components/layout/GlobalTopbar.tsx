@@ -63,11 +63,13 @@ export function GlobalTopbar() {
     const results: { id: string; group: string; title: string; href: string }[] =
       [];
 
+    const archivedIds = new Set(clients.filter((client) => client.archivedAt).map((client) => client.id));
     clients
       .filter(
         (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.industryCategory.toLowerCase().includes(q)
+          !c.archivedAt &&
+          (c.name.toLowerCase().includes(q) ||
+          c.industryCategory.toLowerCase().includes(q))
       )
       .slice(0, 4)
       .forEach((c) =>
@@ -82,8 +84,10 @@ export function GlobalTopbar() {
     tasks
       .filter(
         (t) =>
-          t.title.toLowerCase().includes(q) ||
-          t.contentType.toLowerCase().includes(q)
+          t.status !== "finalizada" &&
+          !archivedIds.has(t.clientId) &&
+          (t.title.toLowerCase().includes(q) ||
+          t.contentType.toLowerCase().includes(q))
       )
       .slice(0, 4)
       .forEach((t) =>
@@ -98,8 +102,9 @@ export function GlobalTopbar() {
     resources
       .filter(
         (r) =>
-          r.title.toLowerCase().includes(q) ||
-          r.description.toLowerCase().includes(q)
+          (!r.clientId || !archivedIds.has(r.clientId)) &&
+          (r.title.toLowerCase().includes(q) ||
+          r.description.toLowerCase().includes(q))
       )
       .slice(0, 3)
       .forEach((r) =>
