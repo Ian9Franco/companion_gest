@@ -71,7 +71,7 @@ export function NewItemModal() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[80] bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
           onClick={() => setNewModalOpen(false)}
         >
           <motion.div
@@ -80,7 +80,7 @@ export function NewItemModal() {
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={MOTION_SPRINGS.gentle}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-[24px] bg-[#FAF8F3] border border-[#E6E2D8] p-6 shadow-[var(--shadow-float)]"
+            className="w-full max-w-lg max-h-[min(92dvh,100%)] overflow-y-auto rounded-[24px] bg-[#FAF8F3] border border-[#E6E2D8] p-5 sm:p-6 shadow-[var(--shadow-float)]"
           >
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-editorial text-xl font-bold text-[#141413]">
@@ -89,7 +89,7 @@ export function NewItemModal() {
               <button
                 type="button"
                 onClick={() => setNewModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-white border border-[#E6E2D8] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                className="min-w-10 min-h-10 w-10 h-10 rounded-full bg-white border border-[#E6E2D8] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -110,7 +110,7 @@ export function NewItemModal() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#5C5A55] mb-1">
                     Cliente
@@ -146,7 +146,7 @@ export function NewItemModal() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#5C5A55] mb-1">
                     Asignar a
@@ -238,7 +238,7 @@ export function NewItemModal() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#5C5A55] mb-1">
                     Tipo de contenido

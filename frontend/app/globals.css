@@ -9,6 +9,22 @@
   --font-mono: var(--font-code), monospace;
 }
 
+@media (max-width: 1023px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+html.keyboard-open .mobile-bottom-nav {
+  transform: translateY(140%);
+}
+
+html.keyboard-open .chat-composer {
+  bottom: calc(0.5rem + var(--keyboard-overlap, 0px));
+}
+
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);

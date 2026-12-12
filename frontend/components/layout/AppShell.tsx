@@ -13,10 +13,23 @@ function ShellContent({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
+      navigator.serviceWorker.register("/sw.js?v=3", { scope: "/" }).catch(() => {
         // Ignorar si no está disponible en entorno dev restringido
       });
     }
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const syncKeyboard = () => {
+      const overlap = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      document.documentElement.style.setProperty("--keyboard-overlap", `${Math.round(overlap)}px`);
+      document.documentElement.classList.toggle("keyboard-open", overlap > 80);
+    };
+    viewport.addEventListener("resize", syncKeyboard);
+    viewport.addEventListener("scroll", syncKeyboard);
+    return () => {
+      viewport.removeEventListener("resize", syncKeyboard);
+      viewport.removeEventListener("scroll", syncKeyboard);
+    };
   }, []);
 
   if (!currentUser) {
@@ -25,7 +38,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <div className="min-h-screen lg:h-screen lg:overflow-hidden w-full bg-[var(--bg-canvas)] text-[var(--text-primary)] px-2.5 md:px-3.5 py-2.5 md:py-3.5 pb-24 lg:pb-3.5 flex gap-3.5 md:gap-4">
+      <div className="min-h-screen lg:h-screen lg:overflow-hidden w-full max-w-[100vw] bg-[var(--bg-canvas)] text-[var(--text-primary)] px-2.5 md:px-3.5 py-2.5 md:py-3.5 pb-[calc(7.25rem+env(safe-area-inset-bottom))] lg:pb-3.5 flex gap-3.5 md:gap-4">
         <Suspense fallback={<div className="hidden lg:block w-[220px] shrink-0" />}>
           <SidebarIsland />
         </Suspense>

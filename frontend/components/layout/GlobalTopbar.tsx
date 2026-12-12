@@ -132,9 +132,9 @@ export function GlobalTopbar() {
   }, [searchQuery, clients, tasks, resources, messages]);
 
   return (
-    <header className="relative flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
+    <header className="relative flex flex-wrap items-center justify-between gap-2 sm:gap-3 pb-4 border-b border-[var(--border-subtle)]">
       {/* Solo buscador arriba */}
-      <div className="relative flex-1 min-w-[220px] max-w-xl">
+      <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[220px] sm:max-w-xl">
         <div className="flex items-center gap-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl px-3 py-1.5 shadow-[var(--shadow-card)] focus-within:border-[var(--border-strong)] transition-colors">
           <span className="w-7 h-7 rounded-lg bg-[#F6C8E4] text-[#141413] flex items-center justify-center shrink-0">
             <Search className="w-3.5 h-3.5" />
@@ -146,7 +146,7 @@ export function GlobalTopbar() {
             onBlur={() => setTimeout(() => setFocused(false), 180)}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar clientes, tareas, recursos o mensajes..."
-            className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none min-w-[100px]"
+            className="flex-1 min-w-0 bg-transparent text-base sm:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           {searchQuery && (
             <button
@@ -195,12 +195,12 @@ export function GlobalTopbar() {
       </div>
 
       {/* Controles derechos */}
-      <div className="flex items-center gap-2">
+      <div className="flex w-full sm:w-auto items-center justify-end gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={cycleTheme}
           title={`Tema: ${themePreference === "auto" ? `Automático (${resolvedTheme})` : themePreference}`}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+          className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
         >
           <ThemeIcon className="w-3.5 h-3.5 text-[#F59E0B]" />
           <span className="hidden xl:inline capitalize">
@@ -222,7 +222,7 @@ export function GlobalTopbar() {
           type="button"
           onClick={toggleOffline}
           title="Alternar modo sin conexión"
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+          className={`inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
             isOffline
               ? "bg-[#FAD4C0] border-[#EBB498] text-[#4A1E05]"
               : "bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
@@ -248,7 +248,7 @@ export function GlobalTopbar() {
             type="button"
             onClick={syncNow}
             title="Sincronizar ahora"
-            className="w-9 h-9 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-canvas-alt)] cursor-pointer"
+            className="min-w-10 min-h-10 w-10 h-10 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-canvas-alt)] cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
@@ -266,7 +266,7 @@ export function GlobalTopbar() {
           whileTap={{ scale: 0.97 }}
           transition={MOTION_SPRINGS.snappy}
           onClick={() => setNewModalOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] text-[#FAF8F3] border border-white/15 px-4 py-2 text-xs font-semibold shadow-sm hover:bg-[#2A2A28] transition-colors cursor-pointer"
+          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#141413] text-[#FAF8F3] border border-white/15 px-3 py-2 text-xs font-semibold shadow-sm hover:bg-[#2A2A28] transition-colors cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Nueva tarea</span>
