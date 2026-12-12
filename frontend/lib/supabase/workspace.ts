@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { ProfileIconId } from "@/components/ui/ProfileIcon";
 import type {
   AuditEntry,
@@ -114,7 +114,7 @@ function mapMember(row: Record<string, unknown>): TeamMember {
     icon: (String(row.profile_icon || "sparkles") as ProfileIconId) || "sparkles",
     color: String(row.profile_color || "#D9A7A8"),
     avatarUrl: row.avatar_url ? String(row.avatar_url) : undefined,
-    status: (row.status as TeamMember["status"]) || "online",
+    status: "offline",
     anydeskId: row.anydesk_id ? String(row.anydesk_id) : undefined,
   };
 }
@@ -307,16 +307,9 @@ export async function ensureOwnProfile(
       profile_color: String(meta.profile_color || "#F6C8E4"),
       avatar_url: String(meta.avatar_url || ""),
       anydesk_id: String(meta.anydesk_id || ""),
-      status: "online",
     });
     logError("crear perfil", insertError);
-    return;
   }
-  const { error: statusError } = await supabase
-    .from("profiles")
-    .update({ status: "online" })
-    .eq("id", user.id);
-  logError("marcar en línea", statusError);
 }
 
 export async function loadWorkspace(
@@ -768,21 +761,23 @@ export function subscribeWorkspace(
   flavorId: string,
   handlers: WorkspaceHandlers
 ): () => void {
-  const channel = supabase.channel(`workspace:${flavorId}`);
+  const channels: RealtimeChannel[] = [];
 
-  const bind = <T>(
+  const listen = <T>(
     table: string,
     map: (row: Record<string, unknown>) => T,
-    emit: (event: ChangeEvent, row: T | null, id: string) => void,
-    filterFlavor: boolean
+    emit: (event: ChangeEvent, row: T | null, id: string) => void
   ) => {
+    // One binding per channel. Several postgres_changes bindings on one
+    // channel are dropped if the server echoes them in a different order.
+    const channel = supabase.channel(`db:${flavorId}:${table}`);
     channel.on(
       "postgres_changes",
       {
         event: "*",
         schema: "public",
         table,
-        ...(filterFlavor ? { filter: `flavor_id=eq.${flavorId}` } : {}),
+        filter: `flavor_id=eq.${flavorId}`,
       },
       (payload) => {
         const event = payload.eventType as ChangeEvent;
@@ -796,18 +791,23 @@ export function subscribeWorkspace(
         emit(event, map(source), id);
       }
     );
+    channel.subscribe((status, err) => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        console.warn(`[workspace] ${table} ${status}`, err?.message ?? "");
+      }
+    });
+    channels.push(channel);
   };
 
-  bind("profiles", mapMember, handlers.onMember, true);
-  bind("clients", mapClient, handlers.onClient, true);
-  bind("tasks", mapTask, handlers.onTask, true);
-  bind("resources", mapResource, handlers.onResource, true);
-  bind("team_messages", mapMessage, handlers.onMessage, true);
-  bind("notifications", mapNotification, handlers.onNotification, true);
-  bind("audit_log", mapAudit, handlers.onAudit, true);
+  listen("profiles", mapMember, handlers.onMember);
+  listen("clients", mapClient, handlers.onClient);
+  listen("tasks", mapTask, handlers.onTask);
+  listen("resources", mapResource, handlers.onResource);
+  listen("team_messages", mapMessage, handlers.onMessage);
+  listen("notifications", mapNotification, handlers.onNotification);
+  listen("audit_log", mapAudit, handlers.onAudit);
 
-  channel.subscribe();
   return () => {
-    supabase.removeChannel(channel);
+    for (const channel of channels) supabase.removeChannel(channel);
   };
 }
