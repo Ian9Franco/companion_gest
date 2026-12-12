@@ -126,7 +126,7 @@ export function AvatarEditorModal({
             </button>
           </div>
 
-          <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-[#9A968E] hover:border-[#141413] py-2.5 text-xs font-bold cursor-pointer bg-[#FAF8F3]">
+          <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-[#9A968E] hover:border-[#141413] py-2.5 text-xs font-bold cursor-pointer bg-[#FAF8F3] text-[#141413]">
             <Upload className="w-4 h-4" />
             <span>Elegir imagen (se comprime a WebP 128px)</span>
             <input
