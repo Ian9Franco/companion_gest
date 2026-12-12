@@ -202,6 +202,7 @@ function mapChatChannel(row: Record<string, unknown>): ChatChannel {
     clientId: row.client_id ? String(row.client_id) : undefined,
     participantIds: participants,
     archivedAt: row.archived_at ? String(row.archived_at) : null,
+    deletedAt: row.deleted_at ? String(row.deleted_at) : null,
     createdBy: row.created_by ? String(row.created_by) : undefined,
   };
 }

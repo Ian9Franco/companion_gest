@@ -326,6 +326,7 @@ export interface ChatChannel {
   clientId?: string;
   participantIds: string[];
   archivedAt?: string | null;
+  deletedAt?: string | null;
   createdBy?: string;
 }
 

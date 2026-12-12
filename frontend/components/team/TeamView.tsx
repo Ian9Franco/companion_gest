@@ -42,16 +42,17 @@ export function TeamView() {
   const [chatError, setChatError] = useState("");
 
   const channelMessages = messages.filter((m) => m.channelId === channelId);
-  const archivedClientIds = new Set(
+  const hiddenClientIds = new Set(
     chatChannels
-      .filter((channel) => channel.kind === "client" && channel.archivedAt)
+      .filter((channel) => channel.kind === "client" && (channel.archivedAt || channel.deletedAt))
       .flatMap((channel) => [channel.id, channel.clientId].filter((id): id is string => Boolean(id)))
   );
   const namedChats = chatChannels.filter(
-    (channel) => channel.kind === "client" && !channel.clientId && !channel.archivedAt
+    (channel) =>
+      channel.kind === "client" && !channel.clientId && !channel.archivedAt && !channel.deletedAt
   );
   const archivedChats = chatChannels.filter(
-    (channel) => channel.kind === "client" && channel.archivedAt
+    (channel) => channel.kind === "client" && channel.archivedAt && !channel.deletedAt
   );
   const directChats = chatChannels.filter((channel) => channel.kind === "dm");
   const activeChannel = chatChannels.find((channel) => channel.id === channelId);
@@ -61,7 +62,9 @@ export function TeamView() {
     !isGeneral &&
     !isDirect &&
     (clients.some((client) => client.id === channelId) || activeChannel?.kind === "client");
-  const isArchived = archivedClientIds.has(channelId);
+  const isArchived = chatChannels.some(
+    (channel) => channel.id === channelId && channel.archivedAt && !channel.deletedAt
+  );
 
   const otherParticipant = (channel: { participantIds: string[] }) =>
     members.find(
@@ -139,7 +142,7 @@ export function TeamView() {
               </button>
 
               {clients
-                .filter((client) => !archivedClientIds.has(client.id))
+                .filter((client) => !hiddenClientIds.has(client.id))
                 .map((client) => {
                   const palette = CLIENT_PALETTES[client.palette];
                   const active = channelId === client.id;

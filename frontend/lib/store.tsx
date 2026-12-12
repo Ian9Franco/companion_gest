@@ -1359,7 +1359,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (channelId === "general") return false;
     const supabase = getSupabaseClient();
     if (!supabase || useMocks) {
-      setChatChannels((prev) => prev.filter((channel) => channel.id !== channelId));
+      setChatChannels((prev) =>
+        prev.map((channel) =>
+          channel.id === channelId
+            ? { ...channel, deletedAt: new Date().toISOString(), archivedAt: null }
+            : channel
+        )
+      );
       setMessages((prev) => prev.filter((message) => message.channelId !== channelId));
       return true;
     }
@@ -1371,7 +1377,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const ok = await deleteClientChatRemote(supabase, targetId);
     if (!ok) return false;
-    setChatChannels((prev) => prev.filter((channel) => channel.id !== targetId && channel.id !== channelId));
+    setChatChannels((prev) =>
+      prev.map((channel) =>
+        channel.id === targetId || channel.id === channelId
+          ? { ...channel, deletedAt: new Date().toISOString(), archivedAt: null }
+          : channel
+      )
+    );
     setMessages((prev) =>
       prev.filter((message) => message.channelId !== targetId && message.channelId !== channelId)
     );
