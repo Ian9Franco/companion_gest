@@ -1,0 +1,272 @@
+"use client";
+
+import React, { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  CloudOff,
+  Moon,
+  Plus,
+  RefreshCw,
+  Search,
+  Sun,
+  Sunset,
+  Wifi,
+  X,
+} from "lucide-react";
+import { ThemePreference, useAppStore } from "@/lib/store";
+import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { NotificationCenter } from "./NotificationCenter";
+import { ActivityHistoryDrawer } from "./ActivityHistoryDrawer";
+
+/**
+ * Topbar global limpia: solo el buscador (sin barra de tabs extra)
+ * + tema horario, modo offline, historial por sección, notificaciones y "+ Nueva tarea".
+ */
+export function GlobalTopbar() {
+  const {
+    clients,
+    tasks,
+    resources,
+    messages,
+    searchQuery,
+    setSearchQuery,
+    themePreference,
+    resolvedTheme,
+    setThemePreference,
+    isOffline,
+    toggleOffline,
+    pendingMutations,
+    syncNow,
+    setNewModalOpen,
+  } = useAppStore();
+
+  const [focused, setFocused] = useState(false);
+
+  const cycleTheme = () => {
+    const order: ThemePreference[] = ["auto", "morning", "afternoon", "night"];
+    const next = order[(order.indexOf(themePreference) + 1) % order.length];
+    setThemePreference(next);
+  };
+
+  const ThemeIcon =
+    resolvedTheme === "night"
+      ? Moon
+      : resolvedTheme === "afternoon"
+      ? Sunset
+      : Sun;
+
+  const liveResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+
+    const results: { id: string; group: string; title: string; href: string }[] =
+      [];
+
+    clients
+      .filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          c.industryCategory.toLowerCase().includes(q)
+      )
+      .slice(0, 4)
+      .forEach((c) =>
+        results.push({
+          id: `c-${c.id}`,
+          group: "Cliente",
+          title: `${c.name} · ${c.industryCategory}`,
+          href: `/clients/${c.id}`,
+        })
+      );
+
+    tasks
+      .filter(
+        (t) =>
+          t.title.toLowerCase().includes(q) ||
+          t.contentType.toLowerCase().includes(q)
+      )
+      .slice(0, 4)
+      .forEach((t) =>
+        results.push({
+          id: `t-${t.id}`,
+          group: "Tarea",
+          title: `${t.title} (${t.contentType})`,
+          href: "/planner",
+        })
+      );
+
+    resources
+      .filter(
+        (r) =>
+          r.title.toLowerCase().includes(q) ||
+          r.description.toLowerCase().includes(q)
+      )
+      .slice(0, 3)
+      .forEach((r) =>
+        results.push({
+          id: `r-${r.id}`,
+          group: "Recurso",
+          title: r.title,
+          href: "/resources",
+        })
+      );
+
+    messages
+      .filter((m) => m.content.toLowerCase().includes(q))
+      .slice(0, 3)
+      .forEach((m) =>
+        results.push({
+          id: `m-${m.id}`,
+          group: "Mensaje",
+          title: m.content,
+          href: "/team",
+        })
+      );
+
+    return results;
+  }, [searchQuery, clients, tasks, resources, messages]);
+
+  return (
+    <header className="relative flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
+      {/* Solo buscador arriba */}
+      <div className="relative flex-1 min-w-[220px] max-w-xl">
+        <div className="flex items-center gap-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl px-3 py-1.5 shadow-[var(--shadow-card)] focus-within:border-[var(--border-strong)] transition-colors">
+          <span className="w-7 h-7 rounded-lg bg-[#F6C8E4] text-[#141413] flex items-center justify-center shrink-0">
+            <Search className="w-3.5 h-3.5" />
+          </span>
+          <input
+            type="text"
+            value={searchQuery}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setTimeout(() => setFocused(false), 180)}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar clientes, tareas, recursos o mensajes..."
+            className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none min-w-[100px]"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        <AnimatePresence>
+          {focused && searchQuery.trim().length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 4 }}
+              transition={MOTION_SPRINGS.snappy}
+              className="absolute left-0 right-0 mt-2 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-2 shadow-[var(--shadow-float)] z-50 space-y-1"
+            >
+              {liveResults.length === 0 ? (
+                <p className="px-3 py-2.5 text-xs text-[var(--text-muted)]">
+                  Sin resultados para &quot;{searchQuery}&quot;
+                </p>
+              ) : (
+                liveResults.map((res) => (
+                  <Link
+                    key={res.id}
+                    href={res.href}
+                    onClick={() => setFocused(false)}
+                    className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 hover:bg-[var(--bg-canvas-alt)] transition-colors"
+                  >
+                    <span className="text-xs font-bold text-[var(--text-primary)] truncate">
+                      {res.title}
+                    </span>
+                    <span className="rounded-md bg-[#F6C8E4] text-[#141413] px-2 py-0.5 text-[10px] font-bold shrink-0">
+                      {res.group}
+                    </span>
+                  </Link>
+                ))
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Controles derechos */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={cycleTheme}
+          title={`Tema: ${themePreference === "auto" ? `Automático (${resolvedTheme})` : themePreference}`}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+        >
+          <ThemeIcon className="w-3.5 h-3.5 text-[#F59E0B]" />
+          <span className="hidden xl:inline capitalize">
+            {themePreference === "auto"
+              ? resolvedTheme === "morning"
+                ? "Auto · Mañana"
+                : resolvedTheme === "afternoon"
+                ? "Auto · Tarde"
+                : "Auto · Noche"
+              : themePreference === "morning"
+              ? "Mañana"
+              : themePreference === "afternoon"
+              ? "Tarde"
+              : "Noche"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleOffline}
+          title="Alternar modo sin conexión"
+          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+            isOffline
+              ? "bg-[#FAD4C0] border-[#EBB498] text-[#4A1E05]"
+              : "bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+          }`}
+        >
+          {isOffline ? (
+            <CloudOff className="w-3.5 h-3.5" />
+          ) : (
+            <Wifi className="w-3.5 h-3.5 text-[#22C55E]" />
+          )}
+          <span className="hidden sm:inline">
+            {isOffline ? "Offline" : "En línea"}
+          </span>
+          {pendingMutations > 0 && (
+            <span className="ml-0.5 rounded-md bg-[#141413] text-white px-1.5 py-0.2 text-[10px] tabular-nums">
+              {pendingMutations}
+            </span>
+          )}
+        </button>
+
+        {pendingMutations > 0 && !isOffline && (
+          <button
+            type="button"
+            onClick={syncNow}
+            title="Sincronizar ahora"
+            className="w-9 h-9 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-canvas-alt)] cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        <Suspense fallback={<div className="w-9 h-9" />}>
+          <ActivityHistoryDrawer />
+        </Suspense>
+
+        <NotificationCenter />
+
+        <motion.button
+          type="button"
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.97 }}
+          transition={MOTION_SPRINGS.snappy}
+          onClick={() => setNewModalOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] text-[#FAF8F3] border border-white/15 px-4 py-2 text-xs font-semibold shadow-sm hover:bg-[#2A2A28] transition-colors cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Nueva tarea</span>
+        </motion.button>
+      </div>
+    </header>
+  );
+}

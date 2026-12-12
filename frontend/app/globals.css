@@ -1,26 +1,94 @@
 @import "tailwindcss";
-
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@import "../styles/tokens.css";
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-background: var(--bg-canvas);
+  --color-foreground: var(--text-primary);
+  --font-sans: var(--font-ui), "DM Sans", system-ui, sans-serif;
+  --font-display: var(--font-display-custom), "Bricolage Grotesque", sans-serif;
+  --font-mono: var(--font-code), monospace;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-ui), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.35s ease, color 0.25s ease;
+}
+
+.font-editorial {
+  font-family: var(--font-display-custom), "Bricolage Grotesque", sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+ * Adaptación automática del Modo Noche sin romper superficies pastel/claras
+ * ============================================================================ */
+[data-theme="night"] .bg-white:not(.keep-light) {
+  background-color: var(--bg-surface) !important;
+  color: var(--text-primary);
+}
+
+[data-theme="night"] .bg-\[\#FAF8F3\]:not(.keep-light):not(.pastel-surface *) {
+  background-color: var(--bg-canvas);
+}
+
+[data-theme="night"] .bg-\[\#F2EFE9\]:not(.keep-light),
+[data-theme="night"] .bg-\[\#F2EFE9\]\/75:not(.keep-light) {
+  background-color: var(--bg-canvas-alt);
+}
+
+[data-theme="night"] .border-\[\#E6E2D8\] {
+  border-color: var(--border-subtle) !important;
+}
+
+/* Texto oscuro estándar pasa a marfil en modo noche, EXCEPTO dentro de .pastel-surface o .keep-light */
+[data-theme="night"] .text-\[\#141413\]:not(.pastel-surface):not(.pastel-surface *):not(.keep-light):not(.keep-light *) {
+  color: var(--text-primary);
+}
+
+[data-theme="night"] .text-\[\#5C5A55\]:not(.pastel-surface):not(.pastel-surface *):not(.keep-light):not(.keep-light *) {
+  color: var(--text-secondary);
+}
+
+[data-theme="night"] .text-\[\#9A968E\]:not(.pastel-surface):not(.pastel-surface *):not(.keep-light):not(.keep-light *) {
+  color: var(--text-muted);
+}
+
+/* Mantener tinta oscura legible dentro de tarjetas pastel en cualquier tema */
+.pastel-surface {
+  color: #141413;
+}
+
+/* Scrollbar sutil */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-muted) 45%, transparent);
+  border-radius: 9999px;
+}
+
+/* Impresión limpia para el Informe Mensual PDF */
+@media print {
+  aside,
+  header,
+  nav {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #141413 !important;
+  }
 }

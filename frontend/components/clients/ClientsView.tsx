@@ -1,0 +1,308 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import { FolderOpen, Layers, Plus } from "lucide-react";
+import { useAppStore } from "@/lib/store";
+import {
+  CLIENT_PALETTES,
+  INDUSTRY_CATEGORIES,
+  IndustryCategory,
+  PaletteKey,
+} from "@/lib/types";
+import {
+  BENTO_CONTAINER_VARIANTS,
+  BENTO_ITEM_VARIANTS,
+  MOTION_SPRINGS,
+} from "@/lib/motion/presets";
+import { AvatarStack } from "@/components/ui/AvatarStack";
+import { ProgressRing } from "@/components/ui/ProgressRing";
+
+/**
+ * Directorio de Clientes con enlace directo a la página completa 360° (/clients/[id]).
+ * Se habilita automáticamente la división por rubro cuando hay > 10 clientes
+ * (o manualmente con el toggle "Por rubro").
+ */
+export function ClientsView() {
+  const { clients, tasks, members, resources, addClient } = useAppStore();
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState("");
+  const [industry, setIndustry] = useState("");
+  const [industryCategory, setIndustryCategory] =
+    useState<IndustryCategory>("Gastronomía");
+  const [palette, setPalette] = useState<PaletteKey>("peach");
+
+  const [manualGroupByCategory, setManualGroupByCategory] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<
+    IndustryCategory | "all"
+  >("all");
+
+  const showCategoryDivision = clients.length > 10 || manualGroupByCategory;
+
+  const filteredClients = useMemo(() => {
+    if (!showCategoryDivision || selectedCategory === "all") return clients;
+    return clients.filter((c) => c.industryCategory === selectedCategory);
+  }, [clients, showCategoryDivision, selectedCategory]);
+
+  const categoriesPresent = useMemo(() => {
+    const set = new Set(clients.map((c) => c.industryCategory));
+    return INDUSTRY_CATEGORIES.filter((cat) => set.has(cat));
+  }, [clients]);
+
+  const handleCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    addClient({
+      name: name.trim(),
+      industry: industry.trim() || industryCategory,
+      industryCategory,
+      palette,
+      nextMilestone: "Próxima semana · Kickoff",
+      memberIds: ["m1", "m2"],
+      description: "Cuenta de agencia.",
+      dossier: {
+        contacts: [],
+        locations: [],
+        responseProtocol: "",
+        brief: "",
+        communicationStrategy: "",
+        activePromos: "",
+        marketingBudget: "",
+        activeCampaigns: [],
+        budgetChangelog: [],
+        adsTracking: [],
+        webChangelog: [],
+        customTabs: [],
+      },
+    });
+    setName("");
+    setIndustry("");
+    setShowForm(false);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
+          Clientes ({clients.length})
+        </h1>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setManualGroupByCategory((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
+              showCategoryDivision
+                ? "bg-[#141413] text-white border-[#141413]"
+                : "bg-white text-[#5C5A55] border-[#E6E2D8]"
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Por rubro</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowForm((s) => !s)}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-4 py-2 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Nuevo cliente</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Filtros por Rubro (activo > 10 clientes o toggle manual) */}
+      {showCategoryDivision && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectedCategory("all")}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-bold border cursor-pointer ${
+              selectedCategory === "all"
+                ? "bg-[#141413] text-white border-[#141413]"
+                : "bg-white text-[#5C5A55] border-[#E6E2D8]"
+            }`}
+          >
+            Todos los rubros
+          </button>
+          {categoriesPresent.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategory(cat)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold border cursor-pointer ${
+                selectedCategory === cat
+                  ? "bg-[#141413] text-white border-[#141413]"
+                  : "bg-white text-[#5C5A55] border-[#E6E2D8]"
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {showForm && (
+        <form
+          onSubmit={handleCreate}
+          className="rounded-[22px] bg-white border border-[#E6E2D8] p-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end shadow-xs"
+        >
+          <div>
+            <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
+              Nombre del cliente
+            </label>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Ej. Atelier Luz"
+              className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
+              Rubro
+            </label>
+            <select
+              value={industryCategory}
+              onChange={(e) =>
+                setIndustryCategory(e.target.value as IndustryCategory)
+              }
+              className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
+            >
+              {INDUSTRY_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
+              Sub-especialidad
+            </label>
+            <input
+              type="text"
+              value={industry}
+              onChange={(e) => setIndustry(e.target.value)}
+              placeholder="Ej. Café de especialidad"
+              className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
+              Paleta
+            </label>
+            <div className="flex gap-1.5 py-1">
+              {(Object.keys(CLIENT_PALETTES) as PaletteKey[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setPalette(key)}
+                  className={`w-6 h-6 rounded-full border-2 cursor-pointer ${
+                    palette === key ? "border-[#141413] scale-110" : "border-white"
+                  }`}
+                  style={{ backgroundColor: CLIENT_PALETTES[key].bg }}
+                />
+              ))}
+            </div>
+          </div>
+          <button
+            type="submit"
+            className="rounded-full bg-[#141413] text-white py-2 px-4 text-xs font-semibold cursor-pointer"
+          >
+            Guardar cliente
+          </button>
+        </form>
+      )}
+
+      <motion.div
+        variants={BENTO_CONTAINER_VARIANTS}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"
+      >
+        {filteredClients.map((client) => {
+          const palette = CLIENT_PALETTES[client.palette];
+          const clientTasks = tasks.filter((t) => t.clientId === client.id);
+          const done = clientTasks.filter((t) => t.status === "completada").length;
+          const pct =
+            clientTasks.length > 0
+              ? Math.round((done / clientTasks.length) * 100)
+              : 0;
+          const clientMembers = members.filter((m) =>
+            client.memberIds.includes(m.id)
+          );
+          const clientResources = resources.filter(
+            (r) => r.clientId === client.id
+          );
+
+          return (
+            <motion.article
+              key={client.id}
+              variants={BENTO_ITEM_VARIANTS}
+              whileHover={{ y: -3 }}
+              transition={MOTION_SPRINGS.gentle}
+              className="rounded-[24px] bg-white border border-[#E6E2D8] p-3.5 flex flex-col justify-between shadow-[var(--shadow-card)]"
+            >
+              <div>
+                <div
+                  className="pastel-surface relative h-28 rounded-[18px] p-3.5 overflow-hidden flex flex-col justify-between"
+                  style={{
+                    background: `linear-gradient(135deg, ${palette.bg} 0%, ${palette.motif} 100%)`,
+                  }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#141413]">
+                      {client.nextMilestone}
+                    </span>
+                    <ProgressRing
+                      percent={pct}
+                      size={36}
+                      strokeWidth={4}
+                      color={palette.accent}
+                      trackColor="rgba(255,255,255,0.65)"
+                      showLabel
+                    />
+                  </div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#141413]/75">
+                    {client.industryCategory}
+                  </span>
+                </div>
+
+                <div className="px-1.5 pt-3.5">
+                  <h2 className="font-editorial text-xl font-bold text-[#141413]">
+                    {client.name}
+                  </h2>
+                  <p className="text-xs text-[#5C5A55] mt-1 line-clamp-2">
+                    {client.description}
+                  </p>
+                </div>
+              </div>
+
+              <div className="px-1.5 pt-4 mt-4 border-t border-[#E6E2D8] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AvatarStack members={clientMembers} max={3} size="xs" />
+                  <span className="text-[11px] font-semibold text-[#5C5A55] tabular-nums">
+                    {clientTasks.length}t · {clientResources.length}r
+                  </span>
+                </div>
+
+                <Link
+                  href={`/clients/${client.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-3.5 py-1.5 text-xs font-bold hover:bg-[#2A2A28] transition-colors"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  <span>Ficha 360°</span>
+                </Link>
+              </div>
+            </motion.article>
+          );
+        })}
+      </motion.div>
+    </div>
+  );
+}

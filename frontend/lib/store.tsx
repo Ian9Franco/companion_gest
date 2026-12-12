@@ -1,0 +1,717 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState } from "react";
+import {
+  AppSection,
+  AuditEntry,
+  Client,
+  ClientDossier,
+  NotificationItem,
+  ResourceItem,
+  TaskItem,
+  TaskStatus,
+  TeamMember,
+  TeamMessage,
+} from "./types";
+import {
+  SEED_CLIENTS,
+  SEED_MEMBERS,
+  SEED_MESSAGES,
+  SEED_NOTIFICATIONS,
+  SEED_RESOURCES,
+  SEED_TASKS,
+} from "./seedData";
+import { ProfileIconId } from "@/components/ui/ProfileIcon";
+import { ENV_CONFIG } from "./supabase/config";
+
+export type SearchScope = "all" | "clients" | "tasks" | "resources" | "messages";
+export type TimeTheme = "morning" | "afternoon" | "night";
+export type ThemePreference = "auto" | TimeTheme;
+
+export const APP_VERSION = "v0.2.0";
+
+function detectTimeTheme(): TimeTheme {
+  const h = new Date().getHours();
+  if (h >= 6 && h < 13) return "morning";
+  if (h >= 13 && h < 20) return "afternoon";
+  return "night";
+}
+
+interface AppState {
+  members: TeamMember[];
+  currentUserId: string | null;
+  currentUser: TeamMember | null;
+  clients: Client[];
+  tasks: TaskItem[];
+  resources: ResourceItem[];
+  messages: TeamMessage[];
+  notifications: NotificationItem[];
+  auditLog: AuditEntry[];
+  activeClientFilter: string | "all";
+  onlyMyTasks: boolean;
+  searchQuery: string;
+  searchScope: SearchScope;
+  themePreference: ThemePreference;
+  resolvedTheme: TimeTheme;
+  isOffline: boolean;
+  pendingMutations: number;
+  isNewModalOpen: boolean;
+  pushPermission: NotificationPermission | "unsupported";
+}
+
+interface AppContextValue extends AppState {
+  loginAs: (memberId: string) => void;
+  registerMember: (input: {
+    name: string;
+    email: string;
+    role: string;
+    icon: ProfileIconId;
+    color: string;
+    anydeskId?: string;
+  }) => { ok: boolean; error?: string };
+  updateOwnProfile: (icon: ProfileIconId, color: string) => { ok: boolean; error?: string };
+  updateAnydeskId: (anydeskId: string) => void;
+  notifyIncomingEmail: (fromName: string, subject: string) => void;
+  logout: () => void;
+  setActiveClientFilter: (clientId: string | "all") => void;
+  setOnlyMyTasks: (val: boolean) => void;
+  setSearchQuery: (q: string) => void;
+  setSearchScope: (scope: SearchScope) => void;
+  setThemePreference: (pref: ThemePreference) => void;
+  toggleOffline: () => void;
+  setNewModalOpen: (open: boolean) => void;
+  toggleSubtask: (taskId: string, subtaskId: string) => void;
+  updateTaskStatus: (taskId: string, status: TaskStatus) => void;
+  assignTaskTo: (taskId: string, memberId: string) => void;
+  moveTaskDay: (taskId: string, dayIndex: number) => void;
+  moveTaskToDayOfMonth: (taskId: string, planDay: number) => void;
+  updateTaskFields: (taskId: string, patch: Partial<TaskItem>) => void;
+  duplicateTask: (taskId: string) => void;
+  deleteTask: (taskId: string) => void;
+  addTask: (task: Omit<TaskItem, "id" | "createdBy">) => void;
+  addClient: (client: Omit<Client, "id">) => void;
+  updateClientDossier: (clientId: string, dossier: ClientDossier) => void;
+  addResource: (resource: Omit<ResourceItem, "id" | "updatedAt">) => void;
+  sendMessage: (
+    channelId: string,
+    content: string,
+    options?: { linkedTaskId?: string; isMeetingInvite?: boolean }
+  ) => void;
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
+  requestPushPermission: () => Promise<void>;
+  syncNow: () => void;
+}
+
+const STORAGE_KEY = "companion_palo_alto_v2";
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const useMocks = ENV_CONFIG.enableMockData;
+
+  const [members, setMembers] = useState<TeamMember[]>(
+    useMocks ? SEED_MEMBERS : []
+  );
+  const [currentUserId, setCurrentUserId] = useState<string | null>(
+    useMocks ? "m1" : null
+  );
+  const [clients, setClients] = useState<Client[]>(
+    useMocks ? SEED_CLIENTS : []
+  );
+  const [tasks, setTasks] = useState<TaskItem[]>(useMocks ? SEED_TASKS : []);
+  const [resources, setResources] = useState<ResourceItem[]>(
+    useMocks ? SEED_RESOURCES : []
+  );
+  const [messages, setMessages] = useState<TeamMessage[]>(
+    useMocks ? SEED_MESSAGES : []
+  );
+  const [notifications, setNotifications] = useState<NotificationItem[]>(
+    useMocks ? SEED_NOTIFICATIONS : []
+  );
+  const [auditLog, setAuditLog] = useState<AuditEntry[]>(
+    useMocks
+      ? [
+          {
+            id: "aud_1",
+            section: "planner",
+            actorName: "Ian",
+            action: "creó",
+            target: "Landing Proyectos + Meta Pixel",
+            detail: "Estado inicial: En progreso · Studio Nómada",
+            timestamp: "Hoy 09:15",
+          },
+          {
+            id: "aud_2",
+            section: "planner",
+            actorName: "Camila",
+            action: "completó",
+            target: "Reel Obra Palermo — Cocina Minimalista",
+            detail: "Marcado como Completada (IG, IH, TT)",
+            timestamp: "Hoy 09:40",
+          },
+          {
+            id: "aud_3",
+            section: "clients",
+            actorName: "Ian",
+            action: "actualizó",
+            target: "Studio Nómada · Inversión Mensual",
+            detail: "De $380.000 ARS / mes a $450.000 ARS / mes",
+            timestamp: "05/12 11:20",
+          },
+        ]
+      : []
+  );
+
+  const [activeClientFilter, setActiveClientFilter] = useState<string | "all">("all");
+  const [onlyMyTasks, setOnlyMyTasks] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchScope, setSearchScope] = useState<SearchScope>("all");
+  const [themePreference, setThemePreference] = useState<ThemePreference>("auto");
+  const [resolvedTheme, setResolvedTheme] = useState<TimeTheme>("morning");
+  const [isOffline, setIsOffline] = useState(false);
+  const [pendingMutations, setPendingMutations] = useState(0);
+  const [isNewModalOpen, setNewModalOpen] = useState(false);
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | "unsupported">("default");
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        if (typeof window !== "undefined" && "Notification" in window) {
+          setPushPermission(Notification.permission);
+        } else {
+          setPushPermission("unsupported");
+        }
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.members)) setMembers(parsed.members);
+          if ("currentUserId" in parsed) setCurrentUserId(parsed.currentUserId);
+          if (Array.isArray(parsed.clients)) setClients(parsed.clients);
+          if (Array.isArray(parsed.tasks)) setTasks(parsed.tasks);
+          if (Array.isArray(parsed.resources)) setResources(parsed.resources);
+          if (Array.isArray(parsed.messages)) setMessages(parsed.messages);
+          if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
+          if (Array.isArray(parsed.auditLog)) setAuditLog(parsed.auditLog);
+        }
+      } catch {
+        // Ignorar errores de lectura local
+      } finally {
+        setHydrated(true);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          members,
+          currentUserId,
+          clients,
+          tasks,
+          resources,
+          messages,
+          notifications,
+          auditLog,
+        })
+      );
+    } catch {
+      // Ignorar cuota excedida
+    }
+  }, [members, currentUserId, clients, tasks, resources, messages, notifications, auditLog, hydrated]);
+
+  useEffect(() => {
+    const applyTheme = () => {
+      const next: TimeTheme =
+        themePreference === "auto" ? detectTimeTheme() : themePreference;
+      setResolvedTheme(next);
+      if (typeof document !== "undefined") {
+        document.documentElement.setAttribute("data-theme", next);
+      }
+    };
+    const t = setTimeout(applyTheme, 0);
+    const interval = setInterval(applyTheme, 60_000);
+    return () => {
+      clearTimeout(t);
+      clearInterval(interval);
+    };
+  }, [themePreference]);
+
+  const currentUser = members.find((m) => m.id === currentUserId) ?? null;
+
+  const fireBrowserNotification = (title: string, body: string) => {
+    if (
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      Notification.permission === "granted"
+    ) {
+      try {
+        new Notification(title, { body, icon: "/favicon.ico" });
+      } catch {
+        // Algunos entornos móviles requieren ServiceWorkerRegistration.showNotification
+      }
+    }
+  };
+
+  const requestPushPermission = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setPushPermission("unsupported");
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    setPushPermission(perm);
+    if (perm === "granted") {
+      fireBrowserNotification(
+        "Palo Alto · Notificaciones activadas",
+        "Recibirás avisos cuando te asignen tareas o lleguen mensajes del equipo."
+      );
+    }
+  };
+
+  const pushAudit = (
+    section: AppSection,
+    action: string,
+    target: string,
+    detail: string
+  ) => {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    setAuditLog((prev) => [
+      {
+        id: `aud_${Date.now()}`,
+        section,
+        actorName: currentUser?.name ?? "Sistema",
+        action,
+        target,
+        detail,
+        timestamp: `Hoy ${hh}:${mm}`,
+      },
+      ...prev.slice(0, 120),
+    ]);
+  };
+
+  const recordMutation = () => {
+    if (isOffline) {
+      setPendingMutations((n) => n + 1);
+    } else {
+      setPendingMutations((n) => n + 1);
+      setTimeout(() => {
+        setPendingMutations((n) => Math.max(0, n - 1));
+      }, 650);
+    }
+  };
+
+  const loginAs = (memberId: string) => {
+    setCurrentUserId(memberId);
+  };
+
+  const logout = () => {
+    setCurrentUserId(null);
+  };
+
+  const registerMember = (input: {
+    name: string;
+    email: string;
+    role: string;
+    icon: ProfileIconId;
+    color: string;
+    anydeskId?: string;
+  }) => {
+    const iconTaken = members.some((m) => m.icon === input.icon);
+    if (iconTaken) {
+      return {
+        ok: false,
+        error: "Ese icono ya está en uso por otro integrante. Elige uno disponible.",
+      };
+    }
+    const newMember: TeamMember = {
+      id: `m_${Date.now()}`,
+      name: input.name.trim(),
+      email: input.email.trim(),
+      role: input.role.trim() || "Colaborador",
+      icon: input.icon,
+      color: input.color,
+      status: "online",
+      anydeskId: input.anydeskId?.trim(),
+    };
+    setMembers((prev) => [...prev, newMember]);
+    setCurrentUserId(newMember.id);
+    pushAudit("team", "se unió", newMember.name, `Email: ${newMember.email}`);
+    return { ok: true };
+  };
+
+  const updateAnydeskId = (anydeskId: string) => {
+    if (!currentUserId) return;
+    setMembers((prev) =>
+      prev.map((m) =>
+        m.id === currentUserId ? { ...m, anydeskId: anydeskId.trim() } : m
+      )
+    );
+    pushAudit("team", "actualizó", "AnyDesk ID", anydeskId.trim());
+  };
+
+  const notifyIncomingEmail = (fromName: string, subject: string) => {
+    if (!currentUserId) return;
+    const notif: NotificationItem = {
+      id: `n_${Date.now()}`,
+      recipientId: currentUserId,
+      actorId: currentUserId,
+      kind: "team_message",
+      title: `Nuevo mail de ${fromName}`,
+      body: subject,
+      href: "/team",
+      createdAt: "Justo ahora",
+      read: false,
+    };
+    setNotifications((prev) => [notif, ...prev]);
+    fireBrowserNotification(notif.title, notif.body);
+  };
+
+  const updateOwnProfile = (icon: ProfileIconId, color: string) => {
+    if (!currentUserId) return { ok: false, error: "Sin sesión activa." };
+    const iconTaken = members.some(
+      (m) => m.id !== currentUserId && m.icon === icon
+    );
+    if (iconTaken) {
+      return {
+        ok: false,
+        error: "Ese icono pertenece a otro integrante del equipo.",
+      };
+    }
+    setMembers((prev) =>
+      prev.map((m) => (m.id === currentUserId ? { ...m, icon, color } : m))
+    );
+    return { ok: true };
+  };
+
+  const toggleOffline = () => {
+    setIsOffline((prev) => {
+      const next = !prev;
+      if (!next && pendingMutations > 0) {
+        setTimeout(() => {
+          setPendingMutations(0);
+          setMessages((msgs) =>
+            msgs.map((m) => (m.pendingSync ? { ...m, pendingSync: false } : m))
+          );
+        }, 700);
+      }
+      return next;
+    });
+  };
+
+  const syncNow = () => {
+    if (isOffline) return;
+    setPendingMutations(0);
+    setMessages((msgs) =>
+      msgs.map((m) => (m.pendingSync ? { ...m, pendingSync: false } : m))
+    );
+  };
+
+  const toggleSubtask = (taskId: string, subtaskId: string) => {
+    recordMutation();
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId) return t;
+        const subtasks = t.subtasks.map((s) =>
+          s.id === subtaskId ? { ...s, done: !s.done } : s
+        );
+        const allDone = subtasks.length > 0 && subtasks.every((s) => s.done);
+        return {
+          ...t,
+          subtasks,
+          status: allDone
+            ? "completada"
+            : t.status === "completada"
+            ? "en_progreso"
+            : t.status,
+        };
+      })
+    );
+  };
+
+  const updateTaskStatus = (taskId: string, status: TaskStatus) => {
+    recordMutation();
+    const target = tasks.find((t) => t.id === taskId);
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
+    if (target) {
+      pushAudit("planner", "cambió estado", target.title, `Nuevo estado: ${status}`);
+    }
+  };
+
+  const assignTaskTo = (taskId: string, memberId: string) => {
+    recordMutation();
+    const targetTask = tasks.find((t) => t.id === taskId);
+    const actorName = currentUser?.name ?? "Equipo";
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId) return t;
+        const exists = t.assigneeIds.includes(memberId);
+        const assigneeIds = exists
+          ? t.assigneeIds.filter((id) => id !== memberId)
+          : [...t.assigneeIds, memberId];
+        return { ...t, assigneeIds };
+      })
+    );
+
+    if (targetTask && !targetTask.assigneeIds.includes(memberId)) {
+      const notif: NotificationItem = {
+        id: `n_${Date.now()}`,
+        recipientId: memberId,
+        actorId: currentUser?.id ?? "m1",
+        kind: "task_assigned",
+        title: `${actorName} te asignó una tarea`,
+        body: targetTask.title,
+        href: "/planner",
+        createdAt: "Justo ahora",
+        read: false,
+      };
+      setNotifications((prev) => [notif, ...prev]);
+      if (memberId === currentUserId) {
+        fireBrowserNotification(notif.title, notif.body);
+      }
+    }
+  };
+
+  const moveTaskDay = (taskId: string, dayIndex: number) => {
+    const clamped = Math.max(0, Math.min(6, dayIndex));
+    recordMutation();
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, dayIndex: clamped } : t))
+    );
+  };
+
+  const moveTaskToDayOfMonth = (taskId: string, planDay: number) => {
+    const clamped = Math.max(1, Math.min(31, planDay));
+    recordMutation();
+    const target = tasks.find((t) => t.id === taskId);
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              planDay: clamped,
+              dayIndex: new Date(t.planYear, t.planMonth, clamped).getDay() === 0
+                ? 6
+                : new Date(t.planYear, t.planMonth, clamped).getDay() - 1,
+            }
+          : t
+      )
+    );
+    if (target) {
+      pushAudit("planner", "reprogramó", target.title, `Movida al día ${clamped}`);
+    }
+  };
+
+  const updateTaskFields = (taskId: string, patch: Partial<TaskItem>) => {
+    recordMutation();
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, ...patch } : t))
+    );
+  };
+
+  const duplicateTask = (taskId: string) => {
+    const source = tasks.find((t) => t.id === taskId);
+    if (!source) return;
+    recordMutation();
+    const copy: TaskItem = {
+      ...source,
+      id: `t_${Date.now()}`,
+      title: `${source.title} (copia)`,
+      subtasks: source.subtasks.map((s, i) => ({
+        ...s,
+        id: `sub_${Date.now()}_${i}`,
+      })),
+    };
+    setTasks((prev) => [copy, ...prev]);
+  };
+
+  const deleteTask = (taskId: string) => {
+    const target = tasks.find((t) => t.id === taskId);
+    // Regla de negocio: solo el creador de la tarea puede eliminarla
+    if (!target || (currentUserId && target.createdBy !== currentUserId)) {
+      return;
+    }
+    recordMutation();
+    setTasks((prev) => prev.filter((t) => t.id !== taskId));
+    pushAudit("planner", "eliminó", target.title, "Eliminada por su creador");
+  };
+
+  const addTask = (task: Omit<TaskItem, "id" | "createdBy">) => {
+    recordMutation();
+    const creatorId = currentUser?.id ?? "m1";
+    const newTask: TaskItem = {
+      ...task,
+      id: `t_${Date.now()}`,
+      createdBy: creatorId,
+    };
+    setTasks((prev) => [newTask, ...prev]);
+
+    // Notificar a los asignados distintos del creador
+    task.assigneeIds
+      .filter((id) => id !== creatorId)
+      .forEach((recipientId) => {
+        const notif: NotificationItem = {
+          id: `n_${Date.now()}_${recipientId}`,
+          recipientId,
+          actorId: creatorId,
+          kind: "task_assigned",
+          title: `${currentUser?.name ?? "Equipo"} te asignó una tarea`,
+          body: newTask.title,
+          href: "/planner",
+          createdAt: "Justo ahora",
+          read: false,
+        };
+        setNotifications((prev) => [notif, ...prev]);
+      });
+  };
+
+  const addClient = (client: Omit<Client, "id">) => {
+    recordMutation();
+    setClients((prev) => [...prev, { ...client, id: `c_${Date.now()}` }]);
+  };
+
+  const updateClientDossier = (clientId: string, dossier: ClientDossier) => {
+    recordMutation();
+    const target = clients.find((c) => c.id === clientId);
+    setClients((prev) =>
+      prev.map((c) => (c.id === clientId ? { ...c, dossier } : c))
+    );
+    if (target) {
+      pushAudit("clients", "actualizó dossier", target.name, "Cambios en ficha 360°");
+    }
+  };
+
+  const addResource = (resource: Omit<ResourceItem, "id" | "updatedAt">) => {
+    recordMutation();
+    setResources((prev) => [
+      { ...resource, id: `r_${Date.now()}`, updatedAt: "Justo ahora" },
+      ...prev,
+    ]);
+  };
+
+  const sendMessage = (
+    channelId: string,
+    content: string,
+    options?: { linkedTaskId?: string; isMeetingInvite?: boolean }
+  ) => {
+    if (!content.trim()) return;
+    recordMutation();
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    const authorId = currentUser?.id ?? "m1";
+
+    const newMsg: TeamMessage = {
+      id: `msg_${Date.now()}`,
+      channelId,
+      authorId,
+      content: content.trim(),
+      timestamp: `${hh}:${mm}`,
+      linkedTaskId: options?.linkedTaskId,
+      isMeetingInvite: options?.isMeetingInvite,
+      pendingSync: isOffline,
+    };
+    setMessages((prev) => [...prev, newMsg]);
+
+    // Crear notificación interna para los demás miembros
+    members
+      .filter((m) => m.id !== authorId)
+      .forEach((m) => {
+        setNotifications((prev) => [
+          {
+            id: `n_${Date.now()}_${m.id}`,
+            recipientId: m.id,
+            actorId: authorId,
+            kind: "team_message",
+            title: `Nuevo mensaje de ${currentUser?.name ?? "Equipo"}`,
+            body: content.trim().slice(0, 70),
+            href: "/team",
+            createdAt: "Justo ahora",
+            read: false,
+          },
+          ...prev,
+        ]);
+      });
+  };
+
+  const markNotificationRead = (id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+    );
+  };
+
+  const markAllNotificationsRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  };
+
+  return (
+    <AppContext.Provider
+      value={{
+        members,
+        currentUserId,
+        currentUser,
+        clients,
+        tasks,
+        resources,
+        messages,
+        notifications,
+        auditLog,
+        activeClientFilter,
+        onlyMyTasks,
+        searchQuery,
+        searchScope,
+        themePreference,
+        resolvedTheme,
+        isOffline,
+        pendingMutations,
+        isNewModalOpen,
+        pushPermission,
+        loginAs,
+        registerMember,
+        updateOwnProfile,
+        updateAnydeskId,
+        notifyIncomingEmail,
+        logout,
+        setActiveClientFilter,
+        setOnlyMyTasks,
+        setSearchQuery,
+        setSearchScope,
+        setThemePreference,
+        toggleOffline,
+        setNewModalOpen,
+        toggleSubtask,
+        updateTaskStatus,
+        assignTaskTo,
+        moveTaskDay,
+        moveTaskToDayOfMonth,
+        updateTaskFields,
+        duplicateTask,
+        deleteTask,
+        addTask,
+        addClient,
+        updateClientDossier,
+        addResource,
+        sendMessage,
+        markNotificationRead,
+        markAllNotificationsRead,
+        requestPushPermission,
+        syncNow,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useAppStore() {
+  const ctx = useContext(AppContext);
+  if (!ctx) {
+    throw new Error("useAppStore debe usarse dentro de AppProvider");
+  }
+  return ctx;
+}

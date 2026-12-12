@@ -1,0 +1,340 @@
+import { ProfileIconId } from "@/components/ui/ProfileIcon";
+
+/**
+ * Tipos de dominio y paletas visuales de companion_gest (Flavor: Palo Alto).
+ */
+
+export type PaletteKey = "amber" | "rose" | "sage" | "lavender" | "peach" | "violet";
+
+export interface PaletteTokens {
+  bg: string;
+  motif: string;
+  accent: string;
+  glow: string;
+  textOnPastel: string;
+}
+
+export const CLIENT_PALETTES: Record<PaletteKey, PaletteTokens> = {
+  amber: {
+    bg: "#FCE694",
+    motif: "#EED06B",
+    accent: "#F59E0B",
+    glow: "rgba(245, 158, 11, 0.34)",
+    textOnPastel: "#452E04",
+  },
+  rose: {
+    bg: "#F6C8E4",
+    motif: "#E5A7CD",
+    accent: "#EC4899",
+    glow: "rgba(236, 72, 153, 0.30)",
+    textOnPastel: "#4A1533",
+  },
+  sage: {
+    bg: "#B3C48A",
+    motif: "#95A86A",
+    accent: "#22C55E",
+    glow: "rgba(34, 197, 94, 0.30)",
+    textOnPastel: "#1B2E0D",
+  },
+  lavender: {
+    bg: "#C3D7F7",
+    motif: "#9FBCEB",
+    accent: "#3B82F6",
+    glow: "rgba(59, 130, 246, 0.32)",
+    textOnPastel: "#102A54",
+  },
+  peach: {
+    bg: "#FAD4C0",
+    motif: "#EBB498",
+    accent: "#F97316",
+    glow: "rgba(249, 115, 22, 0.30)",
+    textOnPastel: "#4A1E05",
+  },
+  violet: {
+    bg: "#E5DEFF",
+    motif: "#C7B8FF",
+    accent: "#6D28D9",
+    glow: "rgba(109, 40, 217, 0.32)",
+    textOnPastel: "#2B1059",
+  },
+};
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  icon: ProfileIconId;
+  color: string;
+  status: "online" | "focus" | "meeting";
+  anydeskId?: string;
+}
+
+export type AppSection =
+  | "general"
+  | "planner"
+  | "clients"
+  | "tasks"
+  | "resources"
+  | "team";
+
+export interface AuditEntry {
+  id: string;
+  section: AppSection;
+  actorName: string;
+  action: string;
+  target: string;
+  detail: string;
+  timestamp: string;
+}
+
+export interface ClientContact {
+  id: string;
+  label: string; // Ej. "Dueño", "Encargado Local Centro"
+  phone: string;
+  email?: string;
+}
+
+export interface AdsTrackingEntry {
+  id: string;
+  channel: "Meta Ads" | "Google Ads" | "Mailing" | "YouTube" | "TikTok Ads";
+  period: string;
+  spend: string;
+  notes: string;
+}
+
+export interface WebChangelogEntry {
+  id: string;
+  date: string;
+  version: string;
+  summary: string;
+  author: string;
+}
+
+export interface CustomDossierTab {
+  id: string;
+  title: string;
+  content: string;
+}
+
+export const INDUSTRY_CATEGORIES = [
+  "Gastronomía",
+  "Indumentaria",
+  "Salud",
+  "Propiedades",
+  "Arquitectura & Diseño",
+  "E-Commerce",
+  "Tecnología & Fintech",
+  "Otros",
+] as const;
+
+export type IndustryCategory = (typeof INDUSTRY_CATEGORIES)[number];
+
+export interface ClientCampaign {
+  id: string;
+  name: string;
+  channel: "Meta Ads" | "Google Ads" | "Mailing" | "YouTube" | "TikTok Ads";
+  monthlyBudget: string;
+  status: "activa" | "pausada";
+}
+
+export interface BudgetChangeEntry {
+  id: string;
+  target: string;
+  previousValue: string;
+  newValue: string;
+  changedBy: string;
+  changedAt: string;
+}
+
+export interface ClientDossier {
+  contacts: ClientContact[];
+  locations: string[];
+  responseProtocol: string;
+  brief: string;
+  communicationStrategy: string;
+  activePromos: string;
+  marketingBudget: string;
+  activeCampaigns: ClientCampaign[];
+  budgetChangelog: BudgetChangeEntry[];
+  adsTracking: AdsTrackingEntry[];
+  webChangelog: WebChangelogEntry[];
+  customTabs: CustomDossierTab[];
+}
+
+export interface Client {
+  id: string;
+  name: string;
+  industry: string;
+  industryCategory: IndustryCategory;
+  palette: PaletteKey;
+  nextMilestone: string;
+  memberIds: string[];
+  description: string;
+  dossier: ClientDossier;
+}
+
+export interface Subtask {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
+export type TaskStatus =
+  | "borrador"
+  | "a_planificar"
+  | "planificada"
+  | "en_progreso"
+  | "en_revision"
+  | "completada"
+  | "descartada";
+
+export const TASK_STATUS_META: Record<
+  TaskStatus,
+  { label: string; bg: string; fg: string; dot: string }
+> = {
+  borrador: {
+    label: "Borrador",
+    bg: "#E0F2FE",
+    fg: "#0369A1",
+    dot: "#0EA5E9",
+  },
+  a_planificar: {
+    label: "A planificar",
+    bg: "#F2EFE9",
+    fg: "#5C5A55",
+    dot: "#9A968E",
+  },
+  planificada: {
+    label: "Planificada",
+    bg: "#E5DEFF",
+    fg: "#4C1D95",
+    dot: "#6D28D9",
+  },
+  en_progreso: {
+    label: "En progreso",
+    bg: "#C3D7F7",
+    fg: "#1E3A8A",
+    dot: "#3B82F6",
+  },
+  en_revision: {
+    label: "En revisión",
+    bg: "#FCE694",
+    fg: "#78350F",
+    dot: "#F59E0B",
+  },
+  completada: {
+    label: "Completada",
+    bg: "#DCFCE7",
+    fg: "#14532D",
+    dot: "#22C55E",
+  },
+  descartada: {
+    label: "Descartada",
+    bg: "#FAD4C0",
+    fg: "#7C2D12",
+    dot: "#EF4444",
+  },
+};
+
+export type TaskPriority = "alta" | "media" | "normal";
+
+export interface ResourceItem {
+  id: string;
+  clientId?: string;
+  taskId?: string;
+  title: string;
+  description: string;
+  kind: "tool" | "doc" | "forum" | "report" | "figma" | "meet" | "drive" | "github";
+  url: string;
+  updatedAt: string;
+}
+
+export type ContentType =
+  | "Video"
+  | "Flyer"
+  | "Diseño"
+  | "Carrusel"
+  | "Mailing"
+  | "Web"
+  | "Otro";
+
+export const CONTENT_TYPES: ContentType[] = [
+  "Video",
+  "Flyer",
+  "Diseño",
+  "Carrusel",
+  "Mailing",
+  "Web",
+  "Otro",
+];
+
+export type PublishPlatform = "IG" | "IH" | "FB" | "TT" | "LI" | "YT" | "EM" | "X";
+
+export const PUBLISH_PLATFORMS: { id: PublishPlatform; label: string }[] = [
+  { id: "IG", label: "IG Feed" },
+  { id: "IH", label: "IG Historia" },
+  { id: "FB", label: "Facebook" },
+  { id: "TT", label: "TikTok" },
+  { id: "LI", label: "LinkedIn" },
+  { id: "YT", label: "YouTube" },
+  { id: "EM", label: "Email" },
+  { id: "X", label: "X / Threads" },
+];
+
+export interface TaskItem {
+  id: string;
+  clientId: string;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  /** Servicio de agencia */
+  category: string;
+  /** Tipo de contenido para cotización/informe mensual */
+  contentType: ContentType;
+  /** Plataformas donde se publica */
+  platforms: PublishPlatform[];
+  /** Notas visibles para el cliente / informe */
+  notes: string;
+  /** Notas internas del equipo */
+  internalNotes: string;
+  /** Año, mes (0..11) y día del mes (1..31) */
+  planYear: number;
+  planMonth: number;
+  planDay: number;
+  dayIndex: number;
+  durationDays: number;
+  startTime: string;
+  endTime: string;
+  dueDate: string;
+  assigneeIds: string[];
+  createdBy: string;
+  subtasks: Subtask[];
+  tags: string[];
+  localPaths?: string[];
+  hasMeeting?: boolean;
+}
+
+export interface TeamMessage {
+  id: string;
+  channelId: string;
+  authorId: string;
+  content: string;
+  timestamp: string;
+  linkedTaskId?: string;
+  isMeetingInvite?: boolean;
+  pendingSync?: boolean;
+}
+
+export interface NotificationItem {
+  id: string;
+  recipientId: string;
+  actorId: string;
+  kind: "task_assigned" | "team_message" | "status_change";
+  title: string;
+  body: string;
+  href: string;
+  createdAt: string;
+  read: boolean;
+}

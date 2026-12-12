@@ -1,0 +1,518 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { Check, Copy, FolderOpen, Plus, Trash2, X } from "lucide-react";
+import { useAppStore } from "@/lib/store";
+import {
+  CLIENT_PALETTES,
+  CONTENT_TYPES,
+  ContentType,
+  PUBLISH_PLATFORMS,
+  PublishPlatform,
+  TASK_STATUS_META,
+  TaskItem,
+  TaskStatus,
+} from "@/lib/types";
+import { MOTION_EASING } from "@/lib/motion/presets";
+import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+
+/**
+ * Configurador completo del contenido seleccionado (columna derecha en Semana/Mes):
+ * - Edición libre del día del mes (permite borrar y escribir 03 o 25 sin bloqueos)
+ * - Rutas locales (1 o más) con botón de 1 clic para abrir Explorador de Windows / Finder
+ */
+export function UpcomingInspector({
+  task,
+  pickerDay,
+  dayTasks = [],
+  onSelectFromDay,
+}: {
+  task?: TaskItem;
+  pickerDay?: number | null;
+  dayTasks?: TaskItem[];
+  onSelectFromDay?: (id: string) => void;
+}) {
+  const {
+    clients,
+    members,
+    currentUser,
+    tasks,
+    toggleSubtask,
+    updateTaskStatus,
+    updateTaskFields,
+    moveTaskToDayOfMonth,
+    duplicateTask,
+    deleteTask,
+  } = useAppStore();
+
+  const [dayDraft, setDayDraft] = useState(
+    task ? String(task.planDay).padStart(2, "0") : "01"
+  );
+  const [newPath, setNewPath] = useState("");
+  const [pathNotice, setPathNotice] = useState("");
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (task) setDayDraft(String(task.planDay).padStart(2, "0"));
+    }, 0);
+    return () => clearTimeout(t);
+  }, [task]);
+
+  const totalSubtasks = tasks.reduce((acc, t) => acc + t.subtasks.length, 0);
+  const doneSubtasks = tasks.reduce(
+    (acc, t) => acc + t.subtasks.filter((s) => s.done).length,
+    0
+  );
+  const projectPct =
+    totalSubtasks > 0 ? Math.round((doneSubtasks / totalSubtasks) * 100) : 0;
+
+  if (pickerDay != null && onSelectFromDay) {
+    return (
+      <aside className="space-y-4">
+        <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-editorial text-base font-bold">
+              Tareas del día {String(pickerDay).padStart(2, "0")}
+            </h3>
+            <span className="rounded-md bg-[#F2EFE9] px-2 py-0.5 text-[10px] font-bold tabular-nums">
+              {dayTasks.length}
+            </span>
+          </div>
+          {dayTasks.length === 0 ? (
+            <p className="text-xs text-[#9A968E] py-3">
+              No hay tareas en este día.
+            </p>
+          ) : (
+            <div className="space-y-1.5 max-h-[420px] overflow-y-auto pr-1">
+              {dayTasks.map((dt) => {
+                const st = TASK_STATUS_META[dt.status];
+                return (
+                  <button
+                    key={dt.id}
+                    type="button"
+                    onClick={() => onSelectFromDay(dt.id)}
+                    className="w-full text-left rounded-xl border border-[#E6E2D8] hover:border-[#141413] bg-[var(--bg-canvas)] p-2.5 transition-colors cursor-pointer space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold truncate">
+                        {dt.title}
+                      </span>
+                      <span
+                        className="rounded px-1.5 py-0.5 text-[9.5px] font-bold shrink-0"
+                        style={{ backgroundColor: st.bg, color: st.fg }}
+                      >
+                        {st.label}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-[#5C5A55]">
+                      {dt.contentType} · {dt.platforms.join(", ") || "Sin red"}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </aside>
+    );
+  }
+
+  if (!task) {
+    return (
+      <aside className="rounded-2xl bg-white border border-[#E6E2D8] p-5 text-center shadow-[var(--shadow-card)]">
+        <p className="text-xs font-semibold text-[#9A968E]">
+          Selecciona o crea una pieza en el calendario para configurarla aquí.
+        </p>
+      </aside>
+    );
+  }
+
+  const client = clients.find((c) => c.id === task.clientId);
+  const palette = client
+    ? CLIENT_PALETTES[client.palette]
+    : CLIENT_PALETTES.violet;
+  const creator = members.find((m) => m.id === task.createdBy);
+  const canDelete = !currentUser || task.createdBy === currentUser.id;
+  const localPaths = task.localPaths ?? [];
+
+  const commitDayDraft = () => {
+    const num = parseInt(dayDraft, 10);
+    if (!Number.isNaN(num) && num >= 1 && num <= 31) {
+      moveTaskToDayOfMonth(task.id, num);
+      setDayDraft(String(num).padStart(2, "0"));
+    } else {
+      setDayDraft(String(task.planDay).padStart(2, "0"));
+    }
+  };
+
+  const togglePlatform = (pl: PublishPlatform) => {
+    const exists = task.platforms.includes(pl);
+    const next = exists
+      ? task.platforms.filter((p) => p !== pl)
+      : [...task.platforms, pl];
+    updateTaskFields(task.id, { platforms: next });
+  };
+
+  const handleAddLocalPath = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPath.trim()) return;
+    updateTaskFields(task.id, {
+      localPaths: [...localPaths, newPath.trim()],
+    });
+    setNewPath("");
+  };
+
+  const handleRemoveLocalPath = (idx: number) => {
+    updateTaskFields(task.id, {
+      localPaths: localPaths.filter((_, i) => i !== idx),
+    });
+  };
+
+  const handleOpenLocalPath = async (targetPath: string) => {
+    setPathNotice("");
+    try {
+      const res = await fetch("/api/open-path", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetPath }),
+      });
+      const data = (await res.json()) as { ok: boolean; error?: string };
+      if (!data.ok) {
+        if (navigator.clipboard) {
+          await navigator.clipboard.writeText(targetPath);
+        }
+        setPathNotice(
+          `${data.error ?? "No se pudo abrir"}. Ruta copiada al portapapeles.`
+        );
+      }
+    } catch {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(targetPath);
+      }
+      setPathNotice("Ruta copiada al portapapeles.");
+    }
+  };
+
+  return (
+    <aside className="space-y-4">
+      <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="keep-light rounded-lg px-2.5 py-0.5 text-[11px] font-bold text-[#141413]"
+            style={{ backgroundColor: palette.bg }}
+          >
+            {client?.name}
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => duplicateTask(task.id)}
+              title="Duplicar contenido"
+              className="w-7 h-7 rounded-lg bg-[var(--bg-canvas)] hover:bg-[#C3D7F7] flex items-center justify-center cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+            </button>
+            {canDelete && (
+              <button
+                type="button"
+                onClick={() => deleteTask(task.id)}
+                title="Eliminar (solo creador)"
+                className="w-7 h-7 rounded-lg bg-[var(--bg-canvas)] hover:bg-[#FAD4C0] text-[#7C2D12] flex items-center justify-center cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Título */}
+        <div>
+          <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+            Título del contenido / tarea
+          </label>
+          <input
+            type="text"
+            value={task.title}
+            onChange={(e) =>
+              updateTaskFields(task.id, { title: e.target.value })
+            }
+            className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-3 py-2 text-xs font-bold focus:outline-none focus:border-[#141413]"
+          />
+        </div>
+
+        {/* Día del mes (libre para borrar y escribir 03 o 25) + Horario */}
+        <div className="grid grid-cols-3 gap-2">
+          <div>
+            <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+              Día (01–31)
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={2}
+              value={dayDraft}
+              onChange={(e) =>
+                setDayDraft(e.target.value.replace(/[^0-9]/g, ""))
+              }
+              onBlur={commitDayDraft}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  commitDayDraft();
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+              className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono font-bold tabular-nums focus:outline-none focus:border-[#141413]"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+              Inicio
+            </label>
+            <input
+              type="time"
+              value={task.startTime}
+              onChange={(e) =>
+                updateTaskFields(task.id, { startTime: e.target.value })
+              }
+              className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2 py-1.5 text-xs font-mono tabular-nums focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+              Fin
+            </label>
+            <input
+              type="time"
+              value={task.endTime}
+              onChange={(e) =>
+                updateTaskFields(task.id, { endTime: e.target.value })
+              }
+              className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2 py-1.5 text-xs font-mono tabular-nums focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Tipo + Estado */}
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+              Tipo
+            </label>
+            <select
+              value={task.contentType}
+              onChange={(e) =>
+                updateTaskFields(task.id, {
+                  contentType: e.target.value as ContentType,
+                })
+              }
+              className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-2 text-xs font-bold focus:outline-none cursor-pointer"
+            >
+              {CONTENT_TYPES.map((ct) => (
+                <option key={ct} value={ct}>
+                  {ct}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+              Estado
+            </label>
+            <select
+              value={task.status}
+              onChange={(e) =>
+                updateTaskStatus(task.id, e.target.value as TaskStatus)
+              }
+              className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-2 text-xs font-bold focus:outline-none cursor-pointer"
+            >
+              {(Object.keys(TASK_STATUS_META) as TaskStatus[]).map((st) => (
+                <option key={st} value={st}>
+                  {TASK_STATUS_META[st].label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Plataformas */}
+        <div>
+          <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1.5">
+            Dónde se sube
+          </label>
+          <div className="flex flex-wrap gap-1">
+            {PUBLISH_PLATFORMS.map((pl) => {
+              const active = task.platforms.includes(pl.id);
+              return (
+                <button
+                  key={pl.id}
+                  type="button"
+                  onClick={() => togglePlatform(pl.id)}
+                  className={`rounded-lg px-2 py-1 text-[10px] font-bold border transition-colors cursor-pointer ${
+                    active
+                      ? "bg-[#141413] text-white border-[#141413]"
+                      : "bg-[var(--bg-canvas)] text-[#5C5A55] border-[#E6E2D8]"
+                  }`}
+                >
+                  {pl.id}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Rutas locales (1 o más) para abrir Explorador/Finder en 1 clic */}
+        <div>
+          <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+            Rutas de carpetas / archivos locales
+          </label>
+          <form onSubmit={handleAddLocalPath} className="flex gap-1.5">
+            <input
+              type="text"
+              value={newPath}
+              onChange={(e) => setNewPath(e.target.value)}
+              placeholder="Ej. D:\Clientes\StudioNomada\Reels"
+              className="flex-1 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5 text-[11px] font-mono focus:outline-none focus:border-[#141413]"
+            />
+            <button
+              type="submit"
+              className="w-8 h-8 rounded-xl bg-[#141413] text-white flex items-center justify-center cursor-pointer shrink-0"
+              title="Agregar ruta"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </form>
+
+          {localPaths.length > 0 && (
+            <div className="mt-2 space-y-1.5">
+              {localPaths.map((p, i) => (
+                <div
+                  key={`${p}-${i}`}
+                  className="flex items-center justify-between gap-1.5 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleOpenLocalPath(p)}
+                    title="Abrir en Explorador / Finder"
+                    className="flex-1 min-w-0 text-left inline-flex items-center gap-1.5 text-[11px] font-mono text-[#3B82F6] hover:underline truncate cursor-pointer"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{p}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveLocalPath(i)}
+                    className="text-[#9A968E] hover:text-[#EF4444] cursor-pointer shrink-0"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {pathNotice && (
+            <p className="text-[10px] text-[#5C5A55] mt-1">{pathNotice}</p>
+          )}
+        </div>
+
+        {/* Notas cliente */}
+        <div>
+          <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+            Nota para el cliente
+          </label>
+          <textarea
+            rows={2}
+            value={task.notes}
+            onChange={(e) =>
+              updateTaskFields(task.id, { notes: e.target.value })
+            }
+            placeholder="Copy, promo o detalle visible en informe..."
+            className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] p-2.5 text-xs focus:outline-none focus:border-[#141413]"
+          />
+        </div>
+
+        {/* Instructivo / Revisión (Nota interna) */}
+        <div>
+          <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+            Instructivo / Revisión (Nota interna)
+          </label>
+          <textarea
+            rows={2}
+            value={task.internalNotes}
+            onChange={(e) =>
+              updateTaskFields(task.id, { internalNotes: e.target.value })
+            }
+            placeholder="Indicaciones internas, correcciones o links de trabajo..."
+            className="w-full rounded-xl bg-[#FCE694]/30 border border-[#EED06B] p-2.5 text-xs focus:outline-none focus:border-[#141413]"
+          />
+        </div>
+
+        {/* Creador inmutable */}
+        <div className="pt-2 border-t border-[#E6E2D8] flex items-center justify-between text-xs">
+          <span className="text-[#9A968E] font-semibold">Creado por</span>
+          <span className="inline-flex items-center gap-1.5 font-bold">
+            {creator && (
+              <ProfileAvatar
+                icon={creator.icon}
+                color={creator.color}
+                size="xs"
+              />
+            )}
+            <span>{creator?.name ?? "Equipo"}</span>
+          </span>
+        </div>
+
+        {/* Subtareas */}
+        {task.subtasks.length > 0 && (
+          <div className="pt-2 border-t border-[#E6E2D8] space-y-1.5">
+            <p className="text-[10px] font-bold uppercase text-[#9A968E]">
+              Subtareas
+            </p>
+            {task.subtasks.map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => toggleSubtask(task.id, sub.id)}
+                className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left bg-[var(--bg-canvas)] cursor-pointer"
+              >
+                <span
+                  className={`text-xs font-medium ${
+                    sub.done ? "line-through opacity-60" : ""
+                  }`}
+                >
+                  {sub.title}
+                </span>
+                <span
+                  className={`w-4 h-4 rounded-full flex items-center justify-center border shrink-0 ${
+                    sub.done
+                      ? "bg-[#3B82F6] border-[#3B82F6] text-white"
+                      : "border-[#CFC9BC] bg-white"
+                  }`}
+                >
+                  {sub.done && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Estado del Espacio */}
+      <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 text-center shadow-[var(--shadow-card)]">
+        <p className="text-xs font-bold">Estado del Espacio</p>
+        <div className="mt-1 text-2xl font-extrabold tabular-nums">
+          <span className="text-[#3B82F6]">{doneSubtasks}</span>
+          <span className="text-[#CFC9BC]">/{totalSubtasks}</span>
+        </div>
+        <div className="mt-3 h-2 w-full rounded-full bg-[var(--bg-canvas-alt)] overflow-hidden">
+          <motion.div
+            initial={{ width: 0 }}
+            animate={{ width: `${projectPct}%` }}
+            transition={{ duration: 0.55, ease: MOTION_EASING.editorial }}
+            className="h-full rounded-full bg-[#3B82F6]"
+          />
+        </div>
+      </div>
+    </aside>
+  );
+}

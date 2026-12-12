@@ -1,0 +1,86 @@
+/* Design Tokens — 3 Temas Automáticos por Horario (Mañana, Tarde, Noche) */
+
+:root,
+[data-theme="morning"] {
+  /* MAÑANA (06:00 - 12:59): Marfil luminoso y contraste limpio */
+  --bg-canvas: #FAF8F3;
+  --bg-canvas-alt: #F2EFE9;
+  --bg-surface: #FFFFFF;
+  --bg-sidebar-island: #121212;
+  --bg-sidebar-hover: #1F1F22;
+  --border-subtle: #E6E2D8;
+  --border-strong: #141413;
+
+  --text-primary: #141413;
+  --text-secondary: #5C5A55;
+  --text-muted: #9A968E;
+  --text-on-dark: #F7F5F0;
+
+  --shadow-card: 0 2px 10px rgba(20, 20, 19, 0.03);
+  --shadow-float: 0 14px 36px -10px rgba(20, 20, 19, 0.10);
+}
+
+[data-theme="afternoon"] {
+  /* TARDE (13:00 - 19:59): Arena cálida y dorado vespertino */
+  --bg-canvas: #F4EDE2;
+  --bg-canvas-alt: #EAE0D2;
+  --bg-surface: #FCF9F4;
+  --bg-sidebar-island: #1B1714;
+  --bg-sidebar-hover: #2A241F;
+  --border-subtle: #DFD4C3;
+  --border-strong: #1B1714;
+
+  --text-primary: #1C1814;
+  --text-secondary: #63594E;
+  --text-muted: #9C9082;
+  --text-on-dark: #F9F4EC;
+
+  --shadow-card: 0 2px 12px rgba(28, 24, 20, 0.04);
+  --shadow-float: 0 14px 36px -10px rgba(28, 24, 20, 0.12);
+}
+
+[data-theme="night"] {
+  /* NOCHE (20:00 - 05:59): Grafito profundo descansado para la vista */
+  --bg-canvas: #111114;
+  --bg-canvas-alt: #18181C;
+  --bg-surface: #1C1C21;
+  --bg-sidebar-island: #09090B;
+  --bg-sidebar-hover: #18181B;
+  --border-subtle: #2B2B33;
+  --border-strong: #F4F1EA;
+
+  --text-primary: #F4F1EA;
+  --text-secondary: #A9A69E;
+  --text-muted: #6E6C66;
+  --text-on-dark: #F4F1EA;
+
+  --shadow-card: 0 2px 14px rgba(0, 0, 0, 0.28);
+  --shadow-float: 0 16px 40px -10px rgba(0, 0, 0, 0.55);
+}
+
+/* Familias Pastel Editorial */
+:root {
+  --pastel-amber-bg: #FCE694;
+  --pastel-amber-motif: #EED06B;
+  --pastel-amber-accent: #F59E0B;
+
+  --pastel-rose-bg: #F6C8E4;
+  --pastel-rose-motif: #E5A7CD;
+  --pastel-rose-accent: #EC4899;
+
+  --pastel-sage-bg: #B3C48A;
+  --pastel-sage-motif: #95A86A;
+  --pastel-sage-accent: #22C55E;
+
+  --pastel-lavender-bg: #C3D7F7;
+  --pastel-lavender-motif: #9FBCEB;
+  --pastel-lavender-accent: #3B82F6;
+
+  --pastel-peach-bg: #FAD4C0;
+  --pastel-peach-motif: #EBB498;
+  --pastel-peach-accent: #F97316;
+
+  --pastel-violet-bg: #E5DEFF;
+  --pastel-violet-motif: #C7B8FF;
+  --pastel-violet-accent: #6D28D9;
+}

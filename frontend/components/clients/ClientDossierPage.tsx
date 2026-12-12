@@ -1,0 +1,1137 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import {
+  ArrowLeft,
+  ExternalLink,
+  Folder,
+  FolderPlus,
+  Globe,
+  Image as ImageIcon,
+  Link2,
+  MapPin,
+  Megaphone,
+  Phone,
+  Plus,
+  Trash2,
+  TrendingUp,
+} from "lucide-react";
+import { useAppStore } from "@/lib/store";
+import {
+  AdsTrackingEntry,
+  CLIENT_PALETTES,
+  ClientCampaign,
+} from "@/lib/types";
+import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import {
+  LocalClientAsset,
+  deleteLocalAsset,
+  readLocalAssets,
+  saveLocalAsset,
+} from "@/lib/localIndex";
+
+const makeId = (prefix: string) =>
+  `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
+
+type TabId = "contact" | "strategy" | "ads" | "changelog" | string;
+
+/**
+ * Vista completa 360° de un cliente en página dedicada (/clients/[id]).
+ * Permite editar contactos, locales, protocolo, brief, Ads, changelog web
+ * y crear solapas personalizadas adicionales (+ Nueva solapa).
+ */
+export function ClientDossierPage({ clientId }: { clientId: string }) {
+  const { clients, tasks, updateClientDossier, currentUser } = useAppStore();
+  const client = clients.find((c) => c.id === clientId);
+
+  const [activeTab, setActiveTab] = useState<TabId>("contact");
+  const [newTabTitle, setNewTabTitle] = useState("");
+  const [showNewTabInput, setShowNewTabInput] = useState(false);
+
+  // Formularios rápidos
+  const [newPhoneLabel, setNewPhoneLabel] = useState("");
+  const [newPhoneVal, setNewPhoneVal] = useState("");
+  const [newLocation, setNewLocation] = useState("");
+
+  const [adChannel, setAdChannel] =
+    useState<AdsTrackingEntry["channel"]>("Meta Ads");
+  const [adSpend, setAdSpend] = useState("");
+  const [adNotes, setAdNotes] = useState("");
+
+  const [webVersion, setWebVersion] = useState("");
+  const [webSummary, setWebSummary] = useState("");
+
+  // Inversión mensual + Campañas activas + Historial numérico de cambios
+  const [budgetDraft, setBudgetDraft] = useState(
+    client?.dossier.marketingBudget ?? ""
+  );
+  const [campName, setCampName] = useState("");
+  const [campChannel, setCampChannel] =
+    useState<ClientCampaign["channel"]>("Meta Ads");
+  const [campBudget, setCampBudget] = useState("");
+  const [editingCampId, setEditingCampId] = useState<string | null>(null);
+  const [editingCampBudget, setEditingCampBudget] = useState("");
+
+  // Local Index: rutas de carpetas, links y capturas de pantalla (sin saturar Supabase DB)
+  const [localAssets, setLocalAssets] = useState<LocalClientAsset[]>(() =>
+    readLocalAssets(clientId)
+  );
+  const [assetKind, setAssetKind] = useState<"folder_path" | "link">(
+    "folder_path"
+  );
+  const [assetLabel, setAssetLabel] = useState("");
+  const [assetValue, setAssetValue] = useState("");
+
+  const handleAddLocalAsset = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assetLabel.trim() || !assetValue.trim()) return;
+    const saved = saveLocalAsset({
+      clientId,
+      kind: assetKind,
+      label: assetLabel.trim(),
+      value: assetValue.trim(),
+    });
+    setLocalAssets((prev) => [saved, ...prev]);
+    setAssetLabel("");
+    setAssetValue("");
+  };
+
+  const handleScreenshotUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        const saved = saveLocalAsset({
+          clientId,
+          kind: "screenshot",
+          label: file.name,
+          value: reader.result,
+        });
+        setLocalAssets((prev) => [saved, ...prev]);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleDeleteLocalAsset = (id: string) => {
+    deleteLocalAsset(id);
+    setLocalAssets((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  if (!client) {
+    return (
+      <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-8 text-center space-y-3">
+        <p className="font-editorial text-xl font-bold">Cliente no encontrado</p>
+        <Link
+          href="/clients"
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-4 py-2 text-xs font-bold"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" /> Volver a Clientes
+        </Link>
+      </div>
+    );
+  }
+
+  const palette = CLIENT_PALETTES[client.palette];
+  const dossier = client.dossier;
+  const customTabs = dossier.customTabs ?? [];
+  const clientTasksCount = tasks.filter((t) => t.clientId === client.id).length;
+
+  const handleAddCustomTab = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTabTitle.trim()) return;
+    const id = makeId("tab");
+    updateClientDossier(client.id, {
+      ...dossier,
+      customTabs: [
+        ...customTabs,
+        { id, title: newTabTitle.trim(), content: "" },
+      ],
+    });
+    setNewTabTitle("");
+    setShowNewTabInput(false);
+    setActiveTab(id);
+  };
+
+  const handleUpdateCustomTabContent = (tabId: string, content: string) => {
+    updateClientDossier(client.id, {
+      ...dossier,
+      customTabs: customTabs.map((t) =>
+        t.id === tabId ? { ...t, content } : t
+      ),
+    });
+  };
+
+  const handleDeleteCustomTab = (tabId: string) => {
+    updateClientDossier(client.id, {
+      ...dossier,
+      customTabs: customTabs.filter((t) => t.id !== tabId),
+    });
+    if (activeTab === tabId) setActiveTab("contact");
+  };
+
+  const handleAddContact = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPhoneLabel.trim() || !newPhoneVal.trim()) return;
+    updateClientDossier(client.id, {
+      ...dossier,
+      contacts: [
+        ...dossier.contacts,
+        {
+          id: makeId("ct"),
+          label: newPhoneLabel.trim(),
+          phone: newPhoneVal.trim(),
+        },
+      ],
+    });
+    setNewPhoneLabel("");
+    setNewPhoneVal("");
+  };
+
+  const handleAddLocation = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newLocation.trim()) return;
+    updateClientDossier(client.id, {
+      ...dossier,
+      locations: [...dossier.locations, newLocation.trim()],
+    });
+    setNewLocation("");
+  };
+
+  const handleAddAd = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adNotes.trim()) return;
+    updateClientDossier(client.id, {
+      ...dossier,
+      adsTracking: [
+        {
+          id: makeId("ad"),
+          channel: adChannel,
+          period: "Dic 2026",
+          spend: adSpend.trim() || "—",
+          notes: adNotes.trim(),
+        },
+        ...dossier.adsTracking,
+      ],
+    });
+    setAdSpend("");
+    setAdNotes("");
+  };
+
+  const handleAddChangelog = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!webSummary.trim()) return;
+    const today = new Date().toLocaleDateString("es-AR");
+    updateClientDossier(client.id, {
+      ...dossier,
+      webChangelog: [
+        {
+          id: makeId("wc"),
+          date: today,
+          version: webVersion.trim() || "v1.x",
+          summary: webSummary.trim(),
+          author: currentUser?.name ?? "Ian",
+        },
+        ...dossier.webChangelog,
+      ],
+    });
+    setWebVersion("");
+    setWebSummary("");
+  };
+
+  const handleSaveMonthlyBudget = () => {
+    const next = budgetDraft.trim();
+    const prev = dossier.marketingBudget.trim();
+    if (!next || next === prev) return;
+    const nowStr = new Date().toLocaleString("es-AR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    updateClientDossier(client.id, {
+      ...dossier,
+      marketingBudget: next,
+      budgetChangelog: [
+        {
+          id: makeId("bc"),
+          target: "Inversión Mensual Total",
+          previousValue: prev || "Sin definir",
+          newValue: next,
+          changedBy: currentUser?.name ?? "Ian",
+          changedAt: nowStr,
+        },
+        ...(dossier.budgetChangelog ?? []),
+      ],
+    });
+  };
+
+  const handleAddCampaign = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!campName.trim()) return;
+    const nowStr = new Date().toLocaleString("es-AR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const newCamp: ClientCampaign = {
+      id: makeId("cmp"),
+      name: campName.trim(),
+      channel: campChannel,
+      monthlyBudget: campBudget.trim() || "$0",
+      status: "activa",
+    };
+    updateClientDossier(client.id, {
+      ...dossier,
+      activeCampaigns: [newCamp, ...(dossier.activeCampaigns ?? [])],
+      budgetChangelog: [
+        {
+          id: makeId("bc"),
+          target: `Campaña "${newCamp.name}"`,
+          previousValue: "Nueva campaña",
+          newValue: `${newCamp.monthlyBudget} / mes`,
+          changedBy: currentUser?.name ?? "Ian",
+          changedAt: nowStr,
+        },
+        ...(dossier.budgetChangelog ?? []),
+      ],
+    });
+    setCampName("");
+    setCampBudget("");
+  };
+
+  const handleSaveCampaignBudget = (camp: ClientCampaign) => {
+    const nextVal = editingCampBudget.trim();
+    setEditingCampId(null);
+    if (!nextVal || nextVal === camp.monthlyBudget) return;
+    const nowStr = new Date().toLocaleString("es-AR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    updateClientDossier(client.id, {
+      ...dossier,
+      activeCampaigns: (dossier.activeCampaigns ?? []).map((c) =>
+        c.id === camp.id ? { ...c, monthlyBudget: nextVal } : c
+      ),
+      budgetChangelog: [
+        {
+          id: makeId("bc"),
+          target: `Campaña "${camp.name}"`,
+          previousValue: camp.monthlyBudget,
+          newValue: nextVal,
+          changedBy: currentUser?.name ?? "Ian",
+          changedAt: nowStr,
+        },
+        ...(dossier.budgetChangelog ?? []),
+      ],
+    });
+  };
+
+  const handleToggleCampaignStatus = (camp: ClientCampaign) => {
+    const nextStatus = camp.status === "activa" ? "pausada" : "activa";
+    updateClientDossier(client.id, {
+      ...dossier,
+      activeCampaigns: (dossier.activeCampaigns ?? []).map((c) =>
+        c.id === camp.id ? { ...c, status: nextStatus } : c
+      ),
+    });
+  };
+
+  const handleDeleteCampaign = (camp: ClientCampaign) => {
+    const nowStr = new Date().toLocaleString("es-AR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    updateClientDossier(client.id, {
+      ...dossier,
+      activeCampaigns: (dossier.activeCampaigns ?? []).filter(
+        (c) => c.id !== camp.id
+      ),
+      budgetChangelog: [
+        {
+          id: makeId("bc"),
+          target: `Campaña "${camp.name}"`,
+          previousValue: camp.monthlyBudget,
+          newValue: "Eliminada",
+          changedBy: currentUser?.name ?? "Ian",
+          changedAt: nowStr,
+        },
+        ...(dossier.budgetChangelog ?? []),
+      ],
+    });
+  };
+
+  const activeCustomTab = customTabs.find((t) => t.id === activeTab);
+
+  return (
+    <div className="space-y-5">
+      {/* Breadcrumb + Header amplio */}
+      <div
+        className="pastel-surface rounded-[26px] p-5 md:p-6 border border-black/5 flex flex-wrap items-center justify-between gap-4"
+        style={{ backgroundColor: palette.bg, color: palette.textOnPastel }}
+      >
+        <div>
+          <Link
+            href="/clients"
+            className="inline-flex items-center gap-1.5 text-xs font-bold opacity-75 hover:opacity-100 mb-2"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Clientes / {client.industryCategory}
+          </Link>
+          <h1 className="font-editorial text-2xl md:text-4xl font-bold leading-tight">
+            {client.name}
+          </h1>
+          <p className="text-xs md:text-sm opacity-85 mt-1 max-w-2xl">
+            {client.description}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-white/85 px-3.5 py-1.5 text-xs font-bold text-[#141413]">
+            {client.nextMilestone}
+          </span>
+          <span className="rounded-full bg-[#141413] text-white px-3.5 py-1.5 text-xs font-bold tabular-nums">
+            {clientTasksCount} tareas
+          </span>
+        </div>
+      </div>
+
+      {/* Barra de Solapas + "+ Nueva solapa" */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#E6E2D8] pb-3">
+        {[
+          { id: "contact", label: "Contactos & Protocolo", Icon: Phone },
+          { id: "strategy", label: "Brief, Promos & Presupuesto", Icon: Megaphone },
+          { id: "ads", label: "Ads & Mailing", Icon: TrendingUp },
+          { id: "changelog", label: "Changelog Web", Icon: Globe },
+          { id: "local_assets", label: "Carpetas, Links & Capturas", Icon: Folder },
+        ].map(({ id, label, Icon }) => {
+          const active = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className={`relative inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+                active
+                  ? "text-white"
+                  : "bg-white border border-[#E6E2D8] text-[#5C5A55] hover:text-[#141413]"
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="client-dossier-tab"
+                  transition={MOTION_SPRINGS.snappy}
+                  className="absolute inset-0 rounded-full bg-[#141413]"
+                />
+              )}
+              <Icon className="w-3.5 h-3.5 relative z-10" />
+              <span className="relative z-10">{label}</span>
+            </button>
+          );
+        })}
+
+        {/* Solapas personalizadas del cliente */}
+        {customTabs.map((ct) => {
+          const active = activeTab === ct.id;
+          return (
+            <button
+              key={ct.id}
+              type="button"
+              onClick={() => setActiveTab(ct.id)}
+              className={`relative inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+                active
+                  ? "text-white"
+                  : "bg-white border border-[#E6E2D8] text-[#5C5A55] hover:text-[#141413]"
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="client-dossier-tab"
+                  transition={MOTION_SPRINGS.snappy}
+                  className="absolute inset-0 rounded-full bg-[#141413]"
+                />
+              )}
+              <span className="relative z-10">{ct.title}</span>
+            </button>
+          );
+        })}
+
+        {showNewTabInput ? (
+          <form onSubmit={handleAddCustomTab} className="flex items-center gap-1.5">
+            <input
+              type="text"
+              autoFocus
+              value={newTabTitle}
+              onChange={(e) => setNewTabTitle(e.target.value)}
+              placeholder="Nombre solapa..."
+              className="rounded-full bg-white border border-[#141413] px-3 py-1.5 text-xs focus:outline-none w-36"
+            />
+            <button
+              type="submit"
+              className="rounded-full bg-[#141413] text-white px-3 py-1.5 text-xs font-bold cursor-pointer"
+            >
+              Crear
+            </button>
+          </form>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowNewTabInput(true)}
+            className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#9A968E] px-3.5 py-2 text-xs font-bold text-[#5C5A55] hover:border-[#141413] hover:text-[#141413] cursor-pointer"
+          >
+            <FolderPlus className="w-3.5 h-3.5" />
+            <span>Nueva solapa</span>
+          </button>
+        )}
+      </div>
+
+      {/* Contenido amplio */}
+      {activeTab === "contact" && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-5 rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-3">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+              Teléfonos y Contactos
+            </h2>
+            <div className="space-y-2">
+              {dossier.contacts.map((ct) => (
+                <div
+                  key={ct.id}
+                  className="rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3 text-xs"
+                >
+                  <p className="font-bold text-[#141413]">{ct.label}</p>
+                  <p className="text-[#5C5A55] tabular-nums mt-0.5">{ct.phone}</p>
+                  {ct.email && <p className="text-[#5C5A55]">{ct.email}</p>}
+                </div>
+              ))}
+            </div>
+            <form onSubmit={handleAddContact} className="flex gap-2 pt-2">
+              <input
+                type="text"
+                placeholder="Rol / Local"
+                value={newPhoneLabel}
+                onChange={(e) => setNewPhoneLabel(e.target.value)}
+                className="w-1/3 rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Teléfono"
+                value={newPhoneVal}
+                onChange={(e) => setNewPhoneVal(e.target.value)}
+                className="flex-1 rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="w-9 h-9 rounded-full bg-[#141413] text-white flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </form>
+          </div>
+
+          <div className="lg:col-span-7 space-y-5">
+            <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-3">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] inline-flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5" /> Locales y Direcciones
+              </h2>
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                {dossier.locations.map((loc, i) => (
+                  <li
+                    key={i}
+                    className="rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] px-3.5 py-2.5 font-medium"
+                  >
+                    {loc}
+                  </li>
+                ))}
+              </ul>
+              <form onSubmit={handleAddLocation} className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Agregar nueva dirección de local..."
+                  value={newLocation}
+                  onChange={(e) => setNewLocation(e.target.value)}
+                  className="flex-1 rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="rounded-full bg-[#141413] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  Agregar
+                </button>
+              </form>
+            </div>
+
+            <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-2.5">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+                Protocolo de Respuestas
+              </h2>
+              <textarea
+                rows={4}
+                value={dossier.responseProtocol}
+                onChange={(e) =>
+                  updateClientDossier(client.id, {
+                    ...dossier,
+                    responseProtocol: e.target.value,
+                  })
+                }
+                className="w-full rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3 text-sm leading-relaxed focus:outline-none focus:border-[#141413]"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "strategy" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-2">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+              Brief Creativo
+            </h2>
+            <textarea
+              rows={5}
+              value={dossier.brief}
+              onChange={(e) =>
+                updateClientDossier(client.id, {
+                  ...dossier,
+                  brief: e.target.value,
+                })
+              }
+              className="w-full rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3 text-sm"
+            />
+          </div>
+          <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-2">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+              Estrategia de Comunicación
+            </h2>
+            <textarea
+              rows={5}
+              value={dossier.communicationStrategy}
+              onChange={(e) =>
+                updateClientDossier(client.id, {
+                  ...dossier,
+                  communicationStrategy: e.target.value,
+                })
+              }
+              className="w-full rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3 text-sm"
+            />
+          </div>
+          <div className="rounded-[24px] bg-[#FCE694]/55 border border-[#EED06B] p-5 space-y-2">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#452E04]">
+              Promociones Vigentes
+            </h2>
+            <textarea
+              rows={3}
+              value={dossier.activePromos}
+              onChange={(e) =>
+                updateClientDossier(client.id, {
+                  ...dossier,
+                  activePromos: e.target.value,
+                })
+              }
+              className="w-full rounded-2xl bg-white/85 border border-black/10 p-3 text-sm text-[#141413]"
+            />
+          </div>
+          <div className="pastel-surface rounded-[24px] bg-[#C3D7F7]/65 border border-[#9FBCEB] p-5 space-y-2.5">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#102A54]">
+              Inversión Mensual de Marketing
+            </h2>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={budgetDraft}
+                onChange={(e) => setBudgetDraft(e.target.value)}
+                placeholder="Ej. $450.000 ARS / mes"
+                className="keep-light flex-1 rounded-xl bg-white/90 border border-black/10 px-3 py-2 text-sm font-bold text-[#141413]"
+              />
+              <button
+                type="button"
+                onClick={handleSaveMonthlyBudget}
+                className="rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+              >
+                Actualizar
+              </button>
+            </div>
+            <p className="text-[11px] text-[#102A54]/80">
+              Cada cambio queda registrado en el historial numérico de la solapa Ads & Campañas.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "ads" && (
+        <div className="space-y-5">
+          {/* Campañas Activas (Agregar, Editar presupuesto con diff histórico, Pausar, Eliminar) */}
+          <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+                Campañas Activas y Presupuesto Mensual
+              </h2>
+              <span className="text-xs font-bold text-[#141413]">
+                Inversión total: {dossier.marketingBudget || "Sin definir"}
+              </span>
+            </div>
+
+            <form
+              onSubmit={handleAddCampaign}
+              className="grid grid-cols-1 md:grid-cols-4 gap-2.5 items-end"
+            >
+              <input
+                type="text"
+                required
+                placeholder="Nombre de campaña"
+                value={campName}
+                onChange={(e) => setCampName(e.target.value)}
+                className="rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              />
+              <select
+                value={campChannel}
+                onChange={(e) =>
+                  setCampChannel(e.target.value as ClientCampaign["channel"])
+                }
+                className="rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              >
+                <option value="Meta Ads">Meta Ads</option>
+                <option value="Google Ads">Google Ads</option>
+                <option value="Mailing">Mailing</option>
+                <option value="YouTube">YouTube</option>
+                <option value="TikTok Ads">TikTok Ads</option>
+              </select>
+              <input
+                type="text"
+                required
+                placeholder="Presupuesto mensual (ej. $120.000)"
+                value={campBudget}
+                onChange={(e) => setCampBudget(e.target.value)}
+                className="rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs font-mono"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-[#141413] text-white py-2 px-4 text-xs font-bold cursor-pointer"
+              >
+                + Añadir campaña
+              </button>
+            </form>
+
+            <div className="space-y-2">
+              {(dossier.activeCampaigns ?? []).map((camp) => (
+                <div
+                  key={camp.id}
+                  className="rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleCampaignStatus(camp)}
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase cursor-pointer ${
+                        camp.status === "activa"
+                          ? "bg-[#DCFCE7] text-[#14532D]"
+                          : "bg-[#F2EFE9] text-[#5C5A55]"
+                      }`}
+                    >
+                      {camp.status}
+                    </button>
+                    <span className="text-xs font-bold">{camp.name}</span>
+                    <span className="rounded-md bg-white border border-[#E6E2D8] px-2 py-0.5 text-[10px] font-semibold text-[#5C5A55]">
+                      {camp.channel}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {editingCampId === camp.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          autoFocus
+                          value={editingCampBudget}
+                          onChange={(e) => setEditingCampBudget(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") handleSaveCampaignBudget(camp);
+                          }}
+                          className="w-28 rounded-lg border border-[#141413] bg-white px-2 py-1 text-xs font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSaveCampaignBudget(camp)}
+                          className="rounded-lg bg-[#141413] text-white px-2.5 py-1 text-[10px] font-bold cursor-pointer"
+                        >
+                          Guardar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCampId(camp.id);
+                          setEditingCampBudget(camp.monthlyBudget);
+                        }}
+                        title="Clic para editar presupuesto (registra historial)"
+                        className="rounded-lg bg-white border border-[#E6E2D8] hover:border-[#141413] px-2.5 py-1 text-xs font-extrabold font-mono cursor-pointer"
+                      >
+                        {camp.monthlyBudget} / mes
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteCampaign(camp)}
+                      title="Eliminar campaña"
+                      className="text-[#9A968E] hover:text-[#EF4444] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Historial numérico de cambios de presupuesto */}
+          <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-3">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+              Histórico de Cambios de Presupuesto e Inversión
+            </h2>
+            {(dossier.budgetChangelog ?? []).length === 0 ? (
+              <p className="text-xs text-[#9A968E]">
+                Aún no se registraron modificaciones numéricas.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {(dossier.budgetChangelog ?? []).map((bc) => (
+                  <div
+                    key={bc.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-bold">{bc.target}:</span>{" "}
+                      <span className="line-through text-[#9A968E] font-mono">
+                        {bc.previousValue}
+                      </span>{" "}
+                      <span className="font-bold text-[#22C55E]">→</span>{" "}
+                      <span className="font-extrabold font-mono">
+                        {bc.newValue}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-[#5C5A55] font-mono">
+                      {bc.changedBy} · {bc.changedAt}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <form
+            onSubmit={handleAddAd}
+            className="rounded-[24px] bg-white border border-[#E6E2D8] p-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end"
+          >
+            <div>
+              <label className="block text-[10px] font-bold text-[#5C5A55] mb-1">
+                Canal
+              </label>
+              <select
+                value={adChannel}
+                onChange={(e) =>
+                  setAdChannel(e.target.value as AdsTrackingEntry["channel"])
+                }
+                className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              >
+                <option value="Meta Ads">Meta Ads</option>
+                <option value="Google Ads">Google Ads</option>
+                <option value="Mailing">Mailing</option>
+                <option value="YouTube">YouTube</option>
+                <option value="TikTok Ads">TikTok Ads</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold text-[#5C5A55] mb-1">
+                Inversión
+              </label>
+              <input
+                type="text"
+                placeholder="Ej. $150.000"
+                value={adSpend}
+                onChange={(e) => setAdSpend(e.target.value)}
+                className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-[10px] font-bold text-[#5C5A55] mb-1">
+                Notas / Resultados
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="CPL, ROAS, observaciones..."
+                value={adNotes}
+                onChange={(e) => setAdNotes(e.target.value)}
+                className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              />
+            </div>
+            <button
+              type="submit"
+              className="rounded-full bg-[#141413] text-white py-2.5 px-4 text-xs font-bold cursor-pointer"
+            >
+              Anotar reporte
+            </button>
+          </form>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {dossier.adsTracking.map((entry) => (
+              <div
+                key={entry.id}
+                className="rounded-[20px] bg-white border border-[#E6E2D8] p-4 flex items-start justify-between gap-3"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-[#141413] text-white px-2.5 py-0.5 text-[10px] font-bold">
+                      {entry.channel}
+                    </span>
+                    <span className="text-xs font-bold text-[#5C5A55]">
+                      {entry.period}
+                    </span>
+                  </div>
+                  <p className="text-sm text-[#141413] mt-2">{entry.notes}</p>
+                </div>
+                <span className="rounded-full bg-[#FAF8F3] px-3 py-1 text-xs font-extrabold tabular-nums shrink-0">
+                  {entry.spend}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {activeTab === "changelog" && (
+        <div className="space-y-4">
+          <form
+            onSubmit={handleAddChangelog}
+            className="rounded-[24px] bg-white border border-[#E6E2D8] p-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end"
+          >
+            <div>
+              <label className="block text-[10px] font-bold text-[#5C5A55] mb-1">
+                Versión
+              </label>
+              <input
+                type="text"
+                placeholder="Ej. v1.5.0"
+                value={webVersion}
+                onChange={(e) => setWebVersion(e.target.value)}
+                className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              />
+            </div>
+            <div className="md:col-span-3">
+              <label className="block text-[10px] font-bold text-[#5C5A55] mb-1">
+                Cambio / Deploy / Mantenimiento
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Ej. Actualización de pasarela de pago y SSL"
+                value={webSummary}
+                onChange={(e) => setWebSummary(e.target.value)}
+                className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              />
+            </div>
+            <button
+              type="submit"
+              className="rounded-full bg-[#141413] text-white py-2.5 px-4 text-xs font-bold cursor-pointer"
+            >
+              Registrar
+            </button>
+          </form>
+
+          <div className="space-y-2.5">
+            {dossier.webChangelog.map((log) => (
+              <div
+                key={log.id}
+                className="rounded-[20px] bg-white border border-[#E6E2D8] p-4 flex items-start justify-between gap-3"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-[#E5DEFF] text-[#4C1D95] px-2.5 py-0.5 text-[10px] font-extrabold font-mono">
+                      {log.version}
+                    </span>
+                    <span className="text-xs font-semibold text-[#5C5A55]">
+                      por {log.author}
+                    </span>
+                  </div>
+                  <p className="text-sm text-[#141413] mt-1.5 font-medium">
+                    {log.summary}
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-[#9A968E] tabular-nums shrink-0">
+                  {log.date}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {activeTab === "local_assets" && (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-[#FCE694]/40 border border-[#EED06B] px-4 py-2.5 text-xs font-semibold text-[#452E04]">
+            Índice Local: estas rutas de carpetas, links rápidos y capturas se almacenan en tu navegador/dispositivo para no saturar la cuota de Supabase.
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <form
+              onSubmit={handleAddLocalAsset}
+              className="lg:col-span-8 rounded-2xl bg-white border border-[#E6E2D8] p-4 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end"
+            >
+              <div>
+                <label className="block text-[10px] font-bold text-[#5C5A55] mb-1">
+                  Tipo
+                </label>
+                <select
+                  value={assetKind}
+                  onChange={(e) =>
+                    setAssetKind(e.target.value as "folder_path" | "link")
+                  }
+                  className="w-full rounded-xl border border-[#E6E2D8] px-2.5 py-2 text-xs"
+                >
+                  <option value="folder_path">Ruta de carpeta</option>
+                  <option value="link">Link útil</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-[#5C5A55] mb-1">
+                  Nombre
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={assetLabel}
+                  onChange={(e) => setAssetLabel(e.target.value)}
+                  placeholder="Ej. Crudos Diciembre"
+                  className="w-full rounded-xl border border-[#E6E2D8] px-2.5 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-[#5C5A55] mb-1">
+                  Ruta o URL
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={assetValue}
+                  onChange={(e) => setAssetValue(e.target.value)}
+                  placeholder="D:\Clientes\... o https://..."
+                  className="w-full rounded-xl border border-[#E6E2D8] px-2.5 py-2 text-xs font-mono"
+                />
+              </div>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#141413] text-white py-2 px-4 text-xs font-bold cursor-pointer"
+              >
+                Guardar
+              </button>
+            </form>
+
+            <label className="lg:col-span-4 rounded-2xl bg-white border border-dashed border-[#9A968E] hover:border-[#141413] p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-center">
+              <ImageIcon className="w-5 h-5 text-[#5C5A55]" />
+              <span className="text-xs font-bold text-[#141413]">
+                Subir captura o imagen local
+              </span>
+              <span className="text-[10px] text-[#9A968E]">
+                Se indexa localmente sin pesar en la DB
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleScreenshotUpload}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {localAssets.map((asset) => (
+              <div
+                key={asset.id}
+                className="rounded-2xl bg-white border border-[#E6E2D8] p-3.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#141413]">
+                    {asset.kind === "folder_path" ? (
+                      <Folder className="w-3.5 h-3.5 text-[#F59E0B]" />
+                    ) : asset.kind === "link" ? (
+                      <Link2 className="w-3.5 h-3.5 text-[#3B82F6]" />
+                    ) : (
+                      <ImageIcon className="w-3.5 h-3.5 text-[#EC4899]" />
+                    )}
+                    {asset.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteLocalAsset(asset.id)}
+                    className="text-[#9A968E] hover:text-[#EF4444] cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {asset.kind === "screenshot" ? (
+                  <img
+                    src={asset.value}
+                    alt={asset.label}
+                    className="w-full h-36 object-cover rounded-xl border border-[#E6E2D8]"
+                  />
+                ) : asset.kind === "link" ? (
+                  <a
+                    href={asset.value}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-mono text-[#3B82F6] hover:underline break-all"
+                  >
+                    {asset.value} <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                ) : (
+                  <p className="text-xs font-mono bg-[var(--bg-canvas)] rounded-lg px-2.5 py-1.5 break-all text-[#5C5A55]">
+                    {asset.value}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {activeCustomTab && (
+        <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-editorial text-xl font-bold text-[#141413]">
+              {activeCustomTab.title}
+            </h2>
+            <button
+              type="button"
+              onClick={() => handleDeleteCustomTab(activeCustomTab.id)}
+              className="inline-flex items-center gap-1 rounded-full bg-[#FAD4C0] px-3 py-1 text-xs font-bold text-[#7C2D12] cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Eliminar solapa
+            </button>
+          </div>
+          <textarea
+            rows={10}
+            value={activeCustomTab.content}
+            onChange={(e) =>
+              handleUpdateCustomTabContent(activeCustomTab.id, e.target.value)
+            }
+            placeholder="Escribe aquí notas, credenciales, links o información operativa de esta solapa..."
+            className="w-full rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-4 text-sm leading-relaxed focus:outline-none focus:border-[#141413]"
+          />
+        </div>
+      )}
+    </div>
+  );
+}

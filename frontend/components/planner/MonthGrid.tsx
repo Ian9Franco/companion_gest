@@ -1,0 +1,190 @@
+"use client";
+
+import React, { useState } from "react";
+import { Plus } from "lucide-react";
+import { useAppStore } from "@/lib/store";
+import { TASK_STATUS_META, TaskItem } from "@/lib/types";
+
+interface MonthGridProps {
+  clientId: string;
+  tasks: TaskItem[];
+  month: number;
+  year: number;
+  selectedDay: number | null;
+  onSelect: (id: string) => void;
+  onSelectDay: (day: number) => void;
+}
+
+const HEADERS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+
+/**
+ * Vista Mensual compacta con Drag & Drop:
+ * Si un día tiene muchas tareas, muestra máximo 2 + "+N más" para no estirar la celda;
+ * al tocar el día, la barra derecha permite elegir qué tarea editar.
+ */
+export function MonthGrid({
+  clientId,
+  tasks,
+  month,
+  year,
+  selectedDay,
+  onSelect,
+  onSelectDay,
+}: MonthGridProps) {
+  const { currentUser, moveTaskToDayOfMonth, addTask } = useAppStore();
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overDay, setOverDay] = useState<number | null>(null);
+
+  const firstDayJs = new Date(year, month, 1).getDay();
+  const leadingEmpty = firstDayJs === 0 ? 6 : firstDayJs - 1;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  const cells: (number | null)[] = [
+    ...Array.from({ length: leadingEmpty }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  ];
+
+  const handleAddOnDay = (day: number) => {
+    const jsDay = new Date(year, month, day).getDay();
+    const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
+    addTask({
+      clientId,
+      title: "Borrador sin título",
+      description: "",
+      status: "borrador",
+      priority: "media",
+      category: "Gestión de Redes",
+      contentType: "Flyer",
+      platforms: ["IG"],
+      notes: "",
+      internalNotes: "",
+      planYear: year,
+      planMonth: month,
+      planDay: day,
+      dayIndex,
+      durationDays: 1,
+      startTime: "10:00",
+      endTime: "11:00",
+      dueDate: `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+      assigneeIds: [currentUser?.id ?? "m1"],
+      tags: [],
+      localPaths: [],
+      subtasks: [],
+    });
+  };
+
+  return (
+    <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)]">
+      <div className="grid grid-cols-7 gap-2 pb-2 mb-2 border-b border-[#E6E2D8]">
+        {HEADERS.map((h) => (
+          <div
+            key={h}
+            className="text-center text-[11px] font-bold uppercase tracking-wider text-[#9A968E]"
+          >
+            {h}
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-7 gap-2">
+        {cells.map((day, idx) => {
+          if (!day) {
+            return (
+              <div
+                key={`empty-${idx}`}
+                className="h-[104px] rounded-xl bg-[#FAF8F3]/40"
+              />
+            );
+          }
+
+          const isToday = day === 11 && month === 11 && year === 2026;
+          const isSelectedDay = selectedDay === day;
+          const dayTasks = tasks.filter((t) => t.planDay === day);
+          const isOver = overDay === day;
+
+          return (
+            <div
+              key={day}
+              onClick={() => onSelectDay(day)}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setOverDay(day);
+              }}
+              onDragLeave={() => setOverDay(null)}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragId) moveTaskToDayOfMonth(dragId, day);
+                setDragId(null);
+                setOverDay(null);
+              }}
+              className={`group h-[104px] rounded-xl p-2 border transition-colors cursor-pointer flex flex-col justify-between overflow-hidden ${
+                isOver
+                  ? "bg-[#FCE694]/45 border-[#141413] border-dashed"
+                  : isSelectedDay
+                  ? "ring-2 ring-[#EC4899] border-transparent bg-[#F6C8E4]/15"
+                  : isToday
+                  ? "bg-[#FCE694]/25 border-[#141413]"
+                  : "bg-[#FAF8F3]/60 border-[#E6E2D8]"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span
+                  className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums ${
+                    isToday ? "bg-[#141413] text-white" : "text-[#141413]"
+                  }`}
+                >
+                  {day}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleAddOnDay(day);
+                  }}
+                  title={`Agregar borrador el día ${day}`}
+                  className="opacity-0 group-hover:opacity-100 w-5 h-5 rounded-md bg-white border border-[#E6E2D8] hover:bg-[#141413] hover:text-white flex items-center justify-center transition-opacity cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </div>
+
+              <div className="space-y-1">
+                {dayTasks.slice(0, 2).map((task) => {
+                  const statusMeta = TASK_STATUS_META[task.status];
+                  return (
+                    <button
+                      key={task.id}
+                      type="button"
+                      draggable
+                      onDragStart={() => setDragId(task.id)}
+                      onDragEnd={() => {
+                        setDragId(null);
+                        setOverDay(null);
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelect(task.id);
+                      }}
+                      style={{
+                        backgroundColor: statusMeta.bg,
+                        color: statusMeta.fg,
+                      }}
+                      className="w-full text-left truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold cursor-grab active:cursor-grabbing hover:opacity-85"
+                    >
+                      {task.contentType} · {task.title}
+                    </button>
+                  );
+                })}
+                {dayTasks.length > 2 && (
+                  <p className="text-[10px] font-extrabold text-[#EC4899] pl-0.5">
+                    +{dayTasks.length - 2} más (ver lista)
+                  </p>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
