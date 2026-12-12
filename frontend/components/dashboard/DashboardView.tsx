@@ -206,7 +206,7 @@ export function DashboardView() {
                     : "bg-white border-[#E6E2D8] text-[#141413] hover:border-[#141413]"
                 }`}
               >
-                <ProfileAvatar icon={m.icon} color={m.color} size="xs" />
+                <ProfileAvatar icon={m.icon} color={m.color} avatarUrl={m.avatarUrl} size="xs" />
                 <span>{m.name}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
