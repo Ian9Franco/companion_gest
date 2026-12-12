@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -46,10 +47,36 @@ type TabId = "contact" | "strategy" | "ads" | "changelog" | string;
  * y crear solapas personalizadas adicionales (+ Nueva solapa).
  */
 export function ClientDossierPage({ clientId }: { clientId: string }) {
-  const { clients, tasks, updateClientFields, updateClientDossier, currentUser, clientNotes, loadClientNotes, removeClientNote } = useAppStore();
+  const {
+    clients,
+    tasks,
+    members,
+    updateClientFields,
+    updateClientDossier,
+    currentUser,
+    clientNotes,
+    loadClientNotes,
+    removeClientNote,
+    archiveClient,
+    restoreClient,
+    deleteClient,
+    previewClientDelete,
+  } = useAppStore();
   const client = clients.find((c) => c.id === clientId);
+  const router = useRouter();
 
   const [activeTab, setActiveTab] = useState<TabId>("contact");
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [typedName, setTypedName] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [counts, setCounts] = useState<{
+    chats: number;
+    messages: number;
+    tasks: number;
+    notes: number;
+    resources: number;
+  } | null>(null);
   useEffect(() => {
     const supabase = getSupabaseClient();
     if (!supabase) return;
@@ -456,8 +483,129 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           <span className="rounded-full bg-[#141413] text-white px-3.5 py-1.5 text-xs font-bold tabular-nums">
             {clientTasksCount} tareas
           </span>
+          {client.archivedAt ? (
+            <button
+              type="button"
+              onClick={() => void restoreClient(client.id)}
+              className="keep-light rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#141413] cursor-pointer"
+            >
+              Reactivar
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setArchiveOpen(true)}
+              className="keep-light rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-bold text-[#141413] cursor-pointer"
+            >
+              Archivar
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteOpen(true);
+              setTypedName("");
+              setDeleteError("");
+              setCounts(null);
+              void previewClientDelete(client.id).then(setCounts);
+            }}
+            className="keep-light rounded-full bg-[#7C2D12] px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer"
+          >
+            Eliminar
+          </button>
         </div>
       </div>
+
+      <div className="rounded-[22px] bg-white border border-[#E6E2D8] p-4 space-y-2">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E]">
+          Integrantes asignados
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {members.map((member) => {
+            const checked = client.memberIds.includes(member.id) || member.id === currentUser?.id;
+            return (
+              <label key={member.id} className="inline-flex items-center gap-1.5 rounded-full bg-[#FAF8F3] border border-[#E6E2D8] px-2.5 py-1 text-[11px] font-semibold">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={member.id === currentUser?.id}
+                  onChange={() => {
+                    const next = new Set(client.memberIds);
+                    if (currentUser?.id) next.add(currentUser.id);
+                    if (next.has(member.id)) next.delete(member.id);
+                    else next.add(member.id);
+                    updateClientFields(client.id, { memberIds: [...next] });
+                  }}
+                />
+                {member.name}
+              </label>
+            );
+          })}
+        </div>
+      </div>
+
+      {archiveOpen && (
+        <div className="rounded-[22px] bg-white border border-[#E6E2D8] p-4 space-y-3">
+          <p className="text-sm font-bold text-[#141413]">¿Archivar {client.name}?</p>
+          <p className="text-xs text-[#5C5A55]">
+            Se oculta de la lista, los menús, el tablero y el chat. Sus chats quedan archivados y las tareas abiertas dejan de verse. No se borra nada.
+          </p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setArchiveOpen(false)} className="rounded-full border border-[#E6E2D8] px-3 py-1.5 text-xs font-bold cursor-pointer">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setArchiveOpen(false);
+                void archiveClient(client.id);
+              }}
+              className="rounded-full bg-[#141413] text-white px-3 py-1.5 text-xs font-bold cursor-pointer"
+            >
+              Archivar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {deleteOpen && (
+        <div className="rounded-[22px] bg-white border border-[#F0C7B8] p-4 space-y-3">
+          <p className="text-sm font-bold text-[#7C2D12]">Eliminar {client.name} para siempre</p>
+          <p className="text-xs text-[#5C5A55]">
+            Se borran {counts ? `${counts.chats} chats, ${counts.messages} mensajes, ${counts.tasks} tareas, ${counts.notes} notas y ${counts.resources} recursos` : "sus chats, mensajes, notas, tareas y recursos"}. No se puede deshacer.
+          </p>
+          <label className="block text-[11px] font-bold text-[#5C5A55]">
+            Escribí el nombre del cliente para confirmar
+            <input
+              value={typedName}
+              onChange={(event) => setTypedName(event.target.value)}
+              className="mt-1 w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-sm"
+            />
+          </label>
+          {deleteError && <p className="text-xs font-semibold text-[#7C2D12]">{deleteError}</p>}
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setDeleteOpen(false)} className="rounded-full border border-[#E6E2D8] px-3 py-1.5 text-xs font-bold cursor-pointer">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={typedName.trim() !== client.name}
+              onClick={() => {
+                void deleteClient(client.id).then((error) => {
+                  if (error) {
+                    setDeleteError(error);
+                    return;
+                  }
+                  router.push("/clients");
+                });
+              }}
+              className="rounded-full bg-[#7C2D12] text-white px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-40"
+            >
+              Sí, eliminar
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Barra de Solapas + "+ Nueva solapa" */}
       <div className="flex flex-wrap items-center gap-2 border-b border-[#E6E2D8] pb-3">

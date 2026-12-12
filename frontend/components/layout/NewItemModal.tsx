@@ -25,7 +25,9 @@ export function NewItemModal() {
   const [contentType, setContentType] = useState<ContentType>("Diseño");
   const [status, setStatus] = useState<TaskStatus>("a_planificar");
   const [priority, setPriority] = useState<TaskPriority>("alta");
-  const [assigneeId, setAssigneeId] = useState(currentUser?.id ?? "m1");
+  const [assigneeIds, setAssigneeIds] = useState<string[]>(() =>
+    currentUser?.id ? [currentUser.id] : []
+  );
   const [dayIndex, setDayIndex] = useState(3);
   const [startTime, setStartTime] = useState("10:00");
   const [endTime, setEndTime] = useState("11:30");
@@ -33,6 +35,8 @@ export function NewItemModal() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    const chosen = new Set(assigneeIds);
+    if (currentUser?.id) chosen.add(currentUser.id);
     addTask({
       clientId,
       title: title.trim(),
@@ -52,7 +56,7 @@ export function NewItemModal() {
       startTime,
       endTime,
       dueDate: "2026-12-11",
-      assigneeIds: [assigneeId],
+      assigneeIds: [...chosen],
       tags: [contentType],
       subtasks: [],
     });
@@ -116,7 +120,7 @@ export function NewItemModal() {
                     onChange={(e) => setClientId(e.target.value)}
                     className="w-full rounded-xl bg-white border border-[#E6E2D8] px-3 py-2 text-sm focus:outline-none focus:border-[#141413]"
                   >
-                    {clients.map((c) => (
+                    {clients.filter((c) => !c.archivedAt).map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
@@ -147,17 +151,28 @@ export function NewItemModal() {
                   <label className="block text-xs font-semibold text-[#5C5A55] mb-1">
                     Asignar a
                   </label>
-                  <select
-                    value={assigneeId}
-                    onChange={(e) => setAssigneeId(e.target.value)}
-                    className="w-full rounded-xl bg-white border border-[#E6E2D8] px-3 py-2 text-sm focus:outline-none focus:border-[#141413]"
-                  >
-                    {members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.role})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex flex-wrap gap-1.5">
+                    {members.map((member) => {
+                      const checked = assigneeIds.includes(member.id) || member.id === currentUser?.id;
+                      return (
+                        <label key={member.id} className="inline-flex items-center gap-1 rounded-full bg-white border border-[#E6E2D8] px-2 py-1 text-[11px] font-semibold">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={member.id === currentUser?.id}
+                            onChange={() =>
+                              setAssigneeIds((current) =>
+                                current.includes(member.id)
+                                  ? current.filter((id) => id !== member.id)
+                                  : [...current, member.id]
+                              )
+                            }
+                          />
+                          {member.name}
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div>
@@ -169,7 +184,9 @@ export function NewItemModal() {
                     onChange={(e) => setStatus(e.target.value as TaskStatus)}
                     className="w-full rounded-xl bg-white border border-[#E6E2D8] px-3 py-2 text-sm focus:outline-none focus:border-[#141413]"
                   >
-                    {(Object.keys(TASK_STATUS_META) as TaskStatus[]).map((st) => (
+                    {(Object.keys(TASK_STATUS_META) as TaskStatus[])
+                      .filter((st) => st !== "finalizada")
+                      .map((st) => (
                       <option key={st} value={st}>
                         {TASK_STATUS_META[st].label}
                       </option>

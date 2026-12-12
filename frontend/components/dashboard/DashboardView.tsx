@@ -39,10 +39,19 @@ export function DashboardView() {
   } = useAppStore();
   const [memberFilter, setMemberFilter] = useState<string | "all">("all");
 
+  const archivedClientIds = useMemo(
+    () => new Set(clients.filter((client) => client.archivedAt).map((client) => client.id)),
+    [clients]
+  );
+  const visibleClients = clients.filter((client) => !client.archivedAt);
+  const clientFilter =
+    activeClientFilter !== "all" && archivedClientIds.has(activeClientFilter) ? "all" : activeClientFilter;
+
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
+      if (t.status === "finalizada" || archivedClientIds.has(t.clientId)) return false;
       const matchClient =
-        activeClientFilter === "all" || t.clientId === activeClientFilter;
+        clientFilter === "all" || t.clientId === clientFilter;
       const matchUser =
         !onlyMyTasks ||
         !currentUser ||
@@ -57,7 +66,7 @@ export function DashboardView() {
         t.tags.some((tag) => tag.toLowerCase().includes(q));
       return matchClient && matchUser && matchMember && matchQuery;
     });
-  }, [tasks, activeClientFilter, onlyMyTasks, currentUser, memberFilter, searchQuery]);
+  }, [tasks, clientFilter, onlyMyTasks, currentUser, memberFilter, searchQuery, archivedClientIds]);
 
   const [selectedTaskId, setSelectedTaskId] = useState(
     filteredTasks[0]?.id ?? "t1"
@@ -156,18 +165,18 @@ export function DashboardView() {
         <div className="flex flex-wrap items-center gap-2 pb-1">
           <PillFilter
             label="Todos los clientes"
-            active={activeClientFilter === "all"}
+            active={clientFilter === "all"}
             iconBg="#FAD4C0"
             icon={<Layers className="w-3.5 h-3.5" />}
             onClick={() => setActiveClientFilter("all")}
           />
-          {clients.map((client) => {
+          {visibleClients.map((client) => {
             const palette = CLIENT_PALETTES[client.palette];
             return (
               <PillFilter
                 key={client.id}
                 label={client.name}
-                active={activeClientFilter === client.id}
+                active={clientFilter === client.id}
                 iconBg={palette.bg}
                 icon={
                   <span className="text-[10px] font-extrabold">

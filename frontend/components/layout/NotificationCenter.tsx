@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { iosPushHint } from "@/lib/push/register";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, BellRing, CheckCheck } from "lucide-react";
@@ -25,6 +26,16 @@ export function NotificationCenter() {
     (n) => !currentUserId || n.recipientId === currentUserId
   );
   const unread = myNotifs.filter((n) => !n.read).length;
+  const hint = typeof window !== "undefined" ? iosPushHint() : "";
+
+  useEffect(() => {
+    const nav = navigator as Navigator & {
+      setAppBadge?: (count?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    if (unread > 0) void nav.setAppBadge?.(unread);
+    else void nav.clearAppBadge?.();
+  }, [unread]);
 
   return (
     <div className="relative">
@@ -75,12 +86,15 @@ export function NotificationCenter() {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <BellRing className="w-3.5 h-3.5" />
-                  Activar avisos tipo app nativa
+                  Activar notificaciones en este dispositivo
                 </span>
                 <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px]">
                   Activar
                 </span>
               </button>
+            )}
+            {hint && pushPermission !== "unsupported" && (
+              <p className="text-[11px] text-[#5C5A55]">{hint}</p>
             )}
 
             <div className="space-y-2 max-h-72 overflow-y-auto pr-1">

@@ -36,7 +36,10 @@ export function TeamView() {
     retryMessage,
     saveMessageToClient,
   } = useAppStore();
-  const [channelId, setChannelId] = useState<string>("general");
+  const [channelId, setChannelId] = useState<string>(() => {
+    if (typeof window === "undefined") return "general";
+    return new URLSearchParams(window.location.search).get("canal") || "general";
+  });
   const [draft, setDraft] = useState("");
   const [myAnydesk, setMyAnydesk] = useState(currentUser?.anydeskId ?? "");
   const [showNewChat, setShowNewChat] = useState(false);
@@ -67,12 +70,23 @@ export function TeamView() {
     (channel) =>
       channel.kind === "client" && !channel.clientId && !channel.archivedAt && !channel.deletedAt
   );
+  const clientIsArchived = (id?: string) =>
+    Boolean(id && clients.some((client) => client.id === id && client.archivedAt));
   const linkedChats = chatChannels.filter(
     (channel) =>
-      channel.kind === "client" && channel.clientId && !channel.archivedAt && !channel.deletedAt
+      channel.kind === "client" &&
+      channel.clientId &&
+      !channel.archivedAt &&
+      !channel.deletedAt &&
+      !clientIsArchived(channel.clientId)
   );
   const archivedChats = chatChannels.filter(
-    (channel) => channel.kind === "client" && channel.archivedAt && !channel.deletedAt
+    (channel) =>
+      channel.kind === "client" &&
+      channel.archivedAt &&
+      !channel.deletedAt &&
+      !clientIsArchived(channel.clientId) &&
+      !clientIsArchived(channel.id)
   );
   const directChats = chatChannels.filter((channel) => channel.kind === "dm");
   const activeChannel = chatChannels.find((channel) => channel.id === channelId);
@@ -107,6 +121,9 @@ export function TeamView() {
   const deletedHere = chatChannels.some(
     (channel) => channel.id === channelId && channel.deletedAt
   );
+  const openClientArchived = clients.some(
+    (client) => client.archivedAt && (client.id === channelId || client.id === activeChannel?.clientId)
+  );
 
   const channelTitle = () => {
     if (isGeneral) return "# General del equipo";
@@ -122,7 +139,7 @@ export function TeamView() {
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft.trim() || deletedHere) return;
+    if (!draft.trim() || deletedHere || openClientArchived) return;
     sendMessage(channelId, draft);
     setDraft("");
   };
@@ -179,7 +196,12 @@ export function TeamView() {
               </button>
 
               {clients
-                .filter((client) => !hiddenClientIds.has(client.id) && !linkedClientIds.has(client.id))
+                .filter(
+                  (client) =>
+                    !client.archivedAt &&
+                    !hiddenClientIds.has(client.id) &&
+                    !linkedClientIds.has(client.id)
+                )
                 .map((client) => {
                   const palette = CLIENT_PALETTES[client.palette];
                   const active = channelId === client.id;
@@ -329,7 +351,7 @@ export function TeamView() {
                     className="w-full rounded-xl border border-[#E6E2D8] bg-[#FAF8F3] px-3 py-2 text-xs"
                   >
                     <option value="">Sin cliente — solo un nombre</option>
-                    {clients.map((client) => {
+                    {clients.filter((client) => !client.archivedAt).map((client) => {
                       const existing = chatChannels.find(
                         (channel) =>
                           channel.kind === "client" &&
@@ -535,7 +557,12 @@ export function TeamView() {
                 Este chat fue eliminado. Los mensajes ya no están disponibles.
               </p>
             )}
-            {isArchived && !deletedHere && (
+            {openClientArchived && !deletedHere && (
+              <p className="rounded-2xl bg-[#F2EFE9] px-4 py-3 text-xs font-semibold text-[#5C5A55]">
+                Este cliente está archivado. Su chat vuelve cuando lo reactives desde Clientes.
+              </p>
+            )}
+            {isArchived && !deletedHere && !openClientArchived && (
               <p className="rounded-xl bg-[#F2EFE9] px-3 py-2 text-xs font-semibold text-[#5C5A55]">
                 Este chat está archivado. Podés leerlo o desarchivarlo.
               </p>
@@ -655,7 +682,7 @@ export function TeamView() {
                               onChange={(event) => setNoteClientId(event.target.value)}
                               className="rounded-lg border border-[#E6E2D8] bg-white px-2 py-1 text-[11px]"
                             >
-                              {clients.map((client) => (
+                              {clients.filter((client) => !client.archivedAt).map((client) => (
                                 <option key={client.id} value={client.id}>
                                   {client.name}
                                 </option>
@@ -720,8 +747,14 @@ export function TeamView() {
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              disabled={deletedHere}
-              placeholder={deletedHere ? "Este chat fue eliminado" : "Escribe un mensaje o @menciona a alguien..."}
+              disabled={deletedHere || openClientArchived}
+              placeholder={
+                deletedHere
+                  ? "Este chat fue eliminado"
+                  : openClientArchived
+                    ? "Cliente archivado"
+                    : "Escribe un mensaje o @menciona a alguien..."
+              }
               className="flex-1 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-4 py-2.5 text-xs focus:outline-none focus:border-[#141413] disabled:opacity-60"
             />
             <button

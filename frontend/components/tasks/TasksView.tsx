@@ -37,8 +37,14 @@ export function TasksView() {
     toggleSubtask,
   } = useAppStore();
 
+  const archivedClientIds = useMemo(
+    () => new Set(clients.filter((client) => client.archivedAt).map((client) => client.id)),
+    [clients]
+  );
+
   const filtered = useMemo(() => {
     return tasks.filter((t) => {
+      if (archivedClientIds.has(t.clientId)) return false;
       const matchClient =
         activeClientFilter === "all" || t.clientId === activeClientFilter;
       const matchUser =
@@ -49,7 +55,7 @@ export function TasksView() {
       const matchQ = !q || t.title.toLowerCase().includes(q);
       return matchClient && matchUser && matchQ;
     });
-  }, [tasks, activeClientFilter, onlyMyTasks, currentUser, searchQuery]);
+  }, [tasks, activeClientFilter, onlyMyTasks, currentUser, searchQuery, archivedClientIds]);
 
   return (
     <div className="space-y-5">
@@ -75,7 +81,7 @@ export function TasksView() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7 gap-3.5 items-start">
         {STATUS_COLUMNS.map((statusKey) => {
           const meta = TASK_STATUS_META[statusKey];
-          const colTasks = filtered.filter((t) => t.status === statusKey);
+          const colTasks = filtered.filter((t) => t.status === statusKey && t.status !== "finalizada");
 
           return (
             <div
@@ -187,7 +193,7 @@ export function TasksView() {
                           }
                           className="rounded-full bg-[#FAF8F3] border border-[#E6E2D8] px-2 py-1 text-[10px] font-bold text-[#141413] focus:outline-none cursor-pointer"
                         >
-                          {STATUS_COLUMNS.map((st) => (
+                          {[...STATUS_COLUMNS, "finalizada" as TaskStatus].map((st) => (
                             <option key={st} value={st}>
                               {TASK_STATUS_META[st].label}
                             </option>
@@ -202,6 +208,33 @@ export function TasksView() {
           );
         })}
       </div>
+
+      {filtered.some((task) => task.status === "finalizada") && (
+        <section className="rounded-[24px] bg-white border border-[#E6E2D8] p-4 space-y-3">
+          <h2 className="text-sm font-bold text-[#141413]">Archivadas / Finalizadas</h2>
+          <div className="space-y-2">
+            {filtered
+              .filter((task) => task.status === "finalizada")
+              .map((task) => (
+                <div key={task.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#FAF8F3] px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#141413] truncate">{task.title}</p>
+                    <p className="text-[11px] text-[#5C5A55]">
+                      {clients.find((client) => client.id === task.clientId)?.name ?? "Sin cliente"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => updateTaskStatus(task.id, "en_progreso")}
+                    className="rounded-full bg-[#141413] text-white px-3 py-1.5 text-[11px] font-bold cursor-pointer"
+                  >
+                    Restaurar
+                  </button>
+                </div>
+              ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
