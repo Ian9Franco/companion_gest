@@ -31,7 +31,14 @@ interface MediaState {
  * - Como respaldo local en Windows, consulta /api/media-control.
  */
 export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
-  const spotifyClientId = ENV_CONFIG.spotifyClientId;
+  const [customClientId, setCustomClientId] = useState<string>(() =>
+    typeof window !== "undefined"
+      ? localStorage.getItem("companion_spotify_client_id") ?? ""
+      : ""
+  );
+  const [askClientId, setAskClientId] = useState(false);
+  const [clientIdDraft, setClientIdDraft] = useState("");
+  const spotifyClientId = ENV_CONFIG.spotifyClientId || customClientId;
   const [media, setMedia] = useState<MediaState>({ active: false });
   const [miniOpen, setMiniOpen] = useState(false);
 
@@ -178,22 +185,61 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
       </div>
 
       {!media.connectedSpotify && (!media.active || spotifyClientId) ? (
-        <button
-          type="button"
-          onClick={() => {
-            if (spotifyClientId) {
-              startSpotifyLogin(spotifyClientId);
-            } else {
-              setMedia((m) => ({
-                ...m,
-                notice: "Agrega NEXT_PUBLIC_SPOTIFY_CLIENT_ID en Vercel y haz Redeploy",
-              }));
-            }
-          }}
-          className="w-full rounded-lg bg-[#1DB954] text-black py-1.5 text-[11px] font-bold hover:opacity-90 cursor-pointer"
-        >
-          Conectar Spotify
-        </button>
+        askClientId && !spotifyClientId ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const trimmed = clientIdDraft.trim();
+              if (!trimmed) return;
+              localStorage.setItem("companion_spotify_client_id", trimmed);
+              setCustomClientId(trimmed);
+              setAskClientId(false);
+              startSpotifyLogin(trimmed);
+            }}
+            className="space-y-1.5"
+          >
+            <input
+              type="text"
+              value={clientIdDraft}
+              onChange={(e) => setClientIdDraft(e.target.value)}
+              placeholder="Client ID de Spotify App..."
+              className="w-full rounded-lg border border-white/15 bg-black/20 px-2 py-1 text-[10px] text-[var(--text-sidebar)] placeholder:text-[var(--text-sidebar-muted)] outline-none"
+            />
+            <div className="flex gap-1">
+              <button
+                type="submit"
+                className="flex-1 rounded-lg bg-[#1DB954] text-black py-1 text-[10px] font-bold cursor-pointer"
+              >
+                Guardar y entrar
+              </button>
+              <button
+                type="button"
+                onClick={() => setAskClientId(false)}
+                className="rounded-lg bg-white/10 px-2 py-1 text-[10px] text-[var(--text-sidebar)] cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+          </form>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              if (spotifyClientId) {
+                startSpotifyLogin(spotifyClientId);
+              } else {
+                setAskClientId(true);
+                setMedia((m) => ({
+                  ...m,
+                  notice: "Requiere Client ID de App Spotify",
+                }));
+              }
+            }}
+            className="w-full rounded-lg bg-[#1DB954] text-black py-1.5 text-[11px] font-bold hover:opacity-90 cursor-pointer"
+          >
+            Conectar Spotify
+          </button>
+        )
       ) : (
         <div className="flex items-center justify-between gap-1">
           <button

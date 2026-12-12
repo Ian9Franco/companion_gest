@@ -755,6 +755,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       })),
     };
     setTasks((prev) => [copy, ...prev]);
+    pushAudit("planner", "duplicó", copy.title, `Copia de ${source.title}`);
   };
 
   const deleteTask = (taskId: string) => {
@@ -777,6 +778,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       createdBy: creatorId,
     };
     setTasks((prev) => [newTask, ...prev]);
+    pushAudit("planner", "creó tarea", newTask.title, `Día ${newTask.planDay}`);
 
     // Notificar a los asignados distintos del creador
     task.assigneeIds
@@ -800,13 +802,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const addClient = (client: Omit<Client, "id">) => {
     recordMutation();
     setClients((prev) => [...prev, { ...client, id: `c_${Date.now()}` }]);
+    pushAudit("clients", "creó cliente", client.name, `Rubro: ${client.industry}`);
   };
 
   const updateClientFields = (clientId: string, patch: Partial<Client>) => {
     recordMutation();
+    const target = clients.find((c) => c.id === clientId);
     setClients((prev) =>
       prev.map((c) => (c.id === clientId ? { ...c, ...patch } : c))
     );
+    if (target) {
+      pushAudit("clients", "actualizó", target.name, Object.keys(patch).join(", "));
+    }
   };
 
   const updateClientDossier = (clientId: string, dossier: ClientDossier) => {
@@ -826,6 +833,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       { ...resource, id: `r_${Date.now()}`, updatedAt: "Justo ahora" },
       ...prev,
     ]);
+    pushAudit("resources", "agregó recurso", resource.title, resource.kind);
   };
 
   const sendMessage = (
