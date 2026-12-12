@@ -439,6 +439,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         email: input.email.trim(),
         password: input.password,
         options: {
+          emailRedirectTo:
+            typeof window !== "undefined" ? window.location.origin : undefined,
           data: {
             display_name: input.name.trim(),
             role: input.role.trim() || "Colaborador",
