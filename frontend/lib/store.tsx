@@ -231,6 +231,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [pushPermission, setPushPermission] = useState<NotificationPermission | "unsupported">("default");
   const [hydrated, setHydrated] = useState(false);
   const remoteAuthoritative = useRef(false);
+  const skipRemotePushRef = useRef(false);
+  const flavorIdRef = useRef(ENV_CONFIG.activeFlavor);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -281,6 +283,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const applyRemote = (snap: WorkspaceData) => {
       if (cancelled) return;
       remoteAuthoritative.current = true;
+      skipRemotePushRef.current = true;
+      flavorIdRef.current = snap.flavorId;
       if (snap.members.length > 0) setMembers(snap.members);
       if (snap.clients) setClients(snap.clients);
       if (snap.tasks) setTasks(snap.tasks);
@@ -288,6 +292,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (snap.messages) setMessages(snap.messages);
       if (snap.notifications) setNotifications(snap.notifications);
       if (snap.auditLog) setAuditLog(snap.auditLog);
+    };
+
+    const mergeList = <T extends { id: string }>(current: T[], incoming: unknown): T[] => {
+      if (!Array.isArray(incoming)) return current;
+      const index = new Map(current.map((item, i) => [item.id, i]));
+      const next = current.slice();
+      for (const item of incoming as T[]) {
+        if (!item || typeof item !== "object" || !("id" in item)) continue;
+        const at = index.get(item.id);
+        if (at === undefined) {
+          index.set(item.id, next.length);
+          next.push(item);
+        } else {
+          next[at] = item;
+        }
+      }
+      return next;
+    };
+
+    const applySnapshot = (row: Record<string, unknown>) => {
+      skipRemotePushRef.current = true;
+      remoteAuthoritative.current = true;
+      if (Array.isArray(row.clients)) setClients((prev) => mergeList(prev, row.clients));
+      if (Array.isArray(row.tasks)) setTasks((prev) => mergeList(prev, row.tasks));
+      if (Array.isArray(row.resources)) setResources((prev) => mergeList(prev, row.resources));
+      if (Array.isArray(row.messages)) setMessages((prev) => mergeList(prev, row.messages));
+      if (Array.isArray(row.audit_log)) {
+        setAuditLog((prev) => mergeList(prev, row.audit_log).slice(0, 120));
+      }
     };
 
     const readLocalSeed = (): {
@@ -343,12 +376,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (mode === "full") {
         await ensureOwnProfile(supabase, user, flavorGuess);
         if (cancelled || token !== requestSeq) return;
-        const { data: self } = await supabase
+        const { data: self, error: profileError } = await supabase
           .from("profiles")
           .select("flavor_id")
           .eq("id", user.id)
           .maybeSingle();
+        if (profileError) console.warn("[Supabase profiles]", profileError.message);
         const flavorId = String(self?.flavor_id || flavorGuess);
+        flavorIdRef.current = flavorId;
         const reconcileFlag = `companion_shared_reconciled_v1:${user.id}`;
         if (localStorage.getItem(reconcileFlag) !== "1") {
           const ok = await reconcileLocalWorkspace(supabase, flavorId, user.id, localSeed);
@@ -356,8 +391,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      const snap = await loadWorkspace(supabase, flavorGuess);
+      let snap = await loadWorkspace(supabase, flavorIdRef.current);
       if (!snap || cancelled || token !== requestSeq) return;
+
+      const { data: blob, error: snapError } = await supabase
+        .from("workspace_snapshots")
+        .select("*")
+        .eq("flavor_id", snap.flavorId)
+        .maybeSingle();
+      if (snapError) console.warn("[Supabase workspace_snapshots]", snapError.message);
+
+      const normalizedEmpty =
+        (snap.clients?.length ?? 0) === 0 &&
+        (snap.tasks?.length ?? 0) === 0 &&
+        (snap.messages?.length ?? 0) === 0;
+      const snapshotHasWork =
+        !!blob &&
+        ((Array.isArray(blob.clients) && blob.clients.length > 0) ||
+          (Array.isArray(blob.tasks) && blob.tasks.length > 0) ||
+          (Array.isArray(blob.messages) && blob.messages.length > 0));
+
+      if (mode === "full" && normalizedEmpty && snapshotHasWork && blob) {
+        await reconcileLocalWorkspace(supabase, snap.flavorId, user.id, {
+          clients: Array.isArray(blob.clients) ? blob.clients : [],
+          tasks: Array.isArray(blob.tasks) ? blob.tasks : [],
+          resources: Array.isArray(blob.resources) ? blob.resources : [],
+          messages: Array.isArray(blob.messages) ? blob.messages : [],
+          notifications: [],
+          auditLog: Array.isArray(blob.audit_log) ? blob.audit_log : [],
+        });
+        const reloaded = await loadWorkspace(supabase, snap.flavorId);
+        if (reloaded) snap = reloaded;
+      } else if (mode === "full" && !blob && !snapError) {
+        const { error: seedError } = await supabase.from("workspace_snapshots").upsert({
+          flavor_id: snap.flavorId,
+          clients: snap.clients ?? [],
+          tasks: snap.tasks ?? [],
+          resources: snap.resources ?? [],
+          messages: snap.messages ?? [],
+          audit_log: snap.auditLog ?? [],
+          updated_at: new Date().toISOString(),
+        });
+        if (seedError) console.warn("[Supabase workspace_snapshots]", seedError.message);
+      }
 
       const localHasWork =
         localSeed.clients.some((client) => isUuid(client.id) || USER_LOCAL_ID_RE.test(client.id)) ||
@@ -382,7 +458,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (!subscribed) {
         subscribed = true;
-        unsubscribeRealtime = subscribeWorkspace(supabase, snap.flavorId, {
+        const stopRows = subscribeWorkspace(supabase, snap.flavorId, {
           onMember: (event, member, id) => {
             setMembers((prev) => applyRow(prev, event, member, id));
           },
@@ -405,6 +481,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setAuditLog((prev) => applyRow(prev, event, entry, id, true).slice(0, 120));
           },
         });
+        const snapshotChannel = supabase
+          .channel(`workspace_snapshots_${snap.flavorId}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "workspace_snapshots",
+              filter: `flavor_id=eq.${snap.flavorId}`,
+            },
+            (payload) => {
+              const next = payload.new as Record<string, unknown> | undefined;
+              if (!next) return;
+              applySnapshot(next);
+            }
+          )
+          .subscribe();
+        unsubscribeRealtime = () => {
+          stopRows();
+          supabase.removeChannel(snapshotChannel);
+        };
       }
     };
 
@@ -430,6 +527,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [useMocks]);
+
+  useEffect(() => {
+    if (!hydrated || useMocks || !currentUserId || !remoteAuthoritative.current) return;
+    if (skipRemotePushRef.current) {
+      skipRemotePushRef.current = false;
+      return;
+    }
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    const activeFlavorKey = flavorIdRef.current || selectedFlavorId || ENV_CONFIG.activeFlavor;
+    const timer = setTimeout(() => {
+      void supabase
+        .from("workspace_snapshots")
+        .upsert({
+          flavor_id: activeFlavorKey,
+          clients,
+          tasks,
+          resources,
+          messages,
+          audit_log: auditLog,
+          updated_at: new Date().toISOString(),
+        })
+        .then(({ error }) => {
+          if (error) console.warn("[Supabase workspace_snapshots]", error.message);
+        });
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [clients, tasks, resources, messages, auditLog, currentUserId, hydrated, selectedFlavorId, useMocks]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -753,16 +878,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateAnydeskId = (anydeskId: string) => {
     if (!currentUserId) return;
+    const clean = anydeskId.trim();
     setMembers((prev) =>
       prev.map((m) =>
-        m.id === currentUserId ? { ...m, anydeskId: anydeskId.trim() } : m
+        m.id === currentUserId ? { ...m, anydeskId: clean } : m
       )
     );
-    pushAudit("team", "actualizó", "AnyDesk ID", anydeskId.trim());
     const supabase = getSupabaseClient();
     if (supabase && !useMocks) {
-      void saveOwnProfile(supabase, currentUserId, { anydesk_id: anydeskId.trim() });
+      void saveOwnProfile(supabase, currentUserId, { anydesk_id: clean });
     }
+    pushAudit("team", "actualizó", "AnyDesk ID", clean);
   };
 
   const notifyIncomingEmail = (fromName: string, subject: string) => {

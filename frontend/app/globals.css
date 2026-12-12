@@ -35,12 +35,12 @@ body {
   color: var(--text-primary);
 }
 
-[data-theme="night"] .bg-\[\#FAF8F3\]:not(.keep-light):not(.pastel-surface *) {
+[data-theme="night"] .bg-\[\#FAF8F3\]:not(.keep-light):not(.keep-light *):not(.pastel-surface *) {
   background-color: var(--bg-canvas);
 }
 
-[data-theme="night"] .bg-\[\#F2EFE9\]:not(.keep-light),
-[data-theme="night"] .bg-\[\#F2EFE9\]\/75:not(.keep-light) {
+[data-theme="night"] .bg-\[\#F2EFE9\]:not(.keep-light):not(.keep-light *),
+[data-theme="night"] .bg-\[\#F2EFE9\]\/75:not(.keep-light):not(.keep-light *) {
   background-color: var(--bg-canvas-alt);
 }
 
@@ -70,16 +70,16 @@ body {
 /* ============================================================================
  * Overrides exclusivos del Flavor Palo Alto en los 3 horarios
  * ============================================================================ */
-[data-flavor="palo-alto"] .bg-white:not(.keep-light) {
+[data-flavor="palo-alto"] .bg-white:not(.keep-light):not(.keep-light *) {
   background-color: var(--bg-surface);
 }
 
-[data-flavor="palo-alto"] .bg-\[\#FAF8F3\]:not(.keep-light):not(.pastel-surface *) {
+[data-flavor="palo-alto"] .bg-\[\#FAF8F3\]:not(.keep-light):not(.keep-light *):not(.pastel-surface *) {
   background-color: var(--bg-canvas);
 }
 
-[data-flavor="palo-alto"] .bg-\[\#F2EFE9\]:not(.keep-light),
-[data-flavor="palo-alto"] .bg-\[\#F2EFE9\]\/75:not(.keep-light) {
+[data-flavor="palo-alto"] .bg-\[\#F2EFE9\]:not(.keep-light):not(.keep-light *),
+[data-flavor="palo-alto"] .bg-\[\#F2EFE9\]\/75:not(.keep-light):not(.keep-light *) {
   background-color: var(--bg-canvas-alt);
 }
 
