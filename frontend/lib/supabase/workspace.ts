@@ -26,7 +26,8 @@ export interface WorkspaceData {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const USER_LOCAL_ID_RE = /^(c|t|r|msg|n|aud)_\d{10,}/;
+/** Demo seed ids (`c1`, `msg2`). Anything else was created in a browser. */
+const SEED_ID_RE = /^(m|c|t|r|n|aud|s|ct|cmp|bc|ad|wc)\d+$|^msg\d+$|^tab_\d+$/;
 
 const EMPTY_DOSSIER: ClientDossier = {
   contacts: [],
@@ -58,8 +59,8 @@ export function createId(): string {
   });
 }
 
-function isUserCreatedLocalId(id: string): boolean {
-  return isUuid(id) || USER_LOCAL_ID_RE.test(id);
+export function isUserCreatedLocalId(id: string): boolean {
+  return Boolean(id) && !SEED_ID_RE.test(id);
 }
 
 function clockFromIso(iso: string | null | undefined): string {
@@ -484,9 +485,13 @@ export async function reconcileLocalWorkspace(
       })
     );
   }
+  let failed = false;
   if (tasksToInsert.length > 0) {
     const { error } = await supabase.from("tasks").upsert(tasksToInsert, { onConflict: "id" });
-    if (error) logError("subir tareas locales", error);
+    if (error) {
+      logError("subir tareas locales", error);
+      failed = true;
+    }
   }
 
   const knownTasks = new Set(tasksToInsert.map((row) => String(row.id)));
@@ -517,7 +522,10 @@ export async function reconcileLocalWorkspace(
     const { error } = await supabase
       .from("resources")
       .upsert(resourcesToInsert, { onConflict: "id" });
-    logError("subir recursos locales", error);
+    if (error) {
+      logError("subir recursos locales", error);
+      failed = true;
+    }
   }
 
   const messageKeys = new Set(
@@ -551,7 +559,10 @@ export async function reconcileLocalWorkspace(
     const { error } = await supabase
       .from("team_messages")
       .upsert(messagesToInsert, { onConflict: "id" });
-    logError("subir mensajes locales", error);
+    if (error) {
+      logError("subir mensajes locales", error);
+      failed = true;
+    }
   }
 
   const notificationsToInsert = localNotifications
@@ -571,7 +582,10 @@ export async function reconcileLocalWorkspace(
     const { error } = await supabase
       .from("notifications")
       .upsert(notificationsToInsert, { onConflict: "id" });
-    logError("subir avisos locales", error);
+    if (error) {
+      logError("subir avisos locales", error);
+      failed = true;
+    }
   }
 
   if (localAudit.length > 0) {
@@ -589,7 +603,7 @@ export async function reconcileLocalWorkspace(
     logError("subir historial local", error);
   }
 
-  return true;
+  return !failed;
 }
 
 export async function saveClient(

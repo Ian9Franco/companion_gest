@@ -69,7 +69,7 @@ export function TeamView() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <aside className="lg:col-span-5 space-y-4">
+        <aside className="order-2 lg:order-1 lg:col-span-5 space-y-4">
           {/* Canales */}
           <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-1.5 shadow-[var(--shadow-card)]">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E] px-2 mb-1">
@@ -203,7 +203,7 @@ export function TeamView() {
         </aside>
 
         {/* Hilo */}
-        <section className="lg:col-span-7 rounded-2xl bg-white border border-[#E6E2D8] p-5 flex flex-col min-h-[520px] justify-between shadow-[var(--shadow-card)]">
+        <section className="order-1 lg:order-2 lg:col-span-7 rounded-2xl bg-white border border-[#E6E2D8] p-5 flex flex-col min-h-[420px] lg:min-h-[520px] justify-between shadow-[var(--shadow-card)]">
           <div className="space-y-4">
             <div className="pb-3 border-b border-[#E6E2D8] flex items-center justify-between">
               <h2 className="font-editorial text-lg font-bold text-[#141413]">

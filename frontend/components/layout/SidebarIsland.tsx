@@ -265,15 +265,20 @@ export function SidebarIsland() {
       </motion.aside>
 
       {/* Móvil: Barra flotante inferior */}
-      <nav className="lg:hidden fixed bottom-3 left-3 right-3 z-40 bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-2xl px-2 py-1.5 flex items-center justify-around shadow-[0_12px_30px_rgba(0,0,0,0.28)]">
-        {NAV_ITEMS.slice(0, 5).map(({ href, label, Icon }) => {
+      <nav
+        aria-label="Secciones"
+        className="lg:hidden fixed bottom-3 left-3 right-3 z-40 bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-2xl px-1.5 py-1.5 flex items-center justify-between gap-0.5 shadow-[0_12px_30px_rgba(0,0,0,0.28)]"
+      >
+        {NAV_ITEMS.map(({ href, label, Icon }) => {
           const active =
             href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
             <Link
               key={href}
               href={href}
-              className={`relative flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+              aria-label={label}
+              title={label}
+              className={`relative flex min-w-0 items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-semibold transition-colors ${
                 active
                   ? "text-[var(--text-sidebar-active)]"
                   : "text-[var(--text-sidebar-muted)]"

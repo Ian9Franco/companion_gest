@@ -27,7 +27,7 @@ import { getSupabaseClient } from "./supabase/client";
 import {
   createId,
   ensureOwnProfile,
-  isUuid,
+  isUserCreatedLocalId,
   loadWorkspace,
   markAllNotificationsReadRemote,
   markNotificationReadRemote,
@@ -44,8 +44,6 @@ import {
   type WorkspaceData,
 } from "./supabase/workspace";
 import { AgencyFlavor, getFlavorById } from "./flavors";
-
-const USER_LOCAL_ID_RE = /_\d{10,}/;
 
 function applyRow<T extends { id: string }>(
   prev: T[],
@@ -384,15 +382,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (profileError) console.warn("[Supabase profiles]", profileError.message);
         const flavorId = String(self?.flavor_id || flavorGuess);
         flavorIdRef.current = flavorId;
-        const reconcileFlag = `companion_shared_reconciled_v1:${user.id}`;
-        if (localStorage.getItem(reconcileFlag) !== "1") {
-          const ok = await reconcileLocalWorkspace(supabase, flavorId, user.id, localSeed);
-          if (ok) localStorage.setItem(reconcileFlag, "1");
-        }
       }
 
       let snap = await loadWorkspace(supabase, flavorIdRef.current);
       if (!snap || cancelled || token !== requestSeq) return;
+
+      const localHasWork =
+        localSeed.clients.some((client) => isUserCreatedLocalId(client.id)) ||
+        localSeed.tasks.some((task) => isUserCreatedLocalId(task.id)) ||
+        localSeed.resources.some((resource) => isUserCreatedLocalId(resource.id)) ||
+        localSeed.messages.some(
+          (message) => isUserCreatedLocalId(message.id) && message.authorId === user.id
+        );
+      const serverIsEmpty = (current: WorkspaceData) =>
+        (current.clients?.length ?? 0) === 0 &&
+        (current.tasks?.length ?? 0) === 0 &&
+        (current.resources?.length ?? 0) === 0 &&
+        (current.messages?.length ?? 0) === 0;
+
+      if (localHasWork && serverIsEmpty(snap)) {
+        const uploaded = await reconcileLocalWorkspace(
+          supabase,
+          snap.flavorId,
+          user.id,
+          localSeed
+        );
+        if (!uploaded) {
+          console.warn("[workspace] la copia local no se pudo subir; se conserva en este navegador");
+        }
+        const reloaded = await loadWorkspace(supabase, snap.flavorId);
+        if (cancelled || token !== requestSeq) return;
+        if (reloaded) snap = reloaded;
+      }
 
       const { data: blob, error: snapError } = await supabase
         .from("workspace_snapshots")
@@ -422,7 +443,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
         const reloaded = await loadWorkspace(supabase, snap.flavorId);
         if (reloaded) snap = reloaded;
-      } else if (mode === "full" && !blob && !snapError) {
+      } else if (mode === "full" && !blob && !snapError && !(localHasWork && serverIsEmpty(snap))) {
         const { error: seedError } = await supabase.from("workspace_snapshots").upsert({
           flavor_id: snap.flavorId,
           clients: snap.clients ?? [],
@@ -435,21 +456,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (seedError) console.warn("[Supabase workspace_snapshots]", seedError.message);
       }
 
-      const localHasWork =
-        localSeed.clients.some((client) => isUuid(client.id) || USER_LOCAL_ID_RE.test(client.id)) ||
-        localSeed.messages.some((message) => isUuid(message.id) || USER_LOCAL_ID_RE.test(message.id));
-      const sharedLoadedEmpty =
-        snap.clients !== null &&
-        snap.tasks !== null &&
-        snap.messages !== null &&
-        snap.clients.length === 0 &&
-        snap.tasks.length === 0 &&
-        snap.messages.length === 0;
-      const sharedMissing =
-        sharedLoadedEmpty &&
-        localHasWork &&
-        localStorage.getItem(`companion_shared_reconciled_v1:${user.id}`) !== "1";
-      if (sharedMissing) {
+      if (localHasWork && serverIsEmpty(snap)) {
+        remoteAuthoritative.current = true;
+        flavorIdRef.current = snap.flavorId;
         if (snap.members.length > 0) setMembers(snap.members);
       } else {
         applyRemote(snap);
