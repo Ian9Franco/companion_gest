@@ -48,13 +48,15 @@ export function SidebarIsland() {
       <motion.aside
         animate={{ width: expanded ? 220 : 76 }}
         transition={MOTION_SPRINGS.gentle}
-        className="hidden lg:flex flex-col justify-between shrink-0 lg:h-full lg:overflow-y-auto bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] p-3.5 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative transition-colors"
+        className="hidden lg:flex flex-col justify-between shrink-0 lg:h-full lg:overflow-y-auto lg:overflow-x-hidden bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] p-3.5 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative transition-colors"
       >
         <div>
           {/* Marca Flavor */}
           <div
-            className={`relative flex items-center ${
-              expanded ? "justify-between px-1.5" : "justify-center"
+            className={`relative flex ${
+              expanded
+                ? "items-center justify-between px-1.5"
+                : "flex-col items-center gap-2"
             } py-2 mb-4`}
           >
             <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
@@ -85,11 +87,7 @@ export function SidebarIsland() {
               type="button"
               onClick={() => setExpanded((e) => !e)}
               title={expanded ? "Colapsar menú" : "Expandir menú"}
-              className={`${
-                expanded
-                  ? "w-7 h-7"
-                  : "absolute -right-6 top-3 w-6 h-6 border border-black/15 shadow-md"
-              } rounded-full bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] transition-colors cursor-pointer shrink-0 z-20`}
+              className="w-7 h-7 rounded-full bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] transition-colors cursor-pointer shrink-0 z-20"
             >
               {expanded ? (
                 <ChevronLeft className="w-4 h-4" />

@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Disc3, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { MOTION_SPRINGS } from "@/lib/motion/presets";
 
 interface MediaState {
   active: boolean;
@@ -12,11 +14,14 @@ interface MediaState {
 }
 
 /**
- * Controlador nativo de música (Spotify / YouTube / Sistema Operativo)
- * adaptado a los tokens de la Sidebar (incluyendo modo Noche invertido).
+ * Controlador nativo de música (Spotify / YouTube / Sistema Operativo).
+ * - Cuando la sidebar está colapsada, al hacer clic se expande solo el reproductor
+ *   como popover flotante sin abrir toda la sidebar.
+ * - El disco gira continuamente cuando hay música reproduciéndose.
  */
 export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
   const [media, setMedia] = useState<MediaState>({ active: false });
+  const [miniOpen, setMiniOpen] = useState(false);
 
   const fetchMedia = async () => {
     try {
@@ -55,28 +60,25 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
     }
   };
 
-  if (!expanded) {
-    return (
-      <button
-        type="button"
-        onClick={() => sendAction("playpause")}
-        title={
-          media.active
-            ? `${media.title} — ${media.artist}`
-            : "Control multimedia (Spotify / YouTube)"
-        }
-        className="w-9 h-9 mx-auto rounded-xl bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[#22C55E] cursor-pointer"
-      >
-        <Disc3 className={`w-4 h-4 ${media.playing ? "animate-spin" : ""}`} />
-      </button>
-    );
-  }
+  const spinningDisc = (
+    <motion.div
+      animate={media.playing ? { rotate: 360 } : { rotate: 0 }}
+      transition={
+        media.playing
+          ? { repeat: Infinity, duration: 2.8, ease: "linear" }
+          : { duration: 0.3 }
+      }
+      className="flex items-center justify-center"
+    >
+      <Disc3 className="w-4 h-4" />
+    </motion.div>
+  );
 
-  return (
-    <div className="rounded-xl bg-[var(--bg-sidebar-card)] p-2.5 space-y-2 border border-black/10">
+  const playerControls = (
+    <div className="space-y-2">
       <div className="flex items-center gap-2 min-w-0">
         <span className="w-7 h-7 rounded-lg bg-[#22C55E]/20 text-[#16A34A] flex items-center justify-center shrink-0">
-          <Disc3 className={`w-3.5 h-3.5 ${media.playing ? "animate-spin" : ""}`} />
+          {spinningDisc}
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-bold text-[var(--text-sidebar)] truncate">
@@ -120,6 +122,45 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
           <SkipForward className="w-3 h-3" />
         </button>
       </div>
+    </div>
+  );
+
+  if (!expanded) {
+    return (
+      <div className="relative flex justify-center">
+        <button
+          type="button"
+          onClick={() => setMiniOpen((o) => !o)}
+          title={
+            media.active
+              ? `${media.title} — ${media.artist}`
+              : "Control multimedia (Spotify / YouTube)"
+          }
+          className="w-9 h-9 rounded-xl bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[#22C55E] cursor-pointer"
+        >
+          {spinningDisc}
+        </button>
+
+        <AnimatePresence>
+          {miniOpen && (
+            <motion.div
+              initial={{ opacity: 0, x: -8, scale: 0.96 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: -6, scale: 0.96 }}
+              transition={MOTION_SPRINGS.snappy}
+              className="fixed left-24 bottom-24 z-50 w-52 rounded-2xl bg-[var(--bg-sidebar-island)] border border-black/15 p-3 shadow-2xl"
+            >
+              {playerControls}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-xl bg-[var(--bg-sidebar-card)] p-2.5 border border-black/10">
+      {playerControls}
     </div>
   );
 }
