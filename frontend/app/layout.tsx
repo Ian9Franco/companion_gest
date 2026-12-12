@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   Bricolage_Grotesque,
   DM_Sans,
@@ -26,6 +26,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 import { ACTIVE_FLAVOR } from "@/lib/flavors";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+};
 
 export const metadata: Metadata = {
   title: `${ACTIVE_FLAVOR.agencyName} · ${ACTIVE_FLAVOR.baseProduct}_gest`,

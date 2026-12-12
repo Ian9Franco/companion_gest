@@ -267,7 +267,7 @@ export function SidebarIsland() {
       {/* Móvil: Barra flotante inferior */}
       <nav
         aria-label="Secciones"
-        className="lg:hidden fixed bottom-3 left-3 right-3 z-40 bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-2xl px-1.5 py-1.5 flex items-center justify-between gap-0.5 shadow-[0_12px_30px_rgba(0,0,0,0.28)]"
+        className="mobile-bottom-nav lg:hidden fixed z-40 bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-2xl px-1.5 py-1.5 flex items-center justify-between gap-0.5 shadow-[0_12px_30px_rgba(0,0,0,0.28)] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))]"
       >
         {NAV_ITEMS.map(({ href, label, Icon }) => {
           const active =
@@ -278,7 +278,7 @@ export function SidebarIsland() {
               href={href}
               aria-label={label}
               title={label}
-              className={`relative flex min-w-0 items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-semibold transition-colors ${
+              className={`relative flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-semibold transition-colors ${
                 active
                   ? "text-[var(--text-sidebar-active)]"
                   : "text-[var(--text-sidebar-muted)]"

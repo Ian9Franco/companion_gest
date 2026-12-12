@@ -34,7 +34,7 @@ export function ActivityHistoryDrawer() {
         type="button"
         onClick={() => setOpen(true)}
         title={`Historial de cambios · ${section.label}`}
-        className="w-9 h-9 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+        className="min-w-10 min-h-10 w-10 h-10 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
       >
         <History className="w-4 h-4" />
       </button>

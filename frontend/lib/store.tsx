@@ -185,7 +185,7 @@ interface AppContextValue extends AppState {
   removeClientNote: (noteId: string) => Promise<void>;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
-  requestPushPermission: () => Promise<void>;
+  requestPushPermission: () => Promise<string | null>;
   syncNow: () => void;
 }
 
@@ -807,17 +807,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const requestPushPermission = async () => {
     if (typeof window === "undefined" || !("Notification" in window) || !("serviceWorker" in navigator)) {
       setPushPermission("unsupported");
-      return;
+      return "Este navegador no puede recibir avisos.";
     }
     const perm = await Notification.requestPermission();
     setPushPermission(perm);
-    if (perm !== "granted" || !currentUserId) return;
+    if (perm === "denied") return "El permiso está bloqueado en este dispositivo.";
+    if (perm !== "granted" || !currentUserId) return "No se concedió el permiso.";
     const supabase = getSupabaseClient();
-    if (!supabase) return;
+    if (!supabase) return "Sin conexión con la base.";
     try {
       await registerDevicePush(supabase, currentUserId);
+      return null;
     } catch (error) {
-      console.warn("[push]", error instanceof Error ? error.message : error);
+      return error instanceof Error ? error.message : "No se pudo guardar la suscripción.";
     }
   };
 

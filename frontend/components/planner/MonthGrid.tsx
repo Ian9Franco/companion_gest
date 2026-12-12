@@ -75,24 +75,24 @@ export function MonthGrid({
 
   return (
     <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)]">
-      <div className="grid grid-cols-7 gap-2 pb-2 mb-2 border-b border-[#E6E2D8]">
+      <div className="grid grid-cols-7 gap-1 sm:gap-2 pb-2 mb-2 border-b border-[#E6E2D8]">
         {HEADERS.map((h) => (
           <div
             key={h}
-            className="text-center text-[11px] font-bold uppercase tracking-wider text-[#9A968E]"
+            className="text-center text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#9A968E]"
           >
             {h}
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-7 gap-2">
+      <div className="grid grid-cols-7 gap-1 sm:gap-2 min-w-0">
         {cells.map((day, idx) => {
           if (!day) {
             return (
               <div
                 key={`empty-${idx}`}
-                className="h-[104px] rounded-xl bg-[#FAF8F3]/40"
+                className="h-14 sm:h-[104px] rounded-xl bg-[#FAF8F3]/40"
               />
             );
           }
@@ -117,7 +117,7 @@ export function MonthGrid({
                 setDragId(null);
                 setOverDay(null);
               }}
-              className={`group h-[104px] rounded-xl p-2 border transition-colors cursor-pointer flex flex-col justify-between overflow-hidden ${
+              className={`group h-14 sm:h-[104px] rounded-xl p-1 sm:p-2 border transition-colors cursor-pointer flex flex-col justify-between overflow-hidden ${
                 isOver
                   ? "bg-[#FCE694]/45 border-[#141413] border-dashed"
                   : isSelectedDay

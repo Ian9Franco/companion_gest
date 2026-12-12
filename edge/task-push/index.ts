@@ -23,6 +23,8 @@ function mentions(content: string, name: string) {
 
 type Admin = ReturnType<typeof createClient>;
 
+type PushResult = { status: number; reason?: string };
+
 async function deliver(
   admin: Admin,
   recipients: string[],
@@ -35,11 +37,11 @@ async function deliver(
     href: string;
     tag: string;
   }
-) {
+): Promise<PushResult[]> {
   const ids = [...new Set(recipients.filter(Boolean))];
-  if (ids.length === 0) return;
+  if (ids.length === 0) return [];
 
-  await admin.from("notifications").insert(
+  const inserted = await admin.from("notifications").insert(
     ids.map((recipientId) => ({
       flavor_id: notice.flavorId,
       recipient_id: recipientId,
@@ -50,35 +52,54 @@ async function deliver(
       link_href: notice.href,
     }))
   );
+  if (inserted.error) {
+    return [{ status: 500, reason: inserted.error.message }];
+  }
 
-  const { data: subs } = await admin
+  const { data: subs, error } = await admin
     .from("push_subscriptions")
     .select("id, endpoint, p256dh, auth")
     .in("user_id", ids);
+  if (error) return [{ status: 500, reason: error.message }];
+  if (!subs?.length) return [{ status: 0, reason: "sin suscripciones" }];
 
   const payload = JSON.stringify({
     title: notice.title,
     body: notice.body,
     icon: ICON,
+    badge: ICON,
     tag: notice.tag,
     url: notice.href,
   });
 
-  await Promise.all(
-    (subs ?? []).map(async (sub) => {
-      try {
-        await webpush.sendNotification(
-          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          payload
-        );
-      } catch (error) {
-        const status = (error as { statusCode?: number }).statusCode;
-        if (status === 404 || status === 410) {
-          await admin.from("push_subscriptions").delete().eq("id", sub.id);
-        }
+  const results: PushResult[] = [];
+  for (const sub of subs) {
+    try {
+      const response = await webpush.sendNotification(
+        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        payload,
+        { urgency: "high", TTL: 60 }
+      );
+      results.push({ status: response.statusCode || 201 });
+    } catch (sendError) {
+      const status = (sendError as { statusCode?: number }).statusCode || 0;
+      const reason = String(
+        (sendError as { body?: string }).body || (sendError as Error).message || ""
+      ).slice(0, 180);
+      results.push({ status, reason });
+      if (status === 404 || status === 410) {
+        await admin.from("push_subscriptions").delete().eq("id", sub.id);
       }
-    })
-  );
+    }
+  }
+  return results;
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 Deno.serve(async (request) => {
@@ -101,13 +122,28 @@ Deno.serve(async (request) => {
   webpush.setVapidDetails("mailto:ian9franco@gmail.com", config.vapid_public, config.vapid_private);
 
   const body = await request.json();
+  if (body.kind === "test") {
+    const sent = await deliver(admin, [String(body.user_id || "")], {
+      flavorId: body.flavor_id || "palo-alto",
+      actorId: null,
+      kind: "status_change",
+      title: "Prueba de Palo Alto",
+      body: "Si ves este aviso, las notificaciones del sistema funcionan.",
+      href: "/",
+      tag: "push-probe",
+    });
+    const failed = sent.some((item) => item.status < 200 || item.status >= 300);
+    return json({ sent }, failed ? 502 : 200);
+  }
+
   if (body.kind === "task") {
-    const { data: task } = await admin
+    const { data: task, error: taskError } = await admin
       .from("tasks")
       .select("assignee_ids, assigned_to, client_id, created_by, title, status")
       .eq("id", body.task_id)
       .maybeSingle();
-    if (!task) return new Response("ok");
+    if (taskError) return json({ step: "tasks", message: taskError.message }, 500);
+    if (!task) return json({ sent: [] });
 
     let clientName = "";
     let members: string[] | null = null;
@@ -144,7 +180,7 @@ Deno.serve(async (request) => {
         ? `Nueva tarea: ${task.title}${clientName} — por ${actorName}`
         : `${task.title} pasó a ${STATUS_LABELS[task.status] ?? task.status} — por ${actorName}`;
 
-    await deliver(admin, [...assignees], {
+    const sent = await deliver(admin, [...assignees], {
       flavorId: body.flavor_id,
       actorId: body.actor_id ?? null,
       kind: body.op === "INSERT" ? "task_assigned" : "status_change",
@@ -153,7 +189,8 @@ Deno.serve(async (request) => {
       href: "/tasks",
       tag: `task:${body.task_id}`,
     });
-    return new Response("ok");
+    const failed = sent.some((item) => item.status >= 400);
+    return json({ sent }, failed ? 502 : 200);
   }
 
   if (body.kind === "message") {
@@ -210,7 +247,7 @@ Deno.serve(async (request) => {
       .eq("id", body.author_id)
       .maybeSingle();
     const preview = String(body.content || "").slice(0, 140);
-    await deliver(admin, [...recipients], {
+    const sent = await deliver(admin, [...recipients], {
       flavorId: body.flavor_id,
       actorId: body.author_id ?? null,
       kind: "team_message",
@@ -219,7 +256,9 @@ Deno.serve(async (request) => {
       href: `/team?canal=${encodeURIComponent(String(body.channel_id))}`,
       tag: `message:${body.message_id}`,
     });
+    const failed = sent.some((item) => item.status >= 400);
+    return json({ sent }, failed ? 502 : 200);
   }
 
-  return new Response("ok");
+  return json({ sent: [] });
 });

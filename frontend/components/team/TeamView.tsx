@@ -175,7 +175,7 @@ export function TeamView() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <aside className="order-2 lg:order-1 lg:col-span-5 space-y-4">
+        <aside className="order-1 lg:col-span-5 space-y-4 min-w-0">
           {/* Canales */}
           <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3 shadow-[var(--shadow-card)]">
             <div>
@@ -512,7 +512,7 @@ export function TeamView() {
         </aside>
 
         {/* Hilo */}
-        <section className="order-1 lg:order-2 lg:col-span-7 rounded-2xl bg-white border border-[#E6E2D8] p-5 flex flex-col min-h-[420px] lg:min-h-[520px] justify-between shadow-[var(--shadow-card)]">
+        <section className="order-2 lg:col-span-7 min-w-0 rounded-2xl bg-white border border-[#E6E2D8] p-4 sm:p-5 flex flex-col min-h-[420px] lg:min-h-[520px] justify-between shadow-[var(--shadow-card)]">
           <div className="space-y-4">
             <div className="pb-3 border-b border-[#E6E2D8] flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-editorial text-lg font-bold text-[#141413]">
@@ -741,7 +741,7 @@ export function TeamView() {
           )}
           <form
             onSubmit={handleSend}
-            className="pt-4 mt-4 border-t border-[#E6E2D8] flex gap-2"
+            className="chat-composer sticky z-20 bottom-[calc(5.5rem+env(safe-area-inset-bottom)+var(--keyboard-overlap,0px))] lg:bottom-0 bg-white pt-3 mt-3 border-t border-[#E6E2D8] flex gap-2"
           >
             <input
               type="text"
@@ -755,11 +755,11 @@ export function TeamView() {
                     ? "Cliente archivado"
                     : "Escribe un mensaje o @menciona a alguien..."
               }
-              className="flex-1 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-4 py-2.5 text-xs focus:outline-none focus:border-[#141413] disabled:opacity-60"
+              className="flex-1 min-w-0 min-h-11 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-4 py-2.5 text-base focus:outline-none focus:border-[#141413] disabled:opacity-60"
             />
             <button
               type="submit"
-              className="rounded-xl bg-[#141413] text-white px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#2A2A28] cursor-pointer"
+              className="min-h-11 shrink-0 rounded-xl bg-[#141413] text-white px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#2A2A28] cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
               <span>Enviar</span>

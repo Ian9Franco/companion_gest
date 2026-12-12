@@ -6,22 +6,24 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+const DEFAULT_ICON = "/flavors/paloalto/Monograma%20PA%20en%20marfil%20sobre%20borgo%C3%B1a.png";
+
 self.addEventListener("push", (event) => {
-  let data = {};
-  try {
-    data = event.data ? event.data.json() : {};
-  } catch {
-    data = { title: "Palo Alto", body: event.data ? event.data.text() : "" };
-  }
-  const title = data.title || "Palo Alto";
-  event.waitUntil(
-    self.registration.showNotification(title, {
-      body: data.body || "",
-      icon: data.icon,
-      tag: data.tag,
+  event.waitUntil((async () => {
+    let data = {};
+    try {
+      data = event.data ? event.data.json() : {};
+    } catch {
+      data = { title: "Palo Alto", body: event.data ? event.data.text() : "" };
+    }
+    await self.registration.showNotification(data.title || "Palo Alto", {
+      body: data.body || "Tenés un aviso nuevo",
+      icon: data.icon || DEFAULT_ICON,
+      badge: data.badge || data.icon || DEFAULT_ICON,
+      tag: data.tag || "palo-alto",
       data: { url: data.url || "/" },
-    })
-  );
+    });
+  })());
 });
 
 self.addEventListener("notificationclick", (event) => {
