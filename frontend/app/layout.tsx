@@ -25,9 +25,16 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["500", "600"],
 });
 
+import { ACTIVE_FLAVOR } from "@/lib/flavors";
+
 export const metadata: Metadata = {
-  title: "Palo Alto · companion_gest",
+  title: `${ACTIVE_FLAVOR.agencyName} · ${ACTIVE_FLAVOR.baseProduct}_gest`,
   description: "Gestión integral de agencia: clientes, tareas, agenda y equipo.",
+  icons: {
+    icon: ACTIVE_FLAVOR.logoDarkBg,
+    shortcut: ACTIVE_FLAVOR.logoDarkBg,
+    apple: ACTIVE_FLAVOR.logoDarkBg,
+  },
 };
 
 export default function RootLayout({

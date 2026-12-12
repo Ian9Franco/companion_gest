@@ -24,6 +24,7 @@ import {
 import { ProfileIconId } from "@/components/ui/ProfileIcon";
 import { ENV_CONFIG } from "./supabase/config";
 import { getSupabaseClient } from "./supabase/client";
+import { ACTIVE_FLAVOR } from "./flavors";
 
 export type SearchScope = "all" | "clients" | "tasks" | "resources" | "messages";
 export type TimeTheme = "morning" | "afternoon" | "night";
@@ -308,7 +309,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       Notification.permission === "granted"
     ) {
       try {
-        new Notification(title, { body, icon: "/favicon.ico" });
+        new Notification(title, { body, icon: ACTIVE_FLAVOR.logoDarkBg });
       } catch {
         // Algunos entornos móviles requieren ServiceWorkerRegistration.showNotification
       }

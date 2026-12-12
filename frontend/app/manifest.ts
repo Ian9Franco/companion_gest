@@ -1,20 +1,21 @@
 import type { MetadataRoute } from "next";
+import { ACTIVE_FLAVOR } from "@/lib/flavors";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Palo Alto · companion_gest",
-    short_name: "Palo Alto",
+    name: `${ACTIVE_FLAVOR.agencyName} · ${ACTIVE_FLAVOR.baseProduct}_gest`,
+    short_name: ACTIVE_FLAVOR.agencyName,
     description:
-      "Gestión de clientes, tareas, planificador, recursos y equipo para Palo Alto.",
+      "Gestión de clientes, tareas, planificador, recursos y equipo.",
     start_url: "/",
     display: "standalone",
     background_color: "#FAF8F3",
     theme_color: "#121212",
     icons: [
       {
-        src: "/favicon.ico",
-        sizes: "any",
-        type: "image/x-icon",
+        src: ACTIVE_FLAVOR.logoDarkBg,
+        sizes: "512x512",
+        type: "image/png",
       },
     ],
   };
