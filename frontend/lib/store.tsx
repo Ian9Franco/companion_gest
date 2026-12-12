@@ -24,6 +24,7 @@ import {
 import { ProfileIconId } from "@/components/ui/ProfileIcon";
 import { ENV_CONFIG, isSupabaseConfigured } from "./supabase/config";
 import { getSupabaseClient } from "./supabase/client";
+import { ensureRealtimeAuth, openTeamRealtime, type TeamRealtime } from "./supabase/teamRealtime";
 import {
   createId,
   ensureOwnProfile,
@@ -44,6 +45,12 @@ import {
   type WorkspaceData,
 } from "./supabase/workspace";
 import { AgencyFlavor, getFlavorById } from "./flavors";
+
+function mergeServerMessages(prev: TeamMessage[], server: TeamMessage[]): TeamMessage[] {
+  const serverIds = new Set(server.map((message) => message.id));
+  const pending = prev.filter((message) => !serverIds.has(message.id));
+  return [...server, ...pending];
+}
 
 function applyRow<T extends { id: string }>(
   prev: T[],
@@ -231,6 +238,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const remoteAuthoritative = useRef(false);
   const skipRemotePushRef = useRef(false);
   const flavorIdRef = useRef(ENV_CONFIG.activeFlavor);
+  const teamRealtimeRef = useRef<TeamRealtime | null>(null);
+  const [onlineIds, setOnlineIds] = useState<string[]>([]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -287,7 +296,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (snap.clients) setClients(snap.clients);
       if (snap.tasks) setTasks(snap.tasks);
       if (snap.resources) setResources(snap.resources);
-      if (snap.messages) setMessages(snap.messages);
+      if (snap.messages) setMessages((prev) => mergeServerMessages(prev, snap.messages!));
       if (snap.notifications) setNotifications(snap.notifications);
       if (snap.auditLog) setAuditLog(snap.auditLog);
     };
@@ -465,6 +474,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       initialDone = true;
 
+      await ensureRealtimeAuth(supabase);
+      if (cancelled || token !== requestSeq) return;
+
+      if (!teamRealtimeRef.current) {
+        teamRealtimeRef.current = openTeamRealtime(supabase, snap.flavorId, user.id, {
+          onMessage: (message) => {
+            setMessages((prev) =>
+              prev.some((item) => item.id === message.id) ? prev : [...prev, message]
+            );
+          },
+          onOnlineIds: setOnlineIds,
+        });
+      }
+
       if (!subscribed) {
         subscribed = true;
         const stopRows = subscribeWorkspace(supabase, snap.flavorId, {
@@ -532,6 +555,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
       unsubscribeRealtime();
+      teamRealtimeRef.current?.close();
+      teamRealtimeRef.current = null;
       sub.subscription.unsubscribe();
       document.removeEventListener("visibilitychange", onVisible);
     };
@@ -971,7 +996,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (snap.clients) setClients(snap.clients);
       if (snap.tasks) setTasks(snap.tasks);
       if (snap.resources) setResources(snap.resources);
-      if (snap.messages) setMessages(snap.messages);
+      if (snap.messages) setMessages((prev) => mergeServerMessages(prev, snap.messages!));
       if (snap.notifications) setNotifications(snap.notifications);
       if (snap.auditLog) setAuditLog(snap.auditLog);
     });
@@ -1207,6 +1232,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pendingSync: isOffline,
     };
     setMessages((prev) => [...prev, newMsg]);
+    if (!isOffline) teamRealtimeRef.current?.publish(newMsg);
     const supabase = remote();
     if (supabase && currentUserId) {
       void saveMessage(supabase, flavorKey(), newMsg, currentUserId);
@@ -1245,14 +1271,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const visibleMembers = useMocks
+    ? members
+    : members.map((member) => ({
+        ...member,
+        status: onlineIds.includes(member.id) ? ("online" as const) : ("offline" as const),
+      }));
+  const visibleCurrentUser =
+    visibleMembers.find((member) => member.id === currentUserId) ?? null;
+
   return (
     <AppContext.Provider
       value={{
         selectedFlavorId,
         activeFlavor,
-        members,
+        members: visibleMembers,
         currentUserId,
-        currentUser,
+        currentUser: visibleCurrentUser,
         clients,
         tasks,
         resources,

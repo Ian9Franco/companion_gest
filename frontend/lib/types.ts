@@ -68,7 +68,7 @@ export interface TeamMember {
   color: string;
   /** Imagen de perfil comprimida (WebP 128x128) compartida en Supabase */
   avatarUrl?: string;
-  status: "online" | "focus" | "meeting";
+  status: "online" | "offline" | "focus" | "meeting";
   anydeskId?: string;
 }
 

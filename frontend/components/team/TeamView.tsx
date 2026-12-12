@@ -10,6 +10,7 @@ import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 
 const STATUS_BADGE: Record<string, { label: string; color: string }> = {
   online: { label: "En línea", color: "#22C55E" },
+  offline: { label: "Desconectado", color: "#9A968E" },
   focus: { label: "En foco", color: "#F59E0B" },
   meeting: { label: "En reunión", color: "#EC4899" },
 };
