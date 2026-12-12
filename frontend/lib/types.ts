@@ -348,6 +348,7 @@ export interface TeamMessage {
   /** ISO timestamp from the server, used to page and backfill. */
   createdAt?: string;
   sendState?: "sending" | "failed" | "sent";
+  sendError?: string;
   linkedTaskId?: string;
   isMeetingInvite?: boolean;
   pendingSync?: boolean;
