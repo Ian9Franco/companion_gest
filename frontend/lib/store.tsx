@@ -7,6 +7,7 @@ import {
   ChatChannel,
   Client,
   ClientDossier,
+  ClientSavedNote,
   NotificationItem,
   ResourceItem,
   TaskItem,
@@ -28,8 +29,12 @@ import { getSupabaseClient } from "./supabase/client";
 import { ensureRealtimeAuth, openTeamRealtime, type TeamRealtime } from "./supabase/teamRealtime";
 import {
   createClientChat as createClientChatRemote,
+  fetchChannelPage,
+  fetchClientNotes,
+  insertClientNote,
   createId,
   deleteClientChat as deleteClientChatRemote,
+  deleteClientNote,
   ensureOwnProfile,
   isUserCreatedLocalId,
   loadWorkspace,
@@ -46,6 +51,7 @@ import {
   saveResource,
   saveTask,
   setChatArchived as setChatArchivedRemote,
+  subscribeOpenMessages,
   subscribeWorkspace,
   type WorkspaceData,
 } from "./supabase/workspace";
@@ -163,6 +169,13 @@ interface AppContextValue extends AppState {
   createClientChat: (input: { clientId?: string; name?: string }) => Promise<string | null>;
   setChannelArchived: (channelId: string, archived: boolean) => Promise<boolean>;
   deleteChatChannel: (channelId: string) => Promise<boolean>;
+  focusChannel: (channelId: string) => Promise<void>;
+  loadOlderMessages: (channelId: string) => Promise<void>;
+  retryMessage: (messageId: string) => Promise<void>;
+  clientNotes: ClientSavedNote[];
+  loadClientNotes: (clientId: string) => Promise<void>;
+  saveMessageToClient: (messageId: string, clientId: string) => Promise<boolean>;
+  removeClientNote: (noteId: string) => Promise<void>;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   requestPushPermission: () => Promise<void>;
@@ -250,6 +263,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const skipRemotePushRef = useRef(false);
   const flavorIdRef = useRef(ENV_CONFIG.activeFlavor);
   const teamRealtimeRef = useRef<TeamRealtime | null>(null);
+  const openChannelRef = useRef("general");
+  const backfillRef = useRef<(channelId: string) => Promise<void>>(async () => {});
+  const channelPages = useRef<Record<string, { oldest?: string; hasMore: boolean }>>({});
+  const messageUnsubRef = useRef<() => void>(() => {});
+  const sawMessageDrop = useRef(false);
+  const latestByChannel = useRef<Record<string, string>>({});
+  const [clientNotes, setClientNotes] = useState<ClientSavedNote[]>([]);
   const [onlineIds, setOnlineIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -486,6 +506,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       initialDone = true;
 
+      if (subscribed) return;
+      subscribed = true;
+
       await ensureRealtimeAuth(supabase);
       if (cancelled || token !== requestSeq) return;
 
@@ -503,8 +526,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      if (!subscribed) {
-        subscribed = true;
+      {
         const stopRows = subscribeWorkspace(supabase, snap.flavorId, {
           onMember: (event, member, id) => {
             setMembers((prev) => applyRow(prev, event, member, id));
@@ -570,13 +592,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
 
     const onVisible = () => {
-      if (document.visibilityState === "visible") boot("refresh");
+      if (document.visibilityState !== "visible") return;
+      void ensureRealtimeAuth(supabase).then(() => backfillRef.current(openChannelRef.current));
     };
     document.addEventListener("visibilitychange", onVisible);
 
     return () => {
       cancelled = true;
       unsubscribeRealtime();
+      messageUnsubRef.current();
       teamRealtimeRef.current?.close();
       teamRealtimeRef.current = null;
       sub.subscription.unsubscribe();
@@ -1237,6 +1261,166 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     pushAudit("resources", "agregó recurso", resource.title, resource.kind);
   };
 
+  useEffect(() => {
+    const next: Record<string, string> = {};
+    for (const message of messages) {
+      if (!message.createdAt) continue;
+      const prev = next[message.channelId];
+      if (!prev || message.createdAt > prev) next[message.channelId] = message.createdAt;
+    }
+    latestByChannel.current = next;
+  }, [messages]);
+
+  const mergeIncoming = (message: TeamMessage) => {
+    setMessages((prev) =>
+      prev.some((item) => item.id === message.id)
+        ? prev.map((item) =>
+            item.id === message.id ? { ...message, sendState: item.sendState === "failed" ? "failed" : "sent" } : item
+          )
+        : [...prev, message]
+    );
+  };
+
+  const backfillChannel = async (channelId: string) => {
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks || !channelId) return;
+    const after = latestByChannel.current[channelId];
+    if (!after) return;
+    const rows = await fetchChannelPage(supabase, channelId, { after, limit: 50 });
+    if (rows.length === 0) return;
+    setMessages((prev) => {
+      const ids = new Set(prev.map((item) => item.id));
+      return [...prev, ...rows.filter((row) => !ids.has(row.id))];
+    });
+  };
+
+  useEffect(() => {
+    backfillRef.current = backfillChannel;
+  });
+
+  const focusChannel = async (channelId: string) => {
+    openChannelRef.current = channelId;
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks) return;
+    await ensureRealtimeAuth(supabase);
+    if (!channelPages.current[channelId]) {
+      const rows = await fetchChannelPage(supabase, channelId, { limit: 50 });
+      setMessages((prev) => {
+        const pending = prev.filter(
+          (message) =>
+            message.channelId === channelId &&
+            (message.sendState === "sending" || message.sendState === "failed")
+        );
+        const pendingIds = new Set(pending.map((message) => message.id));
+        return [
+          ...prev.filter((message) => message.channelId !== channelId),
+          ...rows.filter((row) => !pendingIds.has(row.id)),
+          ...pending,
+        ];
+      });
+      channelPages.current[channelId] = {
+        oldest: rows[0]?.createdAt,
+        hasMore: rows.length === 50,
+      };
+    }
+    messageUnsubRef.current();
+    messageUnsubRef.current = subscribeOpenMessages(
+      supabase,
+      flavorIdRef.current,
+      channelId,
+      (event, message, id) => {
+        if (event === "DELETE") {
+          setMessages((prev) => prev.filter((item) => item.id !== id));
+          return;
+        }
+        if (message) mergeIncoming(message);
+      },
+      (status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          sawMessageDrop.current = true;
+        }
+        if (status === "SUBSCRIBED" && sawMessageDrop.current) {
+          sawMessageDrop.current = false;
+          void backfillRef.current(channelId);
+        }
+      }
+    );
+  };
+
+  const loadOlderMessages = async (channelId: string) => {
+    const page = channelPages.current[channelId];
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks || !page?.hasMore || !page.oldest) return;
+    const rows = await fetchChannelPage(supabase, channelId, { before: page.oldest, limit: 50 });
+    channelPages.current[channelId] = {
+      oldest: rows[0]?.createdAt ?? page.oldest,
+      hasMore: rows.length === 50,
+    };
+    setMessages((prev) => {
+      const ids = new Set(prev.map((item) => item.id));
+      return [...rows.filter((row) => !ids.has(row.id)), ...prev];
+    });
+  };
+
+  const deliverMessage = async (message: TeamMessage) => {
+    const supabase = remote();
+    if (!supabase || !currentUserId) {
+      setMessages((prev) =>
+        prev.map((item) => (item.id === message.id ? { ...item, sendState: "failed" } : item))
+      );
+      return;
+    }
+    const ok = await saveMessage(supabase, flavorKey(), message, currentUserId);
+    setMessages((prev) =>
+      prev.map((item) =>
+        item.id === message.id ? { ...item, sendState: ok ? "sent" : "failed", pendingSync: !ok } : item
+      )
+    );
+  };
+
+  const retryMessage = async (messageId: string) => {
+    const message = messages.find((item) => item.id === messageId);
+    if (!message) return;
+    setMessages((prev) =>
+      prev.map((item) => (item.id === messageId ? { ...item, sendState: "sending" } : item))
+    );
+    await deliverMessage(message);
+  };
+
+  const loadClientNotes = async (clientId: string) => {
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks) return;
+    const notes = await fetchClientNotes(supabase, clientId);
+    setClientNotes((prev) => [
+      ...prev.filter((note) => note.clientId !== clientId),
+      ...notes,
+    ]);
+  };
+
+  const saveMessageToClient = async (messageId: string, clientId: string) => {
+    const message = messages.find((item) => item.id === messageId);
+    const supabase = getSupabaseClient();
+    if (!message || !supabase || !currentUserId || useMocks) return false;
+    return insertClientNote(supabase, flavorKey(), {
+      clientId,
+      sourceChannelId: message.channelId,
+      sourceMessageId: message.id,
+      authorId: message.authorId,
+      authorName: members.find((member) => member.id === message.authorId)?.name ?? "Equipo",
+      body: message.content,
+      originalAt: message.createdAt || new Date().toISOString(),
+      savedBy: currentUserId,
+    });
+  };
+
+  const removeClientNote = async (noteId: string) => {
+    setClientNotes((prev) => prev.filter((note) => note.id !== noteId));
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks) return;
+    const ok = await deleteClientNote(supabase, noteId);
+    if (!ok) void loadClientNotes(clientNotes.find((note) => note.id === noteId)?.clientId ?? "");
+  };
+
   const sendMessage = (
     channelId: string,
     content: string,
@@ -1258,6 +1442,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       linkedTaskId: options?.linkedTaskId,
       isMeetingInvite: options?.isMeetingInvite,
       pendingSync: isOffline,
+      sendState: isOffline ? "failed" : "sending",
+      createdAt: now.toISOString(),
     };
     setMessages((prev) => [...prev, newMsg]);
     if (!isOffline) {
@@ -1265,10 +1451,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         (channel) => channel.id === channelId && channel.kind === "dm"
       );
       teamRealtimeRef.current?.publish(newMsg, direct ? "direct" : "shared");
-    }
-    const supabase = remote();
-    if (supabase && currentUserId) {
-      void saveMessage(supabase, flavorKey(), newMsg, currentUserId);
+      void deliverMessage(newMsg);
     }
 
     members
@@ -1475,6 +1658,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createClientChat,
         setChannelArchived,
         deleteChatChannel,
+        focusChannel,
+        loadOlderMessages,
+        retryMessage,
+        clientNotes,
+        loadClientNotes,
+        saveMessageToClient,
+        removeClientNote,
         markNotificationRead,
         markAllNotificationsRead,
         requestPushPermission,

@@ -336,9 +336,24 @@ export interface TeamMessage {
   authorId: string;
   content: string;
   timestamp: string;
+  /** ISO timestamp from the server, used to page and backfill. */
+  createdAt?: string;
+  sendState?: "sending" | "failed" | "sent";
   linkedTaskId?: string;
   isMeetingInvite?: boolean;
   pendingSync?: boolean;
+}
+
+export interface ClientSavedNote {
+  id: string;
+  clientId: string;
+  sourceChannelId: string;
+  sourceMessageId?: string;
+  authorId?: string;
+  authorName: string;
+  body: string;
+  originalAt: string;
+  createdAt: string;
 }
 
 export interface NotificationItem {

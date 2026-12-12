@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -13,12 +13,15 @@ import {
   Link2,
   MapPin,
   Megaphone,
+  MessageCircle,
   Phone,
   Plus,
   Trash2,
   TrendingUp,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 import {
   AdsTrackingEntry,
   CLIENT_PALETTES,
@@ -43,10 +46,47 @@ type TabId = "contact" | "strategy" | "ads" | "changelog" | string;
  * y crear solapas personalizadas adicionales (+ Nueva solapa).
  */
 export function ClientDossierPage({ clientId }: { clientId: string }) {
-  const { clients, tasks, updateClientFields, updateClientDossier, currentUser } = useAppStore();
+  const { clients, tasks, updateClientFields, updateClientDossier, currentUser, clientNotes, loadClientNotes, removeClientNote } = useAppStore();
   const client = clients.find((c) => c.id === clientId);
 
   const [activeTab, setActiveTab] = useState<TabId>("contact");
+  useEffect(() => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    let stop = () => {};
+    let cancelled = false;
+    void (async () => {
+      await loadClientNotes(clientId);
+      await ensureRealtimeAuth(supabase);
+      if (cancelled) return;
+      const topic = `notes:${clientId}`;
+      for (const existing of supabase.getChannels()) {
+        if (existing.topic === `realtime:${topic}`) supabase.removeChannel(existing);
+      }
+      const channel = supabase.channel(topic);
+      channel.on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "client_saved_messages",
+          filter: `client_id=eq.${clientId}`,
+        },
+        () => {
+          void loadClientNotes(clientId);
+        }
+      );
+      channel.subscribe();
+      stop = () => {
+        void supabase.removeChannel(channel);
+      };
+    })();
+    return () => {
+      cancelled = true;
+      stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientId]);
   const [newTabTitle, setNewTabTitle] = useState("");
   const [showNewTabInput, setShowNewTabInput] = useState(false);
 
@@ -426,6 +466,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           { id: "strategy", label: "Brief, Promos & Presupuesto", Icon: Megaphone },
           { id: "ads", label: "Ads & Mailing", Icon: TrendingUp },
           { id: "changelog", label: "Changelog Web", Icon: Globe },
+          { id: "saved_notes", label: "Notas del chat", Icon: MessageCircle },
           { id: "local_assets", label: "Carpetas, Links & Capturas", Icon: Folder },
         ].map(({ id, label, Icon }) => {
           const active = activeTab === id;
@@ -509,6 +550,36 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
       </div>
 
       {/* Contenido amplio */}
+      {activeTab === "saved_notes" && (
+        <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-3">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+            Notas guardadas desde el chat
+          </h2>
+          {clientNotes.filter((note) => note.clientId === clientId).length === 0 && (
+            <p className="text-xs text-[#5C5A55]">Todavía no hay mensajes guardados en esta ficha.</p>
+          )}
+          {clientNotes
+            .filter((note) => note.clientId === clientId)
+            .map((note) => (
+              <div key={note.id} className="rounded-xl border border-[#E6E2D8] p-3 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold text-[#141413]">
+                    {note.authorName} · {new Date(note.originalAt).toLocaleString("es-AR")}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void removeClientNote(note.id)}
+                    className="text-[10px] font-bold text-[#7C2D12] cursor-pointer"
+                  >
+                    Eliminar
+                  </button>
+                </div>
+                <p className="text-xs text-[#141413] whitespace-pre-wrap">{note.body}</p>
+              </div>
+            ))}
+        </div>
+      )}
+
       {activeTab === "contact" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-5 rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-4">
