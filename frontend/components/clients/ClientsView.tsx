@@ -68,7 +68,7 @@ export function ClientsView() {
       palette,
       nextMilestone: "Próxima semana · Kickoff",
       websiteUrl: formattedUrl || undefined,
-      memberIds: ["m1", "m2"],
+      memberIds: members.map((member) => member.id),
       description: "Cuenta de agencia.",
       dossier: {
         contacts: phone.trim()

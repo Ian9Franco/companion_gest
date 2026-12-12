@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   AppSection,
   AuditEntry,
@@ -22,9 +22,46 @@ import {
   SEED_TASKS,
 } from "./seedData";
 import { ProfileIconId } from "@/components/ui/ProfileIcon";
-import { ENV_CONFIG } from "./supabase/config";
+import { ENV_CONFIG, isSupabaseConfigured } from "./supabase/config";
 import { getSupabaseClient } from "./supabase/client";
+import {
+  createId,
+  ensureOwnProfile,
+  isUuid,
+  loadWorkspace,
+  markAllNotificationsReadRemote,
+  markNotificationReadRemote,
+  reconcileLocalWorkspace,
+  removeTask,
+  saveAudit,
+  saveClient,
+  saveMessage,
+  saveNotification,
+  saveOwnProfile,
+  saveResource,
+  saveTask,
+  subscribeWorkspace,
+  type WorkspaceData,
+} from "./supabase/workspace";
 import { AgencyFlavor, getFlavorById } from "./flavors";
+
+const USER_LOCAL_ID_RE = /_\d{10,}/;
+
+function applyRow<T extends { id: string }>(
+  prev: T[],
+  event: "INSERT" | "UPDATE" | "DELETE",
+  row: T | null,
+  id: string,
+  prepend = false
+): T[] {
+  if (event === "DELETE") return prev.filter((item) => item.id !== id);
+  if (!row) return prev;
+  const index = prev.findIndex((item) => item.id === id);
+  if (index === -1) return prepend ? [row, ...prev] : [...prev, row];
+  const next = prev.slice();
+  next[index] = row;
+  return next;
+}
 
 export type SearchScope = "all" | "clients" | "tasks" | "resources" | "messages";
 export type TimeTheme = "morning" | "afternoon" | "night";
@@ -122,7 +159,9 @@ const FLAVOR_STORAGE_KEY = "companion_selected_flavor_v1";
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const useMocks = ENV_CONFIG.enableMockData;
+  // Seed data is only for a local demo without Supabase. A configured project
+  // always shares the flavor workspace, even if the mock flag was left on.
+  const useMocks = ENV_CONFIG.enableMockData && !isSupabaseConfigured();
 
   const [selectedFlavorId, setSelectedFlavorId] = useState<string | null>(
     useMocks ? ENV_CONFIG.activeFlavor : null
@@ -191,6 +230,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isNewModalOpen, setNewModalOpen] = useState(false);
   const [pushPermission, setPushPermission] = useState<NotificationPermission | "unsupported">("default");
   const [hydrated, setHydrated] = useState(false);
+  const remoteAuthoritative = useRef(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -203,6 +243,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const savedFlavor = localStorage.getItem(FLAVOR_STORAGE_KEY);
         if (savedFlavor) {
           setSelectedFlavorId(savedFlavor);
+        }
+        if (remoteAuthoritative.current) {
+          setHydrated(true);
+          return;
         }
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
@@ -227,58 +271,165 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const supabase = getSupabaseClient();
-    if (!supabase) return;
+    if (!supabase || useMocks) return;
+    let cancelled = false;
+    let unsubscribeRealtime = () => {};
+    let requestSeq = 0;
+    let initialDone = false;
+    let subscribed = false;
 
-    const loadSupabaseTeam = async () => {
+    const applyRemote = (snap: WorkspaceData) => {
+      if (cancelled) return;
+      remoteAuthoritative.current = true;
+      if (snap.members.length > 0) setMembers(snap.members);
+      if (snap.clients) setClients(snap.clients);
+      if (snap.tasks) setTasks(snap.tasks);
+      if (snap.resources) setResources(snap.resources);
+      if (snap.messages) setMessages(snap.messages);
+      if (snap.notifications) setNotifications(snap.notifications);
+      if (snap.auditLog) setAuditLog(snap.auditLog);
+    };
+
+    const readLocalSeed = (): {
+      clients: Client[];
+      tasks: TaskItem[];
+      resources: ResourceItem[];
+      messages: TeamMessage[];
+      notifications: NotificationItem[];
+      auditLog: AuditEntry[];
+    } => {
+      const empty = {
+        clients: [] as Client[],
+        tasks: [] as TaskItem[],
+        resources: [] as ResourceItem[],
+        messages: [] as TeamMessage[],
+        notifications: [] as NotificationItem[],
+        auditLog: [] as AuditEntry[],
+      };
       try {
-        const { data: sessionData } = await supabase.auth.getSession();
-        const user = sessionData.session?.user;
-        if (user) {
-          setCurrentUserId(user.id);
-        }
-
-        const activeFlavorKey =
-          localStorage.getItem(FLAVOR_STORAGE_KEY) ?? ENV_CONFIG.activeFlavor;
-
-        const { data: profiles } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("flavor_id", activeFlavorKey);
-
-        if (Array.isArray(profiles) && profiles.length > 0) {
-          const mapped: TeamMember[] = profiles.map((p) => ({
-            id: p.id,
-            name: p.display_name || "Usuario",
-            email: p.email || "",
-            role: p.role || "Colaborador",
-            icon: (p.profile_icon as ProfileIconId) || "sparkles",
-            color: p.profile_color || "#D9A7A8",
-            avatarUrl: p.avatar_url || undefined,
-            status: (p.status as TeamMember["status"]) || "online",
-            anydeskId: p.anydesk_id || undefined,
-          }));
-          setMembers(mapped);
-        }
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return empty;
+        const parsed = JSON.parse(raw);
+        return {
+          clients: Array.isArray(parsed.clients) ? parsed.clients : [],
+          tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
+          resources: Array.isArray(parsed.resources) ? parsed.resources : [],
+          messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+          notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+          auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog : [],
+        };
       } catch {
-        // Silencioso si aún no corrieron las migraciones en Supabase
+        return empty;
       }
     };
 
-    loadSupabaseTeam();
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        setCurrentUserId(session.user.id);
-        loadSupabaseTeam();
-      } else {
+    const boot = async (mode: "full" | "refresh") => {
+      if (mode === "refresh" && !initialDone) return;
+      const token = ++requestSeq;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData.session?.user;
+      if (cancelled || token !== requestSeq) return;
+      if (!user) {
         setCurrentUserId(null);
+        initialDone = true;
+        return;
       }
+      setCurrentUserId(user.id);
+
+      const flavorGuess =
+        localStorage.getItem(FLAVOR_STORAGE_KEY) ?? ENV_CONFIG.activeFlavor;
+      const localSeed = readLocalSeed();
+
+      if (mode === "full") {
+        await ensureOwnProfile(supabase, user, flavorGuess);
+        if (cancelled || token !== requestSeq) return;
+        const { data: self } = await supabase
+          .from("profiles")
+          .select("flavor_id")
+          .eq("id", user.id)
+          .maybeSingle();
+        const flavorId = String(self?.flavor_id || flavorGuess);
+        const reconcileFlag = `companion_shared_reconciled_v1:${user.id}`;
+        if (localStorage.getItem(reconcileFlag) !== "1") {
+          const ok = await reconcileLocalWorkspace(supabase, flavorId, user.id, localSeed);
+          if (ok) localStorage.setItem(reconcileFlag, "1");
+        }
+      }
+
+      const snap = await loadWorkspace(supabase, flavorGuess);
+      if (!snap || cancelled || token !== requestSeq) return;
+
+      const localHasWork =
+        localSeed.clients.some((client) => isUuid(client.id) || USER_LOCAL_ID_RE.test(client.id)) ||
+        localSeed.messages.some((message) => isUuid(message.id) || USER_LOCAL_ID_RE.test(message.id));
+      const sharedLoadedEmpty =
+        snap.clients !== null &&
+        snap.tasks !== null &&
+        snap.messages !== null &&
+        snap.clients.length === 0 &&
+        snap.tasks.length === 0 &&
+        snap.messages.length === 0;
+      const sharedMissing =
+        sharedLoadedEmpty &&
+        localHasWork &&
+        localStorage.getItem(`companion_shared_reconciled_v1:${user.id}`) !== "1";
+      if (sharedMissing) {
+        if (snap.members.length > 0) setMembers(snap.members);
+      } else {
+        applyRemote(snap);
+      }
+      initialDone = true;
+
+      if (!subscribed) {
+        subscribed = true;
+        unsubscribeRealtime = subscribeWorkspace(supabase, snap.flavorId, {
+          onMember: (event, member, id) => {
+            setMembers((prev) => applyRow(prev, event, member, id));
+          },
+          onClient: (event, client, id) => {
+            setClients((prev) => applyRow(prev, event, client, id));
+          },
+          onTask: (event, task, id) => {
+            setTasks((prev) => applyRow(prev, event, task, id, true));
+          },
+          onResource: (event, resource, id) => {
+            setResources((prev) => applyRow(prev, event, resource, id, true));
+          },
+          onMessage: (event, message, id) => {
+            setMessages((prev) => applyRow(prev, event, message, id));
+          },
+          onNotification: (event, item, id) => {
+            setNotifications((prev) => applyRow(prev, event, item, id, true));
+          },
+          onAudit: (event, entry, id) => {
+            setAuditLog((prev) => applyRow(prev, event, entry, id, true).slice(0, 120));
+          },
+        });
+      }
+    };
+
+    boot("full");
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT" || !session?.user) {
+        if (event === "SIGNED_OUT") setCurrentUserId(null);
+        return;
+      }
+      if (event === "SIGNED_IN") boot("full");
     });
 
-    return () => {
-      sub.subscription.unsubscribe();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") boot("refresh");
     };
-  }, []);
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      cancelled = true;
+      unsubscribeRealtime();
+      sub.subscription.unsubscribe();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [useMocks]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -374,6 +525,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const flavorKey = () =>
+    (typeof window !== "undefined" ? localStorage.getItem(FLAVOR_STORAGE_KEY) : null) ??
+    selectedFlavorId ??
+    ENV_CONFIG.activeFlavor;
+
+  const remote = () => {
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks || isOffline || !currentUserId) return null;
+    return supabase;
+  };
+
   const pushAudit = (
     section: AppSection,
     action: string,
@@ -383,18 +545,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, "0");
     const mm = String(now.getMinutes()).padStart(2, "0");
-    setAuditLog((prev) => [
-      {
-        id: `aud_${Date.now()}`,
-        section,
-        actorName: currentUser?.name ?? "Sistema",
-        action,
-        target,
-        detail,
-        timestamp: `Hoy ${hh}:${mm}`,
-      },
-      ...prev.slice(0, 120),
-    ]);
+    const entry: AuditEntry = {
+      id: createId(),
+      section,
+      actorName: currentUser?.name ?? "Sistema",
+      action,
+      target,
+      detail,
+      timestamp: `Hoy ${hh}:${mm}`,
+    };
+    setAuditLog((prev) => [entry, ...prev.slice(0, 120)]);
+    const supabase = remote();
+    if (supabase) void saveAudit(supabase, flavorKey(), entry);
+  };
+
+  const publishNotice = (item: NotificationItem) => {
+    setNotifications((prev) => [item, ...prev]);
+    const supabase = remote();
+    if (supabase && currentUserId) {
+      void saveNotification(supabase, flavorKey(), item, currentUserId);
+    }
   };
 
   const recordMutation = () => {
@@ -589,12 +759,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       )
     );
     pushAudit("team", "actualizó", "AnyDesk ID", anydeskId.trim());
+    const supabase = getSupabaseClient();
+    if (supabase && !useMocks) {
+      void saveOwnProfile(supabase, currentUserId, { anydesk_id: anydeskId.trim() });
+    }
   };
 
   const notifyIncomingEmail = (fromName: string, subject: string) => {
     if (!currentUserId) return;
     const notif: NotificationItem = {
-      id: `n_${Date.now()}`,
+      id: createId(),
       recipientId: currentUserId,
       actorId: currentUserId,
       kind: "team_message",
@@ -604,7 +778,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       createdAt: "Justo ahora",
       read: false,
     };
-    setNotifications((prev) => [notif, ...prev]);
+    publishNotice(notif);
     fireBrowserNotification(notif.title, notif.body);
   };
 
@@ -622,6 +796,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setMembers((prev) =>
       prev.map((m) => (m.id === currentUserId ? { ...m, icon, color } : m))
     );
+    const supabase = getSupabaseClient();
+    if (supabase && !useMocks) {
+      void saveOwnProfile(supabase, currentUserId, {
+        profile_icon: icon,
+        profile_color: color,
+      });
+    }
     return { ok: true };
   };
 
@@ -646,57 +827,69 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setMessages((msgs) =>
       msgs.map((m) => (m.pendingSync ? { ...m, pendingSync: false } : m))
     );
+    const supabase = remote();
+    if (!supabase) return;
+    void loadWorkspace(supabase, flavorKey()).then((snap) => {
+      if (!snap) return;
+      remoteAuthoritative.current = true;
+      if (snap.members.length > 0) setMembers(snap.members);
+      if (snap.clients) setClients(snap.clients);
+      if (snap.tasks) setTasks(snap.tasks);
+      if (snap.resources) setResources(snap.resources);
+      if (snap.messages) setMessages(snap.messages);
+      if (snap.notifications) setNotifications(snap.notifications);
+      if (snap.auditLog) setAuditLog(snap.auditLog);
+    });
+  };
+
+  const publishTask = (task: TaskItem) => {
+    const supabase = remote();
+    if (supabase) void saveTask(supabase, flavorKey(), task);
   };
 
   const toggleSubtask = (taskId: string, subtaskId: string) => {
     recordMutation();
-    setTasks((prev) =>
-      prev.map((t) => {
-        if (t.id !== taskId) return t;
-        const subtasks = t.subtasks.map((s) =>
-          s.id === subtaskId ? { ...s, done: !s.done } : s
-        );
-        const allDone = subtasks.length > 0 && subtasks.every((s) => s.done);
-        return {
-          ...t,
-          subtasks,
-          status: allDone
-            ? "completada"
-            : t.status === "completada"
-            ? "en_progreso"
-            : t.status,
-        };
-      })
+    const target = tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    const subtasks = target.subtasks.map((s) =>
+      s.id === subtaskId ? { ...s, done: !s.done } : s
     );
+    const allDone = subtasks.length > 0 && subtasks.every((s) => s.done);
+    const next: TaskItem = {
+      ...target,
+      subtasks,
+      status: allDone ? "completada" : target.status === "completada" ? "en_progreso" : target.status,
+    };
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
+    publishTask(next);
   };
 
   const updateTaskStatus = (taskId: string, status: TaskStatus) => {
     recordMutation();
     const target = tasks.find((t) => t.id === taskId);
-    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
-    if (target) {
-      pushAudit("planner", "cambió estado", target.title, `Nuevo estado: ${status}`);
-    }
+    if (!target) return;
+    const next = { ...target, status };
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
+    publishTask(next);
+    pushAudit("planner", "cambió estado", target.title, `Nuevo estado: ${status}`);
   };
 
   const assignTaskTo = (taskId: string, memberId: string) => {
     recordMutation();
     const targetTask = tasks.find((t) => t.id === taskId);
+    if (!targetTask) return;
     const actorName = currentUser?.name ?? "Equipo";
-    setTasks((prev) =>
-      prev.map((t) => {
-        if (t.id !== taskId) return t;
-        const exists = t.assigneeIds.includes(memberId);
-        const assigneeIds = exists
-          ? t.assigneeIds.filter((id) => id !== memberId)
-          : [...t.assigneeIds, memberId];
-        return { ...t, assigneeIds };
-      })
-    );
+    const exists = targetTask.assigneeIds.includes(memberId);
+    const assigneeIds = exists
+      ? targetTask.assigneeIds.filter((id) => id !== memberId)
+      : [...targetTask.assigneeIds, memberId];
+    const next = { ...targetTask, assigneeIds };
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
+    publishTask(next);
 
-    if (targetTask && !targetTask.assigneeIds.includes(memberId)) {
+    if (!exists) {
       const notif: NotificationItem = {
-        id: `n_${Date.now()}`,
+        id: createId(),
         recipientId: memberId,
         actorId: currentUser?.id ?? "m1",
         kind: "task_assigned",
@@ -706,7 +899,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: "Justo ahora",
         read: false,
       };
-      setNotifications((prev) => [notif, ...prev]);
+      publishNotice(notif);
       if (memberId === currentUserId) {
         fireBrowserNotification(notif.title, notif.body);
       }
@@ -716,38 +909,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const moveTaskDay = (taskId: string, dayIndex: number) => {
     const clamped = Math.max(0, Math.min(6, dayIndex));
     recordMutation();
-    setTasks((prev) =>
-      prev.map((t) => (t.id === taskId ? { ...t, dayIndex: clamped } : t))
-    );
+    const target = tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    const next = { ...target, dayIndex: clamped };
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
+    publishTask(next);
   };
 
   const moveTaskToDayOfMonth = (taskId: string, planDay: number) => {
     const clamped = Math.max(1, Math.min(31, planDay));
     recordMutation();
     const target = tasks.find((t) => t.id === taskId);
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              planDay: clamped,
-              dayIndex: new Date(t.planYear, t.planMonth, clamped).getDay() === 0
-                ? 6
-                : new Date(t.planYear, t.planMonth, clamped).getDay() - 1,
-            }
-          : t
-      )
-    );
-    if (target) {
-      pushAudit("planner", "reprogramó", target.title, `Movida al día ${clamped}`);
-    }
+    if (!target) return;
+    const next: TaskItem = {
+      ...target,
+      planDay: clamped,
+      dayIndex:
+        new Date(target.planYear, target.planMonth, clamped).getDay() === 0
+          ? 6
+          : new Date(target.planYear, target.planMonth, clamped).getDay() - 1,
+    };
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
+    publishTask(next);
+    pushAudit("planner", "reprogramó", target.title, `Movida al día ${clamped}`);
   };
 
   const updateTaskFields = (taskId: string, patch: Partial<TaskItem>) => {
     recordMutation();
-    setTasks((prev) =>
-      prev.map((t) => (t.id === taskId ? { ...t, ...patch } : t))
-    );
+    const target = tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    const next = { ...target, ...patch };
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
+    publishTask(next);
   };
 
   const duplicateTask = (taskId: string) => {
@@ -756,14 +949,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     recordMutation();
     const copy: TaskItem = {
       ...source,
-      id: `t_${Date.now()}`,
+      id: createId(),
       title: `${source.title} (copia)`,
-      subtasks: source.subtasks.map((s, i) => ({
+      subtasks: source.subtasks.map((s) => ({
         ...s,
-        id: `sub_${Date.now()}_${i}`,
+        id: createId(),
       })),
     };
     setTasks((prev) => [copy, ...prev]);
+    publishTask(copy);
     pushAudit("planner", "duplicó", copy.title, `Copia de ${source.title}`);
   };
 
@@ -775,6 +969,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     recordMutation();
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
+    const supabase = remote();
+    if (supabase) void removeTask(supabase, taskId);
     pushAudit("planner", "eliminó", target.title, "Eliminada por su creador");
   };
 
@@ -783,18 +979,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const creatorId = currentUser?.id ?? "m1";
     const newTask: TaskItem = {
       ...task,
-      id: `t_${Date.now()}`,
+      id: createId(),
       createdBy: creatorId,
     };
     setTasks((prev) => [newTask, ...prev]);
+    publishTask(newTask);
     pushAudit("planner", "creó tarea", newTask.title, `Día ${newTask.planDay}`);
 
-    // Notificar a los asignados distintos del creador
     task.assigneeIds
       .filter((id) => id !== creatorId)
       .forEach((recipientId) => {
-        const notif: NotificationItem = {
-          id: `n_${Date.now()}_${recipientId}`,
+        publishNotice({
+          id: createId(),
           recipientId,
           actorId: creatorId,
           kind: "task_assigned",
@@ -803,45 +999,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           href: "/planner",
           createdAt: "Justo ahora",
           read: false,
-        };
-        setNotifications((prev) => [notif, ...prev]);
+        });
       });
   };
 
   const addClient = (client: Omit<Client, "id">) => {
     recordMutation();
-    setClients((prev) => [...prev, { ...client, id: `c_${Date.now()}` }]);
+    const created: Client = { ...client, id: createId() };
+    setClients((prev) => [...prev, created]);
+    const supabase = remote();
+    if (supabase) void saveClient(supabase, flavorKey(), created);
     pushAudit("clients", "creó cliente", client.name, `Rubro: ${client.industry}`);
   };
 
   const updateClientFields = (clientId: string, patch: Partial<Client>) => {
     recordMutation();
     const target = clients.find((c) => c.id === clientId);
-    setClients((prev) =>
-      prev.map((c) => (c.id === clientId ? { ...c, ...patch } : c))
-    );
-    if (target) {
-      pushAudit("clients", "actualizó", target.name, Object.keys(patch).join(", "));
-    }
+    if (!target) return;
+    const next = { ...target, ...patch };
+    setClients((prev) => prev.map((c) => (c.id === clientId ? next : c)));
+    const supabase = remote();
+    if (supabase) void saveClient(supabase, flavorKey(), next);
+    pushAudit("clients", "actualizó", target.name, Object.keys(patch).join(", "));
   };
 
   const updateClientDossier = (clientId: string, dossier: ClientDossier) => {
     recordMutation();
     const target = clients.find((c) => c.id === clientId);
-    setClients((prev) =>
-      prev.map((c) => (c.id === clientId ? { ...c, dossier } : c))
-    );
-    if (target) {
-      pushAudit("clients", "actualizó dossier", target.name, "Cambios en ficha 360°");
-    }
+    if (!target) return;
+    const next = { ...target, dossier };
+    setClients((prev) => prev.map((c) => (c.id === clientId ? next : c)));
+    const supabase = remote();
+    if (supabase) void saveClient(supabase, flavorKey(), next);
+    pushAudit("clients", "actualizó dossier", target.name, "Cambios en ficha 360°");
   };
 
   const addResource = (resource: Omit<ResourceItem, "id" | "updatedAt">) => {
     recordMutation();
-    setResources((prev) => [
-      { ...resource, id: `r_${Date.now()}`, updatedAt: "Justo ahora" },
-      ...prev,
-    ]);
+    const created: ResourceItem = {
+      ...resource,
+      id: createId(),
+      updatedAt: "Justo ahora",
+    };
+    setResources((prev) => [created, ...prev]);
+    const supabase = remote();
+    if (supabase && currentUserId) {
+      void saveResource(supabase, flavorKey(), created, currentUserId);
+    }
     pushAudit("resources", "agregó recurso", resource.title, resource.kind);
   };
 
@@ -858,7 +1062,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const authorId = currentUser?.id ?? "m1";
 
     const newMsg: TeamMessage = {
-      id: `msg_${Date.now()}`,
+      id: createId(),
       channelId,
       authorId,
       content: content.trim(),
@@ -868,25 +1072,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pendingSync: isOffline,
     };
     setMessages((prev) => [...prev, newMsg]);
+    const supabase = remote();
+    if (supabase && currentUserId) {
+      void saveMessage(supabase, flavorKey(), newMsg, currentUserId);
+    }
 
-    // Crear notificación interna para los demás miembros
     members
       .filter((m) => m.id !== authorId)
       .forEach((m) => {
-        setNotifications((prev) => [
-          {
-            id: `n_${Date.now()}_${m.id}`,
-            recipientId: m.id,
-            actorId: authorId,
-            kind: "team_message",
-            title: `Nuevo mensaje de ${currentUser?.name ?? "Equipo"}`,
-            body: content.trim().slice(0, 70),
-            href: "/team",
-            createdAt: "Justo ahora",
-            read: false,
-          },
-          ...prev,
-        ]);
+        publishNotice({
+          id: createId(),
+          recipientId: m.id,
+          actorId: authorId,
+          kind: "team_message",
+          title: `Nuevo mensaje de ${currentUser?.name ?? "Equipo"}`,
+          body: content.trim().slice(0, 70),
+          href: "/team",
+          createdAt: "Justo ahora",
+          read: false,
+        });
       });
   };
 
@@ -894,10 +1098,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, read: true } : n))
     );
+    const supabase = remote();
+    if (supabase) void markNotificationReadRemote(supabase, id);
   };
 
   const markAllNotificationsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    const supabase = remote();
+    if (supabase && currentUserId) {
+      void markAllNotificationsReadRemote(supabase, currentUserId);
+    }
   };
 
   return (
