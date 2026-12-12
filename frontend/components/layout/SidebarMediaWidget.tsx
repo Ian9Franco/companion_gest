@@ -177,10 +177,19 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
         )}
       </div>
 
-      {spotifyClientId && !media.connectedSpotify ? (
+      {!media.connectedSpotify && (!media.active || spotifyClientId) ? (
         <button
           type="button"
-          onClick={() => startSpotifyLogin(spotifyClientId)}
+          onClick={() => {
+            if (spotifyClientId) {
+              startSpotifyLogin(spotifyClientId);
+            } else {
+              setMedia((m) => ({
+                ...m,
+                notice: "Agrega NEXT_PUBLIC_SPOTIFY_CLIENT_ID en Vercel y haz Redeploy",
+              }));
+            }
+          }}
           className="w-full rounded-lg bg-[#1DB954] text-black py-1.5 text-[11px] font-bold hover:opacity-90 cursor-pointer"
         >
           Conectar Spotify
