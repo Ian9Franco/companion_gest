@@ -10,7 +10,8 @@ export async function ensureRealtimeAuth(supabase: SupabaseClient): Promise<void
 }
 
 export interface TeamRealtime {
-  publish: (message: TeamMessage) => void;
+  publish: (message: TeamMessage, scope: "shared" | "direct") => void;
+  watchDirect: (channelId: string) => void;
   close: () => void;
 }
 
@@ -33,6 +34,30 @@ export function openTeamRealtime(
   });
   let joined = false;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
+  const directChannels = new Map<string, { channel: RealtimeChannel; joined: boolean; queue: TeamMessage[] }>();
+
+  const watchDirect = (channelId: string) => {
+    if (!channelId || directChannels.has(channelId)) return;
+    const direct = supabase.channel(`dm:${channelId}`, {
+      config: { broadcast: { self: true } },
+    });
+    const entry = { channel: direct, joined: false, queue: [] as TeamMessage[] };
+    directChannels.set(channelId, entry);
+    direct.on("broadcast", { event: "team_message" }, ({ payload }) => {
+      const message = payload as TeamMessage;
+      if (!message?.id || !message.content) return;
+      handlers.onMessage(message);
+    });
+    direct.subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        entry.joined = true;
+        const pending = entry.queue.splice(0);
+        for (const message of pending) {
+          void direct.send({ type: "broadcast", event: "team_message", payload: message });
+        }
+      }
+    });
+  };
 
   const publishOnline = () => {
     const state = channel.presenceState<{ user_id?: string }>();
@@ -103,7 +128,23 @@ export function openTeamRealtime(
   window.addEventListener("beforeunload", onLeave);
 
   return {
-    publish(message) {
+    watchDirect,
+    publish(message, scope) {
+      if (scope === "direct") {
+        watchDirect(message.channelId);
+        const entry = directChannels.get(message.channelId);
+        if (!entry) return;
+        if (!entry.joined) {
+          entry.queue.push(message);
+          return;
+        }
+        void entry.channel.send({
+          type: "broadcast",
+          event: "team_message",
+          payload: message,
+        });
+        return;
+      }
       if (!joined) return;
       void channel.send({
         type: "broadcast",
@@ -117,6 +158,10 @@ export function openTeamRealtime(
       window.removeEventListener("pagehide", onLeave);
       window.removeEventListener("beforeunload", onLeave);
       void supabase.removeChannel(channel);
+      for (const entry of directChannels.values()) {
+        void supabase.removeChannel(entry.channel);
+      }
+      directChannels.clear();
     },
   };
 }
