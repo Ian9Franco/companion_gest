@@ -178,6 +178,9 @@ interface AppContextValue extends AppState {
   deleteChatChannel: (channelId: string) => Promise<boolean>;
   focusChannel: (channelId: string) => Promise<void>;
   loadOlderMessages: (channelId: string) => Promise<void>;
+  revealMessage: (channelId: string, messageId: string) => Promise<boolean>;
+  addTaskComment: (taskId: string, body: string) => Promise<string | null>;
+  markNotificationsMatching: (needle: string) => void;
   retryMessage: (messageId: string) => Promise<void>;
   clientNotes: ClientSavedNote[];
   loadClientNotes: (clientId: string) => Promise<void>;
@@ -1211,7 +1214,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         kind: "task_assigned",
         title: `${actorName} te asignó una tarea`,
         body: targetTask.title,
-        href: "/planner",
+        href: `/tasks?task=${taskId}`,
         createdAt: "Justo ahora",
         read: false,
       };
@@ -1314,7 +1317,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           kind: "task_assigned",
           title: `${currentUser?.name ?? "Equipo"} te asignó una tarea`,
           body: newTask.title,
-          href: "/planner",
+          href: `/tasks?task=${newTask.id}`,
           createdAt: "Justo ahora",
           read: false,
         });
@@ -1511,6 +1514,59 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const revealMessage = async (channelId: string, messageId: string) => {
+    await focusChannel(channelId);
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks) {
+      return messagesRef.current.some((message) => message.id === messageId);
+    }
+    const absorb = (rows: TeamMessage[]) => {
+      const known = new Set(messagesRef.current.map((message) => message.id));
+      const fresh = rows.filter((row) => !known.has(row.id));
+      if (fresh.length === 0) return false;
+      messagesRef.current = [...fresh, ...messagesRef.current];
+      setMessages(messagesRef.current);
+      return true;
+    };
+    absorb(await fetchChannelPage(supabase, channelId, { limit: 50 }));
+    if (messagesRef.current.some((message) => message.id === messageId)) return true;
+    for (let page = 0; page < 20; page += 1) {
+      if (messagesRef.current.some((message) => message.id === messageId)) return true;
+      const oldest = messagesRef.current
+        .filter((message) => message.channelId === channelId && message.createdAt)
+        .map((message) => message.createdAt as string)
+        .sort()[0];
+      if (!oldest) return false;
+      const rows = await fetchChannelPage(supabase, channelId, { before: oldest, limit: 50 });
+      if (rows.length === 0) return false;
+      const known = new Set(messagesRef.current.map((message) => message.id));
+      const fresh = rows.filter((row) => !known.has(row.id));
+      if (fresh.length === 0) return false;
+      messagesRef.current = [...fresh, ...messagesRef.current];
+      setMessages(messagesRef.current);
+      if (fresh.some((row) => row.id === messageId)) return true;
+    }
+    return false;
+  };
+
+  const addTaskComment = async (taskId: string, body: string) => {
+    const text = body.trim();
+    if (!text) return "Escribí un comentario.";
+    const supabase = remote();
+    if (!supabase || !currentUserId) return "Sin conexión";
+    const { error } = await supabase.from("task_comments").insert({
+      task_id: taskId,
+      flavor_id: flavorKey(),
+      author_id: currentUserId,
+      body: text,
+    });
+    if (error) {
+      console.error("[tareas] comentario:", error.message);
+      return error.message;
+    }
+    return null;
+  };
+
   const loadOlderMessages = async (channelId: string) => {
     const page = channelPages.current[channelId];
     const supabase = getSupabaseClient();
@@ -1645,21 +1701,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       teamRealtimeRef.current?.publish(newMsg, direct ? "direct" : "shared");
       void deliverMessage(newMsg);
-      members
-        .filter((m) => m.id !== authorId)
-        .forEach((m) => {
+      if (useMocks) {
+        const channel = chatChannels.find((item) => item.id === channelId);
+        const mentioned = members.filter(
+          (member) =>
+            member.id !== authorId &&
+            new RegExp(`(?:^|\\s)@${member.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s.,;:!?])`, "i").test(
+              content
+            )
+        );
+        const recipients = channel?.kind === "dm"
+          ? members.filter((member) => channel.participantIds.includes(member.id) && member.id !== authorId)
+          : mentioned;
+        const who = currentUser?.name ?? "Equipo";
+        const title = channel?.kind === "dm"
+          ? `${who} · Mensaje directo`
+          : channelId === "general"
+            ? `${who} en #General del equipo`
+            : `${who} en #${clients.find((client) => client.id === (channel?.clientId || channelId))?.name || channel?.name || "Cliente"} (cliente)`;
+        recipients.forEach((member) => {
           publishNotice({
             id: createId(),
-            recipientId: m.id,
+            recipientId: member.id,
             actorId: authorId,
             kind: "team_message",
-            title: `Nuevo mensaje de ${currentUser?.name ?? "Equipo"}`,
-            body: content.trim().slice(0, 70),
-            href: "/team",
+            title,
+            body: content.trim().slice(0, 140),
+            href: `/team?channel=${encodeURIComponent(channelId)}&message=${newMsg.id}`,
             createdAt: "Justo ahora",
             read: false,
           });
         });
+      }
     }
   };
 
@@ -1773,6 +1846,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (supabase) void markNotificationReadRemote(supabase, id);
   };
 
+  const markNotificationsMatching = (needle: string) => {
+    const hits = notifications.filter((item) => !item.read && item.href.includes(needle));
+    hits.forEach((item) => markNotificationRead(item.id));
+  };
+
   const markAllNotificationsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     const supabase = remote();
@@ -1856,6 +1934,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         deleteChatChannel,
         focusChannel,
         loadOlderMessages,
+        revealMessage,
+        addTaskComment,
+        markNotificationsMatching,
         retryMessage,
         clientNotes,
         loadClientNotes,

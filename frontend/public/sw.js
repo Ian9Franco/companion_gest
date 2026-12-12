@@ -31,14 +31,12 @@ self.addEventListener("notificationclick", (event) => {
   const path = event.notification.data && event.notification.data.url ? event.notification.data.url : "/";
   const target = new URL(path, self.location.origin).href;
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if (client.url.startsWith(self.location.origin) && "focus" in client) {
-          return client.focus().then((focused) => {
-            if (focused && "navigate" in focused) return focused.navigate(target);
-            return focused;
-          });
-        }
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clientList) => {
+      const open = clientList.find((client) => client.url.startsWith(self.location.origin));
+      if (open) {
+        open.postMessage({ type: "navigate", url: path });
+        if ("navigate" in open) await open.navigate(target);
+        return open.focus();
       }
       return self.clients.openWindow(target);
     })

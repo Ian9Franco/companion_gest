@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { Archive, ArchiveRestore, Hash, Mail, MessageCircle, Monitor, Plus, Send, Trash2, Video } from "lucide-react";
 import { useAppStore } from "@/lib/store";
@@ -33,13 +34,20 @@ export function TeamView() {
     deleteChatChannel,
     focusChannel,
     loadOlderMessages,
+    revealMessage,
+    markNotificationsMatching,
     retryMessage,
     saveMessageToClient,
   } = useAppStore();
-  const [channelId, setChannelId] = useState<string>(() => {
-    if (typeof window === "undefined") return "general";
-    return new URLSearchParams(window.location.search).get("canal") || "general";
-  });
+  const searchParams = useSearchParams();
+  const requestedChannel = searchParams.get("channel") || searchParams.get("canal") || "";
+  const requestedMessage = searchParams.get("message") || "";
+  const [channelId, setChannelId] = useState<string>(() => requestedChannel || "general");
+  const [seenChannel, setSeenChannel] = useState(requestedChannel);
+  if (requestedChannel && requestedChannel !== seenChannel) {
+    setSeenChannel(requestedChannel);
+    setChannelId(requestedChannel);
+  }
   const [draft, setDraft] = useState("");
   const [myAnydesk, setMyAnydesk] = useState(currentUser?.anydeskId ?? "");
   const [showNewChat, setShowNewChat] = useState(false);
@@ -110,6 +118,27 @@ export function TeamView() {
     setConfirmName("");
     setChannelId(id);
   };
+
+  useEffect(() => {
+    if (!requestedChannel || !requestedMessage) return;
+    let cancelled = false;
+    void revealMessage(requestedChannel, requestedMessage).then((found) => {
+      if (cancelled) return;
+      markNotificationsMatching(`message=${requestedMessage}`);
+      if (!found) return;
+      window.setTimeout(() => {
+        const element = document.getElementById(`msg-${requestedMessage}`);
+        element?.scrollIntoView({ behavior: "smooth", block: "center" });
+        element?.classList.add("message-flash");
+        window.setTimeout(() => element?.classList.remove("message-flash"), 1800);
+      }, 60);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // revealMessage identity changes every render; the query is the input.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedChannel, requestedMessage]);
 
   useEffect(() => {
     void focusChannel(channelId);
@@ -634,7 +663,8 @@ export function TeamView() {
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={MOTION_SPRINGS.snappy}
-                    className="flex items-start gap-3"
+                    id={`msg-${msg.id}`}
+                    className="flex items-start gap-3 rounded-2xl"
                   >
                     <ProfileAvatar
                       icon={author?.icon ?? "sparkles"}

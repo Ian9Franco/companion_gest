@@ -36,6 +36,9 @@ async function deliver(
     body: string;
     href: string;
     tag: string;
+    sourceMessageId?: string | null;
+    sourceTaskId?: string | null;
+    sourceCommentId?: string | null;
   }
 ): Promise<PushResult[]> {
   const ids = [...new Set(recipients.filter(Boolean))];
@@ -50,6 +53,9 @@ async function deliver(
       title: notice.title,
       body: notice.body,
       link_href: notice.href,
+      source_message_id: notice.sourceMessageId ?? null,
+      source_task_id: notice.sourceTaskId ?? null,
+      source_comment_id: notice.sourceCommentId ?? null,
     }))
   );
   if (inserted.error) {
@@ -146,16 +152,14 @@ Deno.serve(async (request) => {
     if (!task) return json({ sent: [] });
 
     let clientName = "";
-    let members: string[] | null = null;
     if (task.client_id) {
       const { data: client } = await admin
         .from("clients")
-        .select("name, member_ids, archived_at")
+        .select("name, archived_at")
         .eq("id", task.client_id)
         .maybeSingle();
       if (client?.archived_at) return new Response("ok");
       clientName = client?.name ? ` (${client.name})` : "";
-      members = client?.member_ids ?? [];
     }
 
     const assignees = new Set<string>(
@@ -163,31 +167,27 @@ Deno.serve(async (request) => {
     );
     if (task.assigned_to) assignees.add(String(task.assigned_to));
     if (assignees.size === 0 && task.created_by) assignees.add(String(task.created_by));
-    if (members) {
-      const allowed = new Set(members.map(String));
-      for (const id of assignees) {
-        if (!allowed.has(id)) assignees.delete(id);
-      }
-    }
     if (body.actor_id) assignees.delete(String(body.actor_id));
 
     const { data: actor } = body.actor_id
       ? await admin.from("profiles").select("display_name").eq("id", body.actor_id).maybeSingle()
       : { data: null };
     const actorName = actor?.display_name || "Equipo";
+    const statusLabel = STATUS_LABELS[task.status] ?? task.status;
     const title =
       body.op === "INSERT"
         ? `Nueva tarea: ${task.title}${clientName} — por ${actorName}`
-        : `${task.title} pasó a ${STATUS_LABELS[task.status] ?? task.status} — por ${actorName}`;
+        : `${actorName} cambió "${task.title}" a ${statusLabel}`;
 
     const sent = await deliver(admin, [...assignees], {
       flavorId: body.flavor_id,
       actorId: body.actor_id ?? null,
       kind: body.op === "INSERT" ? "task_assigned" : "status_change",
       title,
-      body: task.title,
-      href: "/tasks",
+      body: body.op === "INSERT" ? task.title : `${task.title} · ${statusLabel}`,
+      href: `/tasks?task=${encodeURIComponent(String(body.task_id))}`,
       tag: `task:${body.task_id}`,
+      sourceTaskId: body.task_id,
     });
     const failed = sent.some((item) => item.status >= 400);
     return json({ sent }, failed ? 502 : 200);
@@ -196,7 +196,7 @@ Deno.serve(async (request) => {
   if (body.kind === "message") {
     const { data: channel } = await admin
       .from("chat_channels")
-      .select("kind, client_id, participant_low, participant_high")
+      .select("kind, name, client_id, participant_low, participant_high")
       .eq("id", body.channel_id)
       .maybeSingle();
 
@@ -247,14 +247,69 @@ Deno.serve(async (request) => {
       .eq("id", body.author_id)
       .maybeSingle();
     const preview = String(body.content || "").slice(0, 140);
+    const who = author?.display_name || "Equipo";
+    let place = "#General del equipo";
+    if (channel?.kind === "dm") {
+      place = "";
+    } else if (String(body.channel_id) !== "general") {
+      let label = channel?.name || "Cliente";
+      if (clientId) {
+        const { data: named } = await admin.from("clients").select("name").eq("id", clientId).maybeSingle();
+        if (named?.name) label = named.name;
+      }
+      place = `#${label} (cliente)`;
+    }
+    const title = place ? `${who} en ${place}` : `${who} · Mensaje directo`;
     const sent = await deliver(admin, [...recipients], {
       flavorId: body.flavor_id,
       actorId: body.author_id ?? null,
       kind: "team_message",
-      title: `Mensaje de ${author?.display_name || "Equipo"}`,
+      title,
       body: preview,
-      href: `/team?canal=${encodeURIComponent(String(body.channel_id))}`,
+      href: `/team?channel=${encodeURIComponent(String(body.channel_id))}&message=${encodeURIComponent(String(body.message_id))}`,
       tag: `message:${body.message_id}`,
+      sourceMessageId: body.message_id,
+    });
+    const failed = sent.some((item) => item.status >= 400);
+    return json({ sent }, failed ? 502 : 200);
+  }
+
+  if (body.kind === "comment") {
+    const { data: task, error: taskError } = await admin
+      .from("tasks")
+      .select("title, assignee_ids, assigned_to, client_id, created_by")
+      .eq("id", body.task_id)
+      .maybeSingle();
+    if (taskError) return json({ step: "comment-task", message: taskError.message }, 500);
+    if (!task) return json({ sent: [] });
+    if (task.client_id) {
+      const { data: client } = await admin
+        .from("clients")
+        .select("archived_at")
+        .eq("id", task.client_id)
+        .maybeSingle();
+      if (client?.archived_at) return json({ sent: [] });
+    }
+    const assignees = new Set<string>(
+      Array.isArray(task.assignee_ids) ? task.assignee_ids.map(String) : []
+    );
+    if (task.assigned_to) assignees.add(String(task.assigned_to));
+    if (body.author_id) assignees.delete(String(body.author_id));
+    const { data: author } = body.author_id
+      ? await admin.from("profiles").select("display_name").eq("id", body.author_id).maybeSingle()
+      : { data: null };
+    const who = author?.display_name || "Equipo";
+    const preview = String(body.body || "").slice(0, 140);
+    const sent = await deliver(admin, [...assignees], {
+      flavorId: body.flavor_id,
+      actorId: body.author_id ?? null,
+      kind: "status_change",
+      title: `${who} comentó en "${task.title}"`,
+      body: preview,
+      href: `/tasks?task=${encodeURIComponent(String(body.task_id))}&comment=${encodeURIComponent(String(body.comment_id))}`,
+      tag: `comment:${body.comment_id}`,
+      sourceTaskId: body.task_id,
+      sourceCommentId: body.comment_id,
     });
     const failed = sent.some((item) => item.status >= 400);
     return json({ sent }, failed ? 502 : 200);
