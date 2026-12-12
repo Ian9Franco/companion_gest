@@ -319,6 +319,17 @@ export interface TaskItem {
   hasMeeting?: boolean;
 }
 
+export interface ChatChannel {
+  id: string;
+  kind: "client" | "dm";
+  name: string;
+  clientId?: string;
+  participantIds: string[];
+  archivedAt?: string | null;
+  deletedAt?: string | null;
+  createdBy?: string;
+}
+
 export interface TeamMessage {
   id: string;
   channelId: string;

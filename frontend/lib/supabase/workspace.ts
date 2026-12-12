@@ -2,6 +2,7 @@ import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { ProfileIconId } from "@/components/ui/ProfileIcon";
 import type {
   AuditEntry,
+  ChatChannel,
   Client,
   ClientDossier,
   NotificationItem,
@@ -19,6 +20,7 @@ export interface WorkspaceData {
   tasks: TaskItem[] | null;
   resources: ResourceItem[] | null;
   messages: TeamMessage[] | null;
+  chatChannels: ChatChannel[] | null;
   notifications: NotificationItem[] | null;
   auditLog: AuditEntry[] | null;
 }
@@ -189,6 +191,22 @@ function mapResource(row: Record<string, unknown>): ResourceItem {
   };
 }
 
+function mapChatChannel(row: Record<string, unknown>): ChatChannel {
+  const participants = [row.participant_low, row.participant_high]
+    .filter((id) => typeof id === "string" && id.length > 0)
+    .map((id) => String(id));
+  return {
+    id: String(row.id),
+    kind: row.kind === "dm" ? "dm" : "client",
+    name: String(row.name || ""),
+    clientId: row.client_id ? String(row.client_id) : undefined,
+    participantIds: participants,
+    archivedAt: row.archived_at ? String(row.archived_at) : null,
+    deletedAt: row.deleted_at ? String(row.deleted_at) : null,
+    createdBy: row.created_by ? String(row.created_by) : undefined,
+  };
+}
+
 function mapMessage(row: Record<string, unknown>): TeamMessage {
   return {
     id: String(row.id),
@@ -316,13 +334,14 @@ export async function loadWorkspace(
   supabase: SupabaseClient,
   fallbackFlavorId: string
 ): Promise<WorkspaceData | null> {
-  const [profilesRes, clientsRes, tasksRes, resourcesRes, messagesRes, notificationsRes, auditRes] =
+  const [profilesRes, clientsRes, tasksRes, resourcesRes, messagesRes, channelsRes, notificationsRes, auditRes] =
     await Promise.all([
       supabase.from("profiles").select("*").order("created_at", { ascending: true }),
       supabase.from("clients").select("*").is("deleted_at", null).order("created_at", { ascending: true }),
       supabase.from("tasks").select("*").is("deleted_at", null).order("created_at", { ascending: false }),
       supabase.from("resources").select("*").order("created_at", { ascending: false }),
       supabase.from("team_messages").select("*").order("created_at", { ascending: true }),
+      supabase.from("chat_channels").select("*").order("created_at", { ascending: true }),
       supabase.from("notifications").select("*").order("created_at", { ascending: false }),
       supabase.from("audit_log").select("*").order("created_at", { ascending: false }).limit(120),
     ]);
@@ -337,6 +356,7 @@ export async function loadWorkspace(
     ["tareas", tasksRes],
     ["recursos", resourcesRes],
     ["mensajes", messagesRes],
+    ["canales", channelsRes],
     ["avisos", notificationsRes],
     ["historial", auditRes],
   ] as const) {
@@ -354,6 +374,9 @@ export async function loadWorkspace(
     tasks: tasksRes.error ? null : (tasksRes.data ?? []).map((row) => mapTask(row)),
     resources: resourcesRes.error ? null : (resourcesRes.data ?? []).map((row) => mapResource(row)),
     messages: messagesRes.error ? null : (messagesRes.data ?? []).map((row) => mapMessage(row)),
+    chatChannels: channelsRes.error
+      ? null
+      : (channelsRes.data ?? []).map((row) => mapChatChannel(row)),
     notifications: notificationsRes.error
       ? null
       : (notificationsRes.data ?? []).map((row) => mapNotification(row)),
@@ -746,12 +769,68 @@ export async function saveOwnProfile(
 
 type ChangeEvent = "INSERT" | "UPDATE" | "DELETE";
 
+export async function openDirectMessage(
+  supabase: SupabaseClient,
+  otherId: string
+): Promise<ChatChannel | null> {
+  const { data, error } = await supabase.rpc("open_direct_message", { other_id: otherId });
+  if (error) {
+    logError("abrir mensaje directo", error);
+    return null;
+  }
+  return data ? mapChatChannel(data as Record<string, unknown>) : null;
+}
+
+export async function createClientChat(
+  supabase: SupabaseClient,
+  input: { clientId?: string; name?: string }
+): Promise<ChatChannel | null> {
+  const { data, error } = await supabase.rpc("create_client_chat", {
+    p_client_id: input.clientId ?? null,
+    p_name: input.name ?? null,
+  });
+  if (error) {
+    logError("crear chat de cliente", error);
+    return null;
+  }
+  return data ? mapChatChannel(data as Record<string, unknown>) : null;
+}
+
+export async function setChatArchived(
+  supabase: SupabaseClient,
+  channelId: string,
+  archived: boolean
+): Promise<ChatChannel | null> {
+  const { data, error } = await supabase.rpc("set_chat_archived", {
+    p_channel_id: channelId,
+    p_archived: archived,
+  });
+  if (error) {
+    logError("archivar chat", error);
+    return null;
+  }
+  return data ? mapChatChannel(data as Record<string, unknown>) : null;
+}
+
+export async function deleteClientChat(
+  supabase: SupabaseClient,
+  channelId: string
+): Promise<boolean> {
+  const { error } = await supabase.rpc("delete_client_chat", { p_channel_id: channelId });
+  if (error) {
+    logError("eliminar chat", error);
+    return false;
+  }
+  return true;
+}
+
 export interface WorkspaceHandlers {
   onMember: (event: ChangeEvent, member: TeamMember | null, id: string) => void;
   onClient: (event: ChangeEvent, client: Client | null, id: string) => void;
   onTask: (event: ChangeEvent, task: TaskItem | null, id: string) => void;
   onResource: (event: ChangeEvent, resource: ResourceItem | null, id: string) => void;
   onMessage: (event: ChangeEvent, message: TeamMessage | null, id: string) => void;
+  onChatChannel: (event: ChangeEvent, channel: ChatChannel | null, id: string) => void;
   onNotification: (event: ChangeEvent, item: NotificationItem | null, id: string) => void;
   onAudit: (event: ChangeEvent, entry: AuditEntry | null, id: string) => void;
 }
@@ -804,6 +883,7 @@ export function subscribeWorkspace(
   listen("tasks", mapTask, handlers.onTask);
   listen("resources", mapResource, handlers.onResource);
   listen("team_messages", mapMessage, handlers.onMessage);
+  listen("chat_channels", mapChatChannel, handlers.onChatChannel);
   listen("notifications", mapNotification, handlers.onNotification);
   listen("audit_log", mapAudit, handlers.onAudit);
 

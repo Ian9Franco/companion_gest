@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from "r
 import {
   AppSection,
   AuditEntry,
+  ChatChannel,
   Client,
   ClientDossier,
   NotificationItem,
@@ -26,12 +27,15 @@ import { ENV_CONFIG, isSupabaseConfigured } from "./supabase/config";
 import { getSupabaseClient } from "./supabase/client";
 import { ensureRealtimeAuth, openTeamRealtime, type TeamRealtime } from "./supabase/teamRealtime";
 import {
+  createClientChat as createClientChatRemote,
   createId,
+  deleteClientChat as deleteClientChatRemote,
   ensureOwnProfile,
   isUserCreatedLocalId,
   loadWorkspace,
   markAllNotificationsReadRemote,
   markNotificationReadRemote,
+  openDirectMessage as openDirectMessageRemote,
   reconcileLocalWorkspace,
   removeTask,
   saveAudit,
@@ -41,6 +45,7 @@ import {
   saveOwnProfile,
   saveResource,
   saveTask,
+  setChatArchived as setChatArchivedRemote,
   subscribeWorkspace,
   type WorkspaceData,
 } from "./supabase/workspace";
@@ -153,6 +158,11 @@ interface AppContextValue extends AppState {
     content: string,
     options?: { linkedTaskId?: string; isMeetingInvite?: boolean }
   ) => void;
+  chatChannels: ChatChannel[];
+  openDirectMessage: (otherId: string) => Promise<string | null>;
+  createClientChat: (input: { clientId?: string; name?: string }) => Promise<string | null>;
+  setChannelArchived: (channelId: string, archived: boolean) => Promise<boolean>;
+  deleteChatChannel: (channelId: string) => Promise<boolean>;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   requestPushPermission: () => Promise<void>;
@@ -187,6 +197,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [messages, setMessages] = useState<TeamMessage[]>(
     useMocks ? SEED_MESSAGES : []
   );
+  const [chatChannels, setChatChannels] = useState<ChatChannel[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>(
     useMocks ? SEED_NOTIFICATIONS : []
   );
@@ -299,6 +310,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (snap.messages) setMessages((prev) => mergeServerMessages(prev, snap.messages!));
       if (snap.notifications) setNotifications(snap.notifications);
       if (snap.auditLog) setAuditLog(snap.auditLog);
+      if (snap.chatChannels) setChatChannels(snap.chatChannels);
     };
 
     const mergeList = <T extends { id: string }>(current: T[], incoming: unknown): T[] => {
@@ -486,6 +498,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           },
           onOnlineIds: setOnlineIds,
         });
+        for (const channel of snap.chatChannels ?? []) {
+          if (channel.kind === "dm") teamRealtimeRef.current.watchDirect(channel.id);
+        }
       }
 
       if (!subscribed) {
@@ -505,6 +520,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           },
           onMessage: (event, message, id) => {
             setMessages((prev) => applyRow(prev, event, message, id));
+          },
+          onChatChannel: (event, channel, id) => {
+            setChatChannels((prev) => applyRow(prev, event, channel, id));
+            if (channel?.kind === "dm") teamRealtimeRef.current?.watchDirect(channel.id);
+            if (event === "DELETE") {
+              setMessages((prev) => prev.filter((message) => message.channelId !== id));
+            }
           },
           onNotification: (event, item, id) => {
             setNotifications((prev) => applyRow(prev, event, item, id, true));
@@ -999,6 +1021,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (snap.messages) setMessages((prev) => mergeServerMessages(prev, snap.messages!));
       if (snap.notifications) setNotifications(snap.notifications);
       if (snap.auditLog) setAuditLog(snap.auditLog);
+      if (snap.chatChannels) {
+        setChatChannels(snap.chatChannels);
+        for (const channel of snap.chatChannels) {
+          if (channel.kind === "dm") teamRealtimeRef.current?.watchDirect(channel.id);
+        }
+      }
     });
   };
 
@@ -1232,7 +1260,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pendingSync: isOffline,
     };
     setMessages((prev) => [...prev, newMsg]);
-    if (!isOffline) teamRealtimeRef.current?.publish(newMsg);
+    if (!isOffline) {
+      const direct = chatChannels.some(
+        (channel) => channel.id === channelId && channel.kind === "dm"
+      );
+      teamRealtimeRef.current?.publish(newMsg, direct ? "direct" : "shared");
+    }
     const supabase = remote();
     if (supabase && currentUserId) {
       void saveMessage(supabase, flavorKey(), newMsg, currentUserId);
@@ -1253,6 +1286,108 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           read: false,
         });
       });
+  };
+
+  const rememberChannel = (channel: ChatChannel | null) => {
+    if (!channel) return null;
+    setChatChannels((prev) =>
+      prev.some((item) => item.id === channel.id)
+        ? prev.map((item) => (item.id === channel.id ? channel : item))
+        : [...prev, channel]
+    );
+    if (channel.kind === "dm") teamRealtimeRef.current?.watchDirect(channel.id);
+    return channel.id;
+  };
+
+  const openDirectMessage = async (otherId: string) => {
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks) {
+      const id = `dm_${[currentUserId, otherId].sort().join("_")}`;
+      return rememberChannel({
+        id,
+        kind: "dm",
+        name: "",
+        participantIds: [currentUserId, otherId].filter((id): id is string => Boolean(id)),
+      });
+    }
+    return rememberChannel(await openDirectMessageRemote(supabase, otherId));
+  };
+
+  const createClientChat = async (input: { clientId?: string; name?: string }) => {
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks) {
+      const id = input.clientId || createId();
+      return rememberChannel({
+        id,
+        kind: "client",
+        name: input.name?.trim() || "",
+        clientId: input.clientId,
+        participantIds: [],
+      });
+    }
+    return rememberChannel(await createClientChatRemote(supabase, input));
+  };
+
+  const setChannelArchived = async (channelId: string, archived: boolean) => {
+    if (channelId === "general") return false;
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks) {
+      setChatChannels((prev) =>
+        prev.map((channel) =>
+          channel.id === channelId
+            ? { ...channel, archivedAt: archived ? new Date().toISOString() : null }
+            : channel
+        )
+      );
+      return true;
+    }
+    let targetId = channelId;
+    const known = chatChannels.find((channel) => channel.id === channelId);
+    if (!known) {
+      const created = await createClientChatRemote(supabase, { clientId: channelId });
+      if (!created) return false;
+      rememberChannel(created);
+      targetId = created.id;
+    }
+    const updated = await setChatArchivedRemote(supabase, targetId, archived);
+    if (!updated) return false;
+    rememberChannel(updated);
+    return true;
+  };
+
+  const deleteChatChannel = async (channelId: string) => {
+    if (channelId === "general") return false;
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks) {
+      setChatChannels((prev) =>
+        prev.map((channel) =>
+          channel.id === channelId
+            ? { ...channel, deletedAt: new Date().toISOString(), archivedAt: null }
+            : channel
+        )
+      );
+      setMessages((prev) => prev.filter((message) => message.channelId !== channelId));
+      return true;
+    }
+    let targetId = channelId;
+    if (!chatChannels.some((channel) => channel.id === channelId)) {
+      const created = await createClientChatRemote(supabase, { clientId: channelId });
+      if (!created) return false;
+      targetId = created.id;
+    }
+    const ok = await deleteClientChatRemote(supabase, targetId);
+    if (!ok) return false;
+    setChatChannels((prev) =>
+      prev.map((channel) =>
+        channel.id === targetId || channel.id === channelId
+          ? { ...channel, deletedAt: new Date().toISOString(), archivedAt: null }
+          : channel
+      )
+    );
+    setMessages((prev) =>
+      prev.filter((message) => message.channelId !== targetId && message.channelId !== channelId)
+    );
+    return true;
   };
 
   const markNotificationRead = (id: string) => {
@@ -1335,6 +1470,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updateClientDossier,
         addResource,
         sendMessage,
+        chatChannels,
+        openDirectMessage,
+        createClientChat,
+        setChannelArchived,
+        deleteChatChannel,
         markNotificationRead,
         markAllNotificationsRead,
         requestPushPermission,
