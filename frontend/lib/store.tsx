@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   AppSection,
   AuditEntry,
@@ -191,6 +191,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isNewModalOpen, setNewModalOpen] = useState(false);
   const [pushPermission, setPushPermission] = useState<NotificationPermission | "unsupported">("default");
   const [hydrated, setHydrated] = useState(false);
+  const remoteReadyRef = useRef(false);
+  const skipRemotePushRef = useRef(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -229,16 +231,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const supabase = getSupabaseClient();
     if (!supabase) return;
 
-    const loadSupabaseTeam = async () => {
+    const activeFlavorKey =
+      selectedFlavorId ?? ENV_CONFIG.activeFlavor ?? "palo-alto";
+
+    const loadSupabaseWorkspace = async () => {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         const user = sessionData.session?.user;
         if (user) {
           setCurrentUserId(user.id);
+          // Garantiza que el usuario autenticado tenga su fila en profiles (sin pisar su avatar)
+          const meta = user.user_metadata ?? {};
+          await supabase.from("profiles").upsert(
+            {
+              id: user.id,
+              flavor_id: activeFlavorKey,
+              display_name: meta.display_name || user.email?.split("@")[0] || "Usuario",
+              email: user.email || "",
+              role: meta.role || "Colaborador",
+              profile_icon: meta.profile_icon || "sparkles",
+              profile_color: meta.profile_color || "#D9A7A8",
+              anydesk_id: meta.anydesk_id || "",
+              status: "online",
+            },
+            { onConflict: "id", ignoreDuplicates: true }
+          );
         }
-
-        const activeFlavorKey =
-          localStorage.getItem(FLAVOR_STORAGE_KEY) ?? ENV_CONFIG.activeFlavor;
 
         const { data: profiles } = await supabase
           .from("profiles")
@@ -259,17 +277,68 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }));
           setMembers(mapped);
         }
+
+        const { data: snap } = await supabase
+          .from("workspace_snapshots")
+          .select("*")
+          .eq("flavor_id", activeFlavorKey)
+          .maybeSingle();
+
+        if (snap) {
+          skipRemotePushRef.current = true;
+          if (Array.isArray(snap.clients)) setClients(snap.clients as Client[]);
+          if (Array.isArray(snap.tasks)) setTasks(snap.tasks as TaskItem[]);
+          if (Array.isArray(snap.resources)) setResources(snap.resources as ResourceItem[]);
+          if (Array.isArray(snap.messages)) setMessages(snap.messages as TeamMessage[]);
+          if (Array.isArray(snap.audit_log)) setAuditLog(snap.audit_log as AuditEntry[]);
+        }
+        remoteReadyRef.current = true;
       } catch {
         // Silencioso si aún no corrieron las migraciones en Supabase
       }
     };
 
-    loadSupabaseTeam();
+    loadSupabaseWorkspace();
+
+    const channel = supabase
+      .channel(`workspace_sync_${activeFlavorKey}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "profiles",
+          filter: `flavor_id=eq.${activeFlavorKey}`,
+        },
+        () => {
+          loadSupabaseWorkspace();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "workspace_snapshots",
+          filter: `flavor_id=eq.${activeFlavorKey}`,
+        },
+        (payload) => {
+          const next = payload.new as Record<string, unknown> | undefined;
+          if (!next) return;
+          skipRemotePushRef.current = true;
+          if (Array.isArray(next.clients)) setClients(next.clients as Client[]);
+          if (Array.isArray(next.tasks)) setTasks(next.tasks as TaskItem[]);
+          if (Array.isArray(next.resources)) setResources(next.resources as ResourceItem[]);
+          if (Array.isArray(next.messages)) setMessages(next.messages as TeamMessage[]);
+          if (Array.isArray(next.audit_log)) setAuditLog(next.audit_log as AuditEntry[]);
+        }
+      )
+      .subscribe();
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
         setCurrentUserId(session.user.id);
-        loadSupabaseTeam();
+        loadSupabaseWorkspace();
       } else {
         setCurrentUserId(null);
       }
@@ -277,8 +346,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       sub.subscription.unsubscribe();
+      supabase.removeChannel(channel);
     };
-  }, []);
+  }, [selectedFlavorId]);
+
+  useEffect(() => {
+    if (!hydrated || !remoteReadyRef.current || !currentUserId) return;
+    if (skipRemotePushRef.current) {
+      skipRemotePushRef.current = false;
+      return;
+    }
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    const activeFlavorKey =
+      selectedFlavorId ?? ENV_CONFIG.activeFlavor ?? "palo-alto";
+
+    const timer = setTimeout(() => {
+      supabase
+        .from("workspace_snapshots")
+        .upsert({
+          flavor_id: activeFlavorKey,
+          clients,
+          tasks,
+          resources,
+          messages,
+          audit_log: auditLog,
+          updated_at: new Date().toISOString(),
+        })
+        .then(() => {});
+    }, 450);
+
+    return () => clearTimeout(timer);
+  }, [clients, tasks, resources, messages, auditLog, currentUserId, hydrated, selectedFlavorId]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -583,12 +682,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateAnydeskId = (anydeskId: string) => {
     if (!currentUserId) return;
+    const clean = anydeskId.trim();
     setMembers((prev) =>
       prev.map((m) =>
-        m.id === currentUserId ? { ...m, anydeskId: anydeskId.trim() } : m
+        m.id === currentUserId ? { ...m, anydeskId: clean } : m
       )
     );
-    pushAudit("team", "actualizó", "AnyDesk ID", anydeskId.trim());
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      supabase
+        .from("profiles")
+        .update({ anydesk_id: clean })
+        .eq("id", currentUserId)
+        .then(() => {});
+    }
+    pushAudit("team", "actualizó", "AnyDesk ID", clean);
   };
 
   const notifyIncomingEmail = (fromName: string, subject: string) => {
@@ -622,6 +730,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setMembers((prev) =>
       prev.map((m) => (m.id === currentUserId ? { ...m, icon, color } : m))
     );
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      supabase
+        .from("profiles")
+        .update({ profile_icon: icon, profile_color: color })
+        .eq("id", currentUserId)
+        .then(() => {});
+    }
     return { ok: true };
   };
 
