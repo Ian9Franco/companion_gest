@@ -5,6 +5,7 @@ import type {
   ChatChannel,
   Client,
   ClientDossier,
+  ClientSavedNote,
   NotificationItem,
   ResourceItem,
   TaskItem,
@@ -214,6 +215,7 @@ function mapMessage(row: Record<string, unknown>): TeamMessage {
     authorId: String(row.author_id || ""),
     content: String(row.content || ""),
     timestamp: clockFromIso(String(row.created_at || "")),
+    createdAt: row.created_at ? String(row.created_at) : undefined,
     linkedTaskId: row.linked_task_id ? String(row.linked_task_id) : undefined,
     isMeetingInvite: Boolean(row.is_meeting_invite),
     pendingSync: false,
@@ -334,14 +336,13 @@ export async function loadWorkspace(
   supabase: SupabaseClient,
   fallbackFlavorId: string
 ): Promise<WorkspaceData | null> {
-  const [profilesRes, clientsRes, tasksRes, resourcesRes, messagesRes, channelsRes, notificationsRes, auditRes] =
+  const [profilesRes, clientsRes, tasksRes, resourcesRes, channelsRes, notificationsRes, auditRes] =
     await Promise.all([
       supabase.from("profiles").select("*").order("created_at", { ascending: true }),
       supabase.from("clients").select("*").is("deleted_at", null).order("created_at", { ascending: true }),
       supabase.from("tasks").select("*").is("deleted_at", null).order("created_at", { ascending: false }),
       supabase.from("resources").select("*").order("created_at", { ascending: false }),
-      supabase.from("team_messages").select("*").order("created_at", { ascending: true }),
-      supabase.from("chat_channels").select("*").order("created_at", { ascending: true }),
+      supabase.from("chat_channels").select("id, flavor_id, kind, name, client_id, participant_low, participant_high, archived_at, deleted_at, created_by, created_at").order("created_at", { ascending: true }),
       supabase.from("notifications").select("*").order("created_at", { ascending: false }),
       supabase.from("audit_log").select("*").order("created_at", { ascending: false }).limit(120),
     ]);
@@ -355,7 +356,6 @@ export async function loadWorkspace(
     ["clientes", clientsRes],
     ["tareas", tasksRes],
     ["recursos", resourcesRes],
-    ["mensajes", messagesRes],
     ["canales", channelsRes],
     ["avisos", notificationsRes],
     ["historial", auditRes],
@@ -373,7 +373,7 @@ export async function loadWorkspace(
     clients: clientsRes.error ? null : (clientsRes.data ?? []).map((row) => mapClient(row)),
     tasks: tasksRes.error ? null : (tasksRes.data ?? []).map((row) => mapTask(row)),
     resources: resourcesRes.error ? null : (resourcesRes.data ?? []).map((row) => mapResource(row)),
-    messages: messagesRes.error ? null : (messagesRes.data ?? []).map((row) => mapMessage(row)),
+    messages: null,
     chatChannels: channelsRes.error
       ? null
       : (channelsRes.data ?? []).map((row) => mapChatChannel(row)),
@@ -682,18 +682,121 @@ export async function saveMessage(
   flavorId: string,
   message: TeamMessage,
   userId: string
-): Promise<void> {
-  if (!isUuid(message.id)) return;
-  const { error } = await supabase.from("team_messages").insert({
-    id: message.id,
+): Promise<boolean> {
+  if (!isUuid(message.id)) return false;
+  const { error } = await supabase.from("team_messages").upsert(
+    {
+      id: message.id,
+      flavor_id: flavorId,
+      channel_id: message.channelId || "general",
+      author_id: userId,
+      content: message.content,
+      linked_task_id: isUuid(message.linkedTaskId) ? message.linkedTaskId : null,
+      is_meeting_invite: Boolean(message.isMeetingInvite),
+    },
+    { onConflict: "id" }
+  );
+  if (error) {
+    logError("enviar mensaje", error);
+    return false;
+  }
+  return true;
+}
+
+const MESSAGE_COLUMNS =
+  "id, channel_id, author_id, content, is_meeting_invite, created_at, linked_task_id";
+
+export async function fetchChannelPage(
+  supabase: SupabaseClient,
+  channelId: string,
+  options?: { before?: string; after?: string; limit?: number }
+): Promise<TeamMessage[]> {
+  const limit = options?.limit ?? 50;
+  let query = supabase
+    .from("team_messages")
+    .select(MESSAGE_COLUMNS)
+    .eq("channel_id", channelId)
+    .order("created_at", { ascending: Boolean(options?.after) })
+    .limit(limit);
+  if (options?.before) query = query.lt("created_at", options.before);
+  if (options?.after) query = query.gt("created_at", options.after);
+  const { data, error } = await query;
+  if (error) {
+    logError("cargar mensajes", error);
+    return [];
+  }
+  const rows = (data ?? []).map((row) => mapMessage(row as Record<string, unknown>));
+  return options?.after ? rows : rows.reverse();
+}
+
+export async function fetchClientNotes(
+  supabase: SupabaseClient,
+  clientId: string
+): Promise<ClientSavedNote[]> {
+  const { data, error } = await supabase
+    .from("client_saved_messages")
+    .select("id, client_id, source_channel_id, source_message_id, author_id, author_name, body, original_at, created_at")
+    .eq("client_id", clientId)
+    .order("created_at", { ascending: false });
+  if (error) {
+    logError("cargar notas", error);
+    return [];
+  }
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    clientId: String(row.client_id),
+    sourceChannelId: String(row.source_channel_id || ""),
+    sourceMessageId: row.source_message_id ? String(row.source_message_id) : undefined,
+    authorId: row.author_id ? String(row.author_id) : undefined,
+    authorName: String(row.author_name || ""),
+    body: String(row.body || ""),
+    originalAt: String(row.original_at || ""),
+    createdAt: String(row.created_at || ""),
+  }));
+}
+
+export async function insertClientNote(
+  supabase: SupabaseClient,
+  flavorId: string,
+  note: {
+    clientId: string;
+    sourceChannelId: string;
+    sourceMessageId?: string;
+    authorId?: string;
+    authorName: string;
+    body: string;
+    originalAt: string;
+    savedBy: string;
+  }
+): Promise<boolean> {
+  const { error } = await supabase.from("client_saved_messages").insert({
     flavor_id: flavorId,
-    channel_id: message.channelId || "general",
-    author_id: userId,
-    content: message.content,
-    linked_task_id: isUuid(message.linkedTaskId) ? message.linkedTaskId : null,
-    is_meeting_invite: Boolean(message.isMeetingInvite),
+    client_id: note.clientId,
+    source_channel_id: note.sourceChannelId,
+    source_message_id: note.sourceMessageId ?? null,
+    author_id: isUuid(note.authorId) ? note.authorId : null,
+    author_name: note.authorName,
+    body: note.body,
+    original_at: note.originalAt || new Date().toISOString(),
+    saved_by: note.savedBy,
   });
-  logError("enviar mensaje", error);
+  if (error) {
+    logError("guardar nota", error);
+    return false;
+  }
+  return true;
+}
+
+export async function deleteClientNote(
+  supabase: SupabaseClient,
+  noteId: string
+): Promise<boolean> {
+  const { error } = await supabase.from("client_saved_messages").delete().eq("id", noteId);
+  if (error) {
+    logError("borrar nota", error);
+    return false;
+  }
+  return true;
 }
 
 export async function saveNotification(
@@ -849,7 +952,11 @@ export function subscribeWorkspace(
   ) => {
     // One binding per channel. Several postgres_changes bindings on one
     // channel are dropped if the server echoes them in a different order.
-    const channel = supabase.channel(`db:${flavorId}:${table}`);
+    const topic = `db:${flavorId}:${table}`;
+    for (const existing of supabase.getChannels()) {
+      if (existing.topic === `realtime:${topic}`) supabase.removeChannel(existing);
+    }
+    const channel = supabase.channel(topic);
     channel.on(
       "postgres_changes",
       {
@@ -882,12 +989,54 @@ export function subscribeWorkspace(
   listen("clients", mapClient, handlers.onClient);
   listen("tasks", mapTask, handlers.onTask);
   listen("resources", mapResource, handlers.onResource);
-  listen("team_messages", mapMessage, handlers.onMessage);
   listen("chat_channels", mapChatChannel, handlers.onChatChannel);
   listen("notifications", mapNotification, handlers.onNotification);
   listen("audit_log", mapAudit, handlers.onAudit);
 
   return () => {
     for (const channel of channels) supabase.removeChannel(channel);
+  };
+}
+
+export function subscribeOpenMessages(
+  supabase: SupabaseClient,
+  flavorId: string,
+  channelId: string,
+  onChange: (event: ChangeEvent, message: TeamMessage | null, id: string) => void,
+  onStatus: (status: string) => void
+): () => void {
+  const topic = `db:${flavorId}:open-messages`;
+  for (const existing of supabase.getChannels()) {
+    if (existing.topic === `realtime:${topic}`) supabase.removeChannel(existing);
+  }
+  const channel = supabase.channel(topic);
+  channel.on(
+    "postgres_changes",
+    {
+      event: "*",
+      schema: "public",
+      table: "team_messages",
+      filter: `channel_id=eq.${channelId}`,
+    },
+    (payload) => {
+      const event = payload.eventType as ChangeEvent;
+      const source = (event === "DELETE" ? payload.old : payload.new) as Record<string, unknown>;
+      const id = String(source?.id || "");
+      if (!id) return;
+      if (event === "DELETE") {
+        onChange(event, null, id);
+        return;
+      }
+      onChange(event, mapMessage(source), id);
+    }
+  );
+  channel.subscribe((status, err) => {
+    if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+      console.warn(`[workspace] mensajes ${status}`, err?.message ?? "");
+    }
+    onStatus(status);
+  });
+  return () => {
+    supabase.removeChannel(channel);
   };
 }

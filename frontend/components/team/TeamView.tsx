@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Archive, ArchiveRestore, Hash, Mail, MessageCircle, Monitor, Plus, Send, Trash2, Video } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import { ChatMessageBody } from "@/components/team/ChatMessageBody";
 
 const STATUS_BADGE: Record<string, { label: string; color: string }> = {
   online: { label: "En línea", color: "#22C55E" },
@@ -30,6 +31,10 @@ export function TeamView() {
     createClientChat,
     setChannelArchived,
     deleteChatChannel,
+    focusChannel,
+    loadOlderMessages,
+    retryMessage,
+    saveMessageToClient,
   } = useAppStore();
   const [channelId, setChannelId] = useState<string>("general");
   const [draft, setDraft] = useState("");
@@ -39,7 +44,13 @@ export function TeamView() {
   const [newChatName, setNewChatName] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(false);
+  const [confirmName, setConfirmName] = useState("");
   const [chatError, setChatError] = useState("");
+  const [toast, setToast] = useState("");
+  const [savingNoteFor, setSavingNoteFor] = useState<string | null>(null);
+  const [noteClientId, setNoteClientId] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+  const loadingOlder = useRef(false);
 
   const channelMessages = messages.filter((m) => m.channelId === channelId);
   const hiddenClientIds = new Set(
@@ -47,9 +58,18 @@ export function TeamView() {
       .filter((channel) => channel.kind === "client" && (channel.archivedAt || channel.deletedAt))
       .flatMap((channel) => [channel.id, channel.clientId].filter((id): id is string => Boolean(id)))
   );
+  const linkedClientIds = new Set(
+    chatChannels
+      .filter((channel) => channel.kind === "client" && channel.clientId && !channel.deletedAt)
+      .map((channel) => channel.clientId as string)
+  );
   const namedChats = chatChannels.filter(
     (channel) =>
       channel.kind === "client" && !channel.clientId && !channel.archivedAt && !channel.deletedAt
+  );
+  const linkedChats = chatChannels.filter(
+    (channel) =>
+      channel.kind === "client" && channel.clientId && !channel.archivedAt && !channel.deletedAt
   );
   const archivedChats = chatChannels.filter(
     (channel) => channel.kind === "client" && channel.archivedAt && !channel.deletedAt
@@ -71,6 +91,23 @@ export function TeamView() {
       (member) => channel.participantIds.includes(member.id) && member.id !== currentUser?.id
     );
 
+  const selectChannel = (id: string) => {
+    setPendingDelete(false);
+    setConfirmName("");
+    setChannelId(id);
+  };
+
+  useEffect(() => {
+    void focusChannel(channelId);
+    // focusChannel is recreated every render; channelId is the input.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channelId]);
+
+  const chatLabel = () => channelTitle().replace(/^# /, "");
+  const deletedHere = chatChannels.some(
+    (channel) => channel.id === channelId && channel.deletedAt
+  );
+
   const channelTitle = () => {
     if (isGeneral) return "# General del equipo";
     if (isDirect) {
@@ -85,7 +122,7 @@ export function TeamView() {
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft.trim()) return;
+    if (!draft.trim() || deletedHere) return;
     sendMessage(channelId, draft);
     setDraft("");
   };
@@ -130,7 +167,7 @@ export function TeamView() {
               </p>
               <button
                 type="button"
-                onClick={() => setChannelId("general")}
+                onClick={() => selectChannel("general")}
                 className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer transition-colors ${
                   channelId === "general"
                     ? "bg-[#141413] text-white"
@@ -142,7 +179,7 @@ export function TeamView() {
               </button>
 
               {clients
-                .filter((client) => !hiddenClientIds.has(client.id))
+                .filter((client) => !hiddenClientIds.has(client.id) && !linkedClientIds.has(client.id))
                 .map((client) => {
                   const palette = CLIENT_PALETTES[client.palette];
                   const active = channelId === client.id;
@@ -150,7 +187,7 @@ export function TeamView() {
                     <button
                       key={client.id}
                       type="button"
-                      onClick={() => setChannelId(client.id)}
+                      onClick={() => selectChannel(client.id)}
                       className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer transition-colors ${
                         active ? "bg-[#141413] text-white" : "text-[#141413] hover:bg-[#FAF8F3]"
                       }`}
@@ -163,13 +200,34 @@ export function TeamView() {
                     </button>
                   );
                 })}
+              {linkedChats.map((channel) => {
+                const client = clients.find((item) => item.id === channel.clientId);
+                const palette = client ? CLIENT_PALETTES[client.palette] : null;
+                const active = channelId === channel.id;
+                return (
+                  <button
+                    key={channel.id}
+                    type="button"
+                    onClick={() => selectChannel(channel.id)}
+                    className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer transition-colors ${
+                      active ? "bg-[#141413] text-white" : "text-[#141413] hover:bg-[#FAF8F3]"
+                    }`}
+                  >
+                    <span
+                      className="w-3 h-3 rounded-sm shrink-0"
+                      style={{ backgroundColor: palette?.bg ?? "#E6E2D8" }}
+                    />
+                    <span className="truncate">{client?.name || channel.name}</span>
+                  </button>
+                );
+              })}
               {namedChats.map((channel) => {
                 const active = channelId === channel.id;
                 return (
                   <button
                     key={channel.id}
                     type="button"
-                    onClick={() => setChannelId(channel.id)}
+                    onClick={() => selectChannel(channel.id)}
                     className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer transition-colors ${
                       active ? "bg-[#141413] text-white" : "text-[#141413] hover:bg-[#FAF8F3]"
                     }`}
@@ -205,7 +263,7 @@ export function TeamView() {
                           setChatError("No se pudo abrir el mensaje directo.");
                           return;
                         }
-                        setChannelId(id);
+                        selectChannel(id);
                       }}
                       className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer transition-colors ${
                         active ? "bg-[#141413] text-white" : "text-[#141413] hover:bg-[#FAF8F3]"
@@ -239,6 +297,18 @@ export function TeamView() {
                   onSubmit={async (event) => {
                     event.preventDefault();
                     setChatError("");
+                    const taken = newChatClientId
+                      ? chatChannels.some(
+                          (channel) =>
+                            channel.kind === "client" &&
+                            !channel.deletedAt &&
+                            (channel.clientId === newChatClientId || channel.id === newChatClientId)
+                        )
+                      : false;
+                    if (taken) {
+                      setChatError("Ese cliente ya tiene un chat. Si está archivado, reabrilo desde Archivados.");
+                      return;
+                    }
                     const id = await createClientChat({
                       clientId: newChatClientId || undefined,
                       name: newChatName,
@@ -247,7 +317,7 @@ export function TeamView() {
                       setChatError("No se pudo crear el chat.");
                       return;
                     }
-                    setChannelId(id);
+                    selectChannel(id);
                     setShowNewChat(false);
                     setNewChatClientId("");
                     setNewChatName("");
@@ -258,13 +328,27 @@ export function TeamView() {
                     onChange={(event) => setNewChatClientId(event.target.value)}
                     className="w-full rounded-xl border border-[#E6E2D8] bg-[#FAF8F3] px-3 py-2 text-xs"
                   >
-                    <option value="">Elegí un cliente (opcional)</option>
-                    {clients.map((client) => (
-                      <option key={client.id} value={client.id}>
-                        {client.name}
-                      </option>
-                    ))}
+                    <option value="">Sin cliente — solo un nombre</option>
+                    {clients.map((client) => {
+                      const existing = chatChannels.find(
+                        (channel) =>
+                          channel.kind === "client" &&
+                          !channel.deletedAt &&
+                          (channel.clientId === client.id || channel.id === client.id)
+                      );
+                      const archived = Boolean(existing?.archivedAt);
+                      const taken = Boolean(existing);
+                      return (
+                        <option key={client.id} value={client.id} disabled={taken}>
+                          {client.name}
+                          {archived ? " (archivado)" : taken ? " (ya tiene chat)" : ""}
+                        </option>
+                      );
+                    })}
                   </select>
+                  <p className="px-1 text-[10px] text-[#9A968E]">
+                    Los que ya tienen chat no se pueden elegir. Un archivado se reabre desde Archivados.
+                  </p>
                   <input
                     value={newChatName}
                     onChange={(event) => setNewChatName(event.target.value)}
@@ -300,7 +384,7 @@ export function TeamView() {
                       <button
                         key={channel.id}
                         type="button"
-                        onClick={() => setChannelId(channel.id)}
+                        onClick={() => selectChannel(channel.id)}
                         className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer ${
                           active ? "bg-[#141413] text-white" : "text-[#5C5A55] hover:bg-[#FAF8F3]"
                         }`}
@@ -446,30 +530,51 @@ export function TeamView() {
                 </button>
               </div>
             </div>
+            {deletedHere && (
+              <p className="rounded-xl bg-[#FAD4C0] px-3 py-2 text-xs font-semibold text-[#7C2D12]">
+                Este chat fue eliminado. Los mensajes ya no están disponibles.
+              </p>
+            )}
+            {isArchived && !deletedHere && (
+              <p className="rounded-xl bg-[#F2EFE9] px-3 py-2 text-xs font-semibold text-[#5C5A55]">
+                Este chat está archivado. Podés leerlo o desarchivarlo.
+              </p>
+            )}
             {pendingDelete && (
               <div className="rounded-xl border border-[#FAD4C0] bg-[#FFF7F2] p-3 text-xs space-y-2">
                 <p className="font-semibold text-[#7C2D12]">
-                  ¿Eliminar este chat y todos sus mensajes? Esta acción no se puede deshacer.
+                  ¿Estás seguro? Se borran el chat y todos sus mensajes. Escribí «{chatLabel()}» para confirmar.
                 </p>
+                <input
+                  value={confirmName}
+                  onChange={(event) => setConfirmName(event.target.value)}
+                  placeholder="Nombre del chat"
+                  className="w-full rounded-lg border border-[#E6E2D8] bg-white px-3 py-2 text-xs"
+                />
                 <div className="flex gap-2">
                   <button
                     type="button"
+                    disabled={confirmName.trim() !== chatLabel()}
                     onClick={async () => {
                       const ok = await deleteChatChannel(channelId);
                       setPendingDelete(false);
+                      setConfirmName("");
                       if (!ok) {
                         setChatError("No se pudo eliminar el chat.");
                         return;
                       }
-                      setChannelId("general");
+                      selectChannel("general");
                     }}
-                    className="rounded-lg bg-[#7C2D12] text-white px-3 py-1.5 text-[11px] font-bold cursor-pointer"
+                    className="rounded-lg bg-[#7C2D12] text-white px-3 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-40"
                   >
-                    Eliminar chat
+                    Sí, eliminar
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPendingDelete(false)}
+                    onClick={() => {
+                      setPendingDelete(false);
+                      setConfirmName("");
+                    }}
                     className="rounded-lg bg-white border border-[#E6E2D8] px-3 py-1.5 text-[11px] font-bold cursor-pointer"
                   >
                     Cancelar
@@ -478,7 +583,18 @@ export function TeamView() {
               </div>
             )}
 
-            <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+            <div
+              ref={listRef}
+              onScroll={() => {
+                const node = listRef.current;
+                if (!node || loadingOlder.current || node.scrollTop > 40) return;
+                loadingOlder.current = true;
+                void loadOlderMessages(channelId).finally(() => {
+                  loadingOlder.current = false;
+                });
+              }}
+              className="space-y-3 max-h-[380px] overflow-y-auto pr-1"
+            >
               {channelMessages.map((msg) => {
                 const author = members.find((m) => m.id === msg.authorId);
                 const linkedTask = msg.linkedTaskId
@@ -505,19 +621,67 @@ export function TeamView() {
                           {author?.name ?? "Equipo"}
                         </span>
                         <div className="flex items-center gap-2">
-                          {msg.pendingSync && (
-                            <span className="rounded-md bg-[#FAD4C0] px-2 py-0.5 text-[10px] font-bold text-[#4A1E05]">
-                              Pendiente offline
-                            </span>
+                          {msg.sendState === "sending" && (
+                            <span className="text-[10px] font-bold text-[#9A968E]">Enviando</span>
+                          )}
+                          {msg.sendState === "failed" && (
+                            <button
+                              type="button"
+                              onClick={() => void retryMessage(msg.id)}
+                              className="rounded-md bg-[#FAD4C0] px-2 py-0.5 text-[10px] font-bold text-[#4A1E05] cursor-pointer"
+                            >
+                              No se envió · Reintentar
+                            </button>
                           )}
                           <span className="text-[10px] text-[#9A968E] tabular-nums">
                             {msg.timestamp}
                           </span>
                         </div>
                       </div>
-                      <p className="text-xs text-[#141413] mt-1 leading-relaxed">
-                        {msg.content}
-                      </p>
+                      <ChatMessageBody text={msg.content} onToast={setToast} />
+                      <div className="mt-2">
+                        {savingNoteFor === msg.id ? (
+                          <form
+                            className="flex flex-wrap items-center gap-1.5"
+                            onSubmit={async (event) => {
+                              event.preventDefault();
+                              const ok = await saveMessageToClient(msg.id, noteClientId);
+                              setSavingNoteFor(null);
+                              setToast(ok ? "Guardado en la ficha del cliente" : "No se pudo guardar en la ficha");
+                            }}
+                          >
+                            <select
+                              value={noteClientId}
+                              onChange={(event) => setNoteClientId(event.target.value)}
+                              className="rounded-lg border border-[#E6E2D8] bg-white px-2 py-1 text-[11px]"
+                            >
+                              {clients.map((client) => (
+                                <option key={client.id} value={client.id}>
+                                  {client.name}
+                                </option>
+                              ))}
+                            </select>
+                            <button type="submit" className="rounded-lg bg-[#141413] text-white px-2 py-1 text-[10px] font-bold cursor-pointer">
+                              Guardar
+                            </button>
+                          </form>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const linked =
+                                activeChannel?.clientId ||
+                                (clients.some((client) => client.id === channelId) ? channelId : clients[0]?.id) ||
+                                "";
+                              setNoteClientId(linked);
+                              setSavingNoteFor(msg.id);
+                            }}
+                            className="text-[10px] font-bold text-[#5C5A55] underline cursor-pointer"
+                          >
+                            Guardar en ficha de cliente
+                          </button>
+                        )}
+                      </div>
 
                       {linkedTask && (
                         <div className="mt-2 inline-flex items-center gap-2 rounded-lg bg-white border border-[#E6E2D8] px-3 py-1 text-[11px] font-semibold">
@@ -545,6 +709,9 @@ export function TeamView() {
             </div>
           </div>
 
+          {toast && (
+            <p className="text-[11px] font-semibold text-[#14532D]">{toast}</p>
+          )}
           <form
             onSubmit={handleSend}
             className="pt-4 mt-4 border-t border-[#E6E2D8] flex gap-2"
@@ -553,8 +720,9 @@ export function TeamView() {
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Escribe un mensaje o @menciona a alguien..."
-              className="flex-1 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-4 py-2.5 text-xs focus:outline-none focus:border-[#141413]"
+              disabled={deletedHere}
+              placeholder={deletedHere ? "Este chat fue eliminado" : "Escribe un mensaje o @menciona a alguien..."}
+              className="flex-1 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-4 py-2.5 text-xs focus:outline-none focus:border-[#141413] disabled:opacity-60"
             />
             <button
               type="submit"

@@ -70,9 +70,14 @@ export function openTeamRealtime(
     handlers.onOnlineIds([...ids]);
   };
 
+  let trackTimer: ReturnType<typeof setTimeout> | null = null;
   const track = () => {
-    if (!joined) return;
-    void channel.track({ user_id: userId });
+    if (trackTimer) clearTimeout(trackTimer);
+    trackTimer = setTimeout(() => {
+      trackTimer = null;
+      if (!joined) return;
+      void channel.track({ user_id: userId });
+    }, 400);
   };
 
   const untrack = () => {
@@ -154,6 +159,7 @@ export function openTeamRealtime(
     },
     close() {
       if (hideTimer) clearTimeout(hideTimer);
+      if (trackTimer) clearTimeout(trackTimer);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onLeave);
       window.removeEventListener("beforeunload", onLeave);
