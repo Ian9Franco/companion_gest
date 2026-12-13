@@ -124,6 +124,8 @@ interface AppState {
   isNewModalOpen: boolean;
   pushPermission: NotificationPermission | "unsupported";
   syncError: string | null;
+  /** True una vez leída la caché local (incluye flavor guardado) */
+  hydrated: boolean;
   /** Mapa taskId -> userIds que ya leyeron la tarea */
   taskReads: Record<string, string[]>;
 }
@@ -212,7 +214,65 @@ interface AppContextValue extends AppState {
 
 const STORAGE_KEY = "companion_palo_alto_v2";
 const FLAVOR_STORAGE_KEY = "companion_selected_flavor_v1";
+const FLAVOR_COOKIE_NAME = "companion_flavor";
 const DELETED_CLIENTS_KEY = "companion_deleted_client_ids";
+
+function readCachedFlavor(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const fromStorage = localStorage.getItem(FLAVOR_STORAGE_KEY);
+    if (fromStorage) return fromStorage;
+  } catch {
+    // Ignorar error de acceso a localStorage
+  }
+  try {
+    const match = document.cookie
+      .split("; ")
+      .find((entry) => entry.startsWith(`${FLAVOR_COOKIE_NAME}=`));
+    if (match) {
+      const value = decodeURIComponent(match.split("=").slice(1).join("="));
+      if (value) {
+        try {
+          localStorage.setItem(FLAVOR_STORAGE_KEY, value);
+        } catch {
+          // Ignorar
+        }
+        return value;
+      }
+    }
+  } catch {
+    // Ignorar
+  }
+  return null;
+}
+
+function writeCachedFlavor(flavorId: string) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(FLAVOR_STORAGE_KEY, flavorId);
+  } catch {
+    // Ignorar cuota excedida
+  }
+  try {
+    document.cookie = `${FLAVOR_COOKIE_NAME}=${encodeURIComponent(flavorId)}; path=/; max-age=31536000; SameSite=Lax`;
+  } catch {
+    // Ignorar
+  }
+}
+
+function clearCachedFlavor() {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(FLAVOR_STORAGE_KEY);
+  } catch {
+    // Ignorar
+  }
+  try {
+    document.cookie = `${FLAVOR_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
+  } catch {
+    // Ignorar
+  }
+}
 
 function readDeletedClientIds(): Set<string> {
   if (typeof window === "undefined") return new Set();
@@ -352,9 +412,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         } else {
           setPushPermission("unsupported");
         }
-        const savedFlavor = localStorage.getItem(FLAVOR_STORAGE_KEY);
+        const savedFlavor = readCachedFlavor();
         if (savedFlavor) {
           setSelectedFlavorId(savedFlavor);
+          flavorIdRef.current = savedFlavor;
         }
         if (remoteAuthoritative.current) {
           setHydrated(true);
@@ -403,6 +464,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       remoteAuthoritative.current = true;
       flavorIdRef.current = snap.flavorId;
+      setSelectedFlavorId(snap.flavorId);
+      writeCachedFlavor(snap.flavorId);
       if (snap.members.length > 0) setMembers(snap.members);
       if (snap.clients) {
         setClients(snap.clients.filter((client) => !deletedClientIds.current.has(client.id)));
@@ -473,7 +536,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       const flavorGuess =
-        localStorage.getItem(FLAVOR_STORAGE_KEY) ?? ENV_CONFIG.activeFlavor;
+        readCachedFlavor() ?? ENV_CONFIG.activeFlavor;
       const localSeed = readLocalSeed();
 
       if (mode === "full") {
@@ -487,6 +550,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (profileError) console.warn("[Supabase profiles]", profileError.message);
         const flavorId = String(self?.flavor_id || flavorGuess);
         flavorIdRef.current = flavorId;
+        setSelectedFlavorId(flavorId);
+        writeCachedFlavor(flavorId);
       }
 
       let snap = await loadWorkspace(supabase, flavorIdRef.current);
@@ -714,16 +779,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const selectFlavor = (flavorId: string) => {
     setSelectedFlavorId(flavorId);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(FLAVOR_STORAGE_KEY, flavorId);
-    }
+    flavorIdRef.current = flavorId;
+    writeCachedFlavor(flavorId);
   };
 
   const clearFlavor = () => {
     setSelectedFlavorId(null);
-    if (typeof window !== "undefined") {
-      localStorage.removeItem(FLAVOR_STORAGE_KEY);
-    }
+    clearCachedFlavor();
   };
 
   const currentUser = members.find((m) => m.id === currentUserId) ?? null;
@@ -763,7 +825,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const flavorKey = () =>
     (remoteAuthoritative.current && flavorIdRef.current ? flavorIdRef.current : null) ??
-    (typeof window !== "undefined" ? localStorage.getItem(FLAVOR_STORAGE_KEY) : null) ??
+    readCachedFlavor() ??
     selectedFlavorId ??
     ENV_CONFIG.activeFlavor;
 
@@ -1973,6 +2035,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isNewModalOpen,
         pushPermission,
         syncError,
+        hydrated,
         taskReads,
         selectFlavor,
         clearFlavor,

@@ -248,7 +248,7 @@ export function SidebarIsland() {
                 <button
                   type="button"
                   onClick={logout}
-                  title="Cerrar sesión / Cambiar flavor"
+                  title="Cerrar sesión"
                   className="w-7 h-7 rounded-full hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] cursor-pointer shrink-0"
                 >
                   <LogOut className="w-3.5 h-3.5" />

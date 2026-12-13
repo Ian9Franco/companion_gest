@@ -25,6 +25,7 @@ export function LoginGate() {
   const {
     selectedFlavorId,
     activeFlavor,
+    hydrated,
     selectFlavor,
     clearFlavor,
     members,
@@ -54,7 +55,18 @@ export function LoginGate() {
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Paso 1: Elegir Flavor en la primera visita (o al cerrar sesión y pedir cambio)
+  // Esperar hidratación de caché local/cookie para no mostrar el selector si ya hay flavor guardado
+  if (!hydrated) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F3] flex items-center justify-center p-4">
+        <span className="text-xs font-bold text-[#9A968E] tracking-wider uppercase">
+          Cargando espacio...
+        </span>
+      </div>
+    );
+  }
+
+  // Paso 1: Elegir Flavor solo en la primera visita (o si se pide cambio explícito)
   if (!selectedFlavorId) {
     return (
       <div className="min-h-screen bg-[#EFE8D2] flex items-center justify-center p-4">

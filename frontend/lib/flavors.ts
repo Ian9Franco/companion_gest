@@ -85,8 +85,8 @@ export const FLAVORS: Record<string, AgencyFlavor> = {
     agencyName: "Fanger Design",
     tagline: "Marketing Digital, Diseño & Performance",
     accentGradient: "from-[#0F172A] via-[#1E3A8A] to-[#3B82F6]",
-    logoDarkBg: "/flavors/paloalto/Monograma PA en marfil sobre borgoña.png",
-    logoLightBg: "/flavors/paloalto/Logotipo PA en borgoña sobre marfil.png",
+    logoDarkBg: "/flavors/fanger/fanger_design_logo.jpg",
+    logoLightBg: "/flavors/fanger/Logo-Fanger-Footer-black-V1.0-1.svg",
     colors: {
       primary: "#0F172A",
       secondary: "#2563EB",
