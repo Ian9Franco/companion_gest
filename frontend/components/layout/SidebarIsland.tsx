@@ -9,6 +9,7 @@ import {
   CheckSquare,
   ChevronLeft,
   ChevronRight,
+  Coins,
   FolderOpen,
   Info,
   LayoutDashboard,
@@ -51,8 +52,13 @@ export function SidebarIsland() {
 
   const isNight = resolvedTheme === "night";
   const isPaloAlto = activeFlavor.id === "palo-alto";
+  const isFanger = activeFlavor.id === "fanger";
 
-  // Colorimetría oficial Palo Alto (#4A1426 bordó ciruela / #EFE8D2 crema / #D9A7A8 rosa empolvado)
+  const navItems = activeFlavor.features.commissions
+    ? [...NAV_ITEMS, { href: "/commissions", label: "Comisiones", Icon: Coins }]
+    : NAV_ITEMS;
+
+  // Colorimetría por flavor (Palo Alto bordó / Fanger slate-blue)
   const sidebarStyle =
     !isNight && isPaloAlto
       ? ({
@@ -63,6 +69,16 @@ export function SidebarIsland() {
           "--text-sidebar-muted": "#D9A7A8",
           "--bg-sidebar-active": "#EFE8D2",
           "--text-sidebar-active": "#4A1426",
+        } as React.CSSProperties)
+      : !isNight && isFanger
+      ? ({
+          "--bg-sidebar-island": "#0F172A",
+          "--bg-sidebar-hover": "#1E293B",
+          "--bg-sidebar-card": "#1E293B",
+          "--text-sidebar": "#F8FAFC",
+          "--text-sidebar-muted": "#94A3B8",
+          "--bg-sidebar-active": "#2563EB",
+          "--text-sidebar-active": "#FFFFFF",
         } as React.CSSProperties)
       : undefined;
 
@@ -123,7 +139,7 @@ export function SidebarIsland() {
 
           {/* Navegación */}
           <nav className="space-y-1">
-            {NAV_ITEMS.map(({ href, label, Icon }) => {
+            {navItems.map(({ href, label, Icon }) => {
               const active =
                 href === "/" ? pathname === "/" : pathname.startsWith(href);
               return (
@@ -269,7 +285,7 @@ export function SidebarIsland() {
         aria-label="Secciones"
         className="mobile-bottom-nav lg:hidden fixed z-40 bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-2xl px-1.5 py-1.5 flex items-center justify-between gap-0.5 shadow-[0_12px_30px_rgba(0,0,0,0.28)] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))]"
       >
-        {NAV_ITEMS.map(({ href, label, Icon }) => {
+        {navItems.map(({ href, label, Icon }) => {
           const active =
             href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (

@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { Check, UserCheck } from "lucide-react";
+import { Check, Eye, UserCheck } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -14,6 +14,7 @@ import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 
 interface TaskComment {
   id: string;
@@ -56,22 +57,30 @@ function TaskThread({
         }))
       );
     };
-    void load();
-    const topic = `task-comments:${taskId}`;
-    for (const existing of supabase.getChannels()) {
-      if (existing.topic === `realtime:${topic}`) supabase.removeChannel(existing);
-    }
-    const channel = supabase
-      .channel(topic)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "task_comments", filter: `task_id=eq.${taskId}` },
-        () => void load()
-      )
-      .subscribe();
+    let stop = () => {};
+    void (async () => {
+      await load();
+      await ensureRealtimeAuth(supabase);
+      if (cancelled) return;
+      const topic = `task-comments:${taskId}`;
+      for (const existing of supabase.getChannels()) {
+        if (existing.topic === `realtime:${topic}`) supabase.removeChannel(existing);
+      }
+      const channel = supabase
+        .channel(topic)
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "task_comments", filter: `task_id=eq.${taskId}` },
+          () => void load()
+        )
+        .subscribe();
+      stop = () => {
+        void supabase.removeChannel(channel);
+      };
+    })();
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      stop();
     };
   }, [taskId]);
 
@@ -160,7 +169,10 @@ export function TasksView() {
     updateTaskStatus,
     toggleSubtask,
     markNotificationsMatching,
+    taskReads,
+    markTaskRead,
   } = useAppStore();
+  const [unreadFirst, setUnreadFirst] = useState(false);
   const searchParams = useSearchParams();
   const requestedTask = searchParams.get("task") || "";
   const requestedComment = searchParams.get("comment") || "";
@@ -190,9 +202,15 @@ export function TasksView() {
     [clients]
   );
 
+  const isTaskUnread = (taskId: string) => {
+    if (!currentUser) return false;
+    const readers = taskReads[taskId] ?? [];
+    return !readers.includes(currentUser.id);
+  };
+
   const filtered = useMemo(() => {
-    return tasks.filter((t) => {
-      if (archivedClientIds.has(t.clientId)) return false;
+    const base = tasks.filter((t) => {
+      if (t.clientId && archivedClientIds.has(t.clientId)) return false;
       const matchClient =
         activeClientFilter === "all" || t.clientId === activeClientFilter;
       const matchUser =
@@ -203,7 +221,13 @@ export function TasksView() {
       const matchQ = !q || t.title.toLowerCase().includes(q);
       return matchClient && matchUser && matchQ;
     });
-  }, [tasks, activeClientFilter, onlyMyTasks, currentUser, searchQuery, archivedClientIds]);
+    if (!unreadFirst || !currentUser) return base;
+    return [...base].sort((a, b) => {
+      const aUnread = !(taskReads[a.id] ?? []).includes(currentUser.id) ? 1 : 0;
+      const bUnread = !(taskReads[b.id] ?? []).includes(currentUser.id) ? 1 : 0;
+      return bUnread - aUnread;
+    });
+  }, [tasks, activeClientFilter, onlyMyTasks, currentUser, searchQuery, archivedClientIds, unreadFirst, taskReads]);
 
   return (
     <div className="space-y-5">
@@ -212,18 +236,32 @@ export function TasksView() {
           Tareas & Publicaciones
         </h1>
 
-        <button
-          type="button"
-          onClick={() => setOnlyMyTasks(!onlyMyTasks)}
-          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
-            onlyMyTasks
-              ? "bg-[#141413] text-white border-[#141413]"
-              : "bg-white text-[#141413] border-[#E6E2D8]"
-          }`}
-        >
-          <UserCheck className="w-3.5 h-3.5" />
-          <span>{onlyMyTasks ? "Viendo: Mis tareas" : "Viendo: Todo el equipo"}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setUnreadFirst((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
+              unreadFirst
+                ? "bg-[#EC4899] text-white border-[#EC4899]"
+                : "bg-white text-[#141413] border-[#E6E2D8]"
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>No leídos primero</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setOnlyMyTasks(!onlyMyTasks)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
+              onlyMyTasks
+                ? "bg-[#141413] text-white border-[#141413]"
+                : "bg-white text-[#141413] border-[#E6E2D8]"
+            }`}
+          >
+            <UserCheck className="w-3.5 h-3.5" />
+            <span>{onlyMyTasks ? "Viendo: Mis tareas" : "Viendo: Todo el equipo"}</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7 gap-3.5 items-start">
@@ -277,14 +315,22 @@ export function TasksView() {
                       className="rounded-[18px] bg-white border border-[#E6E2D8] p-3.5 shadow-xs space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span
-                          className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-[#141413]"
-                          style={{ backgroundColor: palette.bg }}
-                        >
-                          {client?.name}
-                        </span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {isTaskUnread(task.id) && (
+                            <span
+                              title="Sin leer"
+                              className="w-2 h-2 rounded-full bg-[#EC4899] shrink-0"
+                            />
+                          )}
+                          <span
+                            className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-[#141413] truncate"
+                            style={{ backgroundColor: client ? palette.bg : "#F2EFE9" }}
+                          >
+                            {client?.name ?? "Interna"}
+                          </span>
+                        </div>
                         <ProgressRing
-                          percent={pct}
+                          percent={task.progress && task.subtasks.length === 0 ? task.progress : pct}
                           size={26}
                           strokeWidth={3}
                           color={palette.accent}
@@ -351,16 +397,36 @@ export function TasksView() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setOpenTaskId((current) => (current === task.id ? "" : task.id))}
-                        className="min-h-10 text-left text-[11px] font-bold text-[#5C5A55] cursor-pointer"
+                        onClick={() => {
+                          const opening = openTaskId !== task.id;
+                          setOpenTaskId(opening ? task.id : "");
+                          if (opening) markTaskRead(task.id);
+                        }}
+                        className="min-h-10 text-left text-[11px] font-bold text-[#5C5A55] cursor-pointer flex items-center justify-between w-full"
                       >
-                        {openTaskId === task.id ? "Ocultar comentarios" : "Comentar"}
+                        <span>{openTaskId === task.id ? "Ocultar detalles" : "Comentar / Ver"}</span>
+                        {(taskReads[task.id]?.length ?? 0) > 0 && (
+                          <span className="inline-flex items-center gap-1 text-[10px] text-[#9A968E] font-semibold">
+                            <Eye className="w-3 h-3" /> {taskReads[task.id].length}
+                          </span>
+                        )}
                       </button>
                       {openTaskId === task.id && (
-                        <TaskThread
-                          taskId={task.id}
-                          highlightComment={requestedTask === task.id ? requestedComment : ""}
-                        />
+                        <div className="space-y-2">
+                          {(taskReads[task.id]?.length ?? 0) > 0 && (
+                            <p className="text-[10px] text-[#9A968E]">
+                              Visto por:{" "}
+                              {taskReads[task.id]
+                                .map((uid) => members.find((m) => m.id === uid)?.name)
+                                .filter(Boolean)
+                                .join(", ")}
+                            </p>
+                          )}
+                          <TaskThread
+                            taskId={task.id}
+                            highlightComment={requestedTask === task.id ? requestedComment : ""}
+                          />
+                        </div>
                       )}
                     </motion.div>
                   );

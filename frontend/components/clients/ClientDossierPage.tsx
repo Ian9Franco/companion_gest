@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
+  CalendarPlus,
   ExternalLink,
   Folder,
   FolderPlus,
@@ -20,6 +21,7 @@ import {
   Trash2,
   TrendingUp,
 } from "lucide-react";
+import { ClientDossierHistoryPanel } from "./ClientDossierHistoryPanel";
 import { useAppStore } from "@/lib/store";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
@@ -53,15 +55,15 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     members,
     updateClientFields,
     updateClientDossier,
+    recordDossierHistory,
     currentUser,
-    clientNotes,
     loadClientNotes,
-    removeClientNote,
     archiveClient,
     restoreClient,
     deleteClient,
     previewClientDelete,
   } = useAppStore();
+  const fieldSnapshotRef = useRef<Record<string, string>>({});
   const client = clients.find((c) => c.id === clientId);
   const router = useRouter();
 
@@ -131,9 +133,8 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
   const [webSummary, setWebSummary] = useState("");
 
   // Inversión mensual + Campañas activas + Historial numérico de cambios
-  const [budgetDraft, setBudgetDraft] = useState(
-    client?.dossier.marketingBudget ?? ""
-  );
+  const [budgetDraft, setBudgetDraft] = useState<string | null>(null);
+  const currentBudgetValue = budgetDraft ?? client?.dossier.marketingBudget ?? "";
   const [campName, setCampName] = useState("");
   const [campChannel, setCampChannel] =
     useState<ClientCampaign["channel"]>("Meta Ads");
@@ -310,9 +311,10 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
   };
 
   const handleSaveMonthlyBudget = () => {
-    const next = budgetDraft.trim();
+    const next = currentBudgetValue.trim();
     const prev = dossier.marketingBudget.trim();
     if (!next || next === prev) return;
+    setBudgetDraft(null);
     const nowStr = new Date().toLocaleString("es-AR", {
       day: "2-digit",
       month: "2-digit",
@@ -614,7 +616,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           { id: "strategy", label: "Brief, Promos & Presupuesto", Icon: Megaphone },
           { id: "ads", label: "Ads & Mailing", Icon: TrendingUp },
           { id: "changelog", label: "Changelog Web", Icon: Globe },
-          { id: "saved_notes", label: "Notas del chat", Icon: MessageCircle },
+          { id: "saved_notes", label: "Notas & Historial (Diff)", Icon: MessageCircle },
           { id: "local_assets", label: "Carpetas, Links & Capturas", Icon: Folder },
         ].map(({ id, label, Icon }) => {
           const active = activeTab === id;
@@ -699,33 +701,10 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
       {/* Contenido amplio */}
       {activeTab === "saved_notes" && (
-        <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-3">
-          <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
-            Notas guardadas desde el chat
-          </h2>
-          {clientNotes.filter((note) => note.clientId === clientId).length === 0 && (
-            <p className="text-xs text-[#5C5A55]">Todavía no hay mensajes guardados en esta ficha.</p>
-          )}
-          {clientNotes
-            .filter((note) => note.clientId === clientId)
-            .map((note) => (
-              <div key={note.id} className="rounded-xl border border-[#E6E2D8] p-3 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-bold text-[#141413]">
-                    {note.authorName} · {new Date(note.originalAt).toLocaleString("es-AR")}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => void removeClientNote(note.id)}
-                    className="text-[10px] font-bold text-[#7C2D12] cursor-pointer"
-                  >
-                    Eliminar
-                  </button>
-                </div>
-                <p className="text-xs text-[#141413] whitespace-pre-wrap">{note.body}</p>
-              </div>
-            ))}
-        </div>
+        <ClientDossierHistoryPanel
+          clientId={client.id}
+          activeSection={activeTab}
+        />
       )}
 
       {activeTab === "contact" && (
@@ -835,12 +814,38 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             </div>
 
             <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-2.5">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
-                Protocolo de Respuestas
-              </h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+                  Protocolo de Respuestas
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const stamp = `${new Date().toISOString().slice(0, 10)} [${currentUser?.name ?? "Equipo"}] `;
+                    updateClientDossier(client.id, {
+                      ...dossier,
+                      responseProtocol: dossier.responseProtocol
+                        ? `${dossier.responseProtocol}\n${stamp}`
+                        : stamp,
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#FAF8F3] border border-[#E6E2D8] px-2 py-1 text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                >
+                  <CalendarPlus className="w-3 h-3" /> Fecha
+                </button>
+              </div>
               <textarea
                 rows={4}
                 value={dossier.responseProtocol}
+                onFocus={() => {
+                  fieldSnapshotRef.current.responseProtocol = dossier.responseProtocol;
+                }}
+                onBlur={() => {
+                  const prev = fieldSnapshotRef.current.responseProtocol ?? "";
+                  if (prev !== dossier.responseProtocol) {
+                    recordDossierHistory(client.id, "Protocolo de Respuestas", prev, dossier.responseProtocol);
+                  }
+                }}
                 onChange={(e) =>
                   updateClientDossier(client.id, {
                     ...dossier,
@@ -857,12 +862,36 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
       {activeTab === "strategy" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-2">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
-              Brief Creativo
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+                Brief Creativo
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  const stamp = `${new Date().toISOString().slice(0, 10)} [${currentUser?.name ?? "Equipo"}] `;
+                  updateClientDossier(client.id, {
+                    ...dossier,
+                    brief: dossier.brief ? `${dossier.brief}\n${stamp}` : stamp,
+                  });
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#FAF8F3] border border-[#E6E2D8] px-2 py-1 text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+              >
+                <CalendarPlus className="w-3 h-3" /> Fecha
+              </button>
+            </div>
             <textarea
               rows={5}
               value={dossier.brief}
+              onFocus={() => {
+                fieldSnapshotRef.current.brief = dossier.brief;
+              }}
+              onBlur={() => {
+                const prev = fieldSnapshotRef.current.brief ?? "";
+                if (prev !== dossier.brief) {
+                  recordDossierHistory(client.id, "Brief Creativo", prev, dossier.brief);
+                }
+              }}
               onChange={(e) =>
                 updateClientDossier(client.id, {
                   ...dossier,
@@ -873,12 +902,43 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             />
           </div>
           <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-2">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
-              Estrategia de Comunicación
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+                Estrategia de Comunicación
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  const stamp = `${new Date().toISOString().slice(0, 10)} [${currentUser?.name ?? "Equipo"}] `;
+                  updateClientDossier(client.id, {
+                    ...dossier,
+                    communicationStrategy: dossier.communicationStrategy
+                      ? `${dossier.communicationStrategy}\n${stamp}`
+                      : stamp,
+                  });
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#FAF8F3] border border-[#E6E2D8] px-2 py-1 text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+              >
+                <CalendarPlus className="w-3 h-3" /> Fecha
+              </button>
+            </div>
             <textarea
               rows={5}
               value={dossier.communicationStrategy}
+              onFocus={() => {
+                fieldSnapshotRef.current.communicationStrategy = dossier.communicationStrategy;
+              }}
+              onBlur={() => {
+                const prev = fieldSnapshotRef.current.communicationStrategy ?? "";
+                if (prev !== dossier.communicationStrategy) {
+                  recordDossierHistory(
+                    client.id,
+                    "Estrategia de Comunicación",
+                    prev,
+                    dossier.communicationStrategy
+                  );
+                }
+              }}
               onChange={(e) =>
                 updateClientDossier(client.id, {
                   ...dossier,
@@ -911,7 +971,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             <div className="flex gap-2">
               <input
                 type="text"
-                value={budgetDraft}
+                value={currentBudgetValue}
                 onChange={(e) => setBudgetDraft(e.target.value)}
                 placeholder="Ej. $450.000 ARS / mes"
                 className="keep-light flex-1 rounded-xl bg-white/90 border border-black/10 px-3 py-2 text-sm font-bold text-[#141413]"
@@ -1372,21 +1432,50 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
       {activeCustomTab && (
         <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="font-editorial text-xl font-bold text-[#141413]">
               {activeCustomTab.title}
             </h2>
-            <button
-              type="button"
-              onClick={() => handleDeleteCustomTab(activeCustomTab.id)}
-              className="inline-flex items-center gap-1 rounded-full bg-[#FAD4C0] px-3 py-1 text-xs font-bold text-[#7C2D12] cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" /> Eliminar solapa
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const stamp = `${new Date().toISOString().slice(0, 10)} [${currentUser?.name ?? "Equipo"}] `;
+                  handleUpdateCustomTabContent(
+                    activeCustomTab.id,
+                    activeCustomTab.content ? `${activeCustomTab.content}\n${stamp}` : stamp
+                  );
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1 text-xs font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+              >
+                <CalendarPlus className="w-3.5 h-3.5" /> Insertar fecha
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteCustomTab(activeCustomTab.id)}
+                className="inline-flex items-center gap-1 rounded-full bg-[#FAD4C0] px-3 py-1 text-xs font-bold text-[#7C2D12] cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Eliminar solapa
+              </button>
+            </div>
           </div>
           <textarea
             rows={10}
             value={activeCustomTab.content}
+            onFocus={() => {
+              fieldSnapshotRef.current[activeCustomTab.id] = activeCustomTab.content;
+            }}
+            onBlur={() => {
+              const prev = fieldSnapshotRef.current[activeCustomTab.id] ?? "";
+              if (prev !== activeCustomTab.content) {
+                recordDossierHistory(
+                  client.id,
+                  `Solapa: ${activeCustomTab.title}`,
+                  prev,
+                  activeCustomTab.content
+                );
+              }
+            }}
             onChange={(e) =>
               handleUpdateCustomTabContent(activeCustomTab.id, e.target.value)
             }

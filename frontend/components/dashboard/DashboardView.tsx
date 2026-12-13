@@ -9,8 +9,20 @@ import { BENTO_CONTAINER_VARIANTS } from "@/lib/motion/presets";
 import { BentoCard } from "@/components/ui/BentoCard";
 import { PillFilter } from "@/components/ui/PillFilter";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import { DashboardAnalytics } from "./DashboardAnalytics";
 import { MasterDetailList } from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
+
+const MONTHS = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
+
+function formatMoM(current: number, previous: number): string {
+  if (previous === 0) return current > 0 ? "+100%" : "0%";
+  const delta = Math.round(((current - previous) / previous) * 100);
+  return delta > 0 ? `+${delta}%` : `${delta}%`;
+}
 
 function getTimeGreeting(): string {
   const hour = new Date().getHours();
@@ -38,6 +50,8 @@ export function DashboardView() {
     searchQuery,
   } = useAppStore();
   const [memberFilter, setMemberFilter] = useState<string | "all">("all");
+  const [statsMonth, setStatsMonth] = useState(11);
+  const [statsYear, setStatsYear] = useState(2026);
 
   const archivedClientIds = useMemo(
     () => new Set(clients.filter((client) => client.archivedAt).map((client) => client.id)),
@@ -78,8 +92,11 @@ export function DashboardView() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      const now = new Date();
       setGreeting(getTimeGreeting());
       setPromptIndex(Math.floor(Math.random() * 4));
+      setStatsMonth(now.getMonth());
+      setStatsYear(now.getFullYear());
     }, 0);
     return () => clearTimeout(timer);
   }, []);
@@ -111,6 +128,29 @@ export function DashboardView() {
     activeClientFilter === "all"
       ? resources.length
       : resources.filter((r) => r.clientId === activeClientFilter).length;
+
+  const monthTasks = useMemo(
+    () =>
+      filteredTasks.filter(
+        (t) => t.planMonth === statsMonth && t.planYear === statsYear
+      ),
+    [filteredTasks, statsMonth, statsYear]
+  );
+  const prevPeriod =
+    statsMonth === 0
+      ? { month: 11, year: statsYear - 1 }
+      : { month: statsMonth - 1, year: statsYear };
+  const prevMonthTasks = useMemo(
+    () =>
+      filteredTasks.filter(
+        (t) => t.planMonth === prevPeriod.month && t.planYear === prevPeriod.year
+      ),
+    [filteredTasks, prevPeriod.month, prevPeriod.year]
+  );
+  const monthDone = monthTasks.filter((t) => t.status === "completada").length;
+  const prevMonthDone = prevMonthTasks.filter((t) => t.status === "completada").length;
+  const tasksDelta = formatMoM(monthTasks.length, prevMonthTasks.length);
+  const doneDelta = formatMoM(monthDone, prevMonthDone);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -239,10 +279,10 @@ export function DashboardView() {
           <BentoCard
             palette="amber"
             motif="cross"
-            title="Tareas visibles"
-            value={filteredTasks.length}
-            subtitle={`${inProgressTasks} en progreso hoy`}
-            badge="+13%"
+            title={`Trabajos (${MONTHS[statsMonth].slice(0, 3)})`}
+            value={monthTasks.length}
+            subtitle={`${inProgressTasks} en progreso · ${filteredTasks.length} visibles`}
+            badge={tasksDelta}
           >
             <div className="flex items-end gap-1.5 h-7 pt-1">
               {[45, 75, 55, 95, 65, 85].map((h, i) => (
@@ -267,10 +307,10 @@ export function DashboardView() {
           <BentoCard
             palette="rose"
             motif="heart"
-            title="Entregas semana"
-            value={`${doneTasks}/${filteredTasks.length || 1}`}
-            subtitle="Completadas"
-            badge="En meta"
+            title={`Entregas (${MONTHS[statsMonth].slice(0, 3)})`}
+            value={`${monthDone}/${monthTasks.length}`}
+            subtitle={`${doneTasks} completadas totales`}
+            badge={doneDelta}
           >
             <svg viewBox="0 0 120 28" className="w-full h-7 overflow-visible">
               <motion.path
@@ -298,18 +338,56 @@ export function DashboardView() {
             palette="sage"
             motif="triangle"
             title="Clientes activos"
-            value={clients.length}
+            value={visibleClients.length}
             subtitle="Dossiers al día"
           />
 
           <BentoCard
             palette="lavender"
             motif="star"
-            title="Recursos & Equipo"
+            title="Recursos & SOPs"
             value={activeResources}
-            subtitle="Links y herramientas"
+            subtitle="Links y guías internas"
           />
         </motion.section>
+
+        {/* Selector de mes + Analítica de producción mensual */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E]">
+              Producción del mes
+            </span>
+            <div className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] px-2 py-1">
+              <select
+                value={statsMonth}
+                onChange={(e) => setStatsMonth(Number(e.target.value))}
+                className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
+              >
+                {MONTHS.map((m, idx) => (
+                  <option key={m} value={idx}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={statsYear}
+                onChange={(e) => setStatsYear(Number(e.target.value))}
+                className="bg-transparent text-xs font-bold font-mono focus:outline-none cursor-pointer"
+              >
+                {[2025, 2026, 2027].map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <DashboardAnalytics
+            monthTasks={monthTasks}
+            monthLabel={MONTHS[statsMonth]}
+            year={statsYear}
+          />
+        </div>
 
         {/* Lista Master-Detail acoplada */}
         <MasterDetailList

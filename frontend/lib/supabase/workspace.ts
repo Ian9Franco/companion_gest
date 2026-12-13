@@ -109,11 +109,24 @@ function asDossier(value: unknown): ClientDossier {
 }
 
 function mapMember(row: Record<string, unknown>): TeamMember {
+  const rawRates =
+    row.commission_rates && typeof row.commission_rates === "object"
+      ? (row.commission_rates as Record<string, unknown>)
+      : null;
   return {
     id: String(row.id),
     name: String(row.display_name || "Usuario"),
     email: String(row.email || ""),
     role: String(row.role || "Colaborador"),
+    appRole: row.app_role === "admin" ? "admin" : "member",
+    isAgent: Boolean(row.is_agent),
+    commissionRates: rawRates
+      ? {
+          pub: Number(rawRates.pub) || 0,
+          dis: Number(rawRates.dis) || 0,
+          vid: Number(rawRates.vid) || 0,
+        }
+      : { pub: 0, dis: 0, vid: 0 },
     icon: (String(row.profile_icon || "sparkles") as ProfileIconId) || "sparkles",
     color: String(row.profile_color || "#D9A7A8"),
     avatarUrl: row.avatar_url ? String(row.avatar_url) : undefined,
@@ -159,6 +172,14 @@ function mapTask(row: Record<string, unknown>): TaskItem {
     platforms: Array.isArray(row.platforms)
       ? (row.platforms as TaskItem["platforms"])
       : [],
+    platformStatuses:
+      row.platform_statuses && typeof row.platform_statuses === "object"
+        ? (row.platform_statuses as TaskItem["platformStatuses"])
+        : {},
+    pubCount: Number(row.pub_count) || 0,
+    disCount: Number(row.dis_count) || 0,
+    vidCount: Number(row.vid_count) || 0,
+    progress: clamp(Number(row.progress) || 0, 0, 100, 0),
     notes: String(row.notes || ""),
     internalNotes: String(row.internal_notes || ""),
     planYear: Number(row.plan_year) || new Date().getFullYear(),
@@ -189,6 +210,10 @@ function mapResource(row: Record<string, unknown>): ResourceItem {
     description: String(row.description || ""),
     kind: (row.kind as ResourceItem["kind"]) || "doc",
     url: String(row.url || ""),
+    entryType: row.entry_type === "sop" ? "sop" : "link",
+    content: String(row.content || ""),
+    categories: Array.isArray(row.categories) ? row.categories.map(String) : [],
+    pinned: Boolean(row.pinned),
     updatedAt: labelFromIso(String(row.updated_at || row.created_at || "")) || "Reciente",
   };
 }
@@ -271,7 +296,7 @@ function taskPayload(flavorId: string, task: TaskItem, actorId?: string) {
   return {
     id: task.id,
     flavor_id: flavorId,
-    client_id: task.clientId,
+    client_id: isUuid(task.clientId) ? task.clientId : null,
     title: task.title,
     description: task.description,
     status: task.status,
@@ -291,6 +316,11 @@ function taskPayload(flavorId: string, task: TaskItem, actorId?: string) {
     has_meeting: Boolean(task.hasMeeting),
     content_type: task.contentType || "Diseño",
     platforms: task.platforms,
+    platform_statuses: task.platformStatuses ?? {},
+    pub_count: Math.max(0, Math.round(Number(task.pubCount) || 0)),
+    dis_count: Math.max(0, Math.round(Number(task.disCount) || 0)),
+    vid_count: Math.max(0, Math.round(Number(task.vidCount) || 0)),
+    progress: clamp(Number(task.progress) || 0, 0, 100, 0),
     notes: task.notes,
     internal_notes: task.internalNotes,
     plan_year: task.planYear,
@@ -615,7 +645,7 @@ export async function reconcileLocalWorkspace(
   }
 
   if (localAudit.length > 0) {
-    const { error } = await supabase.from("audit_log").insert(
+    const { error } = await supabase.from("audit_log").upsert(
       localAudit.slice(0, 80).map((entry) => ({
         id: isUuid(entry.id) ? entry.id : createId(),
         flavor_id: flavorId,
@@ -624,7 +654,8 @@ export async function reconcileLocalWorkspace(
         action: entry.action,
         target: entry.target,
         detail: entry.detail,
-      }))
+      })),
+      { onConflict: "id", ignoreDuplicates: true }
     );
     logError("subir historial local", error);
   }
@@ -636,12 +667,16 @@ export async function saveClient(
   supabase: SupabaseClient,
   flavorId: string,
   client: Client
-): Promise<void> {
-  if (!isUuid(client.id)) return;
+): Promise<string | null> {
+  if (!isUuid(client.id)) return "El cliente no tiene un id válido.";
   const { error } = await supabase
     .from("clients")
     .upsert(clientPayload(flavorId, client), { onConflict: "id" });
-  logError("guardar cliente", error);
+  if (error) {
+    logError("guardar cliente", error);
+    return error.message || "No se pudo guardar el cliente.";
+  }
+  return null;
 }
 
 export async function saveTask(
@@ -649,18 +684,29 @@ export async function saveTask(
   flavorId: string,
   task: TaskItem,
   actorId?: string
-): Promise<void> {
-  if (!isUuid(task.id) || !isUuid(task.clientId)) return;
+): Promise<string | null> {
+  if (!isUuid(task.id)) return "La tarea no tiene un id válido.";
+  if (task.clientId && !isUuid(task.clientId)) {
+    return "La tarea necesita un cliente guardado válido o ir sin cliente.";
+  }
   const { error } = await supabase
     .from("tasks")
     .upsert(taskPayload(flavorId, task, actorId), { onConflict: "id" });
-  logError("guardar tarea", error);
+  if (error) {
+    logError("guardar tarea", error);
+    return error.message || "No se pudo guardar la tarea.";
+  }
+  return null;
 }
 
-export async function removeTask(supabase: SupabaseClient, taskId: string): Promise<void> {
-  if (!isUuid(taskId)) return;
+export async function removeTask(supabase: SupabaseClient, taskId: string): Promise<string | null> {
+  if (!isUuid(taskId)) return null;
   const { error } = await supabase.from("tasks").delete().eq("id", taskId);
-  logError("eliminar tarea", error);
+  if (error) {
+    logError("eliminar tarea", error);
+    return error.message || "No se pudo eliminar la tarea.";
+  }
+  return null;
 }
 
 export async function saveResource(
@@ -668,8 +714,8 @@ export async function saveResource(
   flavorId: string,
   resource: ResourceItem,
   userId: string
-): Promise<void> {
-  if (!isUuid(resource.id)) return;
+): Promise<string | null> {
+  if (!isUuid(resource.id)) return "El recurso no tiene un id válido.";
   const { error } = await supabase.from("resources").upsert(
     {
       id: resource.id,
@@ -679,13 +725,21 @@ export async function saveResource(
       title: resource.title,
       description: resource.description,
       kind: resource.kind,
-      url: resource.url,
+      url: resource.url || "",
+      entry_type: resource.entryType === "sop" ? "sop" : "link",
+      content: resource.content ?? "",
+      categories: resource.categories ?? [],
+      pinned: Boolean(resource.pinned),
       created_by: userId,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "id" }
   );
-  logError("guardar recurso", error);
+  if (error) {
+    logError("guardar recurso", error);
+    return error.message || "No se pudo guardar el recurso.";
+  }
+  return null;
 }
 
 export async function saveMessage(
@@ -746,8 +800,9 @@ export async function fetchClientNotes(
 ): Promise<ClientSavedNote[]> {
   const { data, error } = await supabase
     .from("client_saved_messages")
-    .select("id, client_id, source_channel_id, source_message_id, author_id, author_name, body, original_at, created_at")
+    .select("id, client_id, source_channel_id, source_message_id, author_id, author_name, body, original_at, created_at, section_key, pinned")
     .eq("client_id", clientId)
+    .order("pinned", { ascending: false })
     .order("created_at", { ascending: false });
   if (error) {
     logError("cargar notas", error);
@@ -763,6 +818,8 @@ export async function fetchClientNotes(
     body: String(row.body || ""),
     originalAt: String(row.original_at || ""),
     createdAt: String(row.created_at || ""),
+    sectionKey: row.section_key ? String(row.section_key) : "general",
+    pinned: Boolean(row.pinned),
   }));
 }
 
@@ -778,8 +835,14 @@ export async function insertClientNote(
     body: string;
     originalAt: string;
     savedBy: string;
+    sectionKey?: string;
+    pinned?: boolean;
   }
 ): Promise<boolean> {
+  if (!isUuid(note.clientId) || !isUuid(note.savedBy)) {
+    logError("guardar nota", { message: "Cliente o usuario inválido para guardar la nota." });
+    return false;
+  }
   const { error } = await supabase.from("client_saved_messages").insert({
     flavor_id: flavorId,
     client_id: note.clientId,
@@ -790,6 +853,8 @@ export async function insertClientNote(
     body: note.body,
     original_at: note.originalAt || new Date().toISOString(),
     saved_by: note.savedBy,
+    section_key: note.sectionKey || "general",
+    pinned: Boolean(note.pinned),
   });
   if (error) {
     logError("guardar nota", error);
@@ -860,15 +925,18 @@ export async function saveAudit(
   entry: AuditEntry
 ): Promise<void> {
   if (!isUuid(entry.id)) return;
-  const { error } = await supabase.from("audit_log").insert({
-    id: entry.id,
-    flavor_id: flavorId,
-    actor_name: entry.actorName,
-    section: entry.section,
-    action: entry.action,
-    target: entry.target,
-    detail: entry.detail,
-  });
+  const { error } = await supabase.from("audit_log").upsert(
+    {
+      id: entry.id,
+      flavor_id: flavorId,
+      actor_name: entry.actorName,
+      section: entry.section,
+      action: entry.action,
+      target: entry.target,
+      detail: entry.detail,
+    },
+    { onConflict: "id", ignoreDuplicates: true }
+  );
   logError("guardar historial", error);
 }
 

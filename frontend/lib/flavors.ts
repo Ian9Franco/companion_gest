@@ -16,6 +16,21 @@ export interface FlavorColors {
   dustyRose: string;
 }
 
+export interface FlavorFeatures {
+  /** Módulo de Comisiones y Honorarios — exclusivo para flavor Fanger */
+  commissions: boolean;
+  /** Estado independiente por plataforma en el Planificador (A realizar / Programado / Publicado) */
+  perPlatformStatus: boolean;
+  /** Contadores de producción PUB / DIS / VID por entregable */
+  productionCounters: boolean;
+  /** Chat en tiempo real y mensajes directos */
+  teamChat: boolean;
+  /** Recursos 2.0: artículos SOP internos con comentarios y fijado */
+  internalWikiResources: boolean;
+  /** Tareas internas o personales sin cliente obligatorio */
+  allowInternalTasks: boolean;
+}
+
 export interface AgencyFlavor {
   id: string;
   baseProduct: string;
@@ -26,6 +41,7 @@ export interface AgencyFlavor {
   logoLightBg: string;
   colors: FlavorColors;
   services: string[];
+  features: FlavorFeatures;
 }
 
 export const FLAVORS: Record<string, AgencyFlavor> = {
@@ -54,6 +70,46 @@ export const FLAVORS: Record<string, AgencyFlavor> = {
       "Landing Pages",
       "E-Commerce & Mantenimiento",
     ],
+    features: {
+      commissions: false,
+      perPlatformStatus: true,
+      productionCounters: true,
+      teamChat: true,
+      internalWikiResources: true,
+      allowInternalTasks: true,
+    },
+  },
+  fanger: {
+    id: "fanger",
+    baseProduct: "companion",
+    agencyName: "Fanger Design",
+    tagline: "Marketing Digital, Diseño & Performance",
+    accentGradient: "from-[#0F172A] via-[#1E3A8A] to-[#3B82F6]",
+    logoDarkBg: "/flavors/paloalto/Monograma PA en marfil sobre borgoña.png",
+    logoLightBg: "/flavors/paloalto/Logotipo PA en borgoña sobre marfil.png",
+    colors: {
+      primary: "#0F172A",
+      secondary: "#2563EB",
+      olive: "#10B981",
+      cream: "#F8FAFC",
+      dustyRose: "#93C5FD",
+    },
+    services: [
+      "Gestión de Redes",
+      "Diseño Gráfico",
+      "Videos & Reels",
+      "Meta & Google Ads",
+      "Email Marketing",
+      "Desarrollo Web",
+    ],
+    features: {
+      commissions: true,
+      perPlatformStatus: true,
+      productionCounters: true,
+      teamChat: true,
+      internalWikiResources: true,
+      allowInternalTasks: true,
+    },
   },
   companion: {
     id: "companion",
@@ -76,6 +132,14 @@ export const FLAVORS: Record<string, AgencyFlavor> = {
       "Desarrollo",
       "Contenido",
     ],
+    features: {
+      commissions: false,
+      perPlatformStatus: true,
+      productionCounters: true,
+      teamChat: true,
+      internalWikiResources: true,
+      allowInternalTasks: true,
+    },
   },
 };
 

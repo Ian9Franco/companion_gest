@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { ACTIVE_FLAVOR } from "@/lib/flavors";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import {
   CONTENT_TYPES,
@@ -17,50 +16,94 @@ import {
 const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 
 export function NewItemModal() {
-  const { isNewModalOpen, setNewModalOpen, clients, members, currentUser, addTask } =
-    useAppStore();
+  const {
+    isNewModalOpen,
+    setNewModalOpen,
+    clients,
+    members,
+    currentUser,
+    activeFlavor,
+    addTask,
+  } = useAppStore();
+  const activeClients = clients.filter((c) => !c.archivedAt);
   const [title, setTitle] = useState("");
-  const [clientId, setClientId] = useState(clients[0]?.id ?? "c1");
-  const [category, setCategory] = useState(ACTIVE_FLAVOR.services[0]);
+  const [clientId, setClientId] = useState<string>("__internal__");
+  const [category, setCategory] = useState("");
   const [contentType, setContentType] = useState<ContentType>("Diseño");
   const [status, setStatus] = useState<TaskStatus>("a_planificar");
   const [priority, setPriority] = useState<TaskPriority>("alta");
+  const [progress, setProgress] = useState(0);
   const [assigneeIds, setAssigneeIds] = useState<string[]>(() =>
     currentUser?.id ? [currentUser.id] : []
   );
-  const [dayIndex, setDayIndex] = useState(3);
+  const [dayIndex, setDayIndex] = useState(0);
   const [startTime, setStartTime] = useState("10:00");
   const [endTime, setEndTime] = useState("11:30");
+
+  useEffect(() => {
+    if (!isNewModalOpen) return;
+    const timer = setTimeout(() => {
+      const d = new Date().getDay();
+      setDayIndex(d === 0 ? 6 : d - 1);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [isNewModalOpen]);
+
+  const effectiveClientId =
+    clientId === "__internal__"
+      ? ""
+      : activeClients.some((c) => c.id === clientId)
+        ? clientId
+        : (activeClients[0]?.id ?? "");
+  const effectiveCategory = activeFlavor.services.includes(category)
+    ? category
+    : (activeFlavor.services[0] ?? "Redes");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    if (!activeFlavor.features.allowInternalTasks && !effectiveClientId) return;
+    const now = new Date();
+    const planYear = now.getFullYear();
+    const planMonth = now.getMonth();
+    const planDay = now.getDate();
+    const dueDate = `${planYear}-${String(planMonth + 1).padStart(2, "0")}-${String(planDay).padStart(2, "0")}`;
     const chosen = new Set(assigneeIds);
     if (currentUser?.id) chosen.add(currentUser.id);
+    const defaultDis =
+      contentType === "Flyer" || contentType === "Diseño" || contentType === "Carrusel" ? 1 : 0;
+    const defaultVid = contentType === "Video" ? 1 : 0;
+    const defaultPub = effectiveClientId ? 1 : 0;
     addTask({
-      clientId,
+      clientId: effectiveClientId,
       title: title.trim(),
       description: "",
       status,
       priority,
-      category,
+      category: effectiveCategory,
       contentType,
-      platforms: ["IG"],
+      platforms: effectiveClientId ? ["IG"] : [],
+      platformStatuses: effectiveClientId ? { IG: "pendiente" } : {},
+      pubCount: defaultPub,
+      disCount: defaultDis,
+      vidCount: defaultVid,
+      progress,
       notes: "",
       internalNotes: "",
-      planYear: 2026,
-      planMonth: 11,
-      planDay: 11,
+      planYear,
+      planMonth,
+      planDay,
       dayIndex,
       durationDays: 1,
       startTime,
       endTime,
-      dueDate: "2026-12-11",
+      dueDate,
       assigneeIds: [...chosen],
       tags: [contentType],
       subtasks: [],
     });
     setTitle("");
+    setProgress(0);
     setNewModalOpen(false);
   };
 
@@ -116,11 +159,14 @@ export function NewItemModal() {
                     Cliente
                   </label>
                   <select
-                    value={clientId}
+                    value={effectiveClientId || "__internal__"}
                     onChange={(e) => setClientId(e.target.value)}
                     className="w-full rounded-xl bg-white border border-[#E6E2D8] px-3 py-2 text-sm focus:outline-none focus:border-[#141413]"
                   >
-                    {clients.filter((c) => !c.archivedAt).map((c) => (
+                    {activeFlavor.features.allowInternalTasks && (
+                      <option value="__internal__">Sin cliente (Interna / Personal)</option>
+                    )}
+                    {activeClients.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
@@ -130,14 +176,14 @@ export function NewItemModal() {
 
                 <div>
                   <label className="block text-xs font-semibold text-[#5C5A55] mb-1">
-                    Servicio ({ACTIVE_FLAVOR.agencyName})
+                    Servicio ({activeFlavor.agencyName})
                   </label>
                   <select
-                    value={category}
+                    value={effectiveCategory}
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-full rounded-xl bg-white border border-[#E6E2D8] px-3 py-2 text-sm focus:outline-none focus:border-[#141413]"
                   >
-                    {ACTIVE_FLAVOR.services.map((srv) => (
+                    {activeFlavor.services.map((srv) => (
                       <option key={srv} value={srv}>
                         {srv}
                       </option>
@@ -279,6 +325,22 @@ export function NewItemModal() {
                 </div>
               </div>
 
+              <div>
+                <div className="flex items-center justify-between text-xs font-semibold text-[#5C5A55] mb-1">
+                  <span>Avance inicial</span>
+                  <span className="font-mono tabular-nums">{progress}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={10}
+                  value={progress}
+                  onChange={(e) => setProgress(Number(e.target.value))}
+                  className="w-full accent-[#141413]"
+                />
+              </div>
+
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
@@ -289,7 +351,8 @@ export function NewItemModal() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-full px-5 py-2 text-xs font-semibold bg-[#141413] text-white hover:bg-[#2A2A28] cursor-pointer"
+                  disabled={!activeFlavor.features.allowInternalTasks && !effectiveClientId}
+                  className="rounded-full px-5 py-2 text-xs font-semibold bg-[#141413] text-white hover:bg-[#2A2A28] cursor-pointer disabled:opacity-40"
                 >
                   Guardar y notificar
                 </button>

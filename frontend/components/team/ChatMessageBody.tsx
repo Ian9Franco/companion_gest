@@ -55,15 +55,32 @@ export function ChatMessageBody({
   onToast: (message: string) => void;
 }) {
   const openPath = async (path: string) => {
-    const url = toOpenableUrl(path);
     let opened = false;
-    if (url) {
-      const popup = window.open(url, "_blank", "noopener,noreferrer");
-      opened = Boolean(popup);
+    try {
+      const res = await fetch("/api/open-path", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetPath: path }),
+      });
+      const data = (await res.json()) as { ok?: boolean };
+      opened = Boolean(data.ok);
+    } catch {
+      opened = false;
+    }
+    if (!opened) {
+      const url = toOpenableUrl(path);
+      if (url) {
+        const popup = window.open(url, "_blank", "noopener,noreferrer");
+        opened = Boolean(popup);
+      }
     }
     try {
       await navigator.clipboard.writeText(path);
-      onToast(opened ? "Ruta copiada" : "Ruta copiada. El navegador no abre archivos locales desde https.");
+      onToast(
+        opened
+          ? "Ruta abierta y copiada al portapapeles."
+          : "Ruta copiada. El navegador no abre rutas locales desde https."
+      );
     } catch {
       onToast(
         opened

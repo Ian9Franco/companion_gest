@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronDown,
@@ -39,19 +39,32 @@ const MODES: { id: PlannerMode; label: string }[] = [
  */
 export function PlannerView() {
   const { clients, tasks, searchQuery } = useAppStore();
-  const [selectedClientId, setSelectedClientId] = useState(
-    clients[0]?.id ?? "c1"
-  );
+  const [selectedClientId, setSelectedClientId] = useState<string>("all");
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
   const [month, setMonth] = useState(11);
   const [year, setYear] = useState(2026);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const now = new Date();
+      setMonth(now.getMonth());
+      setYear(now.getFullYear());
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
   const [mode, setMode] = useState<PlannerMode>("agenda");
   const [reportOpen, setReportOpen] = useState(false);
 
   const activeClients = clients.filter((client) => !client.archivedAt);
-  const selectedClient =
-    activeClients.find((c) => c.id === selectedClientId) ?? activeClients[0];
+  const isAllClients = selectedClientId === "all";
+  const selectedClient = isAllClients
+    ? undefined
+    : activeClients.find((c) => c.id === selectedClientId) ?? activeClients[0];
+  const archivedClientIds = useMemo(
+    () => new Set(clients.filter((c) => c.archivedAt).map((c) => c.id)),
+    [clients]
+  );
 
   const matchingClients = useMemo(() => {
     const q = clientSearch.trim().toLowerCase();
@@ -67,7 +80,10 @@ export function PlannerView() {
     const q = searchQuery.trim().toLowerCase();
     return tasks.filter((t) => {
       if (t.status === "finalizada") return false;
-      const matchClient = t.clientId === (selectedClient?.id ?? "c1");
+      if (t.clientId && archivedClientIds.has(t.clientId)) return false;
+      const matchClient = isAllClients
+        ? true
+        : Boolean(selectedClient && t.clientId === selectedClient.id);
       const matchPeriod = t.planMonth === month && t.planYear === year;
       const matchQ =
         !q ||
@@ -75,7 +91,7 @@ export function PlannerView() {
         t.contentType.toLowerCase().includes(q);
       return matchClient && matchPeriod && matchQ;
     });
-  }, [tasks, selectedClient, month, year, searchQuery]);
+  }, [tasks, isAllClients, selectedClient, archivedClientIds, month, year, searchQuery]);
 
   const [selectedId, setSelectedId] = useState(
     clientMonthTasks[0]?.id ?? "t1"
@@ -106,15 +122,25 @@ export function PlannerView() {
     }
   };
 
-  const videoCount = clientMonthTasks.filter(
-    (t) => t.contentType === "Video"
-  ).length;
-  const designCount = clientMonthTasks.filter(
-    (t) =>
-      t.contentType === "Flyer" ||
-      t.contentType === "Diseño" ||
-      t.contentType === "Carrusel"
-  ).length;
+  const pubCount = clientMonthTasks.reduce(
+    (sum, t) => sum + (t.pubCount ?? (t.platforms.length > 0 ? 1 : 0)),
+    0
+  );
+  const designCount = clientMonthTasks.reduce(
+    (sum, t) =>
+      sum +
+      (t.disCount ??
+        (t.contentType === "Flyer" ||
+        t.contentType === "Diseño" ||
+        t.contentType === "Carrusel"
+          ? 1
+          : 0)),
+    0
+  );
+  const videoCount = clientMonthTasks.reduce(
+    (sum, t) => sum + (t.vidCount ?? (t.contentType === "Video" ? 1 : 0)),
+    0
+  );
   const doneCount = clientMonthTasks.filter(
     (t) => t.status === "completada"
   ).length;
@@ -140,12 +166,14 @@ export function PlannerView() {
             >
               <span
                 className="w-3 h-3 rounded-sm shrink-0"
-                style={{ backgroundColor: clientPalette.bg }}
+                style={{ backgroundColor: isAllClients ? "#141413" : clientPalette.bg }}
               />
-              <span>{selectedClient?.name ?? "Elegir cliente"}</span>
-              <span className="text-[10px] font-semibold text-[#9A968E]">
-                ({selectedClient?.industryCategory})
-              </span>
+              <span>{isAllClients ? "Todos los clientes" : (selectedClient?.name ?? "Elegir cliente")}</span>
+              {!isAllClients && selectedClient && (
+                <span className="text-[10px] font-semibold text-[#9A968E]">
+                  ({selectedClient.industryCategory})
+                </span>
+              )}
               <ChevronDown className="w-3.5 h-3.5 text-[#5C5A55]" />
             </button>
 
@@ -170,6 +198,22 @@ export function PlannerView() {
                     />
                   </div>
                   <div className="max-h-56 overflow-y-auto space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedClientId("all");
+                        setClientDropdownOpen(false);
+                        setClientSearch("");
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
+                        isAllClients
+                          ? "bg-[#141413] text-white"
+                          : "hover:bg-[var(--bg-canvas)] text-[#141413]"
+                      }`}
+                    >
+                      <span>Todos los clientes (vista global)</span>
+                      <span className="text-[10px] opacity-65">{activeClients.length}</span>
+                    </button>
                     {matchingClients.map((c) => {
                       const pal = CLIENT_PALETTES[c.palette];
                       const active = c.id === selectedClient?.id;
@@ -263,11 +307,14 @@ export function PlannerView() {
       {/* Contadores + Selector de Vista */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-          <span className="rounded-lg bg-white border border-[#E6E2D8] px-3 py-1.5 tabular-nums">
-            Videos: {videoCount}
+          <span className="rounded-lg bg-[#DBEAFE] text-[#1E3A8A] border border-[#BFDBFE] px-3 py-1.5 tabular-nums">
+            PUB: {pubCount}
           </span>
-          <span className="rounded-lg bg-white border border-[#E6E2D8] px-3 py-1.5 tabular-nums">
-            Diseños/Flyers: {designCount}
+          <span className="rounded-lg bg-[#FCE7F3] text-[#831843] border border-[#FBCFE8] px-3 py-1.5 tabular-nums">
+            DIS: {designCount}
+          </span>
+          <span className="rounded-lg bg-[#FEF3C7] text-[#78350F] border border-[#FDE68A] px-3 py-1.5 tabular-nums">
+            VID: {videoCount}
           </span>
           <span className="rounded-lg bg-white border border-[#E6E2D8] px-3 py-1.5 tabular-nums">
             Completadas: {doneCount}/{clientMonthTasks.length}
@@ -301,8 +348,18 @@ export function PlannerView() {
       </div>
 
       <AnimatePresence mode="wait">
+        {!isAllClients && !selectedClient ? (
+          <div className="rounded-2xl bg-white border border-[#E6E2D8] p-8 text-center space-y-2 shadow-[var(--shadow-card)]">
+            <p className="font-editorial text-lg font-bold text-[#141413]">
+              Todavía no hay clientes activos
+            </p>
+            <p className="text-xs text-[#5C5A55]">
+              Creá un cliente en la sección Clientes o cambiá a «Todos los clientes» para planificar tareas internas.
+            </p>
+          </div>
+        ) : (
         <motion.div
-          key={`${mode}-${selectedClient?.id}-${month}-${year}`}
+          key={`${mode}-${isAllClients ? "all" : selectedClient?.id}-${month}-${year}`}
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -4 }}
@@ -310,7 +367,7 @@ export function PlannerView() {
         >
           {mode === "agenda" && (
             <ClientAgendaPlanner
-              clientId={selectedClient?.id ?? "c1"}
+              clientId={selectedClient?.id ?? ""}
               month={month}
               year={year}
               tasks={clientMonthTasks}
@@ -323,7 +380,7 @@ export function PlannerView() {
               <div className="lg:col-span-8 xl:col-span-9">
                 {mode === "week" && (
                   <WeekGrid
-                    clientId={selectedClient?.id ?? "c1"}
+                    clientId={selectedClient?.id ?? ""}
                     month={month}
                     year={year}
                     tasks={clientMonthTasks}
@@ -336,7 +393,7 @@ export function PlannerView() {
                 )}
                 {mode === "month" && (
                   <MonthGrid
-                    clientId={selectedClient?.id ?? "c1"}
+                    clientId={selectedClient?.id ?? ""}
                     tasks={clientMonthTasks}
                     month={month}
                     year={year}
@@ -363,6 +420,7 @@ export function PlannerView() {
             </div>
           )}
         </motion.div>
+        )}
       </AnimatePresence>
 
       <MonthlyReportModal

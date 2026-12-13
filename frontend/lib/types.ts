@@ -59,11 +59,23 @@ export const CLIENT_PALETTES: Record<PaletteKey, PaletteTokens> = {
   },
 };
 
+export interface CommissionRates {
+  pub: number;
+  dis: number;
+  vid: number;
+}
+
 export interface TeamMember {
   id: string;
   name: string;
   email: string;
   role: string;
+  /** Permiso en la plataforma: 'admin' o 'member' */
+  appRole?: "admin" | "member";
+  /** Marca perfiles automatizados / Agentes IA (ej. HAL) */
+  isAgent?: boolean;
+  /** Tarifas unitarias de comisiones (solo activo en flavor Fanger) */
+  commissionRates?: CommissionRates;
   icon: ProfileIconId;
   color: string;
   /** Imagen de perfil comprimida (WebP 128x128) compartida en Supabase */
@@ -250,6 +262,18 @@ export const TASK_STATUS_META: Record<
 
 export type TaskPriority = "alta" | "media" | "normal";
 
+export const RESOURCE_CATEGORIES = [
+  "Procedimientos",
+  "Soluciones",
+  "IA",
+  "Tips",
+  "Links útiles",
+  "Incidentes frecuentes",
+  "Meta Ads",
+  "Google Ads",
+  "Ecommerce",
+] as const;
+
 export interface ResourceItem {
   id: string;
   clientId?: string;
@@ -258,7 +282,23 @@ export interface ResourceItem {
   description: string;
   kind: "tool" | "doc" | "forum" | "report" | "figma" | "meet" | "drive" | "github";
   url: string;
+  /** 'link' = recurso externo; 'sop' = artículo/guía interna */
+  entryType?: "link" | "sop";
+  /** Contenido largo (markdown/texto) para artículos SOP */
+  content?: string;
+  /** Etiquetas múltiples de categoría */
+  categories?: string[];
+  /** Fijado en la parte superior */
+  pinned?: boolean;
   updatedAt: string;
+}
+
+export interface ResourceComment {
+  id: string;
+  resourceId: string;
+  authorId: string;
+  body: string;
+  createdAt: string;
 }
 
 export type ContentType =
@@ -293,8 +333,35 @@ export const PUBLISH_PLATFORMS: { id: PublishPlatform; label: string }[] = [
   { id: "X", label: "X / Threads" },
 ];
 
+export type PlatformPublishStatus = "pendiente" | "programado" | "publicado";
+
+export const PLATFORM_STATUS_META: Record<
+  PlatformPublishStatus,
+  { label: string; bg: string; fg: string; border: string }
+> = {
+  pendiente: {
+    label: "A realizar",
+    bg: "#FEE2E2",
+    fg: "#991B1B",
+    border: "#EF4444",
+  },
+  programado: {
+    label: "Programado",
+    bg: "#FFEDD5",
+    fg: "#9A3412",
+    border: "#F97316",
+  },
+  publicado: {
+    label: "Publicado",
+    bg: "#DCFCE7",
+    fg: "#166534",
+    border: "#22C55E",
+  },
+};
+
 export interface TaskItem {
   id: string;
+  /** Vacío ("") cuando es tarea interna/personal sin cliente asignado */
   clientId: string;
   title: string;
   description: string;
@@ -306,6 +373,14 @@ export interface TaskItem {
   contentType: ContentType;
   /** Plataformas donde se publica */
   platforms: PublishPlatform[];
+  /** Estado independiente por plataforma (A realizar / Programado / Publicado) */
+  platformStatuses?: Partial<Record<PublishPlatform, PlatformPublishStatus>>;
+  /** Contadores de producción (Publicaciones / Diseños / Videos) */
+  pubCount?: number;
+  disCount?: number;
+  vidCount?: number;
+  /** Porcentaje de avance opcional (0..100) */
+  progress?: number;
   /** Notas visibles para el cliente / informe */
   notes: string;
   /** Notas internas del equipo */
@@ -363,6 +438,32 @@ export interface ClientSavedNote {
   authorName: string;
   body: string;
   originalAt: string;
+  createdAt: string;
+  /** Clave de solapa ("general" | "contact" | "strategy" | "ads" | "changelog" | customTabId) */
+  sectionKey?: string;
+  pinned?: boolean;
+}
+
+export interface ClientDossierHistoryEntry {
+  id: string;
+  clientId: string;
+  sectionLabel: string;
+  authorId?: string;
+  authorName: string;
+  previousText: string;
+  newText: string;
+  createdAt: string;
+}
+
+export interface CommissionExtra {
+  id: string;
+  userId: string;
+  clientId?: string;
+  periodYear: number;
+  periodMonth: number;
+  title: string;
+  amount: number;
+  notes: string;
   createdAt: string;
 }
 

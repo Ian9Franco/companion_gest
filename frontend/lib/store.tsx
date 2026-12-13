@@ -8,6 +8,7 @@ import {
   Client,
   ClientDossier,
   ClientSavedNote,
+  CommissionRates,
   NotificationItem,
   ResourceItem,
   TaskItem,
@@ -56,6 +57,13 @@ import {
   subscribeWorkspace,
   type WorkspaceData,
 } from "./supabase/workspace";
+import {
+  fetchTaskReads,
+  insertClientDossierHistory,
+  markTaskReadRemote,
+  saveOwnCommissionRates,
+  toggleClientNotePinnedRemote,
+} from "./supabase/roadmapSync";
 import { AgencyFlavor, getFlavorById } from "./flavors";
 
 function mergeServerMessages(prev: TeamMessage[], server: TeamMessage[]): TeamMessage[] {
@@ -115,6 +123,9 @@ interface AppState {
   pendingMutations: number;
   isNewModalOpen: boolean;
   pushPermission: NotificationPermission | "unsupported";
+  syncError: string | null;
+  /** Mapa taskId -> userIds que ya leyeron la tarea */
+  taskReads: Record<string, string[]>;
 }
 
 interface AppContextValue extends AppState {
@@ -165,7 +176,13 @@ interface AppContextValue extends AppState {
   ) => Promise<{ chats: number; messages: number; tasks: number; notes: number; resources: number } | null>;
   updateClientFields: (clientId: string, patch: Partial<Client>) => void;
   updateClientDossier: (clientId: string, dossier: ClientDossier) => void;
+  recordDossierHistory: (clientId: string, sectionLabel: string, previousText: string, newText: string) => void;
+  addDirectClientNote: (clientId: string, body: string, sectionKey?: string, pinned?: boolean) => Promise<boolean>;
+  toggleClientNotePinned: (noteId: string, pinned: boolean) => Promise<void>;
   addResource: (resource: Omit<ResourceItem, "id" | "updatedAt">) => void;
+  updateResource: (resourceId: string, patch: Partial<ResourceItem>) => void;
+  markTaskRead: (taskId: string) => void;
+  updateOwnCommissionRates: (rates: CommissionRates) => Promise<string | null>;
   sendMessage: (
     channelId: string,
     content: string,
@@ -189,6 +206,7 @@ interface AppContextValue extends AppState {
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   requestPushPermission: () => Promise<string | null>;
+  clearSyncError: () => void;
   syncNow: () => void;
 }
 
@@ -285,10 +303,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [pendingMutations, setPendingMutations] = useState(0);
   const [isNewModalOpen, setNewModalOpen] = useState(false);
   const [pushPermission, setPushPermission] = useState<NotificationPermission | "unsupported">("default");
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [taskReads, setTaskReads] = useState<Record<string, string[]>>({});
   const [hydrated, setHydrated] = useState(false);
   const remoteAuthoritative = useRef(false);
-  const skipRemotePushRef = useRef(false);
   const flavorIdRef = useRef(ENV_CONFIG.activeFlavor);
+  const clientSaveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const taskSaveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const clientAuditTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const teamRealtimeRef = useRef<TeamRealtime | null>(null);
   const openChannelRef = useRef("general");
   const backfillRef = useRef<(channelId: string) => Promise<void>>(async () => {});
@@ -380,7 +402,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const applyRemote = (snap: WorkspaceData) => {
       if (cancelled) return;
       remoteAuthoritative.current = true;
-      skipRemotePushRef.current = true;
       flavorIdRef.current = snap.flavorId;
       if (snap.members.length > 0) setMembers(snap.members);
       if (snap.clients) {
@@ -398,50 +419,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (snap.notifications) setNotifications(snap.notifications);
       if (snap.auditLog) setAuditLog(snap.auditLog);
       if (snap.chatChannels) setChatChannels(snap.chatChannels);
-    };
-
-    const mergeList = <T extends { id: string }>(current: T[], incoming: unknown): T[] => {
-      if (!Array.isArray(incoming)) return current;
-      const index = new Map(current.map((item, i) => [item.id, i]));
-      const next = current.slice();
-      for (const item of incoming as T[]) {
-        if (!item || typeof item !== "object" || !("id" in item)) continue;
-        const at = index.get(item.id);
-        if (at === undefined) {
-          index.set(item.id, next.length);
-          next.push(item);
-        } else {
-          next[at] = item;
-        }
-      }
-      return next;
-    };
-
-    const applySnapshot = (row: Record<string, unknown>) => {
-      skipRemotePushRef.current = true;
-      remoteAuthoritative.current = true;
-      if (Array.isArray(row.clients)) {
-        const kept = row.clients.filter(
-          (client: Client) => client && !deletedClientIds.current.has(client.id)
-        );
-        setClients((prev) => mergeList(prev, kept));
-      }
-      if (Array.isArray(row.tasks)) {
-        const kept = row.tasks.filter(
-          (task: TaskItem) => task && !deletedClientIds.current.has(task.clientId)
-        );
-        setTasks((prev) => mergeList(prev, kept));
-      }
-      if (Array.isArray(row.resources)) {
-        const kept = row.resources.filter(
-          (resource: ResourceItem) => !resource?.clientId || !deletedClientIds.current.has(resource.clientId)
-        );
-        setResources((prev) => mergeList(prev, kept));
-      }
-      if (Array.isArray(row.messages)) setMessages((prev) => mergeList(prev, row.messages));
-      if (Array.isArray(row.audit_log)) {
-        setAuditLog((prev) => mergeList(prev, row.audit_log).slice(0, 120));
-      }
     };
 
     const readLocalSeed = (): {
@@ -571,26 +548,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
         const reloaded = await loadWorkspace(supabase, snap.flavorId);
         if (reloaded) snap = reloaded;
-      } else if (mode === "full" && !blob && !snapError && !(localHasWork && serverIsEmpty(snap))) {
-        const { error: seedError } = await supabase.from("workspace_snapshots").upsert({
-          flavor_id: snap.flavorId,
-          clients: snap.clients ?? [],
-          tasks: snap.tasks ?? [],
-          resources: snap.resources ?? [],
-          messages: snap.messages ?? [],
-          audit_log: snap.auditLog ?? [],
-          updated_at: new Date().toISOString(),
-        });
-        if (seedError) console.warn("[Supabase workspace_snapshots]", seedError.message);
       }
 
-      if (localHasWork && serverIsEmpty(snap)) {
-        remoteAuthoritative.current = true;
-        flavorIdRef.current = snap.flavorId;
-        if (snap.members.length > 0) setMembers(snap.members);
-      } else {
-        applyRemote(snap);
-      }
+      applyRemote(snap);
+      void fetchTaskReads(supabase).then((reads) => {
+        if (!cancelled) setTaskReads(reads);
+      });
       initialDone = true;
 
       if (subscribed) return;
@@ -649,26 +612,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setAuditLog((prev) => applyRow(prev, event, entry, id, true).slice(0, 120));
           },
         });
-        const snapshotChannel = supabase
-          .channel(`workspace_snapshots_${snap.flavorId}`)
+        const readsChannel = supabase
+          .channel(`db:${snap.flavorId}:task_reads`)
           .on(
             "postgres_changes",
             {
               event: "*",
               schema: "public",
-              table: "workspace_snapshots",
+              table: "task_reads",
               filter: `flavor_id=eq.${snap.flavorId}`,
             },
-            (payload) => {
-              const next = payload.new as Record<string, unknown> | undefined;
-              if (!next) return;
-              applySnapshot(next);
+            () => {
+              void fetchTaskReads(supabase).then((reads) => {
+                if (!cancelled) setTaskReads(reads);
+              });
             }
           )
           .subscribe();
         unsubscribeRealtime = () => {
           stopRows();
-          supabase.removeChannel(snapshotChannel);
+          void supabase.removeChannel(readsChannel);
         };
       }
     };
@@ -699,36 +662,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [useMocks]);
-
-  useEffect(() => {
-    if (!hydrated || useMocks || !currentUserId || !remoteAuthoritative.current) return;
-    if (skipRemotePushRef.current) {
-      skipRemotePushRef.current = false;
-      return;
-    }
-    const supabase = getSupabaseClient();
-    if (!supabase) return;
-    const activeFlavorKey = flavorIdRef.current || selectedFlavorId || ENV_CONFIG.activeFlavor;
-    const timer = setTimeout(() => {
-      void supabase
-        .from("workspace_snapshots")
-        .upsert({
-          flavor_id: activeFlavorKey,
-          clients,
-          tasks,
-          resources,
-          messages: messages.filter(
-            (message) => message.sendState !== "failed" && message.sendState !== "sending"
-          ),
-          audit_log: auditLog,
-          updated_at: new Date().toISOString(),
-        })
-        .then(({ error }) => {
-          if (error) console.warn("[Supabase workspace_snapshots]", error.message);
-        });
-    }, 450);
-    return () => clearTimeout(timer);
-  }, [clients, tasks, resources, messages, auditLog, currentUserId, hydrated, selectedFlavorId, useMocks]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -829,9 +762,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const flavorKey = () =>
+    (remoteAuthoritative.current && flavorIdRef.current ? flavorIdRef.current : null) ??
     (typeof window !== "undefined" ? localStorage.getItem(FLAVOR_STORAGE_KEY) : null) ??
     selectedFlavorId ??
     ENV_CONFIG.activeFlavor;
+
+  const clearSyncError = () => setSyncError(null);
+
+  const reportSaveError = (label: string, error: string | null) => {
+    if (error) {
+      setSyncError(`Error al ${label}: ${error}`);
+    } else {
+      setSyncError((prev) => (prev?.startsWith(`Error al ${label}:`) ? null : prev));
+    }
+  };
 
   const remote = () => {
     const supabase = getSupabaseClient();
@@ -901,19 +845,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
-    // Asegurar que exista su fila en public.profiles
-    const meta = data.user.user_metadata ?? {};
-    await supabase.from("profiles").upsert({
-      id: data.user.id,
-      flavor_id: ENV_CONFIG.activeFlavor,
-      display_name: meta.display_name || email.split("@")[0],
-      email: data.user.email || email.trim(),
-      role: meta.role || "Colaborador",
-      profile_icon: meta.profile_icon || "sparkles",
-      profile_color: meta.profile_color || "#F6C8E4",
-      anydesk_id: meta.anydesk_id || "",
-      status: "online",
-    });
+    // Asegurar que exista su fila en public.profiles sin pisar edición previa ni flavor_id inmutable
+    await ensureOwnProfile(
+      supabase,
+      data.user,
+      selectedFlavorId ?? ENV_CONFIG.activeFlavor
+    );
 
     setCurrentUserId(data.user.id);
     return { ok: true };
@@ -1160,9 +1097,56 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const publishTask = (task: TaskItem) => {
+  const publishTask = (task: TaskItem, debounceMs = 0) => {
     const supabase = remote();
-    if (supabase) void saveTask(supabase, flavorKey(), task, currentUserId ?? undefined);
+    if (!supabase) return;
+    const existing = taskSaveTimers.current.get(task.id);
+    if (existing) clearTimeout(existing);
+    const run = () => {
+      taskSaveTimers.current.delete(task.id);
+      void saveTask(supabase, flavorKey(), task, currentUserId ?? undefined).then((err) =>
+        reportSaveError("guardar tarea", err)
+      );
+    };
+    if (debounceMs > 0) {
+      taskSaveTimers.current.set(task.id, setTimeout(run, debounceMs));
+    } else {
+      run();
+    }
+  };
+
+  const publishClient = (client: Client, debounceMs = 0) => {
+    const supabase = remote();
+    if (!supabase) return;
+    const existing = clientSaveTimers.current.get(client.id);
+    if (existing) clearTimeout(existing);
+    const ensuredMemberIds = Array.from(
+      new Set([...(client.memberIds ?? []), ...(currentUserId ? [currentUserId] : [])])
+    );
+    const payload: Client = { ...client, memberIds: ensuredMemberIds };
+    const run = () => {
+      clientSaveTimers.current.delete(client.id);
+      void saveClient(supabase, flavorKey(), payload).then((err) =>
+        reportSaveError("guardar cliente", err)
+      );
+    };
+    if (debounceMs > 0) {
+      clientSaveTimers.current.set(client.id, setTimeout(run, debounceMs));
+    } else {
+      run();
+    }
+  };
+
+  const scheduleClientAudit = (clientId: string, action: string, target: string, detail: string) => {
+    const existing = clientAuditTimers.current.get(clientId);
+    if (existing) clearTimeout(existing);
+    clientAuditTimers.current.set(
+      clientId,
+      setTimeout(() => {
+        clientAuditTimers.current.delete(clientId);
+        pushAudit("clients", action, target, detail);
+      }, 1500)
+    );
   };
 
   const toggleSubtask = (taskId: string, subtaskId: string) => {
@@ -1259,7 +1243,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!target) return;
     const next = { ...target, ...patch };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
-    publishTask(next);
+    const isTextEdit =
+      "title" in patch || "notes" in patch || "internalNotes" in patch || "description" in patch;
+    publishTask(next, isTextEdit ? 350 : 0);
   };
 
   const duplicateTask = (taskId: string) => {
@@ -1332,8 +1318,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
     const created: Client = { ...client, memberIds, archivedAt: null, id: createId() };
     setClients((prev) => [...prev, created]);
-    const supabase = remote();
-    if (supabase) void saveClient(supabase, flavorKey(), created);
+    publishClient(created, 0);
     pushAudit("clients", "creó cliente", client.name, `Rubro: ${client.industry}`);
   };
 
@@ -1397,9 +1382,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!target) return;
     const next = { ...target, ...patch };
     setClients((prev) => prev.map((c) => (c.id === clientId ? next : c)));
-    const supabase = remote();
-    if (supabase) void saveClient(supabase, flavorKey(), next);
-    pushAudit("clients", "actualizó", target.name, Object.keys(patch).join(", "));
+    const debounce = "websiteUrl" in patch || "description" in patch || "name" in patch ? 350 : 0;
+    publishClient(next, debounce);
+    if (debounce > 0) {
+      scheduleClientAudit(clientId, "actualizó", target.name, Object.keys(patch).join(", "));
+    } else {
+      pushAudit("clients", "actualizó", target.name, Object.keys(patch).join(", "));
+    }
   };
 
   const updateClientDossier = (clientId: string, dossier: ClientDossier) => {
@@ -1408,9 +1397,98 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!target) return;
     const next = { ...target, dossier };
     setClients((prev) => prev.map((c) => (c.id === clientId ? next : c)));
+    publishClient(next, 350);
+    scheduleClientAudit(clientId, "actualizó dossier", target.name, "Cambios en ficha 360°");
+  };
+
+  const updateResource = (resourceId: string, patch: Partial<ResourceItem>) => {
+    recordMutation();
+    const target = resources.find((r) => r.id === resourceId);
+    if (!target) return;
+    const next: ResourceItem = { ...target, ...patch, updatedAt: "Justo ahora" };
+    setResources((prev) => prev.map((r) => (r.id === resourceId ? next : r)));
     const supabase = remote();
-    if (supabase) void saveClient(supabase, flavorKey(), next);
-    pushAudit("clients", "actualizó dossier", target.name, "Cambios en ficha 360°");
+    if (supabase && currentUserId) {
+      void saveResource(supabase, flavorKey(), next, currentUserId).then((err) =>
+        reportSaveError("actualizar recurso", err)
+      );
+    }
+    pushAudit("resources", "actualizó recurso", next.title, next.entryType === "sop" ? "SOP" : next.kind);
+  };
+
+  const markTaskRead = (taskId: string) => {
+    if (!currentUserId) return;
+    setTaskReads((prev) => {
+      const existing = prev[taskId] ?? [];
+      if (existing.includes(currentUserId)) return prev;
+      return { ...prev, [taskId]: [...existing, currentUserId] };
+    });
+    const supabase = remote();
+    if (supabase) {
+      void markTaskReadRemote(supabase, flavorKey(), taskId, currentUserId);
+    }
+  };
+
+  const recordDossierHistory = (
+    clientId: string,
+    sectionLabel: string,
+    previousText: string,
+    newText: string
+  ) => {
+    const supabase = remote();
+    if (!supabase) return;
+    void insertClientDossierHistory(supabase, flavorKey(), {
+      clientId,
+      sectionLabel,
+      authorId: currentUserId ?? undefined,
+      authorName: currentUser?.name ?? "Equipo",
+      previousText,
+      newText,
+    });
+  };
+
+  const addDirectClientNote = async (
+    clientId: string,
+    body: string,
+    sectionKey = "general",
+    pinned = false
+  ) => {
+    const clean = body.trim();
+    if (!clean) return false;
+    const supabase = remote();
+    if (!supabase || !currentUserId) return false;
+    const ok = await insertClientNote(supabase, flavorKey(), {
+      clientId,
+      sourceChannelId: "dossier",
+      authorId: currentUserId,
+      authorName: currentUser?.name ?? "Equipo",
+      body: clean,
+      originalAt: new Date().toISOString(),
+      savedBy: currentUserId,
+      sectionKey,
+      pinned,
+    });
+    if (ok) await loadClientNotes(clientId);
+    return ok;
+  };
+
+  const toggleClientNotePinned = async (noteId: string, pinned: boolean) => {
+    setClientNotes((prev) =>
+      prev.map((n) => (n.id === noteId ? { ...n, pinned } : n))
+    );
+    const supabase = remote();
+    if (!supabase) return;
+    await toggleClientNotePinnedRemote(supabase, noteId, pinned);
+  };
+
+  const updateOwnCommissionRates = async (rates: CommissionRates) => {
+    if (!currentUserId) return "Sin sesión activa.";
+    setMembers((prev) =>
+      prev.map((m) => (m.id === currentUserId ? { ...m, commissionRates: rates } : m))
+    );
+    const supabase = remote();
+    if (!supabase) return null;
+    return saveOwnCommissionRates(supabase, currentUserId, rates);
   };
 
   const addResource = (resource: Omit<ResourceItem, "id" | "updatedAt">) => {
@@ -1423,7 +1501,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setResources((prev) => [created, ...prev]);
     const supabase = remote();
     if (supabase && currentUserId) {
-      void saveResource(supabase, flavorKey(), created, currentUserId);
+      void saveResource(supabase, flavorKey(), created, currentUserId).then((err) =>
+        reportSaveError("guardar recurso", err)
+      );
     }
     pushAudit("resources", "agregó recurso", resource.title, resource.kind);
   };
@@ -1892,6 +1972,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         pendingMutations,
         isNewModalOpen,
         pushPermission,
+        syncError,
+        taskReads,
         selectFlavor,
         clearFlavor,
         loginAs,
@@ -1925,7 +2007,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         previewClientDelete,
         updateClientFields,
         updateClientDossier,
+        recordDossierHistory,
+        addDirectClientNote,
+        toggleClientNotePinned,
         addResource,
+        updateResource,
+        markTaskRead,
+        updateOwnCommissionRates,
         sendMessage,
         chatChannels,
         openDirectMessage,
@@ -1945,6 +2033,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         markNotificationRead,
         markAllNotificationsRead,
         requestPushPermission,
+        clearSyncError,
         syncNow,
       }}
     >

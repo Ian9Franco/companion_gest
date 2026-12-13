@@ -21,11 +21,21 @@ export function NotificationCenter() {
     requestPushPermission,
   } = useAppStore();
   const [open, setOpen] = useState(false);
+  const [notifTab, setNotifTab] = useState<"all" | "mentions">("all");
 
   const myNotifs = notifications.filter(
     (n) => !currentUserId || n.recipientId === currentUserId
   );
+  const mentionNotifs = myNotifs.filter(
+    (n) =>
+      n.kind === "team_message" ||
+      n.body.includes("@") ||
+      n.title.toLowerCase().includes("mencion") ||
+      n.title.toLowerCase().includes("comentó")
+  );
+  const visibleNotifs = notifTab === "mentions" ? mentionNotifs : myNotifs;
   const unread = myNotifs.filter((n) => !n.read).length;
+  const unreadMentions = mentionNotifs.filter((n) => !n.read).length;
   const hint = typeof window !== "undefined" ? iosPushHint() : "";
   const [hasSubscription, setHasSubscription] = useState(false);
   const [pushError, setPushError] = useState("");
@@ -101,6 +111,31 @@ export function NotificationCenter() {
               )}
             </div>
 
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-1">
+              <button
+                type="button"
+                onClick={() => setNotifTab("all")}
+                className={`rounded-lg py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
+                  notifTab === "all"
+                    ? "bg-[#141413] text-white"
+                    : "text-[#5C5A55] hover:text-[#141413]"
+                }`}
+              >
+                Todas ({unread})
+              </button>
+              <button
+                type="button"
+                onClick={() => setNotifTab("mentions")}
+                className={`rounded-lg py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
+                  notifTab === "mentions"
+                    ? "bg-[#141413] text-white"
+                    : "text-[#5C5A55] hover:text-[#141413]"
+                }`}
+              >
+                @ Menciones ({unreadMentions})
+              </button>
+            </div>
+
             {pushPermission === "granted" && hasSubscription && (
               <p className="rounded-2xl bg-[#DCFCE7] px-3 py-2.5 text-xs font-semibold text-[#14532D]">
                 Avisos del sistema activos en este dispositivo.
@@ -141,12 +176,14 @@ export function NotificationCenter() {
             )}
 
             <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-              {myNotifs.length === 0 ? (
+              {visibleNotifs.length === 0 ? (
                 <p className="text-xs text-[#9A968E] py-4 text-center">
-                  No tienes notificaciones nuevas.
+                  {notifTab === "mentions"
+                    ? "No tenés menciones ni comentarios recientes."
+                    : "No tienes notificaciones nuevas."}
                 </p>
               ) : (
-                myNotifs.map((n) => (
+                visibleNotifs.map((n) => (
                   <Link
                     key={n.id}
                     href={n.href}

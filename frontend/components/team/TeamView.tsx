@@ -491,8 +491,13 @@ export function TeamView() {
                       <div className="flex items-center gap-2.5 min-w-0">
                         <ProfileAvatar icon={m.icon} color={m.color} avatarUrl={m.avatarUrl} size="sm" />
                         <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#141413] truncate">
-                            {m.name}
+                          <p className="text-xs font-bold text-[#141413] truncate inline-flex items-center gap-1.5">
+                            <span>{m.name}</span>
+                            {m.isAgent && (
+                              <span className="rounded bg-[#E5DEFF] text-[#4C1D95] px-1.5 py-0.2 text-[9px] font-extrabold uppercase">
+                                IA
+                              </span>
+                            )}
                           </p>
                           <p className="text-[10px] text-[#5C5A55] truncate">
                             {m.email}
@@ -706,7 +711,16 @@ export function TeamView() {
                             className="flex flex-wrap items-center gap-1.5"
                             onSubmit={async (event) => {
                               event.preventDefault();
-                              const ok = await saveMessageToClient(msg.id, noteClientId);
+                              const activeList = clients.filter((client) => !client.archivedAt);
+                              const targetClientId = activeList.some((c) => c.id === noteClientId)
+                                ? noteClientId
+                                : (activeList[0]?.id ?? "");
+                              if (!targetClientId) {
+                                setToast("Primero creá un cliente activo para guardar esta nota.");
+                                setSavingNoteFor(null);
+                                return;
+                              }
+                              const ok = await saveMessageToClient(msg.id, targetClientId);
                               setSavingNoteFor(null);
                               setToast(ok ? "Guardado en la ficha del cliente" : "No se pudo guardar en la ficha");
                             }}
@@ -716,13 +730,20 @@ export function TeamView() {
                               onChange={(event) => setNoteClientId(event.target.value)}
                               className="rounded-lg border border-[#E6E2D8] bg-white px-2 py-1 text-[11px]"
                             >
+                              {clients.filter((client) => !client.archivedAt).length === 0 && (
+                                <option value="">Sin clientes activos</option>
+                              )}
                               {clients.filter((client) => !client.archivedAt).map((client) => (
                                 <option key={client.id} value={client.id}>
                                   {client.name}
                                 </option>
                               ))}
                             </select>
-                            <button type="submit" className="rounded-lg bg-[#141413] text-white px-2 py-1 text-[10px] font-bold cursor-pointer">
+                            <button
+                              type="submit"
+                              disabled={clients.filter((client) => !client.archivedAt).length === 0}
+                              className="rounded-lg bg-[#141413] text-white px-2 py-1 text-[10px] font-bold cursor-pointer disabled:opacity-40"
+                            >
                               Guardar
                             </button>
                           </form>
@@ -730,9 +751,10 @@ export function TeamView() {
                           <button
                             type="button"
                             onClick={() => {
+                              const activeList = clients.filter((client) => !client.archivedAt);
                               const linked =
                                 activeChannel?.clientId ||
-                                (clients.some((client) => client.id === channelId) ? channelId : clients[0]?.id) ||
+                                (activeList.some((client) => client.id === channelId) ? channelId : activeList[0]?.id) ||
                                 "";
                               setNoteClientId(linked);
                               setSavingNoteFor(msg.id);

@@ -4,8 +4,11 @@ import React, { useState } from "react";
 import { Copy, GripVertical, Plus, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
+  CLIENT_PALETTES,
   CONTENT_TYPES,
   ContentType,
+  PLATFORM_STATUS_META,
+  PlatformPublishStatus,
   PUBLISH_PLATFORMS,
   PublishPlatform,
   TASK_STATUS_META,
@@ -40,8 +43,10 @@ export function ClientAgendaPlanner({
   onSelectTask,
 }: ClientAgendaPlannerProps) {
   const {
+    clients,
     members,
     currentUser,
+    activeFlavor,
     updateTaskFields,
     updateTaskStatus,
     duplicateTask,
@@ -71,12 +76,26 @@ export function ClientAgendaPlanner({
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
-  const togglePlatform = (task: TaskItem, platform: PublishPlatform) => {
-    const exists = task.platforms.includes(platform);
-    const next = exists
-      ? task.platforms.filter((p) => p !== platform)
-      : [...task.platforms, platform];
-    updateTaskFields(task.id, { platforms: next });
+  const cyclePlatformStatus = (task: TaskItem, platform: PublishPlatform) => {
+    const map = { ...(task.platformStatuses ?? {}) };
+    const current: PlatformPublishStatus | undefined =
+      map[platform] ?? (task.platforms.includes(platform) ? "pendiente" : undefined);
+
+    if (!current) {
+      map[platform] = "pendiente";
+    } else if (current === "pendiente") {
+      map[platform] = "programado";
+    } else if (current === "programado") {
+      map[platform] = "publicado";
+    } else {
+      delete map[platform];
+    }
+
+    const nextPlatforms = (Object.keys(map) as PublishPlatform[]).filter((k) => Boolean(map[k]));
+    updateTaskFields(task.id, {
+      platforms: nextPlatforms,
+      platformStatuses: map,
+    });
   };
 
   const handleQuickAddOnDay = (day: number) => {
@@ -88,9 +107,14 @@ export function ClientAgendaPlanner({
       description: "",
       status: "borrador",
       priority: "media",
-      category: "Gestión de Redes",
+      category: activeFlavor.services[0] ?? "Gestión de Redes",
       contentType: "Flyer",
       platforms: ["IG"],
+      platformStatuses: { IG: "pendiente" },
+      pubCount: 1,
+      disCount: 1,
+      vidCount: 0,
+      progress: 0,
       notes: "",
       internalNotes: "",
       planYear: year,
@@ -101,7 +125,7 @@ export function ClientAgendaPlanner({
       startTime: "10:00",
       endTime: "11:00",
       dueDate: `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
-      assigneeIds: [currentUser?.id ?? "m1"],
+      assigneeIds: currentUser?.id ? [currentUser.id] : [],
       tags: [],
       localPaths: [],
       subtasks: [],
@@ -135,9 +159,20 @@ export function ClientAgendaPlanner({
             </button>
           ))}
         </div>
-        <span className="text-[11px] text-[#9A968E] font-medium">
-          Arrastra cualquier fila para moverla de día
-        </span>
+        <div className="flex flex-wrap items-center gap-3 text-[10px] font-bold text-[#5C5A55]">
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#EF4444]" /> A realizar
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#F97316]" /> Programado
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#22C55E]" /> Publicado
+          </span>
+          <span className="text-[#9A968E] font-medium">
+            · Clic en cada red para rotar estado
+          </span>
+        </div>
       </div>
 
       {/* Lista compacta de días */}
@@ -236,31 +271,63 @@ export function ClientAgendaPlanner({
                           <GripVertical className="w-3.5 h-3.5" />
                         </span>
 
+                        {!clientId && (
+                          <span
+                            className="rounded-md px-1.5 py-0.5 text-[10px] font-bold shrink-0"
+                            style={{
+                              backgroundColor: task.clientId
+                                ? CLIENT_PALETTES[
+                                    clients.find((c) => c.id === task.clientId)?.palette ?? "amber"
+                                  ].bg
+                                : "#F2EFE9",
+                              color: "#141413",
+                            }}
+                          >
+                            {clients.find((c) => c.id === task.clientId)?.name ?? "Interna"}
+                          </span>
+                        )}
+
                         <input
                           type="text"
                           value={task.title}
                           onChange={(e) =>
                             updateTaskFields(task.id, { title: e.target.value })
                           }
-                          className="min-w-[160px] flex-1 bg-transparent text-xs font-bold text-[#141413] focus:outline-none focus:bg-white rounded px-1.5 py-0.5"
+                          className="min-w-[150px] flex-1 bg-transparent text-xs font-bold text-[#141413] focus:outline-none focus:bg-white rounded px-1.5 py-0.5"
                         />
 
                         <div className="flex flex-wrap gap-0.5">
                           {PUBLISH_PLATFORMS.map((pl) => {
-                            const active = task.platforms.includes(pl.id);
+                            const st: PlatformPublishStatus | undefined =
+                              task.platformStatuses?.[pl.id] ??
+                              (task.platforms.includes(pl.id) ? "pendiente" : undefined);
+                            const meta = st ? PLATFORM_STATUS_META[st] : null;
                             return (
                               <button
                                 key={pl.id}
                                 type="button"
-                                title={pl.label}
+                                title={
+                                  meta
+                                    ? `${pl.label}: ${meta.label} (clic para cambiar)`
+                                    : `${pl.label}: Inactivo (clic para activar)`
+                                }
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  togglePlatform(task, pl.id);
+                                  cyclePlatformStatus(task, pl.id);
                                 }}
-                                className={`rounded px-1 py-0.5 text-[9.5px] font-bold cursor-pointer ${
-                                  active
-                                    ? "bg-[#141413] text-white"
-                                    : "bg-white/80 text-[#9A968E] hover:text-[#141413]"
+                                style={
+                                  meta
+                                    ? {
+                                        backgroundColor: meta.bg,
+                                        color: meta.fg,
+                                        borderColor: meta.border,
+                                      }
+                                    : undefined
+                                }
+                                className={`rounded px-1.5 py-0.5 text-[9.5px] font-extrabold border cursor-pointer transition-colors ${
+                                  meta
+                                    ? ""
+                                    : "bg-white/80 text-[#9A968E] border-transparent hover:text-[#141413]"
                                 }`}
                               >
                                 {pl.id}
@@ -268,6 +335,41 @@ export function ClientAgendaPlanner({
                             );
                           })}
                         </div>
+
+                        {activeFlavor.features.productionCounters && (
+                          <div
+                            className="inline-flex items-center gap-1"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {(
+                              [
+                                { key: "pubCount", label: "P", title: "Publicaciones" },
+                                { key: "disCount", label: "D", title: "Diseños" },
+                                { key: "vidCount", label: "V", title: "Videos" },
+                              ] as const
+                            ).map(({ key, label, title }) => (
+                              <label
+                                key={key}
+                                title={title}
+                                className="inline-flex items-center gap-0.5 rounded-md bg-white border border-[#E6E2D8] px-1 py-0.5 text-[9.5px] font-bold text-[#5C5A55]"
+                              >
+                                <span>{label}</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={99}
+                                  value={task[key] ?? 0}
+                                  onChange={(e) =>
+                                    updateTaskFields(task.id, {
+                                      [key]: Math.max(0, Number(e.target.value) || 0),
+                                    })
+                                  }
+                                  className="w-6 bg-transparent text-center font-mono text-[10px] font-extrabold text-[#141413] focus:outline-none"
+                                />
+                              </label>
+                            ))}
+                          </div>
+                        )}
 
                         <select
                           value={task.contentType}
