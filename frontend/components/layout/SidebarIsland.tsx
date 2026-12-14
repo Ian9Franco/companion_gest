@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   CalendarDays,
@@ -38,7 +38,6 @@ const NAV_ITEMS = [
  */
 export function SidebarIsland() {
   const pathname = usePathname();
-  const router = useRouter();
   const [expanded, setExpanded] = useState(true);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const {
@@ -99,23 +98,6 @@ export function SidebarIsland() {
   const navItems = activeFlavor.features.commissions
     ? [...NAV_ITEMS, { href: "/commissions", label: "Comisiones", Icon: Coins }]
     : NAV_ITEMS;
-
-  // Prefetch proactivo de todas las secciones y la última ficha 360° para navegación instantánea
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      navItems.forEach((item) => {
-        router.prefetch(item.href);
-      });
-      if (selectedFlavorId) {
-        const activeClientId = readLastViews(selectedFlavorId).clients?.activeClientId;
-        if (activeClientId) {
-          router.prefetch(`/clients/${activeClientId}`);
-        }
-      }
-    }, 250);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router, selectedFlavorId, activeFlavor.features.commissions]);
 
   // La colorimetría por flavor y horario vive en `styles/tokens.css`
   // ([data-flavor="palo-alto" | "fanger"][data-theme="morning" | "afternoon" | "night"])
@@ -192,7 +174,6 @@ export function SidebarIsland() {
                 <Link
                   key={href}
                   href={resolveNavHref(href)}
-                  prefetch
                   onClick={() => handleNavClick(href)}
                   className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13.5px] font-medium transition-colors ${
                     active
@@ -373,7 +354,6 @@ export function SidebarIsland() {
             <Link
               key={href}
               href={resolveNavHref(href)}
-              prefetch
               onClick={() => handleNavClick(href)}
               aria-label={label}
               title={label}
