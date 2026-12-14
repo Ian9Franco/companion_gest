@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { Plus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { TASK_STATUS_META, TaskItem } from "@/lib/types";
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import type { SimpleDate } from "./PlannerView";
 
 interface MonthGridProps {
@@ -14,6 +15,7 @@ interface MonthGridProps {
   year: number;
   today: SimpleDate | null;
   selectedDay: number | null;
+  selectedId: string;
   onSelect: (id: string) => void;
   onSelectDay: (day: number) => void;
 }
@@ -32,6 +34,7 @@ export function MonthGrid({
   year,
   today,
   selectedDay,
+  selectedId,
   onSelect,
   onSelectDay,
 }: MonthGridProps) {
@@ -172,16 +175,19 @@ export function MonthGrid({
                 {dayTasks.slice(0, 2).map((task) => {
                   const isInternalNote = task.tags?.includes("nota_interna");
                   const statusMeta = TASK_STATUS_META[task.status];
+                  const isSelected = task.id === selectedId;
                   return (
                     <button
                       key={task.id}
                       type="button"
+                      data-open={isSelected}
                       draggable
                       onDragStart={() => setDragId(task.id)}
                       onDragEnd={() => {
                         setDragId(null);
                         setOverDay(null);
                       }}
+                      onPointerMove={isSelected ? trackButtonEdge : undefined}
                       onClick={(e) => {
                         e.stopPropagation();
                         onSelect(task.id);
@@ -191,9 +197,9 @@ export function MonthGrid({
                           ? { backgroundColor: "#FEF3C7", color: "#78350F" }
                           : { backgroundColor: statusMeta.bg, color: statusMeta.fg }
                       }
-                      className={`keep-light w-full text-left truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold cursor-grab active:cursor-grabbing hover:opacity-85 ${
-                        isInternalNote ? "border-l-2 border-[#D97706]" : ""
-                      }`}
+                      className={`keep-light relative w-full text-left truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold cursor-grab active:cursor-grabbing hover:opacity-85 task-detail-card ${
+                        isSelected ? "ui-edge-light ring-1 ring-[var(--ui-control-border)]" : ""
+                      } ${isInternalNote ? "border-l-2 border-[#D97706]" : ""}`}
                     >
                       {isInternalNote ? `Nota · ${task.title}` : `${task.contentType} · ${task.title}`}
                     </button>

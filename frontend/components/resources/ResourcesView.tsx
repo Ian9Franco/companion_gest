@@ -16,6 +16,7 @@ import {
 import { ResourceChip } from "@/components/ui/ResourceChip";
 import { ResourceDetailDrawer } from "./ResourceDetailDrawer";
 import { RevealStack } from "@/components/motion/RevealStack";
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 
 const FOLDERS: {
   id: ResourceItem["kind"] | "all";
@@ -508,14 +509,19 @@ export function ResourcesView() {
             ? CLIENT_PALETTES[client.palette]
             : CLIENT_PALETTES.lavender;
           const ytId = extractYouTubeId(res.url);
+          const isSelected = selectedResourceId === res.id;
 
           return (
             <motion.div
               key={res.id}
+              data-open={isSelected}
               initial={{ opacity: 0.75 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.2 }}
-              className="rounded-2xl ui-panel ui-card-interaction p-4 flex flex-col justify-between min-w-0"
+              onPointerMove={isSelected ? trackButtonEdge : undefined}
+              className={`rounded-2xl ui-panel ui-card-interaction task-detail-card p-4 flex flex-col justify-between min-w-0 ${
+                isSelected ? "ui-edge-light" : ""
+              }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -573,7 +579,7 @@ export function ResourcesView() {
                     )}
                   </div>
                   <span
-                    className="rounded-lg px-2.5 py-0.5 text-[10px] font-bold text-[#141413]"
+                    className="keep-light rounded-lg px-2.5 py-0.5 text-[10px] font-bold text-[#141413]"
                     style={{
                       backgroundColor: client ? palette.bg : "#F2EFE9",
                     }}

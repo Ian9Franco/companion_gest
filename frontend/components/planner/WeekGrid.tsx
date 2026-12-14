@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Copy, Plus, Trash2, Video } from "lucide-rea
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import type { SimpleDate } from "./PlannerView";
 
@@ -323,6 +324,7 @@ export function WeekGrid({
                   return (
                     <motion.div
                       key={task.id}
+                      data-open={isSelected}
                       draggable
                       onDragStart={() => setDragId(task.id)}
                       onDragEnd={() => {
@@ -330,11 +332,14 @@ export function WeekGrid({
                         setOverCol(null);
                       }}
                       onClick={() => onSelect(task.id)}
-                      whileHover={{ y: -2 }}
+                      onPointerMove={isSelected ? trackButtonEdge : undefined}
+                      whileHover={isSelected ? undefined : { y: -2 }}
                       transition={MOTION_SPRINGS.snappy}
-                      className={`pastel-surface group w-full text-left rounded-xl p-3 border transition-shadow cursor-grab active:cursor-grabbing ${
+                      className={`pastel-surface group relative w-full text-left rounded-xl p-3 border transition-shadow cursor-grab active:cursor-grabbing task-detail-card ${
+                        isSelected ? "ui-edge-light shadow-md" : ""
+                      } ${
                         isSelected
-                          ? "ring-2 ring-[#141413] border-transparent shadow-md"
+                          ? "border-transparent"
                           : task.status === "borrador"
                           ? "border-dashed border-[#0EA5E9]"
                           : "border-black/5 hover:shadow-sm"

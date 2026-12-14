@@ -375,7 +375,7 @@ export const TaskCard = React.memo(function TaskCard({
             <span title="Sin leer" className="w-2 h-2 rounded-full bg-[#EC4899] shrink-0" />
           )}
           <span
-            className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-[#141413] truncate"
+            className="keep-light rounded-full px-2.5 py-0.5 text-[10px] font-bold text-[#141413] truncate"
             style={{ backgroundColor: client ? palette.bg : "#F2EFE9" }}
           >
             {client?.name ?? "Interna"}

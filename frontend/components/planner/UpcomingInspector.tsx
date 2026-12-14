@@ -2,7 +2,7 @@
 
 import { fetchNativeTool } from "@/lib/nativeFetch";
 import React, { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, FolderOpen, Plus, StickyNote, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
@@ -15,7 +15,8 @@ import {
   TaskItem,
   TaskStatus,
 } from "@/lib/types";
-import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { EXPAND_PANEL_VARIANTS, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 
 /**
@@ -68,14 +69,17 @@ export function UpcomingInspector({
   const projectPct =
     totalSubtasks > 0 ? Math.round((doneSubtasks / totalSubtasks) * 100) : 0;
 
-  if (pickerDay != null && onSelectFromDay) {
-    return (
+  const pickerView =
+    pickerDay != null && onSelectFromDay ? (
       <motion.aside
         key={`picker-day-${pickerDay}`}
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
-        className="space-y-4"
+        data-open
+        variants={EXPAND_PANEL_VARIANTS}
+        initial="hidden"
+        animate="visible"
+        exit="exit"
+        onPointerMove={trackButtonEdge}
+        className="relative space-y-4 ui-panel task-detail-card ui-edge-light"
       >
         <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3">
           <div className="flex items-center justify-between">
@@ -122,17 +126,29 @@ export function UpcomingInspector({
           )}
         </div>
       </motion.aside>
-    );
+    ) : null;
+
+  const emptyView = !task ? (
+    <motion.aside
+      key="inspector-empty"
+      variants={EXPAND_PANEL_VARIANTS}
+      initial="hidden"
+      animate="visible"
+      exit="exit"
+      className="rounded-2xl ui-panel border border-[#E6E2D8] p-5 text-center shadow-[var(--shadow-card)]"
+    >
+      <p className="text-xs font-semibold text-[#9A968E]">
+        Selecciona o crea una pieza en el calendario para configurarla aquí.
+      </p>
+    </motion.aside>
+  ) : null;
+
+  if (pickerView) {
+    return <AnimatePresence mode="wait">{pickerView}</AnimatePresence>;
   }
 
   if (!task) {
-    return (
-      <aside className="rounded-2xl bg-white border border-[#E6E2D8] p-5 text-center shadow-[var(--shadow-card)]">
-        <p className="text-xs font-semibold text-[#9A968E]">
-          Selecciona o crea una pieza en el calendario para configurarla aquí.
-        </p>
-      </aside>
-    );
+    return <AnimatePresence mode="wait">{emptyView}</AnimatePresence>;
   }
 
   const client = clients.find((c) => c.id === task.clientId);
@@ -202,13 +218,17 @@ export function UpcomingInspector({
   };
 
   return (
-    <motion.aside
-      key={`inspector-${task.id}`}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
-      className="space-y-4"
-    >
+    <AnimatePresence mode="wait">
+      <motion.aside
+        key={`inspector-${task.id}`}
+        data-open
+        variants={EXPAND_PANEL_VARIANTS}
+        initial="hidden"
+        animate="visible"
+        exit="exit"
+        onPointerMove={trackButtonEdge}
+        className="relative space-y-4 ui-panel task-detail-card ui-edge-light"
+      >
       <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <span
@@ -570,6 +590,7 @@ export function UpcomingInspector({
           />
         </div>
       </div>
-    </motion.aside>
+      </motion.aside>
+    </AnimatePresence>
   );
 }

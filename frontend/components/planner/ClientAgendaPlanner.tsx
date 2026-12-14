@@ -17,6 +17,7 @@ import {
   TaskStatus,
 } from "@/lib/types";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import type { SimpleDate } from "./PlannerView";
 
 interface ClientAgendaPlannerProps {
@@ -26,6 +27,7 @@ interface ClientAgendaPlannerProps {
   today: SimpleDate | null;
   focusTodayTick: number;
   tasks: TaskItem[];
+  selectedId: string;
   onSelectTask: (id: string) => void;
 }
 
@@ -46,6 +48,7 @@ export function ClientAgendaPlanner({
   today,
   focusTodayTick,
   tasks,
+  selectedId,
   onSelectTask,
 }: ClientAgendaPlannerProps) {
   const {
@@ -341,10 +344,13 @@ export function ClientAgendaPlanner({
                     const isDraft = task.status === "borrador";
                     const isInternalNote = task.tags?.includes("nota_interna");
 
+                    const isSelected = task.id === selectedId;
+
                     if (isInternalNote) {
                       return (
                         <div
                           key={task.id}
+                          data-open={isSelected}
                           draggable
                           onDragStart={() => setDraggedId(task.id)}
                           onDragEnd={() => {
@@ -352,7 +358,10 @@ export function ClientAgendaPlanner({
                             setOverDay(null);
                           }}
                           onClick={() => onSelectTask(task.id)}
-                          className="rounded-xl px-2.5 py-2 flex flex-wrap items-center gap-2 border border-[#D97706]/35 border-l-[3px] border-l-[#D97706] bg-[var(--bg-canvas)] max-w-full transition-colors hover:border-[#D97706]/65"
+                          onPointerMove={isSelected ? trackButtonEdge : undefined}
+                          className={`relative rounded-xl px-2.5 py-2 flex flex-wrap items-center gap-2 border border-[#D97706]/35 border-l-[3px] border-l-[#D97706] bg-[var(--bg-canvas)] max-w-full transition-colors hover:border-[#D97706]/65 task-detail-card ${
+                            isSelected ? "ui-edge-light" : ""
+                          }`}
                         >
                           <span className="cursor-grab active:cursor-grabbing text-[var(--text-muted)] hover:text-[var(--text-primary)]">
                             <GripVertical className="w-3.5 h-3.5" />
@@ -462,6 +471,7 @@ export function ClientAgendaPlanner({
                     return (
                       <div
                         key={task.id}
+                        data-open={isSelected}
                         draggable
                         onDragStart={() => setDraggedId(task.id)}
                         onDragEnd={() => {
@@ -469,12 +479,15 @@ export function ClientAgendaPlanner({
                           setOverDay(null);
                         }}
                         onClick={() => onSelectTask(task.id)}
+                        onPointerMove={isSelected ? trackButtonEdge : undefined}
                         title={
                           allCountsZero
                             ? "Atención: Publicaciones, Diseños y Videos están todos en 0"
                             : undefined
                         }
-                        className={`rounded-xl px-2.5 py-2 sm:py-1.5 flex flex-wrap items-center gap-2 border max-w-full transition-colors ${
+                        className={`relative rounded-xl px-2.5 py-2 sm:py-1.5 flex flex-wrap items-center gap-2 border max-w-full transition-colors task-detail-card ${
+                          isSelected ? "ui-edge-light" : ""
+                        } ${
                           allCountsZero
                             ? isDraft
                               ? "border-dashed border-[#EF4444]/65 bg-[#EF4444]/10"

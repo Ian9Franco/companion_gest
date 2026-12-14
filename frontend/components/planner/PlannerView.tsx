@@ -640,15 +640,25 @@ export function PlannerView() {
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           >
             {mode === "agenda" && (
-              <ClientAgendaPlanner
-                clientId={selectedClient?.id ?? ""}
-                month={month}
-                year={year}
-                today={today}
-                focusTodayTick={focusTodayTick}
-                tasks={clientMonthTasks}
-                onSelectTask={setSelectedId}
-              />
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div className={selectedTask ? "lg:col-span-8 xl:col-span-9" : "lg:col-span-12"}>
+                  <ClientAgendaPlanner
+                    clientId={selectedClient?.id ?? ""}
+                    month={month}
+                    year={year}
+                    today={today}
+                    focusTodayTick={focusTodayTick}
+                    tasks={clientMonthTasks}
+                    selectedId={selectedId}
+                    onSelectTask={setSelectedId}
+                  />
+                </div>
+                {selectedTask && (
+                  <div className="lg:col-span-4 xl:col-span-3">
+                    <UpcomingInspector task={selectedTask} />
+                  </div>
+                )}
+              </div>
             )}
 
             {mode !== "agenda" && (
@@ -677,6 +687,7 @@ export function PlannerView() {
                       year={year}
                       today={today}
                       selectedDay={pickerDay}
+                      selectedId={selectedId}
                       onSelect={(id) => {
                         setPickerDay(null);
                         setSelectedId(id);

@@ -4,7 +4,8 @@ import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CalendarPlus, ExternalLink, Pin, Send, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { DRAWER_PANEL_VARIANTS } from "@/lib/motion/presets";
+import { DRAWER_PANEL_VARIANTS, EXPAND_PANEL_VARIANTS } from "@/lib/motion/presets";
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import { ResourceComment, ResourceItem } from "@/lib/types";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
@@ -158,12 +159,14 @@ export function ResourceDetailDrawer({
         >
           <motion.div
             key={`resource-drawer-${resource.id}`}
+            data-open
             variants={DRAWER_PANEL_VARIANTS}
             initial="hidden"
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl h-full bg-[#FAF8F3] border-l border-[#E6E2D8] p-5 overflow-y-auto space-y-5 shadow-2xl"
+            onPointerMove={trackButtonEdge}
+            className="relative w-full max-w-2xl h-full bg-[#FAF8F3] border-l border-[#E6E2D8] p-5 overflow-y-auto space-y-5 shadow-2xl task-detail-card ui-edge-light"
           >
         <div className="flex items-start justify-between gap-3 border-b border-[#E6E2D8] pb-3">
           <div className="min-w-0">
@@ -268,8 +271,17 @@ export function ResourceDetailDrawer({
           </a>
         )}
 
+        <AnimatePresence mode="wait">
         {editing ? (
-          <form onSubmit={handleSaveEdit} className="space-y-3 rounded-2xl bg-white border border-[#E6E2D8] p-4">
+          <motion.form
+            key={`resource-edit-${resource.id}`}
+            variants={EXPAND_PANEL_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            onSubmit={handleSaveEdit}
+            className="space-y-3 rounded-2xl bg-white border border-[#E6E2D8] p-4"
+          >
             <input
               type="text"
               required
@@ -331,9 +343,16 @@ export function ResourceDetailDrawer({
                 Guardar cambios
               </button>
             </div>
-          </form>
+          </motion.form>
         ) : (
-          <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-2">
+          <motion.div
+            key={`resource-read-${resource.id}`}
+            variants={EXPAND_PANEL_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-2"
+          >
             {resource.description && (
               <p className="text-xs font-semibold text-[#5C5A55]">
                 {resource.description}
@@ -345,8 +364,9 @@ export function ResourceDetailDrawer({
               </div>
             )}
             {toast && <p className="text-[11px] font-semibold text-[#14532D]">{toast}</p>}
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
 
         {/* Conversación */}
         <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3">
