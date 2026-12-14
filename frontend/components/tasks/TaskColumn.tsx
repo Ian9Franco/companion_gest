@@ -15,6 +15,7 @@ import {
 } from "@/lib/types";
 import { EXPAND_PANEL_VARIANTS, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
+import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
@@ -420,7 +421,10 @@ export const TaskCard = React.memo(function TaskCard({
       )}
 
       <div className="pt-2 border-t border-[#E6E2D8] flex items-center justify-between gap-2">
-        <AvatarStack members={taskMembers} max={3} size="xs" />
+        <div className="flex items-center gap-1.5 min-w-0">
+          <AvatarStack members={taskMembers} max={3} size="xs" />
+          <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} size="compact" />
+        </div>
         <select
           value={task.status}
           aria-label={`Estado de ${task.title}`}
