@@ -519,7 +519,7 @@ export function ResourcesView() {
               animate={{ opacity: 1 }}
               transition={{ duration: 0.2 }}
               onPointerMove={isSelected ? trackButtonEdge : undefined}
-              className={`rounded-2xl ui-panel ui-card-interaction task-detail-card p-4 flex flex-col justify-between min-w-0 ${
+              className={`rounded-2xl [--task-detail-radius:1rem] ui-panel ui-card-interaction task-detail-card p-4 flex flex-col justify-between min-w-0 ${
                 isSelected ? "ui-edge-light" : ""
               }`}
             >

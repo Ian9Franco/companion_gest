@@ -78,10 +78,13 @@ export function UpcomingInspector({
         initial="hidden"
         animate="visible"
         exit="exit"
-        onPointerMove={trackButtonEdge}
-        className="relative space-y-4 ui-panel task-detail-card ui-edge-light"
+        className="space-y-4"
       >
-        <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3">
+        <div
+          data-open
+          onPointerMove={trackButtonEdge}
+          className="relative overflow-hidden rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3 task-detail-card ui-edge-light [--task-detail-radius:1rem]"
+        >
           <div className="flex items-center justify-between">
             <h3 className="font-editorial text-base font-bold">
               Tareas del día {String(pickerDay).padStart(2, "0")}
@@ -226,10 +229,13 @@ export function UpcomingInspector({
         initial="hidden"
         animate="visible"
         exit="exit"
-        onPointerMove={trackButtonEdge}
-        className="relative space-y-4 ui-panel task-detail-card ui-edge-light"
+        className="relative space-y-4"
       >
-      <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3.5">
+      <div
+        data-open
+        onPointerMove={trackButtonEdge}
+        className="relative overflow-hidden rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3.5 task-detail-card ui-edge-light [--task-detail-radius:1rem]"
+      >
         <div className="flex items-center justify-between gap-2">
           <span
             className="keep-light rounded-lg px-2.5 py-0.5 text-[11px] font-bold text-[#141413]"

@@ -335,7 +335,7 @@ export function WeekGrid({
                       onPointerMove={isSelected ? trackButtonEdge : undefined}
                       whileHover={isSelected ? undefined : { y: -2 }}
                       transition={MOTION_SPRINGS.snappy}
-                      className={`pastel-surface group relative w-full text-left rounded-xl p-3 border transition-shadow cursor-grab active:cursor-grabbing task-detail-card ${
+                      className={`pastel-surface group relative w-full text-left rounded-xl [--task-detail-radius:0.75rem] p-3 border transition-shadow cursor-grab active:cursor-grabbing task-detail-card ${
                         isSelected ? "ui-edge-light shadow-md" : ""
                       } ${
                         isSelected

@@ -166,7 +166,7 @@ export function ResourceDetailDrawer({
             exit="exit"
             onClick={(e) => e.stopPropagation()}
             onPointerMove={trackButtonEdge}
-            className="relative w-full max-w-2xl h-full bg-[#FAF8F3] border-l border-[#E6E2D8] p-5 overflow-y-auto space-y-5 shadow-2xl task-detail-card ui-edge-light"
+            className="relative w-full max-w-2xl h-full overflow-y-auto overflow-x-hidden rounded-l-2xl bg-[#FAF8F3] border-l border-[#E6E2D8] p-5 space-y-5 shadow-2xl task-detail-card ui-edge-light [--task-detail-radius:1rem]"
           >
         <div className="flex items-start justify-between gap-3 border-b border-[#E6E2D8] pb-3">
           <div className="min-w-0">
