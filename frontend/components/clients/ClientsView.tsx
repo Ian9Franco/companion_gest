@@ -13,8 +13,6 @@ import {
 } from "@/lib/types";
 import {
   EXPAND_PANEL_VARIANTS,
-  LIST_CONTAINER_VARIANTS,
-  LIST_ITEM_VARIANTS,
   MOTION_SPRINGS,
 } from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
@@ -451,13 +449,7 @@ export function ClientsView() {
         )}
       </AnimatePresence>
 
-      <motion.div
-        key={`${listMode}-${selectedCategory}`}
-        variants={LIST_CONTAINER_VARIANTS}
-        initial="hidden"
-        animate="visible"
-        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 p-3 -m-3"
-      >
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 p-3 -m-3">
         {filteredClients.map((client, index) => {
           const palette = CLIENT_PALETTES[client.palette];
           const clientTasks = tasks.filter((t) => t.clientId === client.id);
@@ -476,7 +468,9 @@ export function ClientsView() {
           return (
             <motion.article
               key={client.id}
-              variants={LIST_ITEM_VARIANTS}
+              initial={{ opacity: 0, y: 10, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={MOTION_SPRINGS.snappy}
               whileHover={{
                 boxShadow: "0 14px 28px -18px rgba(20,20,19,0.45)",
                 transition: MOTION_SPRINGS.snappy,
@@ -602,7 +596,7 @@ export function ClientsView() {
             </motion.article>
           );
         })}
-      </motion.div>
+      </div>
     </RevealStack>
   );
 }

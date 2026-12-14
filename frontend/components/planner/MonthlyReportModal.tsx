@@ -154,6 +154,8 @@ export function MonthlyReportModal({
     return allMonthTasks
       .filter((t) => {
         if (t.status === "descartada") return false;
+        // Las notas internas (instructivos/fixes) nunca se incluyen en el PDF del cliente
+        if (t.tags?.includes("nota_interna")) return false;
         if (activeClient) return t.clientId === activeClient.id;
         return true;
       })

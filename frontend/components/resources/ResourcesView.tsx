@@ -33,7 +33,6 @@ export function ResourcesView() {
   const {
     resources,
     clients,
-    activeClientFilter,
     searchQuery,
     addResource,
     updateResource,
@@ -94,8 +93,6 @@ export function ResourcesView() {
     return resources
       .filter((r) => {
         if (r.clientId && archivedIds.has(r.clientId)) return false;
-        const matchClient =
-          activeClientFilter === "all" || r.clientId === activeClientFilter;
         const matchKind = kindFilter === "all" || r.kind === kindFilter;
         const rType = r.entryType ?? "link";
         const matchEntry = entryFilter === "all" || rType === entryFilter;
@@ -107,10 +104,10 @@ export function ResourcesView() {
           r.title.toLowerCase().includes(q) ||
           r.description.toLowerCase().includes(q) ||
           (r.content ?? "").toLowerCase().includes(q);
-        return matchClient && matchKind && matchEntry && matchCat && matchQ;
+        return matchKind && matchEntry && matchCat && matchQ;
       })
       .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
-  }, [resources, clients, activeClientFilter, kindFilter, entryFilter, catFilter, searchQuery]);
+  }, [resources, clients, kindFilter, entryFilter, catFilter, searchQuery]);
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -495,13 +492,7 @@ export function ResourcesView() {
         )}
       </AnimatePresence>
 
-      <motion.div
-        key={`${kindFilter}-${entryFilter}-${catFilter}`}
-        variants={LIST_CONTAINER_VARIANTS}
-        initial="hidden"
-        animate="visible"
-        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 p-3 -m-3"
-      >
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 p-3 -m-3">
         {filtered.map((res) => {
           const client = res.clientId
             ? clients.find((c) => c.id === res.clientId)
@@ -514,7 +505,9 @@ export function ResourcesView() {
           return (
             <motion.div
               key={res.id}
-              variants={LIST_ITEM_VARIANTS}
+              initial={{ opacity: 0, y: 10, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={MOTION_SPRINGS.snappy}
               whileHover={{
                 boxShadow: "0 12px 24px -16px rgba(20,20,19,0.42)",
                 transition: MOTION_SPRINGS.snappy,
@@ -677,7 +670,7 @@ export function ResourcesView() {
             </motion.div>
           );
         })}
-      </motion.div>
+      </div>
 
       <ResourceDetailDrawer
         resource={selectedResource}

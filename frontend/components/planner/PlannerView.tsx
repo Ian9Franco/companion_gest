@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarCheck2,
@@ -49,6 +50,12 @@ const MODES: { id: PlannerMode; label: string }[] = [
  */
 export function PlannerView() {
   const { clients, tasks, searchQuery, touchRecentClient, selectedFlavorId, hydrated } = useAppStore();
+  const searchParams = useSearchParams();
+  const qpClient = searchParams.get("client");
+  const qpTask = searchParams.get("task");
+  const qpYear = searchParams.get("year");
+  const qpMonth = searchParams.get("month");
+  const qpDay = searchParams.get("day");
   const [selectedClientId, setSelectedClientId] = useState("");
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
@@ -84,6 +91,31 @@ export function PlannerView() {
       day: now.getDate(),
     };
     setToday(realToday);
+
+    // Si venimos con deep-link desde Dashboard (?client=...&year=...&month=...&day=...&task=...)
+    if (qpTask) {
+      const parsedYear = qpYear !== null ? Number(qpYear) : NaN;
+      const parsedMonth = qpMonth !== null ? Number(qpMonth) : NaN;
+      const parsedDay = qpDay !== null ? Number(qpDay) : NaN;
+      const targetYear = Number.isFinite(parsedYear) ? parsedYear : realToday.year;
+      const targetMonth =
+        Number.isFinite(parsedMonth) && parsedMonth >= 0 && parsedMonth <= 11
+          ? parsedMonth
+          : realToday.month;
+      const targetDay =
+        Number.isFinite(parsedDay) && parsedDay >= 1 && parsedDay <= 31
+          ? parsedDay
+          : realToday.day;
+      setSelectedClientId(qpClient || "all");
+      setYear(targetYear);
+      setMonth(targetMonth);
+      setWeekAnchor({ year: targetYear, month: targetMonth, day: targetDay });
+      setMode("month");
+      setPickerDay(null);
+      setSelectedId(qpTask);
+      return;
+    }
+
     const cached = saved.planner;
     const modeOk = cached?.mode === "agenda" || cached?.mode === "week" || cached?.mode === "month";
     if (

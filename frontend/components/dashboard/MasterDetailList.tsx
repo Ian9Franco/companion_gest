@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight, Check, Lock, MessageSquare, UserPlus } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Check, Lock, MessageSquare, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -313,7 +313,7 @@ export function MasterDetailList({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() =>
@@ -333,6 +333,18 @@ export function MasterDetailList({
                       {selectedTask.status === "completada" ? "Completada" : "Dar por terminada"}
                     </span>
                   </button>
+                  <Link
+                    href={`/planner?client=${encodeURIComponent(
+                      selectedTask.clientId || "all"
+                    )}&year=${selectedTask.planYear}&month=${selectedTask.planMonth}&day=${selectedTask.planDay}&task=${encodeURIComponent(
+                      selectedTask.id
+                    )}`}
+                    title="Abrir y editar esta tarea en el Planificador"
+                    className="keep-light inline-flex items-center gap-1 rounded-full bg-white/90 hover:bg-white border border-black/10 text-[#141413] px-3 py-1.5 text-[11px] font-bold transition-colors"
+                  >
+                    <CalendarDays className="w-3 h-3" />
+                    <span>Planificador</span>
+                  </Link>
                   <Link
                     href="/team"
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-3 py-1.5 text-[11px] font-semibold hover:bg-[#2A2A28] transition-colors"

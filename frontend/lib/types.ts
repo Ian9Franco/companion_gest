@@ -164,9 +164,26 @@ export interface BudgetChangeEntry {
   changedAt: string;
 }
 
+export interface ClientWebsiteLink {
+  id: string;
+  label: string;
+  url: string;
+}
+
+export interface ClientPlatformLink {
+  id: string;
+  platform: string;
+  label?: string;
+  url: string;
+}
+
 export interface ClientDossier {
   contacts: ClientContact[];
   locations: string[];
+  /** Sitios web adicionales además del sitio principal */
+  websites?: ClientWebsiteLink[];
+  /** Perfiles de redes sociales y plataformas (IG, FB, LinkedIn, Brevo, Tokko, etc.) */
+  socialLinks?: ClientPlatformLink[];
   responseProtocol: string;
   brief: string;
   communicationStrategy: string;

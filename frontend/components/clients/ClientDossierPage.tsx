@@ -22,6 +22,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { ClientDossierHistoryPanel } from "./ClientDossierHistoryPanel";
+import { ClientDigitalLinksPanel } from "./ClientDigitalLinksPanel";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -783,37 +784,16 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
       {activeTab === "contact" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-5 rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-4">
-            <div>
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-1.5">
-                Sitio Web del Cliente
-              </h2>
-              <div className="flex items-center gap-2">
-                <input
-                  type="url"
-                  value={client.websiteUrl ?? ""}
-                  onChange={(e) =>
-                    updateClientFields(client.id, {
-                      websiteUrl: e.target.value,
-                    })
-                  }
-                  placeholder="https://sitio-del-cliente.com"
-                  className="flex-1 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#141413]"
-                />
-                {client.websiteUrl && (
-                  <a
-                    href={client.websiteUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="Abrir sitio web"
-                    className="w-9 h-9 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#3B82F6] shrink-0"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                  </a>
-                )}
-              </div>
-            </div>
+            <ClientDigitalLinksPanel
+              client={client}
+              dossier={dossier}
+              onUpdateClientWebsite={(websiteUrl) =>
+                updateClientFields(client.id, { websiteUrl })
+              }
+              onUpdateDossier={(next) => updateClientDossier(client.id, next)}
+            />
 
-            <div className="space-y-3 pt-2 border-t border-[#E6E2D8]">
+            <div className="space-y-3 pt-3 border-t border-[#E6E2D8]">
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
                 Teléfonos y Contactos
               </h2>

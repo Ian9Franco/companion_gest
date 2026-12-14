@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Copy, GripVertical, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, GripVertical, Plus, StickyNote, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -148,6 +148,41 @@ export function ClientAgendaPlanner({
     });
   };
 
+  /** Crea una nota interna (instructivo/fix) que NO entra en el PDF y se puede tildar para tachar */
+  const handleAddInternalNoteOnDay = (day: number) => {
+    const jsDay = new Date(year, month, day).getDay();
+    const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
+    addTask({
+      clientId,
+      title: "Instructivo / fix interno...",
+      description: "",
+      status: "planificada",
+      priority: "media",
+      category: "Nota interna",
+      contentType: "Otro",
+      platforms: [],
+      platformStatuses: {},
+      pubCount: 0,
+      disCount: 0,
+      vidCount: 0,
+      progress: 0,
+      notes: "",
+      internalNotes: "",
+      planYear: year,
+      planMonth: month,
+      planDay: day,
+      dayIndex,
+      durationDays: 1,
+      startTime: "10:00",
+      endTime: "10:30",
+      dueDate: `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+      assigneeIds: currentUser?.id ? [currentUser.id] : [],
+      tags: ["nota_interna"],
+      localPaths: [],
+      subtasks: [],
+    });
+  };
+
   return (
     <div className="space-y-2.5" onDragOver={handleContainerDragOver}>
       {/* Barra compacta de filtro rápido */}
@@ -271,15 +306,26 @@ export function ClientAgendaPlanner({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleQuickAddOnDay(day)}
-                  title="Crear borrador en este día"
-                  className="inline-flex items-center gap-1 rounded-md hover:bg-[#E0F2FE] text-[#5C5A55] hover:text-[#0369A1] px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span className="hidden sm:inline">Borrador</span>
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleAddInternalNoteOnDay(day)}
+                    title="Agregar nota interna / instructivo / fix (no sale en PDF)"
+                    className="inline-flex items-center gap-1 rounded-md hover:bg-[#FEF3C7] text-[#5C5A55] hover:text-[#92400E] px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer"
+                  >
+                    <StickyNote className="w-3 h-3" />
+                    <span className="hidden sm:inline">Nota interna</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickAddOnDay(day)}
+                    title="Crear borrador en este día"
+                    className="inline-flex items-center gap-1 rounded-md hover:bg-[#E0F2FE] text-[#5C5A55] hover:text-[#0369A1] px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span className="hidden sm:inline">Borrador</span>
+                  </button>
+                </div>
               </div>
 
               {visibleTasks.length > 0 && (
@@ -292,6 +338,114 @@ export function ClientAgendaPlanner({
                     const canDelete =
                       !currentUser || task.createdBy === currentUser.id;
                     const isDraft = task.status === "borrador";
+                    const isInternalNote = task.tags?.includes("nota_interna");
+                    const isDone = task.status === "completada";
+
+                    if (isInternalNote) {
+                      return (
+                        <div
+                          key={task.id}
+                          draggable
+                          onDragStart={() => setDraggedId(task.id)}
+                          onDragEnd={() => {
+                            setDraggedId(null);
+                            setOverDay(null);
+                          }}
+                          onClick={() => onSelectTask(task.id)}
+                          className={`rounded-xl px-2.5 py-1.5 flex flex-wrap items-center gap-2 border max-w-full transition-opacity ${
+                            isDone
+                              ? "border-[#EED06B]/60 bg-[#FEF9C3]/25 opacity-65"
+                              : "border-[#EED06B] bg-[#FEF9C3]/45"
+                          }`}
+                        >
+                          <span className="cursor-grab active:cursor-grabbing text-[#9A968E] hover:text-[#141413]">
+                            <GripVertical className="w-3.5 h-3.5" />
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              updateTaskStatus(
+                                task.id,
+                                isDone ? "planificada" : "completada"
+                              );
+                            }}
+                            title={
+                              isDone
+                                ? "Desmarcar nota interna"
+                                : "Marcar nota interna como completada (tachar)"
+                            }
+                            className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                              isDone
+                                ? "bg-[#141413] border-[#141413] text-white"
+                                : "bg-white border-[#B45309]/45 text-transparent hover:border-[#141413]"
+                            }`}
+                          >
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </button>
+
+                          <span className="keep-light inline-flex items-center gap-1 rounded-md bg-[#FCE694] text-[#452E04] px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">
+                            <StickyNote className="w-2.5 h-2.5" />
+                            Nota interna · No PDF
+                          </span>
+
+                          <input
+                            type="text"
+                            value={task.title}
+                            onChange={(e) =>
+                              updateTaskFields(task.id, { title: e.target.value })
+                            }
+                            placeholder="Instructivo / fix interno..."
+                            className={`min-w-0 flex-1 bg-transparent text-xs font-bold text-[#141413] focus:outline-none focus:bg-white/80 rounded px-1.5 py-0.5 ${
+                              isDone ? "line-through opacity-75" : ""
+                            }`}
+                          />
+
+                          {creator && (
+                            <span
+                              title={`Creado por ${creator.name}`}
+                              className="inline-flex items-center gap-1 rounded-full bg-white/75 px-1.5 py-0.5 text-[10px] font-bold text-[#141413] shrink-0"
+                            >
+                              <ProfileAvatar
+                                icon={creator.icon}
+                                color={creator.color}
+                                avatarUrl={creator.avatarUrl}
+                                size="xs"
+                              />
+                              <span className="hidden md:inline">{creator.name}</span>
+                            </span>
+                          )}
+
+                          <div className="flex items-center gap-1 ml-auto shrink-0">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                duplicateTask(task.id);
+                              }}
+                              title="Duplicar nota interna"
+                              className="w-6 h-6 rounded-md bg-white/80 border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" />
+                            </button>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  deleteTask(task.id);
+                                }}
+                                title="Eliminar nota interna"
+                                className="w-6 h-6 rounded-md bg-white/80 border border-[#E6E2D8] hover:bg-[#FAD4C0] text-[#7C2D12] flex items-center justify-center cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
 
                     return (
                       <div

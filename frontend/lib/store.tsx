@@ -2451,7 +2451,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         participantIds: [currentUserId, otherId].filter((id): id is string => Boolean(id)),
       });
     }
-    return rememberChannel(await openDirectMessageRemote(supabase, otherId));
+    return rememberChannel(
+      await openDirectMessageRemote(supabase, otherId, activeFlavor.id)
+    );
   };
 
   const createClientChat = async (input: { clientId?: string; name?: string }) => {

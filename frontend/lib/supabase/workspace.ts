@@ -1025,9 +1025,13 @@ type ChangeEvent = "INSERT" | "UPDATE" | "DELETE";
 
 export async function openDirectMessage(
   supabase: SupabaseClient,
-  otherId: string
+  otherId: string,
+  flavorId?: string
 ): Promise<ChatChannel | null> {
-  const { data, error } = await supabase.rpc("open_direct_message", { other_id: otherId });
+  const { data, error } = await supabase.rpc("open_direct_message", {
+    other_id: otherId,
+    p_flavor_id: flavorId ?? null,
+  });
   if (error) {
     logError("abrir mensaje directo", error);
     return null;

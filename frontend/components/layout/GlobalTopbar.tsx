@@ -4,10 +4,11 @@ import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  CircleCheck,
+  CircleMinus,
   CloudOff,
-  Headphones,
+  LogOut,
   Moon,
-  PhoneCall,
   Plus,
   RefreshCw,
   Search,
@@ -41,6 +42,7 @@ export function GlobalTopbar() {
     pendingMutations,
     syncNow,
     setNewModalOpen,
+    logout,
   } = useAppStore();
 
   const [focused, setFocused] = useState(false);
@@ -161,7 +163,7 @@ export function GlobalTopbar() {
             className="w-full flex items-center justify-between gap-2 rounded-2xl bg-[#FCE7F3] border border-[#F6C8E4] px-3 py-2 text-xs font-semibold text-[#831843]"
           >
             <span className="inline-flex items-center gap-2">
-              <PhoneCall className="w-3.5 h-3.5 shrink-0 text-[#EC4899]" />
+              <CircleMinus className="w-3.5 h-3.5 shrink-0 text-[#EC4899]" />
               Modo Ocupado / En llamada activo · Avisos silenciados y estado visible al equipo.
             </span>
             <motion.button
@@ -279,6 +281,18 @@ export function GlobalTopbar() {
           type="button"
           whileTap={{ scale: 0.97 }}
           transition={MOTION_SPRINGS.snappy}
+          onClick={logout}
+          title="Cerrar sesión"
+          aria-label="Cerrar sesión"
+          className="lg:hidden inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+        </motion.button>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.97 }}
+          transition={MOTION_SPRINGS.snappy}
           onClick={toggleBusy}
           title={
             isBusy
@@ -301,9 +315,9 @@ export function GlobalTopbar() {
               className="inline-flex items-center justify-center"
             >
               {isBusy ? (
-                <PhoneCall className="w-3.5 h-3.5 text-[#EC4899]" />
+                <CircleMinus className="w-3.5 h-3.5 text-[#EC4899]" />
               ) : (
-                <Headphones className="w-3.5 h-3.5 text-[#22C55E]" />
+                <CircleCheck className="w-3.5 h-3.5 text-[#22C55E]" />
               )}
             </motion.span>
           </AnimatePresence>
