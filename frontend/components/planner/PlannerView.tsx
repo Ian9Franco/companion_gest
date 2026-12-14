@@ -23,11 +23,12 @@ import { WeekGrid } from "./WeekGrid";
 import { MonthGrid } from "./MonthGrid";
 import { UpcomingInspector } from "./UpcomingInspector";
 import { MonthlyReportModal } from "./MonthlyReportModal";
+import { parseTaskAssigneeScope, TASK_ASSIGNEE_QUERY } from "@/lib/taskAssignees";
 import {
-  isTaskUnassigned,
-  parseTaskAssigneeScope,
-  TASK_ASSIGNEE_QUERY,
-} from "@/lib/taskAssignees";
+  filterPlannerMonthTasks,
+  filterPlannerScopedTasks,
+  type PlannerTaskScopeInput,
+} from "@/lib/plannerTaskScope";
 
 type PlannerMode = "agenda" | "week" | "month";
 
@@ -59,7 +60,6 @@ export function PlannerView() {
   const {
     clients,
     tasks,
-    searchQuery,
     touchRecentClient,
     selectedFlavorId,
     hydrated,
@@ -255,26 +255,22 @@ export function PlannerView() {
     );
   }, [activeClients, clientSearch]);
 
-  // Publicaciones y notas internas del cliente activo (excluye tareas operativas que no van al Planificador)
-  const clientScopedTasks = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return tasks.filter((t) => {
-      if (t.status === "finalizada") return false;
-      if (t.itemType === "task" && !t.tags?.includes("nota_interna")) return false;
-      if (t.clientId && archivedClientIds.has(t.clientId)) return false;
-      const matchClient = !selectedClientId
-        ? false
-        : isAllClients
-          ? true
-          : Boolean(selectedClient && t.clientId === selectedClient.id);
-      const matchQ =
-        !q ||
-        t.title.toLowerCase().includes(q) ||
-        t.contentType.toLowerCase().includes(q);
-      const matchAssignee = !onlyUnassigned || isTaskUnassigned(t.assigneeIds);
-      return matchClient && matchQ && matchAssignee;
-    });
-  }, [tasks, isAllClients, selectedClient, selectedClientId, archivedClientIds, searchQuery, onlyUnassigned]);
+  const plannerScope = useMemo<PlannerTaskScopeInput>(
+    () => ({
+      selectedClientId,
+      isAllClients,
+      selectedClient,
+      archivedClientIds,
+      onlyUnassigned,
+    }),
+    [selectedClientId, isAllClients, selectedClient, archivedClientIds, onlyUnassigned]
+  );
+
+  // Sin filtro de búsqueda global: el topbar no debe ocultar borradores recién creados en Agenda.
+  const clientScopedTasks = useMemo(
+    () => filterPlannerScopedTasks(tasks, plannerScope),
+    [tasks, plannerScope]
+  );
 
   // Todas las publicaciones activas del mes/año (para el selector interno del Informe PDF)
   const allMonthTasks = useMemo(
@@ -291,7 +287,7 @@ export function PlannerView() {
   );
 
   const clientMonthTasks = useMemo(
-    () => clientScopedTasks.filter((t) => t.planMonth === month && t.planYear === year),
+    () => filterPlannerMonthTasks(clientScopedTasks, month, year),
     [clientScopedTasks, month, year]
   );
 
@@ -675,12 +671,14 @@ export function PlannerView() {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 <div className={selectedTask ? "lg:col-span-8 xl:col-span-9" : "lg:col-span-12"}>
                   <ClientAgendaPlanner
-                    clientId={selectedClient?.id ?? ""}
+                    clientId={
+                      isAllClients ? "" : (selectedClient?.id ?? selectedClientId)
+                    }
                     month={month}
                     year={year}
                     today={today}
                     focusTodayTick={focusTodayTick}
-                    tasks={clientMonthTasks}
+                    plannerScope={plannerScope}
                     selectedId={selectedId}
                     onSelectTask={setSelectedId}
                   />

@@ -145,6 +145,7 @@ export function WeekGrid({
   const handleAddOnWeekCol = (col: WeekColumn) => {
     addTask({
       clientId,
+      itemType: "publication",
       title: "Borrador sin título",
       description: "",
       status: "borrador",
