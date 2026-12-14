@@ -772,6 +772,31 @@ select {
   border-right: 1px solid var(--border-subtle);
 }
 
+/* Planificador: scroll por columna sin estirar ambas al alto del viewport */
+.planner-split-scroll {
+  overscroll-behavior-y: contain;
+}
+
+@media (max-width: 1023px) {
+  .planner-split-scroll--stacked {
+    max-height: min(42vh, 22rem);
+    overflow-y: auto;
+  }
+}
+
+@media (min-width: 1024px) {
+  .planner-split-scroll {
+    max-height: min(70dvh, 42rem);
+    overflow-y: auto;
+  }
+
+  .planner-inspector-sticky {
+    position: sticky;
+    top: 6.5rem;
+    align-self: start;
+  }
+}
+
 @media (pointer: coarse), (hover: none) {
   .chat-message-actions {
     opacity: 1;
