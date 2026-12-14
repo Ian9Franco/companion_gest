@@ -104,21 +104,22 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
     const cacheTag = isFlavorSession ? selectedFlavorId : "companion";
     const href = `${baseHref}?v=${cacheTag}`;
 
-    document
-      .querySelectorAll<HTMLLinkElement>("link[rel='icon'], link[rel='shortcut icon']")
-      .forEach((el) => el.remove());
-
-    const iconLink = document.createElement("link");
-    iconLink.rel = "icon";
-    iconLink.type = "image/x-icon";
-    iconLink.href = href;
-    document.head.appendChild(iconLink);
-
-    const shortcutLink = document.createElement("link");
-    shortcutLink.rel = "shortcut icon";
-    shortcutLink.type = "image/x-icon";
-    shortcutLink.href = href;
-    document.head.appendChild(shortcutLink);
+    // Next/React own the metadata <link> nodes (hoisted to <head>): detaching them makes React
+    // throw `removeChild` of null on the next route commit, which aborts the navigation. Only
+    // retarget their href; create our own node only when none exists.
+    for (const rel of ["icon", "shortcut icon"]) {
+      const existing = document.head.querySelector<HTMLLinkElement>(`link[rel='${rel}']`);
+      if (existing) {
+        if (existing.getAttribute("href") !== href) existing.setAttribute("href", href);
+        continue;
+      }
+      const created = document.createElement("link");
+      created.rel = rel;
+      created.type = "image/x-icon";
+      created.href = href;
+      created.dataset.companionIcon = "true";
+      document.head.appendChild(created);
+    }
 
     document.title = isFlavorSession
       ? `${activeFlavor.agencyName} · companion_gest`
@@ -175,7 +176,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
             onToggleManual={() => setMobileChromeHidden((v) => !v)}
           />
 
-          <div className="max-lg:absolute max-lg:inset-0 max-lg:flex max-lg:flex-col max-lg:min-h-0">
+          <div className="max-lg:absolute max-lg:inset-0 flex flex-col min-h-0 lg:flex-1 lg:min-w-0">
             <AnimatePresence>
               {syncError && (
                 <motion.div
