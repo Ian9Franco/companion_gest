@@ -2,11 +2,9 @@
 
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, ExternalLink, Film, Folder, Pin, Play, Plus, Settings2, Trash2, X } from "lucide-react";
+import { BookOpen, ExternalLink, Folder, Pin, Plus, Settings2, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { usePersistView } from "@/lib/viewCache";
 import { CLIENT_PALETTES, ResourceItem } from "@/lib/types";
-import { extractYouTubeId, getYouTubeThumbnail } from "@/lib/youtube";
 import {
   EXPAND_PANEL_VARIANTS,
   LIST_CONTAINER_VARIANTS,
@@ -15,7 +13,6 @@ import {
 } from "@/lib/motion/presets";
 import { ResourceChip } from "@/components/ui/ResourceChip";
 import { ResourceDetailDrawer } from "./ResourceDetailDrawer";
-import { RevealStack } from "@/components/motion/RevealStack";
 
 const FOLDERS: {
   id: ResourceItem["kind"] | "all";
@@ -26,13 +23,13 @@ const FOLDERS: {
   { id: "doc", label: "Documentación", accent: "#C3D7F7" },
   { id: "forum", label: "Foros & Comunidades", accent: "#E5DEFF" },
   { id: "report", label: "Reportes", accent: "#B3C48A" },
-  { id: "video", label: "Videos / Multimedia", accent: "#FFE4E6" },
 ];
 
 export function ResourcesView() {
   const {
     resources,
     clients,
+    activeClientFilter,
     searchQuery,
     addResource,
     updateResource,
@@ -40,8 +37,6 @@ export function ResourcesView() {
     resourceCategories,
     addResourceCategory,
     removeResourceCategory,
-    openFloatingVideo,
-    selectedFlavorId,
   } = useAppStore();
   const [kindFilter, setKindFilter] = useState<ResourceItem["kind"] | "all">(
     "all"
@@ -52,28 +47,6 @@ export function ResourcesView() {
   const [newCategoryName, setNewCategoryName] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [selectedResourceId, setSelectedResourceId] = useState<string | null>(null);
-  const resourcesSnapshot = useMemo(
-    () => ({
-      kind: kindFilter,
-      entry: entryFilter,
-      category: catFilter,
-      resourceId: selectedResourceId,
-    }),
-    [kindFilter, entryFilter, catFilter, selectedResourceId]
-  );
-  usePersistView(selectedFlavorId, "resources", resourcesSnapshot, (saved) => {
-    const cached = saved.resources;
-    if (!cached) return;
-    const kinds = ["all", "tool", "doc", "forum", "report", "video", "figma", "meet", "drive", "github"];
-    if (cached.kind && kinds.includes(cached.kind)) {
-      setKindFilter(cached.kind as ResourceItem["kind"] | "all");
-    }
-    if (cached.entry === "all" || cached.entry === "link" || cached.entry === "sop") {
-      setEntryFilter(cached.entry);
-    }
-    if (typeof cached.category === "string") setCatFilter(cached.category);
-    if (cached.resourceId) setSelectedResourceId(cached.resourceId);
-  });
   const [showAdd, setShowAdd] = useState(false);
   const [entryType, setEntryType] = useState<"link" | "sop">("link");
   const [title, setTitle] = useState("");
@@ -93,6 +66,8 @@ export function ResourcesView() {
     return resources
       .filter((r) => {
         if (r.clientId && archivedIds.has(r.clientId)) return false;
+        const matchClient =
+          activeClientFilter === "all" || r.clientId === activeClientFilter;
         const matchKind = kindFilter === "all" || r.kind === kindFilter;
         const rType = r.entryType ?? "link";
         const matchEntry = entryFilter === "all" || rType === entryFilter;
@@ -104,27 +79,22 @@ export function ResourcesView() {
           r.title.toLowerCase().includes(q) ||
           r.description.toLowerCase().includes(q) ||
           (r.content ?? "").toLowerCase().includes(q);
-        return matchKind && matchEntry && matchCat && matchQ;
+        return matchClient && matchKind && matchEntry && matchCat && matchQ;
       })
       .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
-  }, [resources, clients, kindFilter, entryFilter, catFilter, searchQuery]);
+  }, [resources, clients, activeClientFilter, kindFilter, entryFilter, catFilter, searchQuery]);
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    const detectedYt = extractYouTubeId(url);
     addResource({
       clientId: clientId === "general" ? undefined : clientId,
       title: title.trim(),
       description:
         description.trim() ||
-        (entryType === "sop"
-          ? "Guía interna / SOP."
-          : detectedYt
-          ? "Video de YouTube reproducible en mini reproductor flotante."
-          : "Recurso compartido."),
-      kind: entryType === "sop" ? "doc" : detectedYt ? "video" : kind,
-      url: url.trim(),
+        (entryType === "sop" ? "Guía interna / SOP." : "Recurso compartido."),
+      kind: entryType === "sop" ? "doc" : kind,
+      url: entryType === "sop" ? url.trim() : url.trim() || "https://companion.app",
       entryType,
       content: entryType === "sop" ? content : "",
       categories,
@@ -140,16 +110,8 @@ export function ResourcesView() {
   };
 
   return (
-    <RevealStack
-      className="space-y-5"
-      itemClassName={(index) =>
-        index === 0
-          ? "section-sticky-header sticky -top-4 z-30 -mx-1 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
-          : undefined
-      }
-    >
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
           Recursos & Links
         </h1>
@@ -180,7 +142,8 @@ export function ResourcesView() {
 
           <motion.button
             type="button"
-            whileTap={{ scale: 0.97 }}
+            whileHover={{ scale: 1.02, y: -1 }}
+            whileTap={{ scale: 0.96 }}
             transition={MOTION_SPRINGS.snappy}
             onClick={() => setShowAdd((s) => !s)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
@@ -289,15 +252,9 @@ export function ResourcesView() {
           )}
         </AnimatePresence>
       </div>
-      </div>
 
       {/* Tarjetas de Carpetas (inspirado en Knowledge Base dark/sleek) */}
-      <motion.div
-        variants={LIST_CONTAINER_VARIANTS}
-        initial="hidden"
-        animate="visible"
-        className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 p-2 -m-2"
-      >
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         {FOLDERS.map((folder) => {
           const items = resources.filter((r) => r.kind === folder.id);
           const active = kindFilter === folder.id;
@@ -305,12 +262,9 @@ export function ResourcesView() {
             <motion.button
               key={folder.id}
               type="button"
-              variants={LIST_ITEM_VARIANTS}
-              whileHover={{
-                boxShadow: "0 12px 24px -16px rgba(20,20,19,0.42)",
-                transition: MOTION_SPRINGS.snappy,
-              }}
+              whileHover={{ y: -3, scale: 1.01 }}
               whileTap={{ scale: 0.97 }}
+              transition={MOTION_SPRINGS.snappy}
               onClick={() =>
                 setKindFilter((prev) =>
                   prev === folder.id ? "all" : folder.id
@@ -327,11 +281,7 @@ export function ResourcesView() {
                   className="w-10 h-10 rounded-xl flex items-center justify-center text-[#141413]"
                   style={{ backgroundColor: folder.accent }}
                 >
-                  {folder.id === "video" ? (
-                    <Film className="w-5 h-5" />
-                  ) : (
-                    <Folder className="w-5 h-5" />
-                  )}
+                  <Folder className="w-5 h-5" />
                 </span>
                 <span className="text-xs font-bold tabular-nums opacity-70">
                   {items.length} archivos
@@ -341,7 +291,7 @@ export function ResourcesView() {
             </motion.button>
           );
         })}
-      </motion.div>
+      </div>
 
       <AnimatePresence>
         {showAdd && (
@@ -408,12 +358,8 @@ export function ResourcesView() {
             <input
               type="url"
               value={url}
-              onChange={(e) => {
-                const val = e.target.value;
-                setUrl(val);
-                if (extractYouTubeId(val)) setKind("video");
-              }}
-              placeholder={entryType === "sop" ? "URL opcional..." : "https://... (o link de YouTube)"}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder={entryType === "sop" ? "URL opcional..." : "https://..."}
               className="rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
             />
             <div className="flex gap-2">
@@ -439,7 +385,6 @@ export function ResourcesView() {
                   <option value="doc">Documentación</option>
                   <option value="forum">Foro</option>
                   <option value="report">Reporte</option>
-                  <option value="video">Video / Multimedia</option>
                   <option value="figma">Figma</option>
                   <option value="drive">Drive</option>
                 </select>
@@ -492,7 +437,13 @@ export function ResourcesView() {
         )}
       </AnimatePresence>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 p-3 -m-3">
+      <motion.div
+        key={`${kindFilter}-${entryFilter}-${catFilter}`}
+        variants={LIST_CONTAINER_VARIANTS}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
+      >
         {filtered.map((res) => {
           const client = res.clientId
             ? clients.find((c) => c.id === res.clientId)
@@ -500,18 +451,13 @@ export function ResourcesView() {
           const palette = client
             ? CLIENT_PALETTES[client.palette]
             : CLIENT_PALETTES.lavender;
-          const ytId = extractYouTubeId(res.url);
 
           return (
             <motion.div
               key={res.id}
-              initial={{ opacity: 0, y: 10, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
+              variants={LIST_ITEM_VARIANTS}
+              whileHover={{ y: -3, scale: 1.01 }}
               transition={MOTION_SPRINGS.snappy}
-              whileHover={{
-                boxShadow: "0 12px 24px -16px rgba(20,20,19,0.42)",
-                transition: MOTION_SPRINGS.snappy,
-              }}
               className="rounded-2xl bg-white border border-[#E6E2D8] p-4 flex flex-col justify-between shadow-[var(--shadow-card)]"
             >
               <div>
@@ -582,36 +528,6 @@ export function ResourcesView() {
                   {res.title}
                 </h3>
                 <p className="text-xs text-[#5C5A55] mt-1 line-clamp-2">{res.description}</p>
-                {ytId && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openFloatingVideo({
-                        videoId: ytId,
-                        url: res.url,
-                        title: res.title,
-                      })
-                    }
-                    className="group relative mt-3 block w-full aspect-video rounded-xl overflow-hidden bg-black border border-black/10 cursor-pointer"
-                    title="Reproducir en mini reproductor flotante"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={getYouTubeThumbnail(ytId)}
-                      alt={res.title}
-                      loading="lazy"
-                      className="w-full h-full object-cover opacity-90 group-hover:opacity-100 group-hover:scale-[1.03] transition-all duration-300"
-                    />
-                    <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent flex items-center justify-center">
-                      <span className="w-11 h-11 rounded-full bg-[#EF4444] text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                        <Play className="w-5 h-5 fill-current ml-0.5" />
-                      </span>
-                    </span>
-                    <span className="absolute bottom-2 left-2 rounded-full bg-black/75 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
-                      Reproductor flotante
-                    </span>
-                  </button>
-                )}
                 {(res.categories ?? []).length > 0 && (
                   <div className="flex flex-wrap gap-1 mt-2">
                     {(res.categories ?? []).map((cat) => (
@@ -631,22 +547,6 @@ export function ResourcesView() {
                   {res.updatedAt}
                 </span>
                 <div className="flex items-center gap-1.5">
-                  {ytId && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openFloatingVideo({
-                          videoId: ytId,
-                          url: res.url,
-                          title: res.title,
-                        })
-                      }
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#EF4444] hover:bg-[#DC2626] text-white px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer"
-                    >
-                      <Play className="w-3 h-3 fill-current" />
-                      <span>Reproducir</span>
-                    </button>
-                  )}
                   <button
                     type="button"
                     onClick={() => setSelectedResourceId(res.id)}
@@ -670,12 +570,12 @@ export function ResourcesView() {
             </motion.div>
           );
         })}
-      </div>
+      </motion.div>
 
       <ResourceDetailDrawer
         resource={selectedResource}
         onClose={() => setSelectedResourceId(null)}
       />
-    </RevealStack>
+    </div>
   );
 }

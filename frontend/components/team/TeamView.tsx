@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   Archive,
   ArchiveRestore,
@@ -14,10 +13,7 @@ import {
   Video,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { RevealStack } from "@/components/motion/RevealStack";
-import { usePersistView } from "@/lib/viewCache";
 import { CLIENT_PALETTES, TeamMember, TeamMessage } from "@/lib/types";
-import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import {
   buildMessageWithMedia,
   ChatMediaAttachment,
@@ -72,37 +68,6 @@ function isSameBurst(a?: TeamMessage, b?: TeamMessage): boolean {
   return true;
 }
 
-function TeamChannelButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`relative w-full cursor-pointer rounded-xl text-xs font-bold ${
-        active ? "text-white" : "text-[#141413] hover:bg-[#FAF8F3]"
-      }`}
-    >
-      {active && (
-        <motion.span
-          layoutId="team-active-channel"
-          transition={MOTION_SPRINGS.snappy}
-          className="absolute inset-0 rounded-xl bg-[#141413]"
-        />
-      )}
-      <span className="relative z-10 flex w-full min-w-0 items-center gap-2.5 px-3 py-2">
-        {children}
-      </span>
-    </button>
-  );
-}
-
 export function TeamView() {
   const {
     activeFlavor,
@@ -126,27 +91,12 @@ export function TeamView() {
     markNotificationsMatching,
     retryMessage,
     saveMessageToClient,
-    selectedFlavorId,
   } = useAppStore();
 
   const searchParams = useSearchParams();
   const requestedChannel = searchParams.get("channel") || searchParams.get("canal") || "";
   const requestedMessage = searchParams.get("message") || "";
   const [channelId, setChannelId] = useState<string>(() => requestedChannel || "general");
-  const teamSnapshot = useMemo(
-    () => (channelId ? { channelId } : undefined),
-    [channelId]
-  );
-  usePersistView(
-    selectedFlavorId,
-    "team",
-    teamSnapshot,
-    (saved) => {
-      if (requestedChannel) return;
-      if (saved.team?.channelId) setChannelId(saved.team.channelId);
-    },
-    requestedChannel
-  );
   const [seenChannel, setSeenChannel] = useState(requestedChannel);
   if (requestedChannel && requestedChannel !== seenChannel) {
     setSeenChannel(requestedChannel);
@@ -392,10 +342,7 @@ export function TeamView() {
   };
 
   return (
-    <RevealStack
-      className="flex h-full min-h-0 w-full min-w-0 flex-col gap-4"
-      itemClassName={(index) => (index === 1 ? "flex min-h-0 min-w-0 flex-1 flex-col" : "shrink-0")}
-    >
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
           Equipo
@@ -415,21 +362,26 @@ export function TeamView() {
         </button>
       </div>
 
-      <div className="grid h-full min-h-0 grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch">
-        <aside className="order-1 min-h-0 min-w-0 space-y-4 overflow-y-auto overscroll-y-contain pr-1 max-lg:max-h-[46dvh] lg:col-span-5 lg:h-full">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <aside className="order-1 lg:col-span-5 space-y-4 min-w-0">
           {/* Canales */}
           <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3 shadow-[var(--shadow-card)]">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E] px-2 mb-1">
                 Canales
               </p>
-              <TeamChannelButton
-                active={channelId === "general"}
+              <button
+                type="button"
                 onClick={() => selectChannel("general")}
+                className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer transition-colors ${
+                  channelId === "general"
+                    ? "bg-[#141413] text-white"
+                    : "text-[#141413] hover:bg-[#FAF8F3]"
+                }`}
               >
                 <Hash className="w-3.5 h-3.5" />
                 <span>General del equipo</span>
-              </TeamChannelButton>
+              </button>
 
               {clients
                 .filter(
@@ -442,17 +394,20 @@ export function TeamView() {
                   const palette = CLIENT_PALETTES[client.palette];
                   const active = channelId === client.id;
                   return (
-                    <TeamChannelButton
+                    <button
                       key={client.id}
-                      active={active}
+                      type="button"
                       onClick={() => selectChannel(client.id)}
+                      className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer transition-colors ${
+                        active ? "bg-[#141413] text-white" : "text-[#141413] hover:bg-[#FAF8F3]"
+                      }`}
                     >
                       <span
                         className="w-3 h-3 rounded-sm shrink-0"
                         style={{ backgroundColor: palette.bg }}
                       />
                       <span className="truncate">{client.name}</span>
-                    </TeamChannelButton>
+                    </button>
                   );
                 })}
               {linkedChats.map((channel) => {
@@ -460,30 +415,36 @@ export function TeamView() {
                 const palette = client ? CLIENT_PALETTES[client.palette] : null;
                 const active = channelId === channel.id;
                 return (
-                  <TeamChannelButton
+                  <button
                     key={channel.id}
-                    active={active}
+                    type="button"
                     onClick={() => selectChannel(channel.id)}
+                    className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer transition-colors ${
+                      active ? "bg-[#141413] text-white" : "text-[#141413] hover:bg-[#FAF8F3]"
+                    }`}
                   >
                     <span
                       className="w-3 h-3 rounded-sm shrink-0"
                       style={{ backgroundColor: palette?.bg ?? "#E6E2D8" }}
                     />
                     <span className="truncate">{client?.name || channel.name}</span>
-                  </TeamChannelButton>
+                  </button>
                 );
               })}
               {namedChats.map((channel) => {
                 const active = channelId === channel.id;
                 return (
-                  <TeamChannelButton
+                  <button
                     key={channel.id}
-                    active={active}
+                    type="button"
                     onClick={() => selectChannel(channel.id)}
+                    className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer transition-colors ${
+                      active ? "bg-[#141413] text-white" : "text-[#141413] hover:bg-[#FAF8F3]"
+                    }`}
                   >
                     <Hash className="w-3.5 h-3.5" />
                     <span className="truncate">{channel.name}</span>
-                  </TeamChannelButton>
+                  </button>
                 );
               })}
             </div>
@@ -514,33 +475,18 @@ export function TeamView() {
                         }
                         selectChannel(id);
                       }}
-                      className={`relative w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer ${
-                        active ? "text-white" : "text-[#141413] hover:bg-[#FAF8F3]"
+                      className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer transition-colors ${
+                        active ? "bg-[#141413] text-white" : "text-[#141413] hover:bg-[#FAF8F3]"
                       }`}
                     >
-                      {active && (
-                        <motion.span
-                          layoutId="team-active-channel"
-                          transition={MOTION_SPRINGS.snappy}
-                          className="absolute inset-0 rounded-xl bg-[#141413]"
-                        />
-                      )}
-                      <span className="relative z-10 inline-flex">
-                        <ProfileAvatar
-                          icon={member.icon}
-                          color={member.color}
-                          avatarUrl={member.avatarUrl}
-                          size="xs"
-                        />
-                        <motion.span
-                          aria-hidden
-                          className="absolute -right-0.5 -bottom-0.5 h-1.5 w-1.5 rounded-full bg-[#22C55E]"
-                          animate={{ opacity: [0.4, 1, 0.4], scale: [1, 1.35, 1] }}
-                          transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
-                        />
-                      </span>
-                      <span className="relative z-10 truncate">{member.name}</span>
-                      <MessageCircle className="relative z-10 w-3 h-3 ml-auto opacity-60" />
+                      <ProfileAvatar
+                        icon={member.icon}
+                        color={member.color}
+                        avatarUrl={member.avatarUrl}
+                        size="xs"
+                      />
+                      <span className="truncate">{member.name}</span>
+                      <MessageCircle className="w-3 h-3 ml-auto opacity-60" />
                     </button>
                   );
                 })}
@@ -676,9 +622,9 @@ export function TeamView() {
         </aside>
 
         {/* Hilo */}
-        <section className="order-2 flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-[#E6E2D8] bg-white p-4 shadow-[var(--shadow-card)] max-lg:h-[58dvh] sm:p-5 lg:col-span-7 lg:h-full">
-          <div className="flex min-h-0 flex-1 flex-col gap-3">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E2D8] pb-3">
+        <section className="order-2 lg:col-span-7 min-w-0 rounded-2xl bg-white border border-[#E6E2D8] p-4 sm:p-5 flex flex-col min-h-[420px] lg:min-h-[540px] justify-between shadow-[var(--shadow-card)]">
+          <div className="space-y-4">
+            <div className="pb-3 border-b border-[#E6E2D8] flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-editorial text-lg font-bold text-[#141413]">
                 {isDirect ? channelTitle() : `# ${channelTitle().replace(/^# /, "")}`}
               </h2>
@@ -799,16 +745,8 @@ export function TeamView() {
                   });
                 });
               }}
-              className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-1"
+              className="pb-1 max-h-[460px] overflow-y-auto pr-1"
             >
-              <AnimatePresence mode="wait">
-              <motion.div
-                key={channelId}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              >
               {channelMessages.length === 0 && !deletedHere && (
                 <p className="py-10 text-center text-xs text-[#9A968E]">
                   Todavía no hay mensajes en este canal. Escribí el primero o mencioná a alguien con @.
@@ -871,12 +809,9 @@ export function TeamView() {
                   </React.Fragment>
                 );
               })}
-              </motion.div>
-              </AnimatePresence>
             </div>
           </div>
 
-          <div className="shrink-0">
           {toast && (
             <p className="mt-2 text-[11px] font-semibold text-[#14532D]">{toast}</p>
           )}
@@ -905,9 +840,8 @@ export function TeamView() {
             onCancelReply={() => setReplyTo(null)}
             onToast={setToast}
           />
-          </div>
         </section>
       </div>
-    </RevealStack>
+    </div>
   );
 }

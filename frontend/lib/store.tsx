@@ -33,7 +33,6 @@ import { ENV_CONFIG, isSupabaseConfigured } from "./supabase/config";
 import { getSupabaseClient } from "./supabase/client";
 import { ensureRealtimeAuth, openTeamRealtime, type PresenceMode, type TeamRealtime } from "./supabase/teamRealtime";
 import { registerDevicePush } from "./push/register";
-import { patchLastView, readLastViews } from "./viewCache";
 import {
   createClientChat as createClientChatRemote,
   fetchChannelPage,
@@ -1143,9 +1142,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setRecentClientIds(
         readStoredStringList(`companion_recent_clients_v1_${activeFlavorKeyForLists}`, [])
       );
-      const tasksView = readLastViews(activeFlavorKeyForLists).tasks;
-      if (tasksView?.clientId) setActiveClientFilterRaw(tasksView.clientId);
-      if (typeof tasksView?.onlyMyTasks === "boolean") setOnlyMyTasksRaw(tasksView.onlyMyTasks);
     }, 0);
     return () => window.clearTimeout(t);
   }, [activeFlavorKeyForLists]);
@@ -1162,13 +1158,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setOnlyMyTasks = (val: boolean) => {
     setOnlyMyTasksRaw(val);
-    patchLastView(flavorKey(), "tasks", { onlyMyTasks: val });
   };
 
   const setActiveClientFilter = (clientId: string | "all") => {
     setActiveClientFilterRaw(clientId);
     if (clientId !== "all") touchRecentClient(clientId);
-    patchLastView(flavorKey(), "tasks", { clientId });
   };
 
   const resourceCategories = React.useMemo(() => {

@@ -1,15 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, animate, motion, useMotionValue } from "framer-motion";
+import React, { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Layers, Sparkles, UserCheck } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { usePersistView } from "@/lib/viewCache";
 import { CLIENT_PALETTES } from "@/lib/types";
 import {
   BENTO_CONTAINER_VARIANTS,
   BENTO_ITEM_VARIANTS,
-  MOTION_EASING,
   MOTION_SPRINGS,
 } from "@/lib/motion/presets";
 import { BentoCard } from "@/components/ui/BentoCard";
@@ -18,51 +16,6 @@ import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { DashboardAnalytics } from "./DashboardAnalytics";
 import { MasterDetailList } from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
-
-const HEART_LINE = "M2 20 C 20 6, 35 22, 52 10 C 68 2, 85 16, 118 6";
-
-function HeartTrace() {
-  const pathRef = useRef<SVGPathElement>(null);
-  const progress = useMotionValue(0);
-  const x = useMotionValue(2);
-  const y = useMotionValue(20);
-
-  useEffect(() => {
-    const place = () => {
-      const path = pathRef.current;
-      if (!path) return;
-      const point = path.getPointAtLength(path.getTotalLength() * progress.get());
-      x.set(point.x);
-      y.set(point.y);
-    };
-    place();
-    const unsub = progress.on("change", place);
-    const controls = animate(progress, [0, 1, 0], {
-      duration: 7.2,
-      repeat: Infinity,
-      ease: "easeInOut",
-    });
-    return () => {
-      controls.stop();
-      unsub();
-    };
-  }, [progress, x, y]);
-
-  return (
-    <svg viewBox="0 0 120 28" className="w-full h-7 overflow-visible">
-      <motion.path
-        ref={pathRef}
-        d={HEART_LINE}
-        fill="none"
-        stroke="#141413"
-        strokeWidth={2.4}
-        strokeLinecap="round"
-        style={{ pathLength: progress }}
-      />
-      <motion.circle cx={x} cy={y} r={3.5} fill="#141413" />
-    </svg>
-  );
-}
 
 const MONTHS = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -100,7 +53,6 @@ export function DashboardView() {
     onlyMyTasks,
     setOnlyMyTasks,
     searchQuery,
-    selectedFlavorId,
   } = useAppStore();
   const [memberFilter, setMemberFilter] = useState<string | "all">("all");
   const [showAllClientPills, setShowAllClientPills] = useState(false);
@@ -186,26 +138,17 @@ export function DashboardView() {
   // Sugerencia inteligente / random estilo Gemini / GPT + saludo por hora (evaluado en cliente)
   const [promptIndex, setPromptIndex] = useState(0);
   const [greeting, setGreeting] = useState("Hola");
-  const dashboardSnapshot = useMemo(
-    () => ({ memberId: memberFilter, statsMonth, statsYear }),
-    [memberFilter, statsMonth, statsYear]
-  );
-  usePersistView(selectedFlavorId, "dashboard", dashboardSnapshot, (saved) => {
-    const now = new Date();
-    const cached = saved.dashboard;
-    setGreeting(getTimeGreeting());
-    setPromptIndex(Math.floor(Math.random() * 4));
-    if (cached?.memberId === "all" || typeof cached?.memberId === "string") {
-      setMemberFilter(cached.memberId);
-    }
-    if (typeof cached?.statsMonth === "number" && typeof cached?.statsYear === "number") {
-      setStatsMonth(cached.statsMonth);
-      setStatsYear(cached.statsYear);
-      return;
-    }
-    setStatsMonth(now.getMonth());
-    setStatsYear(now.getFullYear());
-  });
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const now = new Date();
+      setGreeting(getTimeGreeting());
+      setPromptIndex(Math.floor(Math.random() * 4));
+      setStatsMonth(now.getMonth());
+      setStatsYear(now.getFullYear());
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
   const suggestedTask =
     filteredTasks.find((t) => t.status === "en_progreso") ??
     filteredTasks.find((t) => t.status === "planificada") ??
@@ -260,24 +203,17 @@ export function DashboardView() {
 
   return (
     <motion.div
-      initial="hidden"
-      animate="visible"
-      variants={{
-        hidden: {},
-        visible: { transition: { staggerChildren: 0.08 } },
-      }}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={MOTION_SPRINGS.gentle}
       className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
     >
-      <motion.div
-        variants={{
-          hidden: {},
-          visible: { transition: { staggerChildren: 0.07 } },
-        }}
-        className="lg:col-span-8 xl:col-span-9 space-y-5"
-      >
+      <div className="lg:col-span-8 xl:col-span-9 space-y-5">
         {/* Saludo Editorial Dinámico + Prompt Asistente */}
         <motion.div
-          variants={BENTO_ITEM_VARIANTS}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={MOTION_SPRINGS.gentle}
           className="flex flex-wrap items-end justify-between gap-3"
         >
           <div>
@@ -350,11 +286,7 @@ export function DashboardView() {
         </motion.div>
 
         {/* Tira de Filtros Pill por Cliente */}
-        <motion.div
-          variants={BENTO_CONTAINER_VARIANTS}
-          className="flex flex-wrap items-center gap-2 pb-1"
-        >
-          <motion.div variants={BENTO_ITEM_VARIANTS}>
+        <div className="flex flex-wrap items-center gap-2 pb-1">
           <PillFilter
             label="Todos los clientes"
             active={clientFilter === "all"}
@@ -362,12 +294,11 @@ export function DashboardView() {
             icon={<Layers className="w-3.5 h-3.5" />}
             onClick={() => setActiveClientFilter("all")}
           />
-          </motion.div>
           {displayedClientPills.map((client) => {
             const palette = CLIENT_PALETTES[client.palette];
             return (
-              <motion.div key={client.id} variants={BENTO_ITEM_VARIANTS}>
               <PillFilter
+                key={client.id}
                 label={client.name}
                 active={clientFilter === client.id}
                 iconBg={palette.bg}
@@ -378,7 +309,6 @@ export function DashboardView() {
                 }
                 onClick={() => setActiveClientFilter(client.id)}
               />
-              </motion.div>
             );
           })}
           {visibleClients.length > 5 && (
@@ -392,19 +322,13 @@ export function DashboardView() {
                 : `Ver todos (${visibleClients.length})`}
             </button>
           )}
-        </motion.div>
+        </div>
 
         {/* Pulso del Equipo Hoy (carga y filtro rápido por integrante) */}
-        <motion.div
-          variants={BENTO_CONTAINER_VARIANTS}
-          className="flex flex-wrap items-center gap-2"
-        >
-          <motion.span
-            variants={BENTO_ITEM_VARIANTS}
-            className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E] mr-1"
-          >
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E] mr-1">
             Equipo hoy:
-          </motion.span>
+          </span>
           {members.map((m) => {
             const count = tasks.filter(
               (t) =>
@@ -414,11 +338,9 @@ export function DashboardView() {
             ).length;
             const active = memberFilter === m.id;
             return (
-              <motion.button
+              <button
                 key={m.id}
                 type="button"
-                variants={BENTO_ITEM_VARIANTS}
-                whileTap={{ scale: 0.97 }}
                 onClick={() =>
                   setMemberFilter((prev) => (prev === m.id ? "all" : m.id))
                 }
@@ -437,14 +359,16 @@ export function DashboardView() {
                 >
                   {count}
                 </span>
-              </motion.button>
+              </button>
             );
           })}
-        </motion.div>
+        </div>
 
         {/* Bento Grid KPIs */}
         <motion.section
           variants={BENTO_CONTAINER_VARIANTS}
+          initial="hidden"
+          animate="visible"
           className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5"
         >
           <BentoCard
@@ -459,28 +383,18 @@ export function DashboardView() {
               {[45, 75, 55, 95, 65, 85].map((h, i) => (
                 <motion.span
                   key={i}
-                  initial={{ scaleY: 0 }}
-                  animate={{ scaleY: 1 }}
+                  animate={{
+                    scaleY: [1, 0.72, 1],
+                  }}
                   transition={{
-                    duration: 0.45,
-                    delay: 0.12 + i * 0.05,
-                    ease: MOTION_EASING.editorial,
+                    duration: 2.6,
+                    delay: i * 0.25,
+                    repeat: Infinity,
+                    ease: "easeInOut",
                   }}
                   style={{ height: `${h}%`, transformOrigin: "bottom" }}
-                  className="flex-1"
-                >
-                  <motion.span
-                    animate={{ scaleY: [1, 0.9, 1] }}
-                    transition={{
-                      duration: 3.6,
-                      delay: 0.7 + i * 0.16,
-                      repeat: Infinity,
-                      ease: "easeInOut",
-                    }}
-                    style={{ transformOrigin: "bottom" }}
-                    className="block h-full w-full rounded-full bg-[#141413]/75"
-                  />
-                </motion.span>
+                  className="flex-1 rounded-full bg-[#141413]/75"
+                />
               ))}
             </div>
           </BentoCard>
@@ -493,7 +407,26 @@ export function DashboardView() {
             subtitle={`${doneTasks} completadas totales`}
             badge={doneDelta}
           >
-            <HeartTrace />
+            <svg viewBox="0 0 120 28" className="w-full h-7 overflow-visible">
+              <motion.path
+                d="M2 22 C 20 8, 35 24, 52 12 C 68 2, 85 18, 118 6"
+                fill="none"
+                stroke="#141413"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                initial={{ pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{ duration: 1.1, ease: "easeOut" }}
+              />
+              <motion.circle
+                cx="118"
+                cy="6"
+                r="3.5"
+                fill="#141413"
+                animate={{ r: [3.5, 5, 3.5] }}
+                transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
+              />
+            </svg>
           </BentoCard>
 
           <BentoCard
@@ -502,24 +435,7 @@ export function DashboardView() {
             title="Clientes activos"
             value={visibleClients.length}
             subtitle="Dossiers al día"
-          >
-            <div className="flex items-end gap-2 h-7 pt-1">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <motion.span
-                  key={i}
-                  className="h-2.5 w-2.5 rounded-full bg-[#141413]/80"
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: [0.3, 1, 0.3], y: [2, -2, 2] }}
-                  transition={{
-                    duration: 2.8,
-                    delay: 0.2 + i * 0.28,
-                    repeat: Infinity,
-                    ease: "easeInOut",
-                  }}
-                />
-              ))}
-            </div>
-          </BentoCard>
+          />
 
           <BentoCard
             palette="lavender"
@@ -527,30 +443,14 @@ export function DashboardView() {
             title="Recursos & SOPs"
             value={activeResources}
             subtitle="Links y guías internas"
-          >
-            <div className="flex flex-col justify-end gap-1.5 h-7 pt-1">
-              {[78, 100, 52].map((width, i) => (
-                <div key={width} className="h-1.5 w-full rounded-full bg-[#141413]/12 overflow-hidden">
-                  <motion.div
-                    className="h-full rounded-full bg-[#141413]/70"
-                    initial={{ width: 0 }}
-                    animate={{ width: ["18%", `${width}%`, "18%"] }}
-                    transition={{
-                      duration: 4.4,
-                      delay: 0.25 + i * 0.35,
-                      repeat: Infinity,
-                      ease: "easeInOut",
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-          </BentoCard>
+          />
         </motion.section>
 
         {/* Selector de mes + Analítica de producción mensual */}
         <motion.div
           variants={BENTO_ITEM_VARIANTS}
+          initial="hidden"
+          animate="visible"
           className="space-y-2.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -590,19 +490,23 @@ export function DashboardView() {
         </motion.div>
 
         {/* Lista Master-Detail acoplada */}
-        <motion.div variants={BENTO_ITEM_VARIANTS}>
+        <motion.div
+          variants={BENTO_ITEM_VARIANTS}
+          initial="hidden"
+          animate="visible"
+        >
           <MasterDetailList
             tasks={filteredTasks}
             selectedId={selectedTaskId}
             onSelect={setSelectedTaskId}
           />
         </motion.div>
-      </motion.div>
+      </div>
 
       {/* Right Rail */}
-      <motion.div variants={BENTO_ITEM_VARIANTS} className="lg:col-span-4 xl:col-span-3">
+      <div className="lg:col-span-4 xl:col-span-3">
         <TodayRightRail tasks={filteredTasks} onSelectTask={setSelectedTaskId} />
-      </motion.div>
+      </div>
     </motion.div>
   );
 }

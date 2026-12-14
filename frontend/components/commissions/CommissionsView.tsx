@@ -4,10 +4,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Coins, Plus, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { usePersistView } from "@/lib/viewCache";
 import { CommissionExtra } from "@/lib/types";
 import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
-import { RevealStack } from "@/components/motion/RevealStack";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
   deleteCommissionExtraRemote,
@@ -41,7 +39,6 @@ export function CommissionsView() {
     members,
     currentUser,
     updateOwnCommissionRates,
-    selectedFlavorId,
   } = useAppStore();
 
   const [tab, setTab] = useState<"summary" | "matrix" | "extras">("summary");
@@ -55,20 +52,15 @@ export function CommissionsView() {
   const [extraNotes, setExtraNotes] = useState("");
   const [rateDraft, setRateDraft] = useState<{ pub: string; dis: string; vid: string } | null>(null);
   const [rateNotice, setRateNotice] = useState("");
-  const commissionsSnapshot = useMemo(
-    () => ({ tab, month, year, memberId: selectedMemberId }),
-    [tab, month, year, selectedMemberId]
-  );
-  usePersistView(selectedFlavorId, "commissions", commissionsSnapshot, (saved) => {
-    const now = new Date();
-    const cached = saved.commissions;
-    if (cached?.tab === "summary" || cached?.tab === "matrix" || cached?.tab === "extras") {
-      setTab(cached.tab);
-    }
-    setMonth(typeof cached?.month === "number" ? cached.month : now.getMonth());
-    setYear(typeof cached?.year === "number" ? cached.year : now.getFullYear());
-    if (typeof cached?.memberId === "string") setSelectedMemberId(cached.memberId);
-  });
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const now = new Date();
+      setMonth(now.getMonth());
+      setYear(now.getFullYear());
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   const isAdmin = currentUser?.appRole === "admin";
   const targetMember =
@@ -211,16 +203,8 @@ export function CommissionsView() {
   };
 
   return (
-    <RevealStack
-      className="space-y-5"
-      itemClassName={(index) =>
-        index === 0
-          ? "section-sticky-header sticky -top-4 z-30 -mx-1 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
-          : undefined
-      }
-    >
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
             Comisiones & Honorarios
@@ -301,7 +285,6 @@ export function CommissionsView() {
             </button>
           );
         })}
-      </div>
       </div>
 
       <AnimatePresence mode="wait">
@@ -533,6 +516,6 @@ export function CommissionsView() {
         </motion.div>
       )}
       </AnimatePresence>
-    </RevealStack>
+    </div>
   );
 }

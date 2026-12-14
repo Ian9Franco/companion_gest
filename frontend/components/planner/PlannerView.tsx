@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarCheck2,
@@ -10,13 +9,10 @@ import {
   ChevronRight,
   FileDown,
   Search,
-  Undo2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
-import { RevealStack } from "@/components/motion/RevealStack";
-import { usePersistView } from "@/lib/viewCache";
 import { ClientAgendaPlanner } from "./ClientAgendaPlanner";
 import { WeekGrid } from "./WeekGrid";
 import { MonthGrid } from "./MonthGrid";
@@ -50,60 +46,8 @@ const MODES: { id: PlannerMode; label: string }[] = [
  * Drag & Drop entre fechas, cambio de mes/año y generador de Informe PDF.
  */
 export function PlannerView() {
-  const {
-    clients,
-    tasks,
-    searchQuery,
-    touchRecentClient,
-    selectedFlavorId,
-    hydrated,
-    canUndoTask,
-    undoTaskCount,
-    lastUndoTaskLabel,
-    undoLastTaskAction,
-  } = useAppStore();
-  const [undoToast, setUndoToast] = useState<string | null>(null);
-  const undoToastTimerRef = useRef<number | null>(null);
-
-  const handleUndo = React.useCallback(() => {
-    const label = undoLastTaskAction();
-    if (!label) return;
-    setUndoToast(`Deshecho: ${label}`);
-    if (undoToastTimerRef.current) window.clearTimeout(undoToastTimerRef.current);
-    undoToastTimerRef.current = window.setTimeout(() => {
-      setUndoToast(null);
-    }, 2400);
-  }, [undoLastTaskAction]);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      if (!canUndoTask) return;
-      e.preventDefault();
-      handleUndo();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      if (undoToastTimerRef.current) window.clearTimeout(undoToastTimerRef.current);
-    };
-  }, [canUndoTask, handleUndo]);
-  const searchParams = useSearchParams();
-  const qpClient = searchParams.get("client");
-  const qpTask = searchParams.get("task");
-  const qpYear = searchParams.get("year");
-  const qpMonth = searchParams.get("month");
-  const qpDay = searchParams.get("day");
-  const [selectedClientId, setSelectedClientId] = useState("");
+  const { clients, tasks, searchQuery, touchRecentClient } = useAppStore();
+  const [selectedClientId, setSelectedClientId] = useState<string>("all");
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -114,83 +58,27 @@ export function PlannerView() {
   const [weekAnchor, setWeekAnchor] = useState<SimpleDate>({ year: 2026, month: 11, day: 13 });
   const [focusTodayTick, setFocusTodayTick] = useState(0);
   const [mode, setMode] = useState<PlannerMode>("agenda");
-  const [selectedId, setSelectedId] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
   const [pickerDay, setPickerDay] = useState<number | null>(null);
 
-  const plannerSnapshot = useMemo(
-    () => ({
-      clientId: selectedClientId,
-      mode,
-      year,
-      month,
-      day: weekAnchor.day,
-      taskId: selectedId || undefined,
-    }),
-    [selectedClientId, mode, year, month, weekAnchor.day, selectedId]
-  );
-
-  const viewReady = usePersistView(selectedFlavorId, "planner", plannerSnapshot, (saved) => {
-    const now = new Date();
-    const realToday: SimpleDate = {
-      year: now.getFullYear(),
-      month: now.getMonth(),
-      day: now.getDate(),
-    };
-    setToday(realToday);
-
-    // Si venimos con deep-link desde Dashboard (?client=...&year=...&month=...&day=...&task=...)
-    if (qpTask) {
-      const parsedYear = qpYear !== null ? Number(qpYear) : NaN;
-      const parsedMonth = qpMonth !== null ? Number(qpMonth) : NaN;
-      const parsedDay = qpDay !== null ? Number(qpDay) : NaN;
-      const targetYear = Number.isFinite(parsedYear) ? parsedYear : realToday.year;
-      const targetMonth =
-        Number.isFinite(parsedMonth) && parsedMonth >= 0 && parsedMonth <= 11
-          ? parsedMonth
-          : realToday.month;
-      const targetDay =
-        Number.isFinite(parsedDay) && parsedDay >= 1 && parsedDay <= 31
-          ? parsedDay
-          : realToday.day;
-      setSelectedClientId(qpClient || "all");
-      setYear(targetYear);
-      setMonth(targetMonth);
-      setWeekAnchor({ year: targetYear, month: targetMonth, day: targetDay });
-      setMode("month");
-      setPickerDay(null);
-      setSelectedId(qpTask);
-      return;
-    }
-
-    const cached = saved.planner;
-    const modeOk = cached?.mode === "agenda" || cached?.mode === "week" || cached?.mode === "month";
-    if (
-      cached &&
-      modeOk &&
-      Number.isFinite(cached.year) &&
-      Number.isFinite(cached.month)
-    ) {
-      setSelectedClientId(cached.clientId ?? "");
-      setMode(cached.mode);
-      setYear(cached.year);
-      setMonth(cached.month);
-      const day = Number.isFinite(cached.day) ? cached.day : realToday.day;
-      setWeekAnchor({ year: cached.year, month: cached.month, day });
-      setPickerDay(day);
-      if (cached.taskId) setSelectedId(cached.taskId);
-      if (cached.year === realToday.year && cached.month === realToday.month) {
-        setFocusTodayTick((n) => n + 1);
-      }
-      return;
-    }
-    setSelectedClientId("");
-    setMonth(realToday.month);
-    setYear(realToday.year);
-    setWeekAnchor(realToday);
-    setPickerDay(realToday.day);
-    setFocusTodayTick((n) => n + 1);
-  });
+  // Hidrata la fecha real en cliente y posiciona las 3 vistas en el día de hoy
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const now = new Date();
+      const realToday: SimpleDate = {
+        year: now.getFullYear(),
+        month: now.getMonth(),
+        day: now.getDate(),
+      };
+      setToday(realToday);
+      setMonth(realToday.month);
+      setYear(realToday.year);
+      setWeekAnchor(realToday);
+      setPickerDay(realToday.day);
+      setFocusTodayTick((n) => n + 1);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Cierra el selector de clientes al clickear afuera o presionar Escape
   useEffect(() => {
@@ -216,12 +104,9 @@ export function PlannerView() {
     [clients]
   );
   const isAllClients = selectedClientId === "all";
-  const selectedClient =
-    isAllClients || !selectedClientId
-      ? undefined
-      : activeClients.find((c) => c.id === selectedClientId);
-  const selectionPending =
-    Boolean(selectedClientId) && selectedClientId !== "all" && !selectedClient && !hydrated;
+  const selectedClient = isAllClients
+    ? undefined
+    : activeClients.find((c) => c.id === selectedClientId) ?? activeClients[0];
   const archivedClientIds = useMemo(
     () => new Set(clients.filter((c) => c.archivedAt).map((c) => c.id)),
     [clients]
@@ -237,33 +122,29 @@ export function PlannerView() {
     );
   }, [activeClients, clientSearch]);
 
-  // Publicaciones y notas internas del cliente activo (excluye tareas operativas que no van al Planificador)
+  // Tareas del cliente activo (sin filtrar por mes, útil para Semana cuando cruza cambio de mes)
   const clientScopedTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tasks.filter((t) => {
       if (t.status === "finalizada") return false;
-      if (t.itemType === "task" && !t.tags?.includes("nota_interna")) return false;
       if (t.clientId && archivedClientIds.has(t.clientId)) return false;
-      const matchClient = !selectedClientId
-        ? false
-        : isAllClients
-          ? true
-          : Boolean(selectedClient && t.clientId === selectedClient.id);
+      const matchClient = isAllClients
+        ? true
+        : Boolean(selectedClient && t.clientId === selectedClient.id);
       const matchQ =
         !q ||
         t.title.toLowerCase().includes(q) ||
         t.contentType.toLowerCase().includes(q);
       return matchClient && matchQ;
     });
-  }, [tasks, isAllClients, selectedClient, selectedClientId, archivedClientIds, searchQuery]);
+  }, [tasks, isAllClients, selectedClient, archivedClientIds, searchQuery]);
 
-  // Todas las publicaciones activas del mes/año (para el selector interno del Informe PDF)
+  // Todas las tareas activas del mes/año (para el selector interno del Informe PDF)
   const allMonthTasks = useMemo(
     () =>
       tasks.filter(
         (t) =>
           t.status !== "finalizada" &&
-          t.itemType !== "task" &&
           (!t.clientId || !archivedClientIds.has(t.clientId)) &&
           t.planMonth === month &&
           t.planYear === year
@@ -276,6 +157,9 @@ export function PlannerView() {
     [clientScopedTasks, month, year]
   );
 
+  const [selectedId, setSelectedId] = useState(
+    clientMonthTasks[0]?.id ?? "t1"
+  );
   const selectedTask =
     clientMonthTasks.find((t) => t.id === selectedId) ??
     clientScopedTasks.find((t) => t.id === selectedId) ??
@@ -324,22 +208,26 @@ export function PlannerView() {
     if (nextAnchor.year !== year) setYear(nextAnchor.year);
   };
 
-  const billableMonthTasks = clientMonthTasks.filter(
-    (t) => !t.tags?.includes("nota_interna")
-  );
-  const pubCount = billableMonthTasks.reduce(
-    (sum, t) => sum + (t.pubCount ?? 0),
+  const pubCount = clientMonthTasks.reduce(
+    (sum, t) => sum + (t.pubCount ?? (t.platforms.length > 0 ? 1 : 0)),
     0
   );
-  const designCount = billableMonthTasks.reduce(
-    (sum, t) => sum + (t.disCount ?? 0),
+  const designCount = clientMonthTasks.reduce(
+    (sum, t) =>
+      sum +
+      (t.disCount ??
+        (t.contentType === "Flyer" ||
+        t.contentType === "Diseño" ||
+        t.contentType === "Carrusel"
+          ? 1
+          : 0)),
     0
   );
-  const videoCount = billableMonthTasks.reduce(
-    (sum, t) => sum + (t.vidCount ?? 0),
+  const videoCount = clientMonthTasks.reduce(
+    (sum, t) => sum + (t.vidCount ?? (t.contentType === "Video" ? 1 : 0)),
     0
   );
-  const doneCount = billableMonthTasks.filter(
+  const doneCount = clientMonthTasks.filter(
     (t) => t.status === "completada"
   ).length;
 
@@ -348,16 +236,8 @@ export function PlannerView() {
     : CLIENT_PALETTES.rose;
 
   return (
-    <RevealStack
-      className="min-w-0 space-y-4"
-      itemClassName={(index) =>
-        index === 0
-          ? "section-sticky-header sticky -top-4 z-30 -mx-1 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
-          : undefined
-      }
-    >
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
             Planificador
@@ -372,13 +252,7 @@ export function PlannerView() {
             >
               <span
                 className="w-3 h-3 rounded-sm shrink-0"
-                style={{
-                  backgroundColor: isAllClients
-                    ? "#141413"
-                    : selectedClient
-                      ? clientPalette.bg
-                      : "#E6E2D8",
-                }}
+                style={{ backgroundColor: isAllClients ? "#141413" : clientPalette.bg }}
               />
               <span>{isAllClients ? "Todos los clientes" : (selectedClient?.name ?? "Elegir cliente")}</span>
               {!isAllClients && selectedClient && (
@@ -510,30 +384,6 @@ export function PlannerView() {
 
           <button
             type="button"
-            onClick={handleUndo}
-            disabled={!canUndoTask}
-            title={
-              canUndoTask && lastUndoTaskLabel
-                ? `Deshacer: ${lastUndoTaskLabel} (Ctrl+Z)`
-                : "No hay acciones para deshacer (Ctrl+Z)"
-            }
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
-              canUndoTask
-                ? "bg-white border-[#E6E2D8] hover:border-[#141413] text-[#141413] cursor-pointer"
-                : "bg-[var(--bg-canvas)] border-[#E6E2D8]/70 text-[#9A968E] opacity-55 cursor-not-allowed"
-            }`}
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-            <span>Deshacer</span>
-            {undoTaskCount > 0 && (
-              <span className="rounded-md bg-[var(--bg-canvas-alt)] px-1.5 py-0.2 text-[10px] font-mono tabular-nums">
-                {undoTaskCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
             onClick={goToToday}
             title="Ir al día de hoy"
             className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-3 py-2 text-xs font-bold text-[#141413] cursor-pointer transition-colors"
@@ -552,21 +402,6 @@ export function PlannerView() {
           </button>
         </div>
       </div>
-
-      <AnimatePresence>
-        {undoToast && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
-            className="inline-flex items-center gap-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] shadow-xs"
-          >
-            <Undo2 className="w-3.5 h-3.5 text-[#D97706]" />
-            <span>{undoToast}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Contadores + Selector de Vista */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -610,38 +445,24 @@ export function PlannerView() {
           })}
         </div>
       </div>
-      </div>
 
       <AnimatePresence mode="wait">
-        {!viewReady || selectionPending ? null : !isAllClients && !selectedClient ? (
+        {!isAllClients && !selectedClient ? (
           <div className="rounded-2xl bg-white border border-[#E6E2D8] p-8 text-center space-y-2 shadow-[var(--shadow-card)]">
-            {activeClients.length === 0 ? (
-              <>
-                <p className="font-editorial text-lg font-bold text-[#141413]">
-                  Todavía no hay clientes activos
-                </p>
-                <p className="text-xs text-[#5C5A55]">
-                  Creá un cliente en la sección Clientes o cambiá a «Todos los clientes» para planificar tareas internas.
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="font-editorial text-lg font-bold text-[#141413]">
-                  Ninguna tarea visible
-                </p>
-                <p className="text-xs text-[#5C5A55]">
-                  Elegí un cliente, o la vista global, para ver su plan. La próxima vez se abre esa misma vista.
-                </p>
-              </>
-            )}
+            <p className="font-editorial text-lg font-bold text-[#141413]">
+              Todavía no hay clientes activos
+            </p>
+            <p className="text-xs text-[#5C5A55]">
+              Creá un cliente en la sección Clientes o cambiá a «Todos los clientes» para planificar tareas internas.
+            </p>
           </div>
         ) : (
           <motion.div
             key={`${mode}-${isAllClients ? "all" : selectedClient?.id}-${month}-${year}`}
-            initial={{ opacity: 0, y: 28 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -16 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18 }}
           >
             {mode === "agenda" && (
               <ClientAgendaPlanner
@@ -715,6 +536,6 @@ export function PlannerView() {
         year={year}
         allMonthTasks={allMonthTasks}
       />
-    </RevealStack>
+    </div>
   );
 }

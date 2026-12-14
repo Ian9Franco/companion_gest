@@ -5,20 +5,18 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { ExternalLink, FolderOpen, Layers, Plus, Settings2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { usePersistView } from "@/lib/viewCache";
 import {
   CLIENT_PALETTES,
-  getIndustryPaletteTokens,
-  getPaletteForIndustry,
   IndustryCategory,
   PaletteKey,
 } from "@/lib/types";
 import {
   EXPAND_PANEL_VARIANTS,
+  LIST_CONTAINER_VARIANTS,
+  LIST_ITEM_VARIANTS,
   MOTION_SPRINGS,
 } from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
-import { RevealStack } from "@/components/motion/RevealStack";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 
 /**
@@ -33,13 +31,11 @@ export function ClientsView() {
     members,
     resources,
     addClient,
-    updateClientFields,
     currentUser,
     restoreClient,
     industryCategories,
     addIndustryCategory,
     removeIndustryCategory,
-    selectedFlavorId,
   } = useAppStore();
   const [showForm, setShowForm] = useState(false);
   const [manageRubros, setManageRubros] = useState(false);
@@ -58,25 +54,6 @@ export function ClientsView() {
   const [selectedCategory, setSelectedCategory] = useState<
     IndustryCategory | "all"
   >("all");
-  const clientsSnapshot = useMemo(
-    () => ({
-      listMode,
-      category: selectedCategory,
-      groupByCategory: manualGroupByCategory,
-    }),
-    [listMode, selectedCategory, manualGroupByCategory]
-  );
-  usePersistView(selectedFlavorId, "clients", clientsSnapshot, (saved) => {
-    const cached = saved.clients;
-    if (!cached) return;
-    if (cached.listMode === "active" || cached.listMode === "archived") setListMode(cached.listMode);
-    if (typeof cached.category === "string") {
-      setSelectedCategory(cached.category as IndustryCategory | "all");
-    }
-    if (typeof cached.groupByCategory === "boolean") {
-      setManualGroupByCategory(cached.groupByCategory);
-    }
-  });
 
   const scopedClients = useMemo(
     () => clients.filter((client) => (listMode === "archived" ? Boolean(client.archivedAt) : !client.archivedAt)),
@@ -109,7 +86,7 @@ export function ClientsView() {
       name: name.trim(),
       industry: industry.trim() || industryCategory,
       industryCategory,
-      palette: getPaletteForIndustry(industryCategory),
+      palette,
       nextMilestone: "Próxima semana · Kickoff",
       websiteUrl: formattedUrl || undefined,
       memberIds: memberIds.length > 0 ? memberIds : currentUser ? [currentUser.id] : [],
@@ -139,16 +116,8 @@ export function ClientsView() {
   };
 
   return (
-    <RevealStack
-      className="space-y-5"
-      itemClassName={(index) =>
-        index === 0
-          ? "section-sticky-header sticky -top-4 z-30 -mx-1 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
-          : undefined
-      }
-    >
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
           {listMode === "archived" ? "Archivados" : "Clientes"} ({filteredClients.length})
         </h1>
@@ -252,51 +221,38 @@ export function ClientsView() {
             >
               Todos los rubros
             </button>
-            {categoriesPresent.map((cat) => {
-              const catTokens = getIndustryPaletteTokens(cat);
-              const isSelected = selectedCategory === cat;
-              return (
-                <span
-                  key={cat}
-                  style={{
-                    backgroundColor: catTokens.bg,
-                    color: catTokens.textOnPastel,
-                    borderColor: isSelected ? catTokens.accent : catTokens.motif,
-                  }}
-                  className={`keep-light inline-flex items-center rounded-full text-xs font-extrabold border transition-all ${
-                    isSelected
-                      ? "ring-2 ring-offset-1 ring-[#141413] scale-[1.03] shadow-xs"
-                      : "opacity-85 hover:opacity-100"
-                  }`}
+            {categoriesPresent.map((cat) => (
+              <span
+                key={cat}
+                className={`inline-flex items-center rounded-full text-xs font-bold border transition-colors ${
+                  selectedCategory === cat
+                    ? "bg-[#141413] text-white border-[#141413]"
+                    : "bg-white text-[#5C5A55] border-[#E6E2D8]"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className="pl-3.5 pr-2.5 py-1.5 cursor-pointer"
                 >
+                  {cat}
+                </button>
+                {manageRubros && cat !== "Otros" && (
                   <button
                     type="button"
-                    onClick={() => setSelectedCategory(cat)}
-                    className="pl-3 pr-2.5 py-1.5 inline-flex items-center gap-1.5 cursor-pointer"
+                    onClick={() => {
+                      if (selectedCategory === cat) setSelectedCategory("all");
+                      if (industryCategory === cat) setIndustryCategory("Otros");
+                      removeIndustryCategory(cat);
+                    }}
+                    title={`Eliminar rubro "${cat}" (reasigna sus clientes a Otros)`}
+                    className="pr-2.5 py-1.5 text-[#EF4444] hover:opacity-80 cursor-pointer"
                   >
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: catTokens.accent }}
-                    />
-                    <span>{cat}</span>
+                    <X className="w-3 h-3" />
                   </button>
-                  {manageRubros && cat !== "Otros" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (selectedCategory === cat) setSelectedCategory("all");
-                        if (industryCategory === cat) setIndustryCategory("Otros");
-                        removeIndustryCategory(cat);
-                      }}
-                      title={`Eliminar rubro "${cat}" (reasigna sus clientes a Otros)`}
-                      className="pr-2.5 py-1.5 text-[#7C2D12] hover:opacity-80 cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </span>
-              );
-            })}
+                )}
+              </span>
+            ))}
           </div>
 
           <AnimatePresence>
@@ -341,7 +297,6 @@ export function ClientsView() {
         </motion.div>
         )}
       </AnimatePresence>
-      </div>
 
       <AnimatePresence>
         {showForm && (
@@ -464,9 +419,15 @@ export function ClientsView() {
         )}
       </AnimatePresence>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 p-3 -m-3">
-        {filteredClients.map((client, index) => {
-          const palette = getIndustryPaletteTokens(client.industryCategory);
+      <motion.div
+        key={`${listMode}-${selectedCategory}`}
+        variants={LIST_CONTAINER_VARIANTS}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"
+      >
+        {filteredClients.map((client) => {
+          const palette = CLIENT_PALETTES[client.palette];
           const clientTasks = tasks.filter((t) => t.clientId === client.id);
           const done = clientTasks.filter((t) => t.status === "completada").length;
           const pct =
@@ -483,13 +444,10 @@ export function ClientsView() {
           return (
             <motion.article
               key={client.id}
-              initial={{ opacity: 0, y: 10, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
+              variants={LIST_ITEM_VARIANTS}
+              whileHover={{ y: -4, scale: 1.01 }}
+              whileTap={{ scale: 0.985 }}
               transition={MOTION_SPRINGS.snappy}
-              whileHover={{
-                boxShadow: "0 14px 28px -18px rgba(20,20,19,0.45)",
-                transition: MOTION_SPRINGS.snappy,
-              }}
               className="rounded-[24px] bg-white border border-[#E6E2D8] p-3.5 flex flex-col justify-between shadow-[var(--shadow-card)]"
             >
               <div>
@@ -499,19 +457,7 @@ export function ClientsView() {
                     background: `linear-gradient(135deg, ${palette.bg} 0%, ${palette.motif} 100%)`,
                   }}
                 >
-                  <motion.span
-                    aria-hidden
-                    className="pointer-events-none absolute -right-8 -bottom-10 h-28 w-28 rounded-full"
-                    style={{ backgroundColor: palette.accent }}
-                    animate={{ x: [0, -10, 0], y: [0, -8, 0], scale: [1, 1.08, 1], opacity: [0.16, 0.28, 0.16] }}
-                    transition={{
-                      duration: 8,
-                      delay: index * 0.35,
-                      repeat: Infinity,
-                      ease: "easeInOut",
-                    }}
-                  />
-                  <div className="relative z-10 flex items-center justify-between">
+                  <div className="flex items-center justify-between">
                     <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#141413]">
                       {client.nextMilestone}
                     </span>
@@ -524,34 +470,9 @@ export function ClientsView() {
                       showLabel
                     />
                   </div>
-                  <div className="relative z-10 flex items-center">
-                    <select
-                      aria-label={`Cambiar rubro de ${client.name}`}
-                      title="Cambiar rubro del cliente"
-                      value={client.industryCategory}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => {
-                        const next = e.target.value as IndustryCategory;
-                        updateClientFields(client.id, {
-                          industryCategory: next,
-                          industry: next,
-                          palette: getPaletteForIndustry(next),
-                        });
-                      }}
-                      className="keep-light max-w-full rounded-full bg-white/75 hover:bg-white border border-black/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#141413] focus:outline-none focus:border-[#141413] cursor-pointer transition-colors"
-                    >
-                      {!industryCategories.includes(client.industryCategory) && (
-                        <option value={client.industryCategory}>
-                          {client.industryCategory}
-                        </option>
-                      )}
-                      {industryCategories.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#141413]/75">
+                    {client.industryCategory}
+                  </span>
                 </div>
 
                 <div className="px-1.5 pt-3.5">
@@ -611,7 +532,7 @@ export function ClientsView() {
             </motion.article>
           );
         })}
-      </div>
-    </RevealStack>
+      </motion.div>
+    </div>
   );
 }

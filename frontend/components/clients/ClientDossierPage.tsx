@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
-  Check,
-  Copy,
+  CalendarPlus,
   ExternalLink,
   Folder,
   FolderPlus,
@@ -17,24 +16,19 @@ import {
   MapPin,
   Megaphone,
   MessageCircle,
-  Pencil,
   Phone,
   Plus,
   Trash2,
   TrendingUp,
 } from "lucide-react";
 import { ClientDossierHistoryPanel } from "./ClientDossierHistoryPanel";
-import { ClientDigitalLinksPanel } from "./ClientDigitalLinksPanel";
-import { computeLineDiff, DossierTextEditor } from "./DossierTextEditor";
 import { useAppStore } from "@/lib/store";
-import { usePersistView } from "@/lib/viewCache";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 import {
   AdsTrackingEntry,
+  CLIENT_PALETTES,
   ClientCampaign,
-  getIndustryPaletteTokens,
-  getPaletteForIndustry,
 } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import {
@@ -61,7 +55,6 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     members,
     updateClientFields,
     updateClientDossier,
-    industryCategories,
     recordDossierHistory,
     currentUser,
     loadClientNotes,
@@ -69,25 +62,12 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     restoreClient,
     deleteClient,
     previewClientDelete,
-    selectedFlavorId,
-    activeFlavor,
   } = useAppStore();
   const fieldSnapshotRef = useRef<Record<string, string>>({});
   const client = clients.find((c) => c.id === clientId);
   const router = useRouter();
 
   const [activeTab, setActiveTab] = useState<TabId>("contact");
-  const dossierSnapshot = useMemo(() => ({ [clientId]: activeTab }), [clientId, activeTab]);
-  usePersistView(
-    selectedFlavorId,
-    "dossierTab",
-    dossierSnapshot,
-    (saved) => {
-      const tab = saved.dossierTab?.[clientId];
-      if (tab) setActiveTab(tab);
-    },
-    clientId
-  );
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [typedName, setTypedName] = useState("");
@@ -151,19 +131,10 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
   const [webVersion, setWebVersion] = useState("");
   const [webSummary, setWebSummary] = useState("");
-  const [copiedLogId, setCopiedLogId] = useState<string | null>(null);
-  const [editingLogId, setEditingLogId] = useState<string | null>(null);
-  const [editLogVersion, setEditLogVersion] = useState("");
-  const [editLogSummary, setEditLogSummary] = useState("");
-  const [editingAdId, setEditingAdId] = useState<string | null>(null);
-  const [editAdSpend, setEditAdSpend] = useState("");
-  const [editAdNotes, setEditAdNotes] = useState("");
 
   // Inversión mensual + Campañas activas + Historial numérico de cambios
   const [budgetDraft, setBudgetDraft] = useState<string | null>(null);
-  const [serviceFeeDraft, setServiceFeeDraft] = useState<string | null>(null);
   const currentBudgetValue = budgetDraft ?? client?.dossier.marketingBudget ?? "";
-  const currentServiceFee = serviceFeeDraft ?? client?.dossier.serviceFee ?? "";
   const [campName, setCampName] = useState("");
   const [campChannel, setCampChannel] =
     useState<ClientCampaign["channel"]>("Meta Ads");
@@ -232,7 +203,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     );
   }
 
-  const palette = getIndustryPaletteTokens(client.industryCategory);
+  const palette = CLIENT_PALETTES[client.palette];
   const dossier = client.dossier;
   const customTabs = dossier.customTabs ?? [];
   const clientTasksCount = tasks.filter((t) => t.clientId === client.id).length;
@@ -329,7 +300,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           id: makeId("wc"),
           date: today,
           version: webVersion.trim() || "v1.x",
-          summary: webSummary.replace(/\s+$/, ""),
+          summary: webSummary.trim(),
           author: currentUser?.name ?? "Ian",
         },
         ...dossier.webChangelog,
@@ -337,116 +308,6 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     });
     setWebVersion("");
     setWebSummary("");
-  };
-
-  const handleDeleteChangelog = (logId: string) => {
-    if (editingLogId === logId) setEditingLogId(null);
-    updateClientDossier(client.id, {
-      ...dossier,
-      webChangelog: dossier.webChangelog.filter((entry) => entry.id !== logId),
-    });
-  };
-
-  const handleSaveEditedChangelog = (logId: string) => {
-    const cleaned = editLogSummary.replace(/\s+$/, "");
-    if (!cleaned.trim()) return;
-    const prevEntry = dossier.webChangelog.find((entry) => entry.id === logId);
-    const modStamp = new Date().toLocaleString("es-AR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    const nextVersion = editLogVersion.trim() || prevEntry?.version || "v1.x";
-    updateClientDossier(client.id, {
-      ...dossier,
-      webChangelog: dossier.webChangelog.map((entry) =>
-        entry.id === logId
-          ? {
-              ...entry,
-              // Preserva fecha y autor originales; guarda diff y fecha/autor de modificación
-              version: nextVersion,
-              previousSummary: entry.summary,
-              summary: cleaned,
-              updatedAt: modStamp,
-              updatedBy: currentUser?.name ?? "Equipo",
-            }
-          : entry
-      ),
-    });
-    if (prevEntry && prevEntry.summary !== cleaned) {
-      recordDossierHistory(
-        client.id,
-        `Changelog Web (${nextVersion})`,
-        prevEntry.summary,
-        cleaned
-      );
-    }
-    setEditingLogId(null);
-  };
-
-  const handleSaveEditedAdEntry = (entryId: string) => {
-    if (!editAdNotes.trim()) return;
-    const modStamp = new Date().toLocaleString("es-AR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    updateClientDossier(client.id, {
-      ...dossier,
-      adsTracking: dossier.adsTracking.map((entry) =>
-        entry.id === entryId
-          ? {
-              ...entry,
-              spend: editAdSpend.trim() || entry.spend,
-              notes: editAdNotes.replace(/\s+$/, ""),
-              updatedAt: modStamp,
-              updatedBy: currentUser?.name ?? "Equipo",
-            }
-          : entry
-      ),
-    });
-    setEditingAdId(null);
-  };
-
-  const handleDeleteAdEntry = (entryId: string) => {
-    if (editingAdId === entryId) setEditingAdId(null);
-    updateClientDossier(client.id, {
-      ...dossier,
-      adsTracking: dossier.adsTracking.filter((entry) => entry.id !== entryId),
-    });
-  };
-
-  const handleSaveServiceFee = () => {
-    const next = currentServiceFee.trim();
-    const prev = (dossier.serviceFee ?? "").trim();
-    if (next === prev) return;
-    setServiceFeeDraft(null);
-    const nowStr = new Date().toLocaleString("es-AR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    updateClientDossier(client.id, {
-      ...dossier,
-      serviceFee: next,
-      budgetChangelog: [
-        {
-          id: makeId("bc"),
-          target: `Servicio ${activeFlavor.agencyName}`,
-          previousValue: prev || "Sin definir",
-          newValue: next || "Sin definir",
-          changedBy: currentUser?.name ?? "Ian",
-          changedAt: nowStr,
-        },
-        ...(dossier.budgetChangelog ?? []),
-      ],
-    });
   };
 
   const handleSaveMonthlyBudget = () => {
@@ -591,40 +452,12 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
         style={{ backgroundColor: palette.bg, color: palette.textOnPastel }}
       >
         <div>
-          <div className="flex flex-wrap items-center gap-2 mb-2">
-            <Link
-              href="/clients"
-              className="inline-flex items-center gap-1.5 text-xs font-bold opacity-75 hover:opacity-100"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> Clientes
-            </Link>
-            <span className="text-xs opacity-50">/</span>
-            <select
-              aria-label={`Cambiar rubro de ${client.name}`}
-              title="Cambiar rubro del cliente"
-              value={client.industryCategory}
-              onChange={(e) => {
-                const next = e.target.value;
-                updateClientFields(client.id, {
-                  industryCategory: next,
-                  industry: next,
-                  palette: getPaletteForIndustry(next),
-                });
-              }}
-              className="keep-light rounded-full bg-white/80 hover:bg-white border border-black/10 px-2.5 py-0.5 text-[11px] font-bold text-[#141413] focus:outline-none focus:border-[#141413] cursor-pointer transition-colors"
-            >
-              {!industryCategories.includes(client.industryCategory) && (
-                <option value={client.industryCategory}>
-                  {client.industryCategory}
-                </option>
-              )}
-              {industryCategories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Link
+            href="/clients"
+            className="inline-flex items-center gap-1.5 text-xs font-bold opacity-75 hover:opacity-100 mb-2"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Clientes / {client.industryCategory}
+          </Link>
           <h1 className="font-editorial text-2xl md:text-4xl font-bold leading-tight">
             {client.name}
           </h1>
@@ -877,16 +710,37 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
       {activeTab === "contact" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-5 rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-4">
-            <ClientDigitalLinksPanel
-              client={client}
-              dossier={dossier}
-              onUpdateClientWebsite={(websiteUrl) =>
-                updateClientFields(client.id, { websiteUrl })
-              }
-              onUpdateDossier={(next) => updateClientDossier(client.id, next)}
-            />
+            <div>
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-1.5">
+                Sitio Web del Cliente
+              </h2>
+              <div className="flex items-center gap-2">
+                <input
+                  type="url"
+                  value={client.websiteUrl ?? ""}
+                  onChange={(e) =>
+                    updateClientFields(client.id, {
+                      websiteUrl: e.target.value,
+                    })
+                  }
+                  placeholder="https://sitio-del-cliente.com"
+                  className="flex-1 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#141413]"
+                />
+                {client.websiteUrl && (
+                  <a
+                    href={client.websiteUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Abrir sitio web"
+                    className="w-9 h-9 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#3B82F6] shrink-0"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                )}
+              </div>
+            </div>
 
-            <div className="space-y-3 pt-3 border-t border-[#E6E2D8]">
+            <div className="space-y-3 pt-2 border-t border-[#E6E2D8]">
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
                 Teléfonos y Contactos
               </h2>
@@ -960,15 +814,29 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             </div>
 
             <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-2.5">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
-                Protocolo de Respuestas
-              </h2>
-              <DossierTextEditor
-                label="Protocolo de Respuestas"
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+                  Protocolo de Respuestas
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const stamp = `${new Date().toISOString().slice(0, 10)} [${currentUser?.name ?? "Equipo"}] `;
+                    updateClientDossier(client.id, {
+                      ...dossier,
+                      responseProtocol: dossier.responseProtocol
+                        ? `${dossier.responseProtocol}\n${stamp}`
+                        : stamp,
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#FAF8F3] border border-[#E6E2D8] px-2 py-1 text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                >
+                  <CalendarPlus className="w-3 h-3" /> Fecha
+                </button>
+              </div>
+              <textarea
+                rows={4}
                 value={dossier.responseProtocol}
-                minRows={5}
-                authorName={currentUser?.name ?? "Equipo"}
-                placeholder="Guía de respuestas frecuentes, tono de marca, derivaciones..."
                 onFocus={() => {
                   fieldSnapshotRef.current.responseProtocol = dossier.responseProtocol;
                 }}
@@ -978,12 +846,13 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                     recordDossierHistory(client.id, "Protocolo de Respuestas", prev, dossier.responseProtocol);
                   }
                 }}
-                onChange={(next) =>
+                onChange={(e) =>
                   updateClientDossier(client.id, {
                     ...dossier,
-                    responseProtocol: next,
+                    responseProtocol: e.target.value,
                   })
                 }
+                className="w-full rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3 text-sm leading-relaxed focus:outline-none focus:border-[#141413]"
               />
             </div>
           </div>
@@ -992,16 +861,28 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
       {activeTab === "strategy" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-2.5">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
-              Brief Creativo
-            </h2>
-            <DossierTextEditor
-              label="Brief Creativo"
+          <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+                Brief Creativo
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  const stamp = `${new Date().toISOString().slice(0, 10)} [${currentUser?.name ?? "Equipo"}] `;
+                  updateClientDossier(client.id, {
+                    ...dossier,
+                    brief: dossier.brief ? `${dossier.brief}\n${stamp}` : stamp,
+                  });
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#FAF8F3] border border-[#E6E2D8] px-2 py-1 text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+              >
+                <CalendarPlus className="w-3 h-3" /> Fecha
+              </button>
+            </div>
+            <textarea
+              rows={5}
               value={dossier.brief}
-              minRows={6}
-              authorName={currentUser?.name ?? "Equipo"}
-              placeholder="Identidad, público objetivo, diferenciales y lineamientos creativos..."
               onFocus={() => {
                 fieldSnapshotRef.current.brief = dossier.brief;
               }}
@@ -1011,24 +892,39 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                   recordDossierHistory(client.id, "Brief Creativo", prev, dossier.brief);
                 }
               }}
-              onChange={(next) =>
+              onChange={(e) =>
                 updateClientDossier(client.id, {
                   ...dossier,
-                  brief: next,
+                  brief: e.target.value,
                 })
               }
+              className="w-full rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3 text-sm"
             />
           </div>
-          <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-2.5">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
-              Estrategia de Comunicación
-            </h2>
-            <DossierTextEditor
-              label="Estrategia de Comunicación"
+          <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+                Estrategia de Comunicación
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  const stamp = `${new Date().toISOString().slice(0, 10)} [${currentUser?.name ?? "Equipo"}] `;
+                  updateClientDossier(client.id, {
+                    ...dossier,
+                    communicationStrategy: dossier.communicationStrategy
+                      ? `${dossier.communicationStrategy}\n${stamp}`
+                      : stamp,
+                  });
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#FAF8F3] border border-[#E6E2D8] px-2 py-1 text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+              >
+                <CalendarPlus className="w-3 h-3" /> Fecha
+              </button>
+            </div>
+            <textarea
+              rows={5}
               value={dossier.communicationStrategy}
-              minRows={6}
-              authorName={currentUser?.name ?? "Equipo"}
-              placeholder="Pilares de contenido, frecuencia, canales y objetivos trimestrales..."
               onFocus={() => {
                 fieldSnapshotRef.current.communicationStrategy = dossier.communicationStrategy;
               }}
@@ -1043,84 +939,53 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                   );
                 }
               }}
-              onChange={(next) =>
+              onChange={(e) =>
                 updateClientDossier(client.id, {
                   ...dossier,
-                  communicationStrategy: next,
+                  communicationStrategy: e.target.value,
                 })
               }
+              className="w-full rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3 text-sm"
             />
           </div>
-          <div className="rounded-[24px] bg-[#FCE694]/55 border border-[#EED06B] p-5 space-y-2.5">
+          <div className="rounded-[24px] bg-[#FCE694]/55 border border-[#EED06B] p-5 space-y-2">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#452E04]">
               Promociones Vigentes
             </h2>
-            <DossierTextEditor
-              label="Promociones Vigentes"
+            <textarea
+              rows={3}
               value={dossier.activePromos}
-              minRows={4}
-              variant="pastel"
-              authorName={currentUser?.name ?? "Equipo"}
-              placeholder="Descuentos, cuotas sin interés, promos activas y vigencia..."
-              onChange={(next) =>
+              onChange={(e) =>
                 updateClientDossier(client.id, {
                   ...dossier,
-                  activePromos: next,
+                  activePromos: e.target.value,
                 })
               }
+              className="w-full rounded-2xl bg-white/85 border border-black/10 p-3 text-sm text-[#141413]"
             />
           </div>
-          <div className="pastel-surface rounded-[24px] bg-[#C3D7F7]/65 border border-[#9FBCEB] p-5 space-y-4">
-            <div className="space-y-2">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#102A54]">
-                Inversión total del cliente
-              </h2>
-              <p className="text-[11px] text-[#102A54]/80">
-                Lo que el cliente destina a pauta y producción. No es lo que cobra la agencia.
-              </p>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={currentBudgetValue}
-                  onChange={(e) => setBudgetDraft(e.target.value)}
-                  placeholder="Ej. $450.000 ARS / mes"
-                  className="keep-light flex-1 rounded-xl bg-white/90 border border-black/10 px-3 py-2 text-sm font-bold text-[#141413]"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveMonthlyBudget}
-                  className="rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-bold cursor-pointer"
-                >
-                  Actualizar
-                </button>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#102A54]">
-                Valor del servicio · {activeFlavor.agencyName}
-              </h2>
-              <p className="text-[11px] text-[#102A54]/80">
-                Lo que cobra la agencia a este cliente. Cada cuenta puede tener un fee distinto.
-              </p>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={currentServiceFee}
-                  onChange={(e) => setServiceFeeDraft(e.target.value)}
-                  placeholder="Ej. $180.000 ARS / mes"
-                  className="keep-light flex-1 rounded-xl bg-white/90 border border-black/10 px-3 py-2 text-sm font-bold text-[#141413]"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveServiceFee}
-                  className="rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-bold cursor-pointer"
-                >
-                  Actualizar
-                </button>
-              </div>
+          <div className="pastel-surface rounded-[24px] bg-[#C3D7F7]/65 border border-[#9FBCEB] p-5 space-y-2.5">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#102A54]">
+              Inversión Mensual de Marketing
+            </h2>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={currentBudgetValue}
+                onChange={(e) => setBudgetDraft(e.target.value)}
+                placeholder="Ej. $450.000 ARS / mes"
+                className="keep-light flex-1 rounded-xl bg-white/90 border border-black/10 px-3 py-2 text-sm font-bold text-[#141413]"
+              />
+              <button
+                type="button"
+                onClick={handleSaveMonthlyBudget}
+                className="rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+              >
+                Actualizar
+              </button>
             </div>
             <p className="text-[11px] text-[#102A54]/80">
-              Cada cambio queda en el historial de la solapa Ads & Campañas y sale en el informe PDF.
+              Cada cambio queda registrado en el historial numérico de la solapa Ads & Campañas.
             </p>
           </div>
         </div>
@@ -1135,7 +1000,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                 Campañas Activas y Presupuesto Mensual
               </h2>
               <span className="text-xs font-bold text-[#141413]">
-                Inversión: {dossier.marketingBudget || "Sin definir"} · Servicio: {dossier.serviceFee || "Sin definir"}
+                Inversión total: {dossier.marketingBudget || "Sin definir"}
               </span>
             </div>
 
@@ -1344,105 +1209,27 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           </form>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {dossier.adsTracking.map((entry) => {
-              const isEditing = editingAdId === entry.id;
-              return (
-                <div
-                  key={entry.id}
-                  className="rounded-[20px] bg-white border border-[#E6E2D8] p-4 space-y-2.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-[#141413] text-white px-2.5 py-0.5 text-[10px] font-bold">
-                        {entry.channel}
-                      </span>
-                      <span className="text-xs font-bold text-[#5C5A55]">
-                        {entry.period}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {!isEditing && (
-                        <span className="rounded-full bg-[#FAF8F3] px-2.5 py-0.5 text-xs font-extrabold tabular-nums">
-                          {entry.spend}
-                        </span>
-                      )}
-                      {!isEditing && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingAdId(entry.id);
-                            setEditAdSpend(entry.spend);
-                            setEditAdNotes(entry.notes);
-                          }}
-                          title="Editar reporte"
-                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--text-primary)] px-2 py-1 text-[10px] font-bold text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          <span>Editar</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteAdEntry(entry.id)}
-                        title="Eliminar reporte"
-                        className="w-6 h-6 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:bg-[#EF4444]/15 text-[#EF4444] flex items-center justify-center cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
+            {dossier.adsTracking.map((entry) => (
+              <div
+                key={entry.id}
+                className="rounded-[20px] bg-white border border-[#E6E2D8] p-4 flex items-start justify-between gap-3"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-[#141413] text-white px-2.5 py-0.5 text-[10px] font-bold">
+                      {entry.channel}
+                    </span>
+                    <span className="text-xs font-bold text-[#5C5A55]">
+                      {entry.period}
+                    </span>
                   </div>
-
-                  {isEditing ? (
-                    <div className="space-y-2.5 pt-1">
-                      <input
-                        type="text"
-                        value={editAdSpend}
-                        onChange={(e) => setEditAdSpend(e.target.value)}
-                        placeholder="Inversión (ej. $180.000)"
-                        className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-bold focus:outline-none focus:border-[var(--text-primary)]"
-                      />
-                      <DossierTextEditor
-                        label={`Editar reporte ${entry.channel} (${entry.period})`}
-                        value={editAdNotes}
-                        originalValue={entry.notes}
-                        onChange={setEditAdNotes}
-                        minRows={3}
-                        authorName={currentUser?.name ?? "Equipo"}
-                      />
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setEditingAdId(null)}
-                          className="rounded-full border border-[var(--border-subtle)] px-3 py-1 text-xs font-bold text-[var(--text-secondary)] cursor-pointer"
-                        >
-                          Cancelar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSaveEditedAdEntry(entry.id)}
-                          disabled={!editAdNotes.trim()}
-                          className="rounded-full bg-[#141413] text-white px-4 py-1 text-xs font-bold cursor-pointer disabled:opacity-40"
-                        >
-                          Guardar
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <p className="text-sm text-[#141413] whitespace-pre-wrap break-words">
-                        {entry.notes}
-                      </p>
-                      {entry.updatedAt && (
-                        <p className="text-[10px] font-semibold text-[#9A968E] tabular-nums">
-                          Modificado {entry.updatedAt}
-                          {entry.updatedBy ? ` · por ${entry.updatedBy}` : ""}
-                        </p>
-                      )}
-                    </>
-                  )}
+                  <p className="text-sm text-[#141413] mt-2">{entry.notes}</p>
                 </div>
-              );
-            })}
+                <span className="rounded-full bg-[#FAF8F3] px-3 py-1 text-xs font-extrabold tabular-nums shrink-0">
+                  {entry.spend}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -1451,214 +1238,65 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
         <div className="space-y-4">
           <form
             onSubmit={handleAddChangelog}
-            className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-3"
+            className="rounded-[24px] bg-white border border-[#E6E2D8] p-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end"
           >
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div className="w-full sm:w-48">
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#5C5A55] mb-1">
-                  Versión
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ej. v1.5.0"
-                  value={webVersion}
-                  onChange={(e) => setWebVersion(e.target.value)}
-                  className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-3 py-2 text-xs font-mono font-bold focus:outline-none focus:border-[#141413]"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={!webSummary.trim()}
-                className="rounded-full bg-[#141413] text-white py-2 px-5 text-xs font-bold cursor-pointer disabled:opacity-40"
-              >
-                Registrar cambio
-              </button>
-            </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-[#5C5A55] mb-1.5">
-                Cambio / Deploy / Mantenimiento (respeta sangrías, código y saltos de línea)
+              <label className="block text-[10px] font-bold text-[#5C5A55] mb-1">
+                Versión
               </label>
-              <DossierTextEditor
-                label="Nuevo registro de Changelog Web"
-                value={webSummary}
-                onChange={setWebSummary}
-                minRows={5}
-                defaultMonospace
-                authorName={currentUser?.name ?? "Equipo"}
-                placeholder={"Pegá acá tu changelog o snippet con su formato original...\n  - Actualización de pasarela de pago\n  - Fix de SSL y caché"}
+              <input
+                type="text"
+                placeholder="Ej. v1.5.0"
+                value={webVersion}
+                onChange={(e) => setWebVersion(e.target.value)}
+                className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
               />
             </div>
+            <div className="md:col-span-3">
+              <label className="block text-[10px] font-bold text-[#5C5A55] mb-1">
+                Cambio / Deploy / Mantenimiento
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Ej. Actualización de pasarela de pago y SSL"
+                value={webSummary}
+                onChange={(e) => setWebSummary(e.target.value)}
+                className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              />
+            </div>
+            <button
+              type="submit"
+              className="rounded-full bg-[#141413] text-white py-2.5 px-4 text-xs font-bold cursor-pointer"
+            >
+              Registrar
+            </button>
           </form>
 
           <div className="space-y-2.5">
-            {dossier.webChangelog.map((log) => {
-              const isEditing = editingLogId === log.id;
-              return (
-                <div
-                  key={log.id}
-                  className="rounded-[20px] bg-white border border-[#E6E2D8] p-4 space-y-2.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {isEditing ? (
-                        <input
-                          type="text"
-                          value={editLogVersion}
-                          onChange={(e) => setEditLogVersion(e.target.value)}
-                          placeholder="Versión"
-                          className="w-28 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] font-mono font-bold focus:outline-none focus:border-[var(--text-primary)]"
-                        />
-                      ) : (
-                        <span className="keep-light rounded-full bg-[#E5DEFF] text-[#4C1D95] px-2.5 py-0.5 text-[10px] font-extrabold font-mono">
-                          {log.version}
-                        </span>
-                      )}
-                      <span className="text-xs font-semibold text-[#5C5A55]">
-                        por {log.author}
-                      </span>
-                      <span className="text-[11px] font-semibold text-[#9A968E] tabular-nums">
-                        · {log.date}
-                      </span>
-                      {log.updatedAt && (
-                        <span
-                          title={`Última modificación por ${log.updatedBy ?? "Equipo"}`}
-                          className="rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] tabular-nums"
-                        >
-                          Modificado {log.updatedAt}
-                          {log.updatedBy ? ` · ${log.updatedBy}` : ""}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {!isEditing && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingLogId(log.id);
-                            setEditLogVersion(log.version);
-                            setEditLogSummary(log.summary);
-                          }}
-                          title="Editar registro (mantiene fecha original y guarda fecha de modificación)"
-                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--text-primary)] px-2 py-1 text-[10px] font-bold text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          <span>Editar</span>
-                        </button>
-                      )}
-                      {!isEditing && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(log.summary);
-                              setCopiedLogId(log.id);
-                              window.setTimeout(() => {
-                                setCopiedLogId((prev) => (prev === log.id ? null : prev));
-                              }, 1600);
-                            } catch {
-                              // Ignorar
-                            }
-                          }}
-                          title="Copiar changelog"
-                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--text-primary)] px-2 py-1 text-[10px] font-bold text-[var(--text-primary)] cursor-pointer"
-                        >
-                          {copiedLogId === log.id ? (
-                            <>
-                              <Check className="w-3 h-3 text-[#16A34A]" />
-                              <span>Copiado</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3" />
-                              <span>Copiar</span>
-                            </>
-                          )}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteChangelog(log.id)}
-                        title="Eliminar registro"
-                        className="w-6 h-6 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:bg-[#EF4444]/15 text-[#EF4444] flex items-center justify-center cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
+            {dossier.webChangelog.map((log) => (
+              <div
+                key={log.id}
+                className="rounded-[20px] bg-white border border-[#E6E2D8] p-4 flex items-start justify-between gap-3"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-[#E5DEFF] text-[#4C1D95] px-2.5 py-0.5 text-[10px] font-extrabold font-mono">
+                      {log.version}
+                    </span>
+                    <span className="text-xs font-semibold text-[#5C5A55]">
+                      por {log.author}
+                    </span>
                   </div>
-
-                  {isEditing ? (
-                    <div className="space-y-2.5 pt-1">
-                      <DossierTextEditor
-                        label={`Editar ${log.version} (${log.date})`}
-                        value={editLogSummary}
-                        originalValue={log.summary}
-                        onChange={setEditLogSummary}
-                        minRows={6}
-                        defaultMonospace
-                        authorName={currentUser?.name ?? "Equipo"}
-                      />
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setEditingLogId(null)}
-                          className="rounded-full border border-[var(--border-subtle)] px-3.5 py-1.5 text-xs font-bold text-[var(--text-secondary)] cursor-pointer"
-                        >
-                          Cancelar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleSaveEditedChangelog(log.id);
-                          }}
-                          disabled={!editLogSummary.trim()}
-                          className="rounded-full bg-[#141413] text-white px-4 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-40"
-                        >
-                          Guardar cambios
-                        </button>
-                      </div>
-                    </div>
-                  ) : log.previousSummary && log.previousSummary !== log.summary ? (
-                    <div
-                      style={{ tabSize: 2 }}
-                      className="font-mono text-[12.5px] leading-relaxed text-[var(--text-primary)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-xl p-3 overflow-x-auto space-y-0.5"
-                    >
-                      {computeLineDiff(log.previousSummary, log.summary).map((line, idx) => (
-                        <div
-                          key={`${log.id}-diff-${idx}`}
-                          className={`whitespace-pre-wrap break-words rounded px-2 py-0.5 ${
-                            line.kind === "added"
-                              ? "bg-[#22C55E]/12 border-l-2 border-[#22C55E]"
-                              : line.kind === "removed"
-                                ? "bg-[#EF4444]/12 border-l-2 border-[#EF4444] opacity-80"
-                                : ""
-                          }`}
-                        >
-                          {line.kind !== "same" && (
-                            <span
-                              className={`select-none font-extrabold mr-1.5 ${
-                                line.kind === "added" ? "text-[#16A34A]" : "text-[#EF4444]"
-                              }`}
-                            >
-                              {line.kind === "added" ? "+" : "−"}
-                            </span>
-                          )}
-                          {line.text || " "}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <pre
-                      style={{ tabSize: 2 }}
-                      className="whitespace-pre-wrap break-words font-mono text-[12.5px] leading-relaxed text-[var(--text-primary)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-xl p-3.5 overflow-x-auto m-0"
-                    >
-                      {log.summary}
-                    </pre>
-                  )}
+                  <p className="text-sm text-[#141413] mt-1.5 font-medium">
+                    {log.summary}
+                  </p>
                 </div>
-              );
-            })}
+                <span className="text-xs font-semibold text-[#9A968E] tabular-nums shrink-0">
+                  {log.date}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -1798,20 +1436,32 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             <h2 className="font-editorial text-xl font-bold text-[#141413]">
               {activeCustomTab.title}
             </h2>
-            <button
-              type="button"
-              onClick={() => handleDeleteCustomTab(activeCustomTab.id)}
-              className="keep-light inline-flex items-center gap-1 rounded-full bg-[#FAD4C0] px-3 py-1 text-xs font-bold text-[#7C2D12] cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" /> Eliminar solapa
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const stamp = `${new Date().toISOString().slice(0, 10)} [${currentUser?.name ?? "Equipo"}] `;
+                  handleUpdateCustomTabContent(
+                    activeCustomTab.id,
+                    activeCustomTab.content ? `${activeCustomTab.content}\n${stamp}` : stamp
+                  );
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1 text-xs font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+              >
+                <CalendarPlus className="w-3.5 h-3.5" /> Insertar fecha
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteCustomTab(activeCustomTab.id)}
+                className="inline-flex items-center gap-1 rounded-full bg-[#FAD4C0] px-3 py-1 text-xs font-bold text-[#7C2D12] cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Eliminar solapa
+              </button>
+            </div>
           </div>
-          <DossierTextEditor
-            label={activeCustomTab.title}
+          <textarea
+            rows={10}
             value={activeCustomTab.content}
-            minRows={10}
-            authorName={currentUser?.name ?? "Equipo"}
-            placeholder="Escribí o pegá notas, credenciales, snippets o información operativa de esta solapa..."
             onFocus={() => {
               fieldSnapshotRef.current[activeCustomTab.id] = activeCustomTab.content;
             }}
@@ -1826,9 +1476,11 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                 );
               }
             }}
-            onChange={(next) =>
-              handleUpdateCustomTabContent(activeCustomTab.id, next)
+            onChange={(e) =>
+              handleUpdateCustomTabContent(activeCustomTab.id, e.target.value)
             }
+            placeholder="Escribe aquí notas, credenciales, links o información operativa de esta solapa..."
+            className="w-full rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-4 text-sm leading-relaxed focus:outline-none focus:border-[#141413]"
           />
         </div>
       )}
