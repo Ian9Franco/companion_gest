@@ -14,7 +14,7 @@ import {
   TaskItem,
   TaskStatus,
 } from "@/lib/types";
-import { MOTION_EASING } from "@/lib/motion/presets";
+import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 
 /**
@@ -69,7 +69,13 @@ export function UpcomingInspector({
 
   if (pickerDay != null && onSelectFromDay) {
     return (
-      <aside className="space-y-4">
+      <motion.aside
+        key={`picker-day-${pickerDay}`}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
+        className="space-y-4"
+      >
         <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-editorial text-base font-bold">
@@ -114,7 +120,7 @@ export function UpcomingInspector({
             </div>
           )}
         </div>
-      </aside>
+      </motion.aside>
     );
   }
 
@@ -195,7 +201,13 @@ export function UpcomingInspector({
   };
 
   return (
-    <aside className="space-y-4">
+    <motion.aside
+      key={`inspector-${task.id}`}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
+      className="space-y-4"
+    >
       <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <span
@@ -344,9 +356,11 @@ export function UpcomingInspector({
             {PUBLISH_PLATFORMS.map((pl) => {
               const active = task.platforms.includes(pl.id);
               return (
-                <button
+                <motion.button
                   key={pl.id}
                   type="button"
+                  whileTap={{ scale: 0.92 }}
+                  transition={MOTION_SPRINGS.snappy}
                   onClick={() => togglePlatform(pl.id)}
                   className={`rounded-lg px-2 py-1 text-[10px] font-bold border transition-colors cursor-pointer ${
                     active
@@ -355,7 +369,7 @@ export function UpcomingInspector({
                   }`}
                 >
                   {pl.id}
-                </button>
+                </motion.button>
               );
             })}
           </div>
@@ -514,6 +528,6 @@ export function UpcomingInspector({
           />
         </div>
       </div>
-    </aside>
+    </motion.aside>
   );
 }

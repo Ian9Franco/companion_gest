@@ -1,8 +1,14 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { ImagePlus, Loader2, Send, Smile, X } from "lucide-react";
 import { TeamMember, TeamMessage } from "@/lib/types";
+import {
+  EXPAND_PANEL_VARIANTS,
+  MOTION_SPRINGS,
+  POPOVER_VARIANTS,
+} from "@/lib/motion/presets";
 import {
   ChatMediaAttachment,
   formatMessagePreview,
@@ -184,127 +190,173 @@ export function MentionComposer({
       className="chat-composer sticky z-20 bottom-[calc(5.5rem+env(safe-area-inset-bottom)+var(--keyboard-overlap,0px))] lg:bottom-0 bg-white pt-3 mt-3 border-t border-[#E6E2D8] space-y-2 relative"
     >
       {/* Menú de @menciones */}
-      {showMenu && mentionMatch && (
-        <div className="absolute left-0 right-16 bottom-full mb-2 rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-float)] p-1.5 z-30 max-h-48 overflow-y-auto space-y-0.5">
-          <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9A968E]">
-            Mencionar integrante
-          </p>
-          {mentionMatch.list.map((member, idx) => (
-            <button
-              key={member.id}
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                insertMention(member);
-              }}
-              className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs font-bold cursor-pointer ${
-                idx === safeIdx
-                  ? "bg-[#141413] text-white"
-                  : "text-[#141413] hover:bg-[#FAF8F3]"
-              }`}
-            >
-              <ProfileAvatar
-                icon={member.icon}
-                color={member.color}
-                avatarUrl={member.avatarUrl}
-                size="xs"
-              />
-              <span className="truncate">{member.name}</span>
-              <span className="text-[10px] opacity-65 ml-auto truncate max-w-[140px]">
-                {member.role}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
+      <AnimatePresence>
+        {showMenu && mentionMatch && (
+          <motion.div
+            key="mention-menu"
+            variants={POPOVER_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="absolute left-0 right-16 bottom-full mb-2 rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-float)] p-1.5 z-30 max-h-48 overflow-y-auto space-y-0.5"
+          >
+            <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9A968E]">
+              Mencionar integrante
+            </p>
+            {mentionMatch.list.map((member, idx) => (
+              <button
+                key={member.id}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  insertMention(member);
+                }}
+                className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs font-bold cursor-pointer ${
+                  idx === safeIdx
+                    ? "bg-[#141413] text-white"
+                    : "text-[#141413] hover:bg-[#FAF8F3]"
+                }`}
+              >
+                <ProfileAvatar
+                  icon={member.icon}
+                  color={member.color}
+                  avatarUrl={member.avatarUrl}
+                  size="xs"
+                />
+                <span className="truncate">{member.name}</span>
+                <span className="text-[10px] opacity-65 ml-auto truncate max-w-[140px]">
+                  {member.role}
+                </span>
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Popovers flotantes de Emoji y GIF (Giphy) */}
-      {openPopover === "emoji" && !disabled && (
-        <div className="absolute left-0 bottom-full mb-2 z-40">
-          <EmojiPickerPopover
-            onSelect={insertEmoji}
-            onClose={() => setOpenPopover(null)}
-          />
-        </div>
-      )}
-      {openPopover === "gif" && !disabled && (
-        <div className="absolute right-0 bottom-full mb-2 z-40">
-          <GifPickerPopover
-            onSelectGif={(url) => {
-              setOpenPopover(null);
-              if (draft.trim() || attachments.length > 0) {
-                onAttachmentsChange((prev) => [...prev.slice(0, 3), { kind: "gif", url }]);
-                inputRef.current?.focus();
-              } else {
-                onQuickSendGif(url);
-              }
-            }}
-            onClose={() => setOpenPopover(null)}
-          />
-        </div>
-      )}
+      <AnimatePresence>
+        {openPopover === "emoji" && !disabled && (
+          <motion.div
+            key="emoji-popover"
+            variants={POPOVER_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="absolute left-0 bottom-full mb-2 z-40"
+          >
+            <EmojiPickerPopover
+              onSelect={insertEmoji}
+              onClose={() => setOpenPopover(null)}
+            />
+          </motion.div>
+        )}
+        {openPopover === "gif" && !disabled && (
+          <motion.div
+            key="gif-popover"
+            variants={POPOVER_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="absolute right-0 bottom-full mb-2 z-40"
+          >
+            <GifPickerPopover
+              onSelectGif={(url) => {
+                setOpenPopover(null);
+                if (draft.trim() || attachments.length > 0) {
+                  onAttachmentsChange((prev) => [...prev.slice(0, 3), { kind: "gif", url }]);
+                  inputRef.current?.focus();
+                } else {
+                  onQuickSendGif(url);
+                }
+              }}
+              onClose={() => setOpenPopover(null)}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Cita activa de respuesta */}
-      {replyTo && (
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] border-l-2 border-l-[#141413] px-3 py-1.5 text-xs">
-          <div className="min-w-0">
-            <span className="text-[10px] font-extrabold text-[#141413] block">
-              Respondiendo a {replyAuthor?.name ?? "Equipo"}
-            </span>
-            <span className="text-[11px] text-[#5C5A55] truncate block">
-              {formatMessagePreview(replyTo.content, 100)}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onCancelReply}
-            title="Cancelar respuesta"
-            className="w-6 h-6 rounded-full hover:bg-[#E6E2D8] flex items-center justify-center shrink-0 cursor-pointer"
+      <AnimatePresence>
+        {replyTo && (
+          <motion.div
+            key={`reply-${replyTo.id}`}
+            variants={EXPAND_PANEL_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="flex items-center justify-between gap-2 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] border-l-2 border-l-[#141413] px-3 py-1.5 text-xs"
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+            <div className="min-w-0">
+              <span className="text-[10px] font-extrabold text-[#141413] block">
+                Respondiendo a {replyAuthor?.name ?? "Equipo"}
+              </span>
+              <span className="text-[11px] text-[#5C5A55] truncate block">
+                {formatMessagePreview(replyTo.content, 100)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onCancelReply}
+              title="Cancelar respuesta"
+              className="w-6 h-6 rounded-full hover:bg-[#E6E2D8] flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Vista previa de imágenes / GIFs pendientes */}
-      {(attachments.length > 0 || uploading) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2">
-          {attachments.map((att, idx) => (
-            <div
-              key={`${att.url.slice(0, 32)}-${idx}`}
-              className="relative w-16 h-16 rounded-xl overflow-hidden border border-[#E6E2D8] bg-white shrink-0"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={att.url}
-                alt="Adjunto listo para enviar"
-                className="w-full h-full object-cover"
-              />
-              {att.kind === "gif" && (
-                <span className="absolute bottom-0.5 left-0.5 rounded bg-black/70 px-1 text-[8px] font-extrabold text-white">
-                  GIF
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() =>
-                  onAttachmentsChange((prev) => prev.filter((_, i) => i !== idx))
-                }
-                aria-label="Quitar adjunto"
-                className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+      <AnimatePresence>
+        {(attachments.length > 0 || uploading) && (
+          <motion.div
+            key="attachments-strip"
+            variants={EXPAND_PANEL_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="flex flex-wrap items-center gap-2 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2"
+          >
+            {attachments.map((att, idx) => (
+              <motion.div
+                key={`${att.url.slice(0, 32)}-${idx}`}
+                initial={{ opacity: 0, scale: 0.85 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={MOTION_SPRINGS.snappy}
+                className="relative w-16 h-16 rounded-xl overflow-hidden border border-[#E6E2D8] bg-white shrink-0"
               >
-                <X className="w-3 h-3" />
-              </button>
-            </div>
-          ))}
-          {uploading && (
-            <div className="w-16 h-16 rounded-xl border border-dashed border-[#E6E2D8] flex flex-col items-center justify-center gap-1 text-[10px] text-[#9A968E]">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Subiendo</span>
-            </div>
-          )}
-        </div>
-      )}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={att.url}
+                  alt="Adjunto listo para enviar"
+                  className="w-full h-full object-cover"
+                />
+                {att.kind === "gif" && (
+                  <span className="absolute bottom-0.5 left-0.5 rounded bg-black/70 px-1 text-[8px] font-extrabold text-white">
+                    GIF
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onAttachmentsChange((prev) => prev.filter((_, i) => i !== idx))
+                  }
+                  aria-label="Quitar adjunto"
+                  className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </motion.div>
+            ))}
+            {uploading && (
+              <div className="w-16 h-16 rounded-xl border border-dashed border-[#E6E2D8] flex flex-col items-center justify-center gap-1 text-[10px] text-[#9A968E]">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Subiendo</span>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Input oculto de selección de imágenes */}
       <input
@@ -385,14 +437,17 @@ export function MentionComposer({
           </button>
         </div>
 
-        <button
+        <motion.button
           type="submit"
+          whileHover={canSend ? { scale: 1.03 } : undefined}
+          whileTap={canSend ? { scale: 0.94 } : undefined}
+          transition={MOTION_SPRINGS.snappy}
           disabled={!canSend}
           className="min-h-10 shrink-0 rounded-full bg-[#141413] text-white px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#2A2A28] cursor-pointer disabled:opacity-45 transition-opacity"
         >
           <Send className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Enviar</span>
-        </button>
+        </motion.button>
       </form>
     </div>
   );

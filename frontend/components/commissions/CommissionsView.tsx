@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Coins, Plus, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CommissionExtra } from "@/lib/types";
+import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
   deleteCommissionExtraRemote,
@@ -259,24 +261,42 @@ export function CommissionsView() {
             { id: "matrix", label: `Comisiones (${activeClients.length})` },
             { id: "extras", label: `Adicionales (${memberExtras.length})` },
           ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`rounded-lg px-4 py-1.5 text-xs font-bold cursor-pointer ${
-              tab === item.id
-                ? "bg-[#141413] text-white"
-                : "text-[#5C5A55] hover:text-[#141413]"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+        ).map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`relative rounded-lg px-4 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                active
+                  ? "text-white"
+                  : "text-[#5C5A55] hover:text-[#141413]"
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="commissions-active-tab"
+                  transition={MOTION_SPRINGS.snappy}
+                  className="absolute inset-0 rounded-lg bg-[#141413]"
+                />
+              )}
+              <span className="relative z-10">{item.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {tab === "summary" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <AnimatePresence mode="wait">
+        {tab === "summary" && (
+          <motion.div
+            key="commissions-summary"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
+            className="grid grid-cols-1 lg:grid-cols-12 gap-5"
+          >
           <div className="lg:col-span-7 rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-4 shadow-[var(--shadow-card)]">
             <h2 className="font-editorial text-lg font-bold text-[#141413]">
               Resumen de Honorarios · {MONTHS[month]} {year}
@@ -354,11 +374,18 @@ export function CommissionsView() {
               <p className="text-[11px] font-semibold text-[#14532D]">{rateNotice}</p>
             )}
           </form>
-        </div>
+        </motion.div>
       )}
 
       {tab === "matrix" && (
-        <div className="rounded-[24px] bg-white border border-[#E6E2D8] overflow-x-auto shadow-[var(--shadow-card)]">
+        <motion.div
+          key="commissions-matrix"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
+          className="rounded-[24px] bg-white border border-[#E6E2D8] overflow-x-auto shadow-[var(--shadow-card)]"
+        >
           <table className="w-full text-xs text-left">
             <thead className="bg-[#FAF8F3] border-b border-[#E6E2D8] text-[10px] uppercase text-[#5C5A55]">
               <tr>
@@ -392,11 +419,18 @@ export function CommissionsView() {
               </tr>
             </tfoot>
           </table>
-        </div>
+        </motion.div>
       )}
 
       {tab === "extras" && (
-        <div className="space-y-4">
+        <motion.div
+          key="commissions-extras"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
+          className="space-y-4"
+        >
           <form
             onSubmit={handleAddExtra}
             className="rounded-[24px] bg-white border border-[#E6E2D8] p-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end"
@@ -479,8 +513,9 @@ export function CommissionsView() {
               ))
             )}
           </div>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }

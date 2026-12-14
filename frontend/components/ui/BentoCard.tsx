@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { CLIENT_PALETTES, PaletteKey } from "@/lib/types";
 import { BENTO_ITEM_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
 
@@ -36,6 +36,7 @@ export function BentoCard({
     <motion.div
       variants={BENTO_ITEM_VARIANTS}
       whileHover={{ y: -4, scale: 1.015 }}
+      whileTap={{ scale: 0.99 }}
       transition={MOTION_SPRINGS.snappy}
       className="pastel-surface relative overflow-hidden rounded-[22px] p-4 border border-black/5 flex flex-col justify-between min-h-[148px] cursor-default"
       style={{
@@ -73,14 +74,18 @@ export function BentoCard({
       </div>
 
       <div className="relative z-10 mt-2">
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35 }}
-          className="text-3xl font-extrabold tracking-tight tabular-nums leading-none"
-        >
-          {value}
-        </motion.div>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.div
+            key={String(value)}
+            initial={{ opacity: 0, y: 7, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -7, scale: 0.96 }}
+            transition={MOTION_SPRINGS.snappy}
+            className="text-3xl font-extrabold tracking-tight tabular-nums leading-none"
+          >
+            {value}
+          </motion.div>
+        </AnimatePresence>
         {subtitle && (
           <p className="mt-1 text-xs font-semibold opacity-75">{subtitle}</p>
         )}

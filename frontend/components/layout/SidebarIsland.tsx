@@ -8,7 +8,6 @@ import {
   CalendarDays,
   CheckSquare,
   ChevronLeft,
-  ChevronRight,
   Coins,
   FolderOpen,
   Info,
@@ -116,18 +115,23 @@ export function SidebarIsland() {
               )}
             </Link>
 
-            <button
+            <motion.button
               type="button"
+              whileHover={{ scale: 1.08 }}
+              whileTap={{ scale: 0.92 }}
+              transition={MOTION_SPRINGS.snappy}
               onClick={() => setExpanded((e) => !e)}
               title={expanded ? "Colapsar menú" : "Expandir menú"}
               className="w-7 h-7 rounded-full bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] transition-colors cursor-pointer shrink-0 z-20"
             >
-              {expanded ? (
+              <motion.span
+                animate={{ rotate: expanded ? 0 : 180 }}
+                transition={MOTION_SPRINGS.snappy}
+                className="inline-flex items-center justify-center"
+              >
                 <ChevronLeft className="w-4 h-4" />
-              ) : (
-                <ChevronRight className="w-3.5 h-3.5" />
-              )}
-            </button>
+              </motion.span>
+            </motion.button>
           </div>
 
           {/* Navegación */}
@@ -152,20 +156,27 @@ export function SidebarIsland() {
                       className="absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
                     />
                   )}
-                  <span
-                    className={`relative z-10 w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
-                      active
-                        ? "bg-[var(--text-sidebar-active)] text-[var(--bg-sidebar-active)]"
-                        : "bg-[var(--bg-sidebar-card)] text-[var(--text-sidebar-muted)] group-hover:text-[var(--text-sidebar)]"
-                    }`}
+                  <motion.span
+                    whileHover={{ x: active ? 0 : 2 }}
+                    whileTap={{ scale: 0.97 }}
+                    transition={MOTION_SPRINGS.snappy}
+                    className="relative z-10 flex items-center gap-3 w-full"
                   >
-                    <Icon className="w-4 h-4" />
-                  </span>
-                  {expanded && (
-                    <span className="relative z-10 whitespace-nowrap font-bold">
-                      {label}
+                    <span
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+                        active
+                          ? "bg-[var(--text-sidebar-active)] text-[var(--bg-sidebar-active)]"
+                          : "bg-[var(--bg-sidebar-card)] text-[var(--text-sidebar-muted)] group-hover:text-[var(--text-sidebar)]"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
                     </span>
-                  )}
+                    {expanded && (
+                      <span className="whitespace-nowrap font-bold">
+                        {label}
+                      </span>
+                    )}
+                  </motion.span>
                 </Link>
               );
             })}

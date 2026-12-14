@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { CalendarPlus, ExternalLink, Pin, Send, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { DRAWER_PANEL_VARIANTS } from "@/lib/motion/presets";
 import { ResourceComment, ResourceItem } from "@/lib/types";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
@@ -95,9 +97,8 @@ export function ResourceDetailDrawer({
     return () => window.removeEventListener("keydown", onKey);
   }, [resource, onClose]);
 
-  if (!resource) return null;
-
   const startEdit = () => {
+    if (!resource) return;
     setDraftTitle(resource.title);
     setDraftContent(resource.content ?? resource.description);
     setDraftCats(resource.categories ?? []);
@@ -106,7 +107,7 @@ export function ResourceDetailDrawer({
 
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draftTitle.trim()) return;
+    if (!resource || !draftTitle.trim()) return;
     updateResource(resource.id, {
       title: draftTitle.trim(),
       content: draftContent,
@@ -123,6 +124,7 @@ export function ResourceDetailDrawer({
 
   const handleSendComment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!resource) return;
     setCommentError("");
     const supabase = getSupabaseClient();
     if (!supabase || !currentUser) return;
@@ -143,14 +145,26 @@ export function ResourceDetailDrawer({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[75] bg-black/35 backdrop-blur-[2px] flex justify-end"
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl h-full bg-[#FAF8F3] border-l border-[#E6E2D8] p-5 overflow-y-auto space-y-5 shadow-2xl"
-      >
+    <AnimatePresence>
+      {resource && (
+        <motion.div
+          key="resource-drawer-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-[75] bg-black/35 backdrop-blur-[2px] flex justify-end"
+          onClick={onClose}
+        >
+          <motion.div
+            key={`resource-drawer-${resource.id}`}
+            variants={DRAWER_PANEL_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl h-full bg-[#FAF8F3] border-l border-[#E6E2D8] p-5 overflow-y-auto space-y-5 shadow-2xl"
+          >
         <div className="flex items-start justify-between gap-3 border-b border-[#E6E2D8] pb-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 mb-1">
@@ -380,7 +394,9 @@ export function ResourceDetailDrawer({
             <p className="text-[11px] font-semibold text-[#7C2D12]">{commentError}</p>
           )}
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { ExternalLink, FolderOpen, Layers, Plus, Settings2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
@@ -11,8 +11,9 @@ import {
   PaletteKey,
 } from "@/lib/types";
 import {
-  BENTO_CONTAINER_VARIANTS,
-  BENTO_ITEM_VARIANTS,
+  EXPAND_PANEL_VARIANTS,
+  LIST_CONTAINER_VARIANTS,
+  LIST_ITEM_VARIANTS,
   MOTION_SPRINGS,
 } from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
@@ -122,8 +123,11 @@ export function ClientsView() {
         </h1>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <motion.button
             type="button"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.96 }}
+            transition={MOTION_SPRINGS.snappy}
             onClick={() => setManualGroupByCategory((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
               showCategoryDivision
@@ -133,10 +137,13 @@ export function ClientsView() {
           >
             <Layers className="w-3.5 h-3.5" />
             <span>Por rubro</span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.96 }}
+            transition={MOTION_SPRINGS.snappy}
             onClick={() => setManageRubros((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
               manageRubros
@@ -146,28 +153,37 @@ export function ClientsView() {
           >
             <Settings2 className="w-3.5 h-3.5" />
             <span>{manageRubros ? "Listo rubros" : "Rubros"}</span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.96 }}
+            transition={MOTION_SPRINGS.snappy}
             onClick={() => setListMode("active")}
-            className={`inline-flex items-center rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer ${
+            className={`inline-flex items-center rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
               listMode === "active" ? "bg-[#141413] text-white border-[#141413]" : "bg-white text-[#5C5A55] border-[#E6E2D8]"
             }`}
           >
             Activos
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             type="button"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.96 }}
+            transition={MOTION_SPRINGS.snappy}
             onClick={() => setListMode("archived")}
-            className={`inline-flex items-center rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer ${
+            className={`inline-flex items-center rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
               listMode === "archived" ? "bg-[#141413] text-white border-[#141413]" : "bg-white text-[#5C5A55] border-[#E6E2D8]"
             }`}
           >
             Archivados
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             type="button"
+            whileHover={{ scale: 1.02, y: -1 }}
+            whileTap={{ scale: 0.96 }}
+            transition={MOTION_SPRINGS.snappy}
             onClick={() => {
               setShowForm((open) => {
                 if (!open && currentUser) setMemberIds([currentUser.id]);
@@ -178,13 +194,21 @@ export function ClientsView() {
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Nuevo cliente</span>
-          </button>
+          </motion.button>
         </div>
       </div>
 
       {/* Filtros por Rubro + alta/baja de rubros */}
-      {showCategoryDivision && (
-        <div className="space-y-2">
+      <AnimatePresence>
+        {showCategoryDivision && (
+          <motion.div
+            key="category-division"
+            variants={EXPAND_PANEL_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="space-y-2"
+          >
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -231,46 +255,60 @@ export function ClientsView() {
             ))}
           </div>
 
-          {manageRubros && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const clean = newRubroName.trim();
-                if (!clean) return;
-                addIndustryCategory(clean);
-                setIndustryCategory(clean);
-                setNewRubroName("");
-              }}
-              className="inline-flex flex-wrap items-center gap-2 rounded-2xl bg-white border border-[#E6E2D8] p-2 shadow-2xs"
-            >
-              <input
-                type="text"
-                value={newRubroName}
-                onChange={(e) => setNewRubroName(e.target.value)}
-                placeholder="Nuevo rubro (ej. Estética, Automotriz)..."
-                className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1.5 text-xs focus:outline-none focus:border-[#141413] w-64"
-              />
-              <button
-                type="submit"
-                disabled={!newRubroName.trim()}
-                className="inline-flex items-center gap-1 rounded-xl bg-[#141413] text-white px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-40"
+          <AnimatePresence>
+            {manageRubros && (
+              <motion.form
+                key="manage-rubros-form"
+                variants={EXPAND_PANEL_VARIANTS}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = newRubroName.trim();
+                  if (!clean) return;
+                  addIndustryCategory(clean);
+                  setIndustryCategory(clean);
+                  setNewRubroName("");
+                }}
+                className="inline-flex flex-wrap items-center gap-2 rounded-2xl bg-white border border-[#E6E2D8] p-2 shadow-2xs"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Crear rubro</span>
-              </button>
-              <span className="text-[10px] text-[#9A968E] px-1">
-                Tocá la × en un rubro para eliminarlo (sus clientes pasan a Otros).
-              </span>
-            </form>
-          )}
-        </div>
-      )}
+                <input
+                  type="text"
+                  value={newRubroName}
+                  onChange={(e) => setNewRubroName(e.target.value)}
+                  placeholder="Nuevo rubro (ej. Estética, Automotriz)..."
+                  className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1.5 text-xs focus:outline-none focus:border-[#141413] w-64"
+                />
+                <button
+                  type="submit"
+                  disabled={!newRubroName.trim()}
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#141413] text-white px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-40"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Crear rubro</span>
+                </button>
+                <span className="text-[10px] text-[#9A968E] px-1">
+                  Tocá la × en un rubro para eliminarlo (sus clientes pasan a Otros).
+                </span>
+              </motion.form>
+            )}
+          </AnimatePresence>
+        </motion.div>
+        )}
+      </AnimatePresence>
 
-      {showForm && (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-[22px] bg-white border border-[#E6E2D8] p-4 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end shadow-xs"
-        >
+      <AnimatePresence>
+        {showForm && (
+          <motion.form
+            key="new-client-form"
+            variants={EXPAND_PANEL_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            onSubmit={handleCreate}
+            className="rounded-[22px] bg-white border border-[#E6E2D8] p-4 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end shadow-xs"
+          >
           <div>
             <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
               Nombre del cliente
@@ -377,11 +415,13 @@ export function ClientsView() {
           >
             Guardar cliente
           </button>
-        </form>
-      )}
+        </motion.form>
+        )}
+      </AnimatePresence>
 
       <motion.div
-        variants={BENTO_CONTAINER_VARIANTS}
+        key={`${listMode}-${selectedCategory}`}
+        variants={LIST_CONTAINER_VARIANTS}
         initial="hidden"
         animate="visible"
         className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"
@@ -404,9 +444,10 @@ export function ClientsView() {
           return (
             <motion.article
               key={client.id}
-              variants={BENTO_ITEM_VARIANTS}
-              whileHover={{ y: -3 }}
-              transition={MOTION_SPRINGS.gentle}
+              variants={LIST_ITEM_VARIANTS}
+              whileHover={{ y: -4, scale: 1.01 }}
+              whileTap={{ scale: 0.985 }}
+              transition={MOTION_SPRINGS.snappy}
               className="rounded-[24px] bg-white border border-[#E6E2D8] p-3.5 flex flex-col justify-between shadow-[var(--shadow-card)]"
             >
               <div>

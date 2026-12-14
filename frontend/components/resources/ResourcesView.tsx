@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { BookOpen, ExternalLink, Folder, Pin, Plus, Settings2, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, ResourceItem } from "@/lib/types";
 import {
-  BENTO_CONTAINER_VARIANTS,
-  BENTO_ITEM_VARIANTS,
+  EXPAND_PANEL_VARIANTS,
+  LIST_CONTAINER_VARIANTS,
+  LIST_ITEM_VARIANTS,
   MOTION_SPRINGS,
 } from "@/lib/motion/presets";
 import { ResourceChip } from "@/components/ui/ResourceChip";
@@ -139,14 +140,17 @@ export function ResourcesView() {
             ))}
           </div>
 
-          <button
+          <motion.button
             type="button"
+            whileHover={{ scale: 1.02, y: -1 }}
+            whileTap={{ scale: 0.96 }}
+            transition={MOTION_SPRINGS.snappy}
             onClick={() => setShowAdd((s) => !s)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Nueva entrada / SOP</span>
-          </button>
+          </motion.button>
         </div>
       </div>
 
@@ -210,36 +214,43 @@ export function ResourcesView() {
           </button>
         </div>
 
-        {manageCats && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!newCategoryName.trim()) return;
-              addResourceCategory(newCategoryName.trim());
-              setNewCategoryName("");
-            }}
-            className="inline-flex flex-wrap items-center gap-2 rounded-2xl bg-white border border-[#E6E2D8] p-2 shadow-2xs"
-          >
-            <input
-              type="text"
-              value={newCategoryName}
-              onChange={(e) => setNewCategoryName(e.target.value)}
-              placeholder="Nueva categoría (ej. TikTok Ads, Branding)..."
-              className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1.5 text-xs focus:outline-none focus:border-[#141413] w-64"
-            />
-            <button
-              type="submit"
-              disabled={!newCategoryName.trim()}
-              className="inline-flex items-center gap-1 rounded-xl bg-[#141413] text-white px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-40"
+        <AnimatePresence>
+          {manageCats && (
+            <motion.form
+              key="manage-cats-form"
+              variants={EXPAND_PANEL_VARIANTS}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newCategoryName.trim()) return;
+                addResourceCategory(newCategoryName.trim());
+                setNewCategoryName("");
+              }}
+              className="inline-flex flex-wrap items-center gap-2 rounded-2xl bg-white border border-[#E6E2D8] p-2 shadow-2xs"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Crear categoría</span>
-            </button>
-            <span className="text-[10px] text-[#9A968E] px-1">
-              Tocá la × en cualquier categoría arriba para eliminarla.
-            </span>
-          </form>
-        )}
+              <input
+                type="text"
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                placeholder="Nueva categoría (ej. TikTok Ads, Branding)..."
+                className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1.5 text-xs focus:outline-none focus:border-[#141413] w-64"
+              />
+              <button
+                type="submit"
+                disabled={!newCategoryName.trim()}
+                className="inline-flex items-center gap-1 rounded-xl bg-[#141413] text-white px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-40"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Crear categoría</span>
+              </button>
+              <span className="text-[10px] text-[#9A968E] px-1">
+                Tocá la × en cualquier categoría arriba para eliminarla.
+              </span>
+            </motion.form>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Tarjetas de Carpetas (inspirado en Knowledge Base dark/sleek) */}
@@ -251,7 +262,8 @@ export function ResourcesView() {
             <motion.button
               key={folder.id}
               type="button"
-              whileHover={{ y: -2 }}
+              whileHover={{ y: -3, scale: 1.01 }}
+              whileTap={{ scale: 0.97 }}
               transition={MOTION_SPRINGS.snappy}
               onClick={() =>
                 setKindFilter((prev) =>
@@ -281,11 +293,17 @@ export function ResourcesView() {
         })}
       </div>
 
-      {showAdd && (
-        <form
-          onSubmit={handleAdd}
-          className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3"
-        >
+      <AnimatePresence>
+        {showAdd && (
+          <motion.form
+            key="new-resource-form"
+            variants={EXPAND_PANEL_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            onSubmit={handleAdd}
+            className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3"
+          >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-1">
               <button
@@ -415,11 +433,13 @@ export function ResourcesView() {
               Guardar {entryType === "sop" ? "SOP" : "recurso"}
             </button>
           </div>
-        </form>
-      )}
+        </motion.form>
+        )}
+      </AnimatePresence>
 
       <motion.div
-        variants={BENTO_CONTAINER_VARIANTS}
+        key={`${kindFilter}-${entryFilter}-${catFilter}`}
+        variants={LIST_CONTAINER_VARIANTS}
         initial="hidden"
         animate="visible"
         className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
@@ -435,7 +455,9 @@ export function ResourcesView() {
           return (
             <motion.div
               key={res.id}
-              variants={BENTO_ITEM_VARIANTS}
+              variants={LIST_ITEM_VARIANTS}
+              whileHover={{ y: -3, scale: 1.01 }}
+              transition={MOTION_SPRINGS.snappy}
               className="rounded-2xl bg-white border border-[#E6E2D8] p-4 flex flex-col justify-between shadow-[var(--shadow-card)]"
             >
               <div>

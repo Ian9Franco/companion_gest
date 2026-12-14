@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { ThemePreference, useAppStore } from "@/lib/store";
-import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { EXPAND_PANEL_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { NotificationCenter } from "./NotificationCenter";
 import { ActivityHistoryDrawer } from "./ActivityHistoryDrawer";
 
@@ -135,29 +135,48 @@ export function GlobalTopbar() {
 
   return (
     <header className="relative flex flex-wrap items-center justify-between gap-2 sm:gap-3 pb-4 border-b border-[var(--border-subtle)]">
-      {isOffline && (
-        <div className="w-full flex items-center justify-between gap-2 rounded-2xl bg-[#FAD4C0] px-3 py-2 text-xs font-semibold text-[#4A1E05]">
-          <span className="inline-flex items-center gap-2">
-            <CloudOff className="w-3.5 h-3.5 shrink-0" />
-            Conexión inestable detectada — podés seguir enviando y guardando normalmente.
-          </span>
-        </div>
-      )}
-      {isBusy && !isOffline && (
-        <div className="w-full flex items-center justify-between gap-2 rounded-2xl bg-[#FCE7F3] border border-[#F6C8E4] px-3 py-2 text-xs font-semibold text-[#831843]">
-          <span className="inline-flex items-center gap-2">
-            <PhoneCall className="w-3.5 h-3.5 shrink-0 text-[#EC4899]" />
-            Modo Ocupado / En llamada activo · Avisos silenciados y estado visible al equipo.
-          </span>
-          <button
-            type="button"
-            onClick={toggleBusy}
-            className="min-h-8 shrink-0 rounded-full bg-[#141413] text-white px-3 text-[11px] font-bold cursor-pointer"
+      <AnimatePresence>
+        {isOffline && (
+          <motion.div
+            key="offline-banner"
+            variants={EXPAND_PANEL_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="w-full flex items-center justify-between gap-2 rounded-2xl bg-[#FAD4C0] px-3 py-2 text-xs font-semibold text-[#4A1E05]"
           >
-            Salir
-          </button>
-        </div>
-      )}
+            <span className="inline-flex items-center gap-2">
+              <CloudOff className="w-3.5 h-3.5 shrink-0" />
+              Conexión inestable detectada — podés seguir enviando y guardando normalmente.
+            </span>
+          </motion.div>
+        )}
+        {isBusy && !isOffline && (
+          <motion.div
+            key="busy-banner"
+            variants={EXPAND_PANEL_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="w-full flex items-center justify-between gap-2 rounded-2xl bg-[#FCE7F3] border border-[#F6C8E4] px-3 py-2 text-xs font-semibold text-[#831843]"
+          >
+            <span className="inline-flex items-center gap-2">
+              <PhoneCall className="w-3.5 h-3.5 shrink-0 text-[#EC4899]" />
+              Modo Ocupado / En llamada activo · Avisos silenciados y estado visible al equipo.
+            </span>
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.95 }}
+              transition={MOTION_SPRINGS.snappy}
+              onClick={toggleBusy}
+              className="min-h-8 shrink-0 rounded-full bg-[#141413] text-white px-3 text-[11px] font-bold cursor-pointer"
+            >
+              Salir
+            </motion.button>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {/* Solo buscador arriba */}
       <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[220px] sm:max-w-xl">
         <div className="flex items-center gap-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl px-3 py-1.5 shadow-[var(--shadow-card)] focus-within:border-[var(--border-strong)] transition-colors">
@@ -221,13 +240,27 @@ export function GlobalTopbar() {
 
       {/* Controles derechos */}
       <div className="flex w-full sm:w-auto items-center justify-end gap-1.5 sm:gap-2">
-        <button
+        <motion.button
           type="button"
+          whileHover={{ scale: 1.03, y: -1 }}
+          whileTap={{ scale: 0.95 }}
+          transition={MOTION_SPRINGS.snappy}
           onClick={cycleTheme}
           title={`Tema: ${themePreference === "auto" ? `Automático (${resolvedTheme})` : themePreference}`}
           className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
         >
-          <ThemeIcon className="w-3.5 h-3.5 text-[#F59E0B]" />
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.span
+              key={resolvedTheme}
+              initial={{ rotate: -40, opacity: 0, scale: 0.7 }}
+              animate={{ rotate: 0, opacity: 1, scale: 1 }}
+              exit={{ rotate: 40, opacity: 0, scale: 0.7 }}
+              transition={{ duration: 0.18 }}
+              className="inline-flex items-center justify-center"
+            >
+              <ThemeIcon className="w-3.5 h-3.5 text-[#F59E0B]" />
+            </motion.span>
+          </AnimatePresence>
           <span className="hidden xl:inline capitalize">
             {themePreference === "auto"
               ? resolvedTheme === "morning"
@@ -241,10 +274,13 @@ export function GlobalTopbar() {
               ? "Tarde"
               : "Noche"}
           </span>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
+          whileHover={{ scale: 1.03, y: -1 }}
+          whileTap={{ scale: 0.95 }}
+          transition={MOTION_SPRINGS.snappy}
           onClick={toggleBusy}
           title={
             isBusy
@@ -257,11 +293,22 @@ export function GlobalTopbar() {
               : "bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
           }`}
         >
-          {isBusy ? (
-            <PhoneCall className="w-3.5 h-3.5 text-[#EC4899]" />
-          ) : (
-            <Headphones className="w-3.5 h-3.5 text-[#22C55E]" />
-          )}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.span
+              key={isBusy ? "busy" : "free"}
+              initial={{ scale: 0.7, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.7, opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="inline-flex items-center justify-center"
+            >
+              {isBusy ? (
+                <PhoneCall className="w-3.5 h-3.5 text-[#EC4899]" />
+              ) : (
+                <Headphones className="w-3.5 h-3.5 text-[#22C55E]" />
+              )}
+            </motion.span>
+          </AnimatePresence>
           <span className="hidden sm:inline">
             {isBusy ? "En llamada" : "Disponible"}
           </span>
@@ -270,17 +317,20 @@ export function GlobalTopbar() {
               {pendingMutations}
             </span>
           )}
-        </button>
+        </motion.button>
 
         {pendingMutations > 0 && (
-          <button
+          <motion.button
             type="button"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.92, rotate: 180 }}
+            transition={MOTION_SPRINGS.snappy}
             onClick={syncNow}
             title="Sincronizar ahora"
             className="min-w-10 min-h-10 w-10 h-10 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-canvas-alt)] cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-          </button>
+          </motion.button>
         )}
 
         <Suspense fallback={<div className="w-9 h-9" />}>

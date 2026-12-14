@@ -35,12 +35,17 @@ export function PillFilter({
           : "bg-white text-[#141413] border-[#E6E2D8] hover:border-[#CFC9BC]"
       }`}
     >
-      <span
+      <motion.span
+        animate={{
+          scale: active ? 1.08 : 1,
+          rotate: active ? -4 : 0,
+        }}
+        transition={MOTION_SPRINGS.tactile}
         className="w-6 h-6 rounded-lg flex items-center justify-center text-[#141413] shrink-0"
         style={{ backgroundColor: iconBg }}
       >
         {icon}
-      </span>
+      </motion.span>
       <span>{label}</span>
     </motion.button>
   );

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Check, Eye, UserCheck } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
@@ -10,7 +10,12 @@ import {
   TASK_STATUS_META,
   TaskStatus,
 } from "@/lib/types";
-import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import {
+  BENTO_CONTAINER_VARIANTS,
+  BENTO_ITEM_VARIANTS,
+  EXPAND_PANEL_VARIANTS,
+  MOTION_SPRINGS,
+} from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -256,8 +261,11 @@ export function TasksView() {
         </h1>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <motion.button
             type="button"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.96 }}
+            transition={MOTION_SPRINGS.snappy}
             onClick={() => setUnreadFirst((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
               unreadFirst
@@ -267,9 +275,12 @@ export function TasksView() {
           >
             <Eye className="w-3.5 h-3.5" />
             <span>No leídos primero</span>
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             type="button"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.96 }}
+            transition={MOTION_SPRINGS.snappy}
             onClick={() => setOnlyMyTasks(!onlyMyTasks)}
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
               onlyMyTasks
@@ -279,18 +290,24 @@ export function TasksView() {
           >
             <UserCheck className="w-3.5 h-3.5" />
             <span>{onlyMyTasks ? "Viendo: Mis tareas" : "Viendo: Todo el equipo"}</span>
-          </button>
+          </motion.button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7 gap-3.5 items-start">
+      <motion.div
+        variants={BENTO_CONTAINER_VARIANTS}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7 gap-3.5 items-start"
+      >
         {STATUS_COLUMNS.map((statusKey) => {
           const meta = TASK_STATUS_META[statusKey];
           const colTasks = filtered.filter((t) => t.status === statusKey && t.status !== "finalizada");
 
           return (
-            <div
+            <motion.div
               key={statusKey}
+              variants={BENTO_ITEM_VARIANTS}
               className="min-w-0 rounded-[22px] bg-[#F2EFE9]/75 border border-[#E6E2D8] p-3 space-y-3"
             >
               <div className="flex items-center justify-between px-1">
@@ -309,30 +326,35 @@ export function TasksView() {
               </div>
 
               <div className="space-y-2.5">
-                {colTasks.map((task) => {
-                  const client = clients.find((c) => c.id === task.clientId);
-                  const palette = client
-                    ? CLIENT_PALETTES[client.palette]
-                    : CLIENT_PALETTES.amber;
-                  const taskMembers = members.filter((m) =>
-                    task.assigneeIds.includes(m.id)
-                  );
-                  const doneSubs = task.subtasks.filter((s) => s.done).length;
-                  const pct =
-                    task.subtasks.length > 0
-                      ? (doneSubs / task.subtasks.length) * 100
-                      : task.status === "completada"
-                      ? 100
-                      : 20;
+                <AnimatePresence mode="popLayout">
+                  {colTasks.map((task) => {
+                    const client = clients.find((c) => c.id === task.clientId);
+                    const palette = client
+                      ? CLIENT_PALETTES[client.palette]
+                      : CLIENT_PALETTES.amber;
+                    const taskMembers = members.filter((m) =>
+                      task.assigneeIds.includes(m.id)
+                    );
+                    const doneSubs = task.subtasks.filter((s) => s.done).length;
+                    const pct =
+                      task.subtasks.length > 0
+                        ? (doneSubs / task.subtasks.length) * 100
+                        : task.status === "completada"
+                        ? 100
+                        : 20;
 
-                  return (
-                    <motion.div
-                      key={task.id}
-                      layout
-                      transition={MOTION_SPRINGS.gentle}
-                      id={`task-${task.id}`}
-                      className="rounded-[18px] bg-white border border-[#E6E2D8] p-3.5 shadow-xs space-y-2.5"
-                    >
+                    return (
+                      <motion.div
+                        key={task.id}
+                        layout
+                        initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6, scale: 0.94 }}
+                        whileHover={{ y: -2 }}
+                        transition={MOTION_SPRINGS.gentle}
+                        id={`task-${task.id}`}
+                        className="rounded-[18px] bg-white border border-[#E6E2D8] p-3.5 shadow-xs space-y-2.5"
+                      >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
                           {isTaskUnread(task.id) && (
@@ -374,8 +396,10 @@ export function TasksView() {
                               onClick={() => toggleSubtask(task.id, s.id)}
                               className="w-full flex items-center gap-2 text-left text-[11px] text-[#5C5A55] hover:text-[#141413] cursor-pointer"
                             >
-                              <span
-                                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                              <motion.span
+                                animate={{ scale: s.done ? [1, 1.2, 1] : 1 }}
+                                transition={MOTION_SPRINGS.tactile}
+                                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
                                   s.done
                                     ? "bg-[#141413] border-[#141413] text-white"
                                     : "border-[#CFC9BC]"
@@ -384,7 +408,7 @@ export function TasksView() {
                                 {s.done && (
                                   <Check className="w-2.5 h-2.5 stroke-[3]" />
                                 )}
-                              </span>
+                              </motion.span>
                               <span
                                 className={s.done ? "line-through opacity-60" : ""}
                               >
@@ -430,31 +454,41 @@ export function TasksView() {
                           </span>
                         )}
                       </button>
-                      {openTaskId === task.id && (
-                        <div className="space-y-2">
-                          {(taskReads[task.id]?.length ?? 0) > 0 && (
-                            <p className="text-[10px] text-[#9A968E]">
-                              Visto por:{" "}
-                              {taskReads[task.id]
-                                .map((uid) => members.find((m) => m.id === uid)?.name)
-                                .filter(Boolean)
-                                .join(", ")}
-                            </p>
-                          )}
-                          <TaskThread
-                            taskId={task.id}
-                            highlightComment={requestedTask === task.id ? requestedComment : ""}
-                          />
-                        </div>
-                      )}
+                      <AnimatePresence>
+                        {openTaskId === task.id && (
+                          <motion.div
+                            key={`thread-${task.id}`}
+                            variants={EXPAND_PANEL_VARIANTS}
+                            initial="hidden"
+                            animate="visible"
+                            exit="exit"
+                            className="space-y-2"
+                          >
+                            {(taskReads[task.id]?.length ?? 0) > 0 && (
+                              <p className="text-[10px] text-[#9A968E]">
+                                Visto por:{" "}
+                                {taskReads[task.id]
+                                  .map((uid) => members.find((m) => m.id === uid)?.name)
+                                  .filter(Boolean)
+                                  .join(", ")}
+                              </p>
+                            )}
+                            <TaskThread
+                              taskId={task.id}
+                              highlightComment={requestedTask === task.id ? requestedComment : ""}
+                            />
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </motion.div>
                   );
                 })}
+                </AnimatePresence>
               </div>
-            </div>
+            </motion.div>
           );
         })}
-      </div>
+      </motion.div>
 
       {filtered.some((task) => task.status === "finalizada") && (
         <section className="rounded-[24px] bg-white border border-[#E6E2D8] p-4 space-y-3">
