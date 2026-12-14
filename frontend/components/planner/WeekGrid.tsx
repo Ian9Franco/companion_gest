@@ -167,7 +167,7 @@ export function WeekGrid({
       startTime: "10:00",
       endTime: "11:00",
       dueDate: `${col.year}-${String(col.month + 1).padStart(2, "0")}-${String(col.day).padStart(2, "0")}`,
-      assigneeIds: currentUser?.id ? [currentUser.id] : [],
+      assigneeIds: [],
       tags: [],
       localPaths: [],
       subtasks: [],

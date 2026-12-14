@@ -73,7 +73,7 @@ export function MonthGrid({
       startTime: "10:00",
       endTime: "11:00",
       dueDate: `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
-      assigneeIds: [currentUser?.id ?? "m1"],
+      assigneeIds: [],
       tags: [],
       localPaths: [],
       subtasks: [],

@@ -8,7 +8,7 @@ export function canTakeTask(
   currentUserId: string | null | undefined
 ): boolean {
   if (!currentUserId) return false;
-  return assigneeIds.length === 0 || !assigneeIds.includes(currentUserId);
+  return assigneeIds.length === 0;
 }
 
 export function TakeTaskButton({

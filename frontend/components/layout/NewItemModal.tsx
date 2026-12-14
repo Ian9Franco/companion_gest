@@ -42,9 +42,7 @@ export function NewItemModal() {
   const [status, setStatus] = useState<TaskStatus>("a_planificar");
   const [priority, setPriority] = useState<TaskPriority>("alta");
   const [progress, setProgress] = useState(0);
-  const [assigneeIds, setAssigneeIds] = useState<string[]>(() =>
-    currentUser?.id ? [currentUser.id] : []
-  );
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [dateStr, setDateStr] = useState("2026-12-13");
   const [startTime, setStartTime] = useState("10:00");
   const [endTime, setEndTime] = useState("11:30");
@@ -100,8 +98,6 @@ export function NewItemModal() {
     const jsDay = new Date(planYear, planMonth, planDay).getDay();
     const computedDayIndex = jsDay === 0 ? 6 : jsDay - 1;
     const dueDate = formatDateInput(planYear, planMonth, planDay);
-    const chosen = new Set(assigneeIds);
-    if (currentUser?.id) chosen.add(currentUser.id);
     addTask({
       clientId: effectiveClientId,
       itemType,
@@ -127,7 +123,7 @@ export function NewItemModal() {
       startTime,
       endTime,
       dueDate,
-      assigneeIds: [...chosen],
+      assigneeIds: [...assigneeIds],
       tags: [contentType],
       subtasks: [],
     });
@@ -274,13 +270,12 @@ export function NewItemModal() {
                   </label>
                   <div className="flex flex-wrap gap-1.5">
                     {members.map((member) => {
-                      const checked = assigneeIds.includes(member.id) || member.id === currentUser?.id;
+                      const checked = assigneeIds.includes(member.id);
                       return (
                         <label key={member.id} className="inline-flex items-center gap-1 rounded-full bg-white border border-[#E6E2D8] px-2 py-1 text-[11px] font-semibold">
                           <input
                             type="checkbox"
                             checked={checked}
-                            disabled={member.id === currentUser?.id}
                             onChange={() =>
                               setAssigneeIds((current) =>
                                 current.includes(member.id)
