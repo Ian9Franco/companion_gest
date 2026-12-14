@@ -18,6 +18,7 @@ import { DashboardAnalytics } from "./DashboardAnalytics";
 import { TeamMemberFacepile } from "./TeamMemberFacepile";
 import { MasterDetailList } from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
+import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import {
   countUnassignedActiveTasks,
   isTaskUnassigned,
@@ -127,6 +128,11 @@ export function DashboardView() {
   const unassignedActiveCount = useMemo(
     () => countUnassignedActiveTasks(tasks, archivedClientIds),
     [tasks, archivedClientIds]
+  );
+
+  const unassignedActiveTasks = useMemo(
+    () => activeTasks.filter((t) => isTaskUnassigned(t.assigneeIds)),
+    [activeTasks]
   );
 
   // Ordena los clientes visibles por actividad reciente del usuario (tareas, chat, planificador)
@@ -443,7 +449,7 @@ export function DashboardView() {
         {/* Bento Grid KPIs */}
         <motion.section
           variants={BENTO_CONTAINER_VARIANTS}
-          className="grid grid-cols-1 sm:grid-cols-2 min-[1200px]:grid-cols-3 min-[1650px]:grid-cols-5 gap-3.5"
+          className="grid grid-cols-1 sm:grid-cols-2 min-[1200px]:grid-cols-2 xl:grid-cols-4 gap-3.5"
         >
           <BentoCard
             palette="amber"
@@ -519,40 +525,6 @@ export function DashboardView() {
             </div>
           </BentoCard>
 
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setOnlyMyTasks(false);
-              setMemberFilter(UNASSIGNED_MEMBER_FILTER);
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" && event.key !== " ") return;
-              event.preventDefault();
-              setOnlyMyTasks(false);
-              setMemberFilter(UNASSIGNED_MEMBER_FILTER);
-            }}
-            className="text-left cursor-pointer rounded-[22px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141413]"
-          >
-            <BentoCard
-              palette="amber"
-              motif="cross"
-              title="Sin asignar"
-              value={unassignedActiveCount}
-              subtitle="Listas para tomar"
-            >
-              <div className="flex items-end h-7 pt-1">
-                <Link
-                  href="/tasks?assignee=unassigned"
-                  onClick={(event) => event.stopPropagation()}
-                  className="inline-flex items-center gap-0.5 text-[11px] font-bold opacity-80 hover:opacity-100 underline-offset-2 hover:underline"
-                >
-                  Ver en Tareas <ArrowUpRight className="w-3 h-3" />
-                </Link>
-              </div>
-            </BentoCard>
-          </div>
-
           <BentoCard
             palette="lavender"
             motif="star"
@@ -579,6 +551,52 @@ export function DashboardView() {
             </div>
           </BentoCard>
         </motion.section>
+
+        {unassignedActiveCount > 0 && (
+          <motion.section
+            variants={BENTO_ITEM_VARIANTS}
+            className="rounded-[22px] border border-[#E6E2D8] bg-white p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[#141413]">
+                Pool sin asignar ({unassignedActiveCount})
+              </h3>
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  href="/planner?assignee=unassigned&client=all"
+                  className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#5C5A55] hover:text-[#141413]"
+                >
+                  Planificador <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+                <Link
+                  href="/tasks?assignee=unassigned"
+                  className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#5C5A55] hover:text-[#141413]"
+                >
+                  Tareas <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            </div>
+            <ul className="space-y-2">
+              {unassignedActiveTasks.slice(0, 5).map((task) => {
+                const client = clients.find((c) => c.id === task.clientId);
+                return (
+                  <li
+                    key={task.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FAF8F3] px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#141413] truncate">{task.title}</p>
+                      <p className="text-[11px] text-[#5C5A55] truncate">
+                        {client?.name ?? "Sin cliente"} · {task.category}
+                      </p>
+                    </div>
+                    <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} size="compact" />
+                  </li>
+                );
+              })}
+            </ul>
+          </motion.section>
+        )}
 
         {/* Selector de mes + Analítica de producción mensual */}
         <motion.div
