@@ -1,17 +1,17 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Camera, RefreshCw, UserPlus } from "lucide-react";
+import { ArrowRight, Camera, Eye, EyeOff, RefreshCw, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { FLAVORS } from "@/lib/flavors";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import {
   PROFILE_COLORS,
-  PROFILE_ICONS,
   ProfileAvatar,
   ProfileIconId,
+  pickRandomProfileIcon,
 } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
@@ -42,12 +42,11 @@ export function LoginGate() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberCreds, setRememberCreds] = useState(true);
   const [anydeskId, setAnydeskId] = useState("");
   const [role, setRole] = useState("Marketing & Contenido");
-  const takenIcons = members.map((m) => m.icon);
-  const firstFreeIcon =
-    PROFILE_ICONS.find((i) => !takenIcons.includes(i.id))?.id ?? "sparkles";
-  const [icon, setIcon] = useState<ProfileIconId>(firstFreeIcon);
+  const [icon, setIcon] = useState<ProfileIconId>("sparkles");
   const [color, setColor] = useState<string>(PROFILE_COLORS[0]);
   const [avatarUrl, setAvatarUrl] = useState<string>("");
   const [avatarEditorOpen, setAvatarEditorOpen] = useState(false);
@@ -55,6 +54,28 @@ export function LoginGate() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const credsStorageKey = `companion_saved_login_${selectedFlavorId ?? "default"}`;
+
+  // Restaura email y contraseña recordados para ingreso rápido + asigna ícono aleatorio de registro
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const timer = window.setTimeout(() => {
+      setIcon(pickRandomProfileIcon(members.map((m) => m.icon)));
+      try {
+        const raw = window.localStorage.getItem(credsStorageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as { email?: string; password?: string };
+        if (parsed.email) setEmail(parsed.email);
+        if (parsed.password) setPassword(parsed.password);
+        setRememberCreds(true);
+      } catch {
+        // ignorar storage inválido
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [credsStorageKey]);
 
   // Esperar hidratación de caché local/cookie para no mostrar el selector si ya hay flavor guardado
   if (!hydrated) {
@@ -101,7 +122,7 @@ export function LoginGate() {
                   {fl.id === "companion" ? (
                     <CompanionLogo
                       alt={fl.agencyName}
-                      className="h-10 w-10 rounded-xl shadow-2xs"
+                      className="h-12 w-12 rounded-xl shadow-2xs"
                     />
                   ) : (
                     <img
@@ -155,6 +176,19 @@ export function LoginGate() {
     setLoading(false);
     if (!res.ok && res.error) {
       setError(res.error);
+      return;
+    }
+    try {
+      if (rememberCreds) {
+        window.localStorage.setItem(
+          credsStorageKey,
+          JSON.stringify({ email: email.trim(), password })
+        );
+      } else {
+        window.localStorage.removeItem(credsStorageKey);
+      }
+    } catch {
+      // ignorar cuota
     }
   };
 
@@ -164,12 +198,13 @@ export function LoginGate() {
     setError("");
     setNotice("");
     setLoading(true);
+    const assignedIcon = icon || pickRandomProfileIcon(members.map((m) => m.icon));
     const res = await registerMember({
       name,
       email,
       password,
       role,
-      icon,
+      icon: assignedIcon,
       color,
       avatarUrl: avatarUrl || undefined,
       anydeskId,
@@ -177,8 +212,18 @@ export function LoginGate() {
     setLoading(false);
     if (!res.ok && res.error) {
       setError(res.error);
-    } else if (res.notice) {
-      setNotice(res.notice);
+    } else {
+      try {
+        if (rememberCreds && password) {
+          window.localStorage.setItem(
+            credsStorageKey,
+            JSON.stringify({ email: email.trim(), password })
+          );
+        }
+      } catch {
+        // ignorar cuota
+      }
+      if (res.notice) setNotice(res.notice);
     }
   };
 
@@ -198,7 +243,7 @@ export function LoginGate() {
             {activeFlavor.id === "companion" ? (
               <CompanionLogo
                 alt={activeFlavor.agencyName}
-                className="h-11 w-11 rounded-xl shadow-xs"
+                className="h-12 w-12 rounded-xl shadow-xs"
               />
             ) : (
               <img
@@ -282,6 +327,8 @@ export function LoginGate() {
                 </label>
                 <input
                   type="email"
+                  name="email"
+                  autoComplete="username"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -297,15 +344,51 @@ export function LoginGate() {
                 <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
                   Contraseña
                 </label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2.5 text-xs focus:outline-none focus:border-[#4A1426]"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2.5 pr-10 text-xs focus:outline-none focus:border-[#4A1426]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Ocultar contraseña" : "Ver contraseña"}
+                    title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9A968E] hover:text-[#141413] p-1 cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
+
+              <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-[#5C5A55] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberCreds}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setRememberCreds(checked);
+                    if (!checked) {
+                      try {
+                        window.localStorage.removeItem(credsStorageKey);
+                      } catch {
+                        // ignorar
+                      }
+                    }
+                  }}
+                />
+                <span>Recordar credenciales en este navegador (ingreso rápido)</span>
+              </label>
 
               {error && (
                 <p className="text-xs font-semibold text-[#EF4444]">{error}</p>
@@ -421,15 +504,32 @@ export function LoginGate() {
                   <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
                     Contraseña (mín. 6)
                   </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#4A1426]"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      name="password"
+                      autoComplete="new-password"
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 pr-9 text-xs focus:outline-none focus:border-[#4A1426]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? "Ocultar contraseña" : "Ver contraseña"}
+                      title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#9A968E] hover:text-[#141413] p-1 cursor-pointer"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div>
@@ -449,37 +549,7 @@ export function LoginGate() {
 
             <div>
               <label className="block text-[11px] font-bold text-[#5C5A55] mb-1.5">
-                Icono de respaldo (único por integrante · 4 disponibles)
-              </label>
-              <div className="grid grid-cols-4 gap-2">
-                {PROFILE_ICONS.map(({ id, label, Icon }) => {
-                  const taken = takenIcons.includes(id);
-                  const selected = icon === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      disabled={taken}
-                      onClick={() => setIcon(id)}
-                      className={`rounded-2xl py-2 px-2 border flex flex-col items-center gap-1 text-[11px] font-semibold transition-all ${
-                        taken
-                          ? "opacity-40 cursor-not-allowed bg-[#F2EFE9] border-[#E6E2D8]"
-                          : selected
-                          ? "border-[#4A1426] bg-[#FAF8F3] ring-1 ring-[#4A1426] cursor-pointer"
-                          : "border-[#E6E2D8] bg-white hover:border-[#4A1426] cursor-pointer"
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span>{taken ? "En uso" : label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-[#5C5A55] mb-1.5">
-                Color personal (puede repetirse)
+                Color personal (el ícono se asigna automáticamente)
               </label>
               <div className="flex items-center gap-2">
                 {PROFILE_COLORS.map((c) => (
@@ -507,7 +577,7 @@ export function LoginGate() {
 
             <button
               type="submit"
-              disabled={loading || (takenIcons.length >= 4 && !avatarUrl)}
+              disabled={loading}
               style={{ backgroundColor: activeFlavor.colors.primary }}
               className="w-full rounded-xl text-white py-2.5 text-xs font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer"
             >

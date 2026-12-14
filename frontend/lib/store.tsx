@@ -1361,14 +1361,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     avatarUrl?: string;
     anydeskId?: string;
   }): Promise<{ ok: boolean; error?: string; notice?: string }> => {
-    const iconTaken = members.some((m) => m.icon === input.icon);
-    if (iconTaken) {
-      return {
-        ok: false,
-        error: "Ese icono ya está en uso por otro integrante. Elige uno disponible.",
-      };
-    }
-
     const flavorKey = selectedFlavorId ?? ENV_CONFIG.activeFlavor;
     const supabase = getSupabaseClient();
     if (supabase) {

@@ -97,7 +97,7 @@ export function SidebarIsland() {
               {activeFlavor.id === "companion" ? (
                 <CompanionLogo
                   alt={activeFlavor.agencyName}
-                  className="w-9 h-9 rounded-xl shadow-xs"
+                  className="w-10 h-10 rounded-xl shadow-xs"
                 />
               ) : (
                 <img
@@ -306,11 +306,11 @@ export function SidebarIsland() {
               target="_blank"
               rel="noreferrer"
               title="Companion · Acerca del autor — Ian Pontorno"
-              className="w-6 h-6 rounded-lg overflow-hidden flex items-center justify-center ring-1 ring-black/10 hover:scale-105 transition-transform"
+              className="w-8 h-8 rounded-xl overflow-hidden flex items-center justify-center ring-1 ring-black/10 hover:scale-105 transition-transform shrink-0"
             >
               <CompanionLogo
                 alt="Companion · Ian Pontorno"
-                className="w-6 h-6 rounded-lg"
+                className="w-8 h-8 rounded-xl"
               />
             </a>
           </div>

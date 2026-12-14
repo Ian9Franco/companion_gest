@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, Copy, FolderOpen, Plus, Trash2, X } from "lucide-react";
+import { Check, Copy, FolderOpen, Plus, StickyNote, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -236,6 +236,47 @@ export function UpcomingInspector({
               </button>
             )}
           </div>
+        </div>
+
+        {/* Convertir Publicación ↔ Nota interna (funciona en Semana y Mes) */}
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] p-1">
+          <button
+            type="button"
+            onClick={() =>
+              updateTaskFields(task.id, {
+                tags: (task.tags ?? []).filter((t) => t !== "nota_interna"),
+                itemType: "publication",
+              })
+            }
+            className={`rounded-lg py-1 text-[10.5px] font-bold cursor-pointer transition-colors ${
+              !task.tags?.includes("nota_interna")
+                ? "bg-[#141413] text-white"
+                : "text-[#5C5A55] hover:text-[#141413]"
+            }`}
+          >
+            Publicación (PDF)
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              updateTaskFields(task.id, {
+                tags: Array.from(new Set([...(task.tags ?? []), "nota_interna"])),
+                pubCount: 0,
+                disCount: 0,
+                vidCount: 0,
+                platforms: [],
+                platformStatuses: {},
+              })
+            }
+            className={`inline-flex items-center justify-center gap-1 rounded-lg py-1 text-[10.5px] font-bold cursor-pointer transition-colors ${
+              task.tags?.includes("nota_interna")
+                ? "bg-[#FCE694] text-[#452E04]"
+                : "text-[#5C5A55] hover:text-[#141413]"
+            }`}
+          >
+            <StickyNote className="w-3 h-3" />
+            <span>Nota interna</span>
+          </button>
         </div>
 
         {/* Título */}

@@ -1,20 +1,72 @@
 "use client";
 
 import React from "react";
-import { Compass, Flame, Sparkles, Zap } from "lucide-react";
+import {
+  Anchor,
+  Camera,
+  Cat,
+  Clover,
+  Code2,
+  Coffee,
+  Compass,
+  Cpu,
+  Crown,
+  Dog,
+  Feather,
+  Flame,
+  Gem,
+  Globe,
+  Heart,
+  Leaf,
+  Moon,
+  Music,
+  Palette,
+  Rocket,
+  Sparkles,
+  Star,
+  Sun,
+  Zap,
+} from "lucide-react";
 
-export type ProfileIconId = "sparkles" | "compass" | "flame" | "zap";
-
-export const PROFILE_ICONS: {
-  id: ProfileIconId;
-  label: string;
-  Icon: React.ComponentType<{ className?: string }>;
-}[] = [
+export const PROFILE_ICONS = [
   { id: "sparkles", label: "Estrella", Icon: Sparkles },
   { id: "compass", label: "Brújula", Icon: Compass },
   { id: "flame", label: "Llama", Icon: Flame },
   { id: "zap", label: "Rayo", Icon: Zap },
-];
+  { id: "rocket", label: "Cohete", Icon: Rocket },
+  { id: "star", label: "Astro", Icon: Star },
+  { id: "heart", label: "Corazón", Icon: Heart },
+  { id: "crown", label: "Corona", Icon: Crown },
+  { id: "gem", label: "Gema", Icon: Gem },
+  { id: "feather", label: "Pluma", Icon: Feather },
+  { id: "sun", label: "Sol", Icon: Sun },
+  { id: "moon", label: "Luna", Icon: Moon },
+  { id: "leaf", label: "Hoja", Icon: Leaf },
+  { id: "coffee", label: "Café", Icon: Coffee },
+  { id: "music", label: "Música", Icon: Music },
+  { id: "camera", label: "Cámara", Icon: Camera },
+  { id: "palette", label: "Paleta", Icon: Palette },
+  { id: "code", label: "Código", Icon: Code2 },
+  { id: "cpu", label: "Chip", Icon: Cpu },
+  { id: "globe", label: "Globo", Icon: Globe },
+  { id: "anchor", label: "Ancla", Icon: Anchor },
+  { id: "clover", label: "Trébol", Icon: Clover },
+  { id: "cat", label: "Gato", Icon: Cat },
+  { id: "dog", label: "Perro", Icon: Dog },
+] as const;
+
+export type ProfileIconId = (typeof PROFILE_ICONS)[number]["id"] | string;
+
+/**
+ * Elige un ícono aleatorio de la galería Lucide (priorizando los no usados,
+ * pero sin bloquear nunca si se repiten).
+ */
+export function pickRandomProfileIcon(taken: string[] = []): ProfileIconId {
+  const unused = PROFILE_ICONS.filter((i) => !taken.includes(i.id));
+  const pool = unused.length > 0 ? unused : PROFILE_ICONS;
+  const idx = Math.floor(Math.random() * pool.length);
+  return pool[idx]?.id ?? "sparkles";
+}
 
 export const PROFILE_COLORS = [
   "#D9A7A8", // Rosa empolvado Palo Alto
@@ -42,7 +94,7 @@ const SIZE_MAP = {
 
 /**
  * Avatar de usuario: muestra la foto personalizada comprimida si existe,
- * o su icono único elegido y color personal.
+ * o su icono asignado de la galería Lucide y color personal.
  */
 export function ProfileAvatar({
   icon,

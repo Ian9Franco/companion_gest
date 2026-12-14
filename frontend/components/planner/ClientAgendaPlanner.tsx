@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, Copy, GripVertical, Plus, StickyNote, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Check, Copy, GripVertical, Plus, StickyNote, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -423,6 +423,21 @@ export function ClientAgendaPlanner({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
+                                updateTaskFields(task.id, {
+                                  tags: (task.tags ?? []).filter((t) => t !== "nota_interna"),
+                                  itemType: "publication",
+                                });
+                              }}
+                              title="Convertir a publicación del planificador (PDF)"
+                              className="inline-flex items-center gap-1 h-6 rounded-md bg-white/85 border border-[#E6E2D8] hover:border-[#141413] px-2 text-[10px] font-bold text-[#141413] cursor-pointer"
+                            >
+                              <ArrowLeftRight className="w-3 h-3" />
+                              <span className="hidden md:inline">A publicación</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 duplicateTask(task.id);
                               }}
                               title="Duplicar nota interna"
@@ -664,6 +679,25 @@ export function ClientAgendaPlanner({
                           }
                           className="min-w-0 w-full sm:w-36 rounded-md bg-white border border-[#E6E2D8] px-2 py-0.5 text-[11px] focus:outline-none"
                         />
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateTaskFields(task.id, {
+                              tags: Array.from(new Set([...(task.tags ?? []), "nota_interna"])),
+                              pubCount: 0,
+                              disCount: 0,
+                              vidCount: 0,
+                              platforms: [],
+                              platformStatuses: {},
+                            });
+                          }}
+                          title="Convertir a Nota interna (no sale en PDF)"
+                          className="w-6 h-6 rounded-md bg-white border border-[#E6E2D8] hover:bg-[#FEF3C7] text-[#92400E] flex items-center justify-center cursor-pointer shrink-0"
+                        >
+                          <StickyNote className="w-3 h-3" />
+                        </button>
 
                         <button
                           type="button"
