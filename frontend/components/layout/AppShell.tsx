@@ -46,25 +46,37 @@ function ShellContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [mobileChromeHidden, setMobileChromeHidden] = useState(false);
 
-  // Sincroniza el favicon de la pestaña con el ícono del flavor activo (o `/favicon.ico` en Companion Base)
+  // Sincroniza el favicon de la pestaña:
+  // - En login (!currentUser) o en Companion Base: `/favicon.ico` de Companion
+  // - Dentro de otro flavor (Fanger, Palo Alto): su `.ico` dedicado
   useEffect(() => {
     if (typeof document === "undefined") return;
-    const href =
-      selectedFlavorId && selectedFlavorId !== "companion"
-        ? activeFlavor.logoDarkBg
-        : "/favicon.ico";
-    let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
-    if (!link) {
-      link = document.createElement("link");
-      link.rel = "icon";
-      document.head.appendChild(link);
-    }
-    link.href = href;
-    document.title =
-      selectedFlavorId && selectedFlavorId !== "companion"
-        ? `${activeFlavor.agencyName} · companion_gest`
-        : "Companion Gest";
-  }, [selectedFlavorId, activeFlavor.agencyName, activeFlavor.logoDarkBg]);
+    const isFlavorSession = Boolean(currentUser && selectedFlavorId && selectedFlavorId !== "companion");
+    const baseHref = isFlavorSession ? activeFlavor.favicon : "/favicon.ico";
+    const cacheTag = isFlavorSession ? selectedFlavorId : "companion";
+    const href = `${baseHref}?v=${cacheTag}`;
+
+    // Reemplaza todos los <link rel*="icon"> existentes para forzar al navegador a refrescar el favicon
+    document
+      .querySelectorAll<HTMLLinkElement>("link[rel='icon'], link[rel='shortcut icon']")
+      .forEach((el) => el.remove());
+
+    const iconLink = document.createElement("link");
+    iconLink.rel = "icon";
+    iconLink.type = "image/x-icon";
+    iconLink.href = href;
+    document.head.appendChild(iconLink);
+
+    const shortcutLink = document.createElement("link");
+    shortcutLink.rel = "shortcut icon";
+    shortcutLink.type = "image/x-icon";
+    shortcutLink.href = href;
+    document.head.appendChild(shortcutLink);
+
+    document.title = isFlavorSession
+      ? `${activeFlavor.agencyName} · companion_gest`
+      : "Companion Gest";
+  }, [currentUser, selectedFlavorId, activeFlavor.agencyName, activeFlavor.favicon]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;

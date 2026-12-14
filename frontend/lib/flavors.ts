@@ -39,6 +39,7 @@ export interface AgencyFlavor {
   accentGradient: string;
   logoDarkBg: string;
   logoLightBg: string;
+  favicon: string;
   colors: FlavorColors;
   services: string[];
   features: FlavorFeatures;
@@ -53,6 +54,7 @@ export const FLAVORS: Record<string, AgencyFlavor> = {
     accentGradient: "from-[#4A1426] via-[#6B1F42] to-[#D9A7A8]",
     logoDarkBg: "/flavors/paloalto/Monograma PA en marfil sobre borgoña.png",
     logoLightBg: "/flavors/paloalto/Logotipo PA en borgoña sobre marfil.png",
+    favicon: "/flavors/paloalto/favicon.ico",
     colors: {
       primary: "#4A1426",
       secondary: "#6B1F42",
@@ -87,6 +89,7 @@ export const FLAVORS: Record<string, AgencyFlavor> = {
     accentGradient: "from-[#0F0F10] via-[#12367A] to-[#FACC15]",
     logoDarkBg: "/flavors/fanger/fanger_design_logo.jpg",
     logoLightBg: "/flavors/fanger/Logo-Fanger-Footer-black-V1.0-1.svg",
+    favicon: "/flavors/fanger/favicon.ico",
     colors: {
       primary: "#0F0F10",
       secondary: "#12367A",
@@ -119,6 +122,7 @@ export const FLAVORS: Record<string, AgencyFlavor> = {
     accentGradient: "from-[#141413] via-[#3B82F6] to-[#B3C48A]",
     logoDarkBg: "/companion.jpg",
     logoLightBg: "/companion.jpg",
+    favicon: "/favicon.ico",
     colors: {
       primary: "#141413",
       secondary: "#3B82F6",
