@@ -48,12 +48,10 @@ export function SidebarIsland() {
     tasks,
     clients,
     currentUser,
-    resolvedTheme,
     updateOwnAvatar,
     logout,
   } = useAppStore();
 
-  const isNight = resolvedTheme === "night";
 
   // Conteo real de tareas pendientes (excluyendo completadas, descartadas, finalizadas y clientes archivados)
   const archivedClientIds = React.useMemo(
@@ -83,7 +81,7 @@ export function SidebarIsland() {
   return (
     <>
       <motion.aside
-        animate={{ width: expanded ? 220 : 76 }}
+        animate={{ width: expanded ? 236 : 76 }}
         transition={MOTION_SPRINGS.gentle}
         className="hidden lg:flex flex-col justify-between shrink-0 lg:h-full lg:overflow-y-auto lg:overflow-x-hidden bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] p-3.5 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative transition-colors"
       >
@@ -98,9 +96,7 @@ export function SidebarIsland() {
           >
             <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
               <img
-                src={
-                  isNight ? activeFlavor.logoLightBg : activeFlavor.logoDarkBg
-                }
+                src={activeFlavor.logoDarkBg}
                 alt={activeFlavor.agencyName}
                 className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
               />
@@ -108,9 +104,9 @@ export function SidebarIsland() {
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="leading-tight whitespace-nowrap"
+                  className="leading-tight min-w-0"
                 >
-                  <span className="font-editorial text-lg font-bold tracking-tight block text-[var(--text-sidebar)]">
+                  <span className="font-editorial text-[15px] font-bold tracking-tight block text-[var(--text-sidebar)] leading-[1.1]">
                     {activeFlavor.agencyName}
                   </span>
                   <span className="text-[9px] uppercase tracking-widest text-[var(--text-sidebar-muted)] font-semibold">

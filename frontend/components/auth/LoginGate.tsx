@@ -186,7 +186,9 @@ export function LoginGate() {
             <img
               src={activeFlavor.logoLightBg}
               alt={activeFlavor.agencyName}
-              className="h-11 w-auto rounded-xl object-contain"
+              className={`h-11 w-auto max-w-[170px] rounded-xl object-contain ${
+                activeFlavor.logoLightBg.endsWith(".svg") ? "logo-invert-on-dark" : ""
+              }`}
             />
             <div>
               <span className="text-[10px] font-bold uppercase tracking-widest text-[#9A968E]">

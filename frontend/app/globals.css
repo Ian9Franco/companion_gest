@@ -217,6 +217,11 @@ select {
   color: #EFE8D2;
 }
 
+/* Logos monocromáticos negros (SVG) se invierten a blanco sobre fondos oscuros (tema noche) */
+[data-theme="night"] .logo-invert-on-dark {
+  filter: invert(1) brightness(1.15);
+}
+
 /* Mantener tinta oscura legible dentro de tarjetas pastel en cualquier tema */
 .pastel-surface {
   color: #141413;
