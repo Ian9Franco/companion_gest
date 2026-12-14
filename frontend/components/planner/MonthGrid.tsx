@@ -197,7 +197,7 @@ export function MonthGrid({
                           ? { backgroundColor: "#FEF3C7", color: "#78350F" }
                           : { backgroundColor: statusMeta.bg, color: statusMeta.fg }
                       }
-                      className={`keep-light relative w-full text-left truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold cursor-grab active:cursor-grabbing hover:opacity-85 task-detail-card ${
+                      className={`keep-light relative w-full text-left truncate rounded-md [--task-detail-radius:0.375rem] px-1.5 py-0.5 text-[10px] font-bold cursor-grab active:cursor-grabbing hover:opacity-85 task-detail-card ${
                         isSelected ? "ui-edge-light ring-1 ring-[var(--ui-control-border)]" : ""
                       } ${isInternalNote ? "border-l-2 border-[#D97706]" : ""}`}
                     >

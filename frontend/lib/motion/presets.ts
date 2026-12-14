@@ -106,17 +106,15 @@ export const POPOVER_VARIANTS = {
 
 /** Paneles desplegables tipo acordeón o banners de estado */
 export const EXPAND_PANEL_VARIANTS = {
-  hidden: { opacity: 0, y: -8, scale: 0.99 },
+  hidden: { opacity: 0, y: -8 },
   visible: {
     opacity: 1,
     y: 0,
-    scale: 1,
     transition: MOTION_SPRINGS.gentle,
   },
   exit: {
     opacity: 0,
     y: -6,
-    scale: 0.99,
     transition: { duration: 0.16, ease: MOTION_EASING.editorial },
   },
 };

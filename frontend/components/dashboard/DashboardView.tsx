@@ -47,7 +47,8 @@ function HeartTrace() {
         fill="none"
         stroke="#141413"
         strokeWidth={2.4}
-        strokeLinecap="round"
+        strokeLinecap="butt"
+        strokeLinejoin="round"
         style={{ pathLength: progress }}
       />
     </svg>
