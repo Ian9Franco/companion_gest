@@ -247,6 +247,8 @@ interface AppState {
   syncError: string | null;
   /** True una vez leída la caché local (incluye flavor guardado) */
   hydrated: boolean;
+  /** True cuando Supabase terminó de restaurar la sesión persistida (o no aplica modo mock/local) */
+  authReady: boolean;
   /** Mapa taskId -> userIds que ya leyeron la tarea */
   taskReads: Record<string, string[]>;
   /** Mapa channelId -> { userId: lastReadAtIso } */
@@ -538,6 +540,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [allowedFlavorIds, setAllowedFlavorIds] = useState<string[]>([]);
   const [flavorEpoch, setFlavorEpoch] = useState(0);
   const [hydrated, setHydrated] = useState(false);
+  const [authReady, setAuthReady] = useState(
+    () => shouldUseMockData() || !isSupabaseConfigured()
+  );
   const remoteAuthoritative = useRef(false);
   const cacheIdentity = useRef<{ userId: string; flavorId: string } | null>(null);
   const signingOut = useRef(false);
@@ -636,6 +641,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Ignorar errores de lectura local
       } finally {
+        if (!isSupabaseConfigured() || useMocks) {
+          setAuthReady(true);
+        }
         setHydrated(true);
       }
     }, 0);
@@ -668,6 +676,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const supabase = getSupabaseClient();
     if (!supabase || useMocks || signingOut.current) return;
+    setAuthReady(false);
     let cancelled = false;
     let unsubscribeRealtime = () => {};
     let requestSeq = 0;
@@ -736,8 +745,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const boot = async (mode: "full" | "refresh") => {
       if (mode === "refresh" && !initialDone) return;
       const token = ++requestSeq;
-      const { data: authData } = await supabase.auth.getUser();
-      const user = authData.user;
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      let user = session?.user ?? null;
+      if (!user) {
+        const { data: authData } = await supabase.auth.getUser();
+        user = authData.user;
+      }
       if (cancelled || token !== requestSeq || signingOut.current) return;
       if (!user) {
         setCurrentUserId(null);
@@ -1028,9 +1043,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    boot("full");
+    let initialAuthHandled = false;
+
+    const markAuthReady = () => {
+      if (!cancelled) setAuthReady(true);
+    };
+
+    const finishWithoutSession = () => {
+      if (cancelled || signingOut.current) return;
+      setCurrentUserId(null);
+      setAllowedFlavorIds([]);
+      initialDone = true;
+      markAuthReady();
+    };
+
+    const startBootFromSession = () => {
+      void boot("full").finally(() => {
+        markAuthReady();
+      });
+    };
+
+    const handleInitialAuth = (session: { user: { id: string } } | null) => {
+      if (initialAuthHandled || cancelled || signingOut.current) return;
+      initialAuthHandled = true;
+      if (session?.user) {
+        startBootFromSession();
+      } else {
+        finishWithoutSession();
+      }
+    };
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "INITIAL_SESSION") {
+        handleInitialAuth(session);
+        return;
+      }
       if (event === "SIGNED_OUT") {
         requestSeq++;
         unsubscribeRealtime();
@@ -1038,12 +1085,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         teamRealtimeRef.current?.close();
         teamRealtimeRef.current = null;
         clearAuthenticatedWorkspace();
+        initialDone = true;
+        markAuthReady();
         return;
       }
       if (event === "SIGNED_IN" && session?.user && !initialDone && !signingIn.current) {
         // Auth callbacks run under the Supabase client's session lock.
         window.setTimeout(() => {
-          if (!cancelled && !initialDone && !signingOut.current) void boot("full");
+          if (!cancelled && !initialDone && !signingOut.current) startBootFromSession();
         }, 0);
       }
     });
@@ -2838,6 +2887,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         pushPermission,
         syncError,
         hydrated,
+        authReady,
         taskReads,
         channelReads,
         allowedFlavorIds,
