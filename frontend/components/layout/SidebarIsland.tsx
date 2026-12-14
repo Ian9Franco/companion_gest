@@ -22,6 +22,7 @@ import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
+import { useMobileScrollChrome } from "./MobileScrollChromeContext";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", Icon: LayoutDashboard },
@@ -38,6 +39,7 @@ const NAV_ITEMS = [
  */
 export function SidebarIsland() {
   const pathname = usePathname();
+  const { compactChrome } = useMobileScrollChrome();
   const [expanded, setExpanded] = useState(true);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const {
@@ -342,14 +344,20 @@ export function SidebarIsland() {
         </div>
       </motion.aside>
 
-      {/* Móvil: Barra flotante inferior */}
+      {/* Móvil: Barra flotante inferior (vidrio + contracción al hacer scroll) */}
       <nav
         aria-label="Secciones"
-        className="mobile-bottom-nav lg:hidden fixed z-40 bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-2xl px-1.5 py-1.5 flex items-center justify-between gap-0.5 overflow-x-auto shadow-[0_12px_30px_rgba(0,0,0,0.28)] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))]"
+        data-compact={compactChrome ? "true" : "false"}
+        className={`mobile-bottom-nav lg:hidden fixed z-40 text-[var(--text-sidebar)] flex items-center touch-manipulation bottom-[max(0.75rem,env(safe-area-inset-bottom))] ${
+          compactChrome
+            ? "left-1/2 right-auto -translate-x-1/2 max-w-[min(92vw,22.5rem)] gap-0.5 px-1 py-1"
+            : "left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] justify-between gap-0.5 px-1.5 py-1.5"
+        }`}
       >
         {navItems.map(({ href, label, Icon }) => {
           const active =
             href === "/" ? pathname === "/" : pathname.startsWith(href);
+          const showActiveLabel = active && !compactChrome;
           return (
             <Link
               key={href}
@@ -357,21 +365,25 @@ export function SidebarIsland() {
               onClick={() => handleNavClick(href)}
               aria-label={label}
               title={label}
-              className={`relative flex min-h-11 items-center justify-center rounded-xl py-2 text-[11px] font-semibold transition-colors ${
+              className={`relative flex min-h-11 min-w-11 items-center justify-center rounded-xl font-semibold touch-manipulation active:opacity-90 ${
+                compactChrome ? "py-1.5 px-2 text-[10px]" : "py-2 text-[11px]"
+              } ${
                 active
-                  ? "flex-none shrink-0 gap-1.5 px-3 text-[var(--text-sidebar-active)]"
-                  : "flex-1 min-w-0 px-1 text-[var(--text-sidebar-muted)]"
+                  ? `flex-none shrink-0 text-[var(--text-sidebar-active)] ${showActiveLabel ? "gap-1.5 px-3" : "px-2.5"}`
+                  : `min-w-0 text-[var(--text-sidebar-muted)] ${compactChrome ? "px-1.5 flex-none" : "flex-1 px-1"}`
               }`}
             >
               {active && (
                 <motion.span
                   layoutId="mobile-nav-pill"
                   transition={MOTION_SPRINGS.snappy}
-                  className="absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
+                  className="absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]/92 shadow-sm"
                 />
               )}
-              <Icon className="w-4 h-4 relative z-10 shrink-0" />
-              {active && (
+              <Icon
+                className={`relative z-10 shrink-0 ${compactChrome ? "w-3.5 h-3.5" : "w-4 h-4"}`}
+              />
+              {showActiveLabel && (
                 <span className="relative z-10 whitespace-nowrap leading-none">
                   {label}
                 </span>

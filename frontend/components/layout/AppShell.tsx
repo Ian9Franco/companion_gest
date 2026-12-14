@@ -11,6 +11,10 @@ import { GlobalTopbar } from "./GlobalTopbar";
 import { NewItemModal } from "./NewItemModal";
 import { FloatingMediaPlayer } from "./FloatingMediaPlayer";
 import { LoginGate } from "@/components/auth/LoginGate";
+import {
+  MobileScrollChromeProvider,
+  useMobileScrollChrome,
+} from "./MobileScrollChromeContext";
 
 /**
  * Contenedor `<main>` + transición de página aislados en Suspense
@@ -19,6 +23,11 @@ import { LoginGate } from "@/components/auth/LoginGate";
 function ShellMain({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const tasksBoard = pathname === "/tasks" || pathname === "/team";
+
+  useEffect(() => {
+    window.dispatchEvent(new Event("companion-mobile-scroll-rebind"));
+  }, [pathname]);
+
   return (
     <main
       id="main-scroll-container"
@@ -38,6 +47,58 @@ function ShellMain({ children }: { children: React.ReactNode }) {
         {children}
       </motion.div>
     </main>
+  );
+}
+
+function MobileHeaderToggle({
+  manualHidden,
+  onToggleManual,
+}: {
+  manualHidden: boolean;
+  onToggleManual: () => void;
+}) {
+  return (
+    <div className="lg:hidden flex justify-center pt-1 pb-0.5 shrink-0">
+      <button
+        type="button"
+        onClick={onToggleManual}
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-4 py-2 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] shadow-2xs cursor-pointer transition-colors touch-manipulation"
+      >
+        {manualHidden ? (
+          <>
+            <ChevronDown className="w-3.5 h-3.5" />
+            <span>Mostrar cabecera y filtros</span>
+          </>
+        ) : (
+          <>
+            <ChevronUp className="w-3.5 h-3.5" />
+            <span>Ocultar cabecera</span>
+          </>
+        )}
+      </button>
+    </div>
+  );
+}
+
+function MobileTopbarChrome({ manualHidden }: { manualHidden: boolean }) {
+  const { scrollHeaderHidden } = useMobileScrollChrome();
+  const autoHidden = scrollHeaderHidden && !manualHidden;
+
+  if (manualHidden) {
+    return (
+      <div className="hidden lg:block shrink-0">
+        <GlobalTopbar />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`mobile-header-chrome shrink-0 z-20 ${autoHidden ? "mobile-header-scroll-hidden" : ""}`}
+      aria-hidden={autoHidden}
+    >
+      <GlobalTopbar />
+    </div>
   );
 }
 
@@ -113,39 +174,24 @@ function ShellContent({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <>
+    <MobileScrollChromeProvider enabled>
       <div
-        className={`h-dvh overflow-hidden w-full max-w-[100vw] bg-[var(--bg-canvas)] text-[var(--text-primary)] px-2.5 md:px-3.5 py-2.5 md:py-3.5 pb-[calc(7.25rem+env(safe-area-inset-bottom))] lg:pb-3.5 flex gap-3.5 md:gap-4 ${
+        className={`h-dvh overflow-hidden w-full max-w-[100vw] bg-[var(--bg-canvas)] text-[var(--text-primary)] px-2.5 md:px-3.5 pt-[max(0.625rem,env(safe-area-inset-top))] pb-[calc(7.25rem+env(safe-area-inset-bottom))] lg:pt-3.5 lg:pb-3.5 flex gap-3.5 md:gap-4 ${
           mobileChromeHidden ? "mobile-chrome-hidden" : ""
         }`}
       >
         <Suspense fallback={<div className="hidden lg:block w-[220px] shrink-0" />}>
           <SidebarIsland />
         </Suspense>
-        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-          <div className={mobileChromeHidden ? "hidden lg:block" : ""}>
-            <GlobalTopbar />
-          </div>
-          {/* Control móvil para ocultar/mostrar barra superior y encabezado fijo */}
-          <div className="lg:hidden flex justify-center pt-1 pb-0.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setMobileChromeHidden((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] shadow-2xs cursor-pointer transition-colors"
-            >
-              {mobileChromeHidden ? (
-                <>
-                  <ChevronDown className="w-3 h-3" />
-                  <span>Mostrar cabecera y filtros</span>
-                </>
-              ) : (
-                <>
-                  <ChevronUp className="w-3 h-3" />
-                  <span>Ocultar cabecera</span>
-                </>
-              )}
-            </button>
-          </div>
+        <div
+          id="app-scroll-capture-root"
+          className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden"
+        >
+          <MobileTopbarChrome manualHidden={mobileChromeHidden} />
+          <MobileHeaderToggle
+            manualHidden={mobileChromeHidden}
+            onToggleManual={() => setMobileChromeHidden((v) => !v)}
+          />
           <AnimatePresence>
             {syncError && (
               <motion.div
@@ -183,7 +229,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
       </div>
       <NewItemModal />
       <FloatingMediaPlayer />
-    </>
+    </MobileScrollChromeProvider>
   );
 }
 

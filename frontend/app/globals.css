@@ -19,6 +19,54 @@
   .mobile-chrome-hidden .section-sticky-header {
     display: none !important;
   }
+
+  #main-scroll-container {
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mobile-bottom-nav {
+    border-radius: 1.25rem;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    background: color-mix(in srgb, var(--bg-sidebar-island) 68%, transparent);
+    backdrop-filter: blur(20px) saturate(1.15);
+    -webkit-backdrop-filter: blur(20px) saturate(1.15);
+    border: 1px solid color-mix(in srgb, var(--text-sidebar) 12%, transparent);
+    box-shadow:
+      0 14px 36px rgba(0, 0, 0, 0.24),
+      inset 0 1px 0 color-mix(in srgb, white 8%, transparent);
+    transition:
+      transform 0.22s ease,
+      padding 0.22s ease,
+      max-width 0.22s ease,
+      left 0.22s ease,
+      right 0.22s ease;
+    will-change: transform;
+  }
+
+  .mobile-bottom-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-header-chrome {
+    transition: transform 0.22s ease, opacity 0.22s ease;
+    will-change: transform, opacity;
+  }
+
+  .mobile-header-scroll-hidden {
+    transform: translate3d(0, calc(-100% - 0.35rem), 0);
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
+  .mobile-bottom-nav,
+  .mobile-header-chrome {
+    transition: none;
+  }
 }
 
 html.keyboard-open .mobile-bottom-nav {

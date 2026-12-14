@@ -51,6 +51,8 @@ export function NewItemModal() {
 
   useEffect(() => {
     if (!isNewModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const timer = window.setTimeout(() => {
       if (newModalInitialDate) {
         setDateStr(
@@ -70,6 +72,7 @@ export function NewItemModal() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
+      document.body.style.overflow = prevOverflow;
       window.clearTimeout(timer);
       window.removeEventListener("keydown", onKeyDown);
     };
