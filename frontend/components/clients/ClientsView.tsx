@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { ExternalLink, FolderOpen, Layers, Plus, Settings2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { usePersistView } from "@/lib/viewCache";
+import { patchLastView, usePersistView } from "@/lib/viewCache";
 import {
   CLIENT_PALETTES,
   IndustryCategory,
@@ -38,7 +39,10 @@ export function ClientsView() {
     addIndustryCategory,
     removeIndustryCategory,
     selectedFlavorId,
+    hydrated,
   } = useAppStore();
+  const router = useRouter();
+  const [resumeClientId, setResumeClientId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [manageRubros, setManageRubros] = useState(false);
   const [newRubroName, setNewRubroName] = useState("");
@@ -67,6 +71,10 @@ export function ClientsView() {
   usePersistView(selectedFlavorId, "clients", clientsSnapshot, (saved) => {
     const cached = saved.clients;
     if (!cached) return;
+    if (cached.activeClientId) {
+      setResumeClientId(cached.activeClientId);
+      return;
+    }
     if (cached.listMode === "active" || cached.listMode === "archived") setListMode(cached.listMode);
     if (typeof cached.category === "string") {
       setSelectedCategory(cached.category as IndustryCategory | "all");
@@ -75,6 +83,22 @@ export function ClientsView() {
       setManualGroupByCategory(cached.groupByCategory);
     }
   });
+
+  useEffect(() => {
+    if (!resumeClientId) return;
+    const exists = clients.some((c) => c.id === resumeClientId);
+    if (exists) {
+      router.replace(`/clients/${resumeClientId}`);
+      return;
+    }
+    if (hydrated) {
+      if (selectedFlavorId) {
+        patchLastView(selectedFlavorId, "clients", { activeClientId: null });
+      }
+      const timer = window.setTimeout(() => setResumeClientId(null), 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [resumeClientId, clients, hydrated, router, selectedFlavorId]);
 
   const scopedClients = useMemo(
     () => clients.filter((client) => (listMode === "archived" ? Boolean(client.archivedAt) : !client.archivedAt)),
@@ -135,6 +159,10 @@ export function ClientsView() {
     setWebsiteUrl("");
     setShowForm(false);
   };
+
+  if (resumeClientId) {
+    return null;
+  }
 
   return (
     <RevealStack

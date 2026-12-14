@@ -24,7 +24,7 @@ import {
 import { ClientDossierHistoryPanel } from "./ClientDossierHistoryPanel";
 import { ClientDigitalLinksPanel } from "./ClientDigitalLinksPanel";
 import { useAppStore } from "@/lib/store";
-import { usePersistView } from "@/lib/viewCache";
+import { patchLastView, usePersistView } from "@/lib/viewCache";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 import {
@@ -84,6 +84,18 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     },
     clientId
   );
+
+  // Recordar esta ficha 360° como última vista de la sección Clientes para volver directo al cambiar de sección
+  useEffect(() => {
+    if (!selectedFlavorId || !clientId) return;
+    patchLastView(selectedFlavorId, "clients", { activeClientId: clientId });
+  }, [selectedFlavorId, clientId]);
+
+  const clearRememberedDossier = () => {
+    if (selectedFlavorId) {
+      patchLastView(selectedFlavorId, "clients", { activeClientId: null });
+    }
+  };
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [typedName, setTypedName] = useState("");
@@ -213,6 +225,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
         <p className="font-editorial text-xl font-bold">Cliente no encontrado</p>
         <Link
           href="/clients"
+          onClick={clearRememberedDossier}
           className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-4 py-2 text-xs font-bold"
         >
           <ArrowLeft className="w-3.5 h-3.5" /> Volver a Clientes
@@ -502,6 +515,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           <div className="flex flex-wrap items-center gap-2 mb-2">
             <Link
               href="/clients"
+              onClick={clearRememberedDossier}
               className="inline-flex items-center gap-1.5 text-xs font-bold opacity-75 hover:opacity-100"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Clientes
@@ -672,6 +686,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                     setDeleteError(error);
                     return;
                   }
+                  clearRememberedDossier();
                   router.push("/clients");
                 });
               }}

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { APP_VERSION, useAppStore } from "@/lib/store";
+import { patchLastView } from "@/lib/viewCache";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
@@ -41,6 +42,7 @@ export function SidebarIsland() {
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const {
     activeFlavor,
+    selectedFlavorId,
     isOffline,
     isBusy,
     pendingMutations,
@@ -50,6 +52,14 @@ export function SidebarIsland() {
     updateOwnAvatar,
     logout,
   } = useAppStore();
+
+  const handleNavClick = (href: string) => {
+    // Si ya estamos dentro de una ficha 360° (/clients/[id]) y el usuario toca "Clientes",
+    // volvemos explícitamente al directorio limpiando la ficha recordada.
+    if (href === "/clients" && pathname.startsWith("/clients/") && selectedFlavorId) {
+      patchLastView(selectedFlavorId, "clients", { activeClientId: null });
+    }
+  };
 
 
   // Conteo real de tareas pendientes (excluyendo completadas, descartadas, finalizadas y clientes archivados)
@@ -150,6 +160,7 @@ export function SidebarIsland() {
                 <Link
                   key={href}
                   href={href}
+                  onClick={() => handleNavClick(href)}
                   className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13.5px] font-medium transition-colors ${
                     active
                       ? "text-[var(--text-sidebar-active)]"
@@ -329,6 +340,7 @@ export function SidebarIsland() {
             <Link
               key={href}
               href={href}
+              onClick={() => handleNavClick(href)}
               aria-label={label}
               title={label}
               className={`relative flex min-h-11 items-center justify-center rounded-xl py-2 text-[11px] font-semibold transition-colors ${
