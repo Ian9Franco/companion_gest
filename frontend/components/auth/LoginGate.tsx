@@ -524,7 +524,11 @@ export function LoginGate() {
               style={{ backgroundColor: activeFlavor.colors.primary }}
               className="w-full rounded-xl text-white py-2.5 text-xs font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer"
             >
-              {loading ? "Creando cuenta..." : "Crear perfil y entrar"}
+              {loading
+                ? "Enviando solicitud..."
+                : hasSupabase
+                  ? "Crear cuenta y solicitar acceso"
+                  : "Crear perfil y entrar"}
             </button>
           </form>
         )}

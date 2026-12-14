@@ -73,6 +73,11 @@ import {
   toggleClientNotePinnedRemote,
   touchLastSeenRemote,
 } from "./supabase/roadmapSync";
+import {
+  approvalBlockMessage,
+  fetchOwnApprovalStatus,
+  requestSignupApprovalNotify,
+} from "./supabase/signupApproval";
 import { AgencyFlavor, getFlavorById } from "./flavors";
 
 export interface FloatingVideoItem {
@@ -806,6 +811,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (mode === "full") {
         if (!await ensureOwnProfile(supabase, user, desiredFlavor)) {
+          if (!cancelled && token === requestSeq) setCurrentUserId(null);
+          return;
+        }
+        const approvalBlock = approvalBlockMessage(
+          await fetchOwnApprovalStatus(supabase, user.id)
+        );
+        if (approvalBlock) {
+          await supabase.auth.signOut().catch(() => {});
           if (!cancelled && token === requestSeq) setCurrentUserId(null);
           return;
         }
@@ -1559,6 +1572,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, error: "Tu cuenta necesita una invitación para ingresar a esta agencia." };
     }
 
+    const loginApprovalBlock = approvalBlockMessage(
+      await fetchOwnApprovalStatus(supabase, data.user.id)
+    );
+    if (loginApprovalBlock) {
+      await supabase.auth.signOut().catch(() => {});
+      return { ok: false, error: loginApprovalBlock };
+    }
+
     // Validar que esta cuenta pertenezca a la agencia elegida (aislamiento estricto)
     const { error: switchError } = await supabase.rpc("switch_active_flavor", {
       target_flavor: desiredFlavor,
@@ -1643,11 +1664,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: "Tu cuenta necesita una invitación para ingresar a esta agencia." };
       }
 
+      const signupNotice =
+        "Solicitud enviada, esperá aprobación del administrador.";
+
+      if (data.session) {
+        void requestSignupApprovalNotify(supabase, data.user.id);
+        const pendingBlock = approvalBlockMessage(
+          await fetchOwnApprovalStatus(supabase, data.user.id)
+        );
+        if (pendingBlock) {
+          await supabase.auth.signOut().catch(() => {});
+          return { ok: true, notice: signupNotice };
+        }
+      }
+
       if (!data.session) {
         return {
           ok: true,
-          notice:
-            "Confirmá tu email. Después, la agencia debe autorizar tu cuenta para que puedas entrar.",
+          notice: `${signupNotice} Si Supabase te pide confirmar el email, hacelo antes de volver a intentar.`,
         };
       }
 
