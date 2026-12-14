@@ -4,7 +4,7 @@ import { RouteMarker } from "@/components/layout/RouteMarker";
 
 export default function PlannerPage() {
   return (
-    <RouteMarker route="/planner" className="flex min-h-0 flex-1 flex-col">
+    <RouteMarker route="/planner">
       <Suspense fallback={null}>
         <PlannerView />
       </Suspense>

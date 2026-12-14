@@ -51,17 +51,13 @@ const MODES: { id: PlannerMode; label: string; short: string }[] = [
   { id: "month", label: "Mes (Drag & Drop)", short: "Mes" },
 ];
 
-/** Columna izquierda / derecha con scroll independiente bajo el encabezado del planificador */
-const PLANNER_SPLIT =
-  "flex min-h-0 flex-1 flex-col gap-5 lg:grid lg:grid-cols-12 lg:items-stretch lg:overflow-hidden";
-const PLANNER_SCROLL =
-  "min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-0.5";
+/** Columnas a altura natural; scroll contenido largo sin igualar alto al viewport */
+const PLANNER_SPLIT = "grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start";
 const PLANNER_MAIN_COL = (fullWidth: boolean) =>
-  `flex min-h-0 flex-col max-lg:min-h-0 max-lg:flex-1 max-lg:overflow-hidden ${
-    fullWidth ? "lg:col-span-12" : "lg:col-span-8 xl:col-span-9"
-  }`;
+  fullWidth ? "lg:col-span-12" : "lg:col-span-8 xl:col-span-9";
+const PLANNER_MAIN_SCROLL = "planner-split-scroll pr-0.5";
 const PLANNER_SIDE_COL =
-  "flex min-h-0 flex-col max-lg:max-h-[min(42vh,22rem)] max-lg:shrink-0 max-lg:overflow-y-auto max-lg:overscroll-y-contain lg:col-span-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain xl:col-span-3";
+  "lg:col-span-4 xl:col-span-3 planner-inspector-sticky planner-split-scroll planner-split-scroll--stacked";
 
 /**
  * Planificador dedicado POR CLIENTE con selector buscable escalable,
@@ -376,11 +372,11 @@ export function PlannerView() {
 
   return (
     <RevealStack
-      className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4"
+      className="min-w-0 space-y-4"
       itemClassName={(index) =>
         index === 0
-          ? "section-sticky-header shrink-0 lg:sticky lg:-top-4 lg:z-30 lg:-mx-1 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
-          : "flex min-h-0 min-w-0 flex-1 flex-col"
+          ? "section-sticky-header lg:sticky lg:-top-4 lg:z-30 lg:-mx-1 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          : undefined
       }
     >
       <div className="space-y-3">
@@ -678,11 +674,10 @@ export function PlannerView() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="flex min-h-0 flex-1 flex-col"
           >
             {mode === "agenda" && (
               <div className={PLANNER_SPLIT}>
-                <div className={`${PLANNER_MAIN_COL(!selectedTask)} h-full`}>
+                <div className={PLANNER_MAIN_COL(!selectedTask)}>
                   <ClientAgendaPlanner
                     clientId={
                       isAllClients ? "" : (selectedClient?.id ?? selectedClientId)
@@ -707,7 +702,7 @@ export function PlannerView() {
             {mode !== "agenda" && (
               <div className={PLANNER_SPLIT}>
                 <div className={PLANNER_MAIN_COL(false)}>
-                  <div className={PLANNER_SCROLL}>
+                  <div className={PLANNER_MAIN_SCROLL}>
                     {mode === "week" && (
                       <WeekGrid
                         clientId={selectedClient?.id ?? ""}
