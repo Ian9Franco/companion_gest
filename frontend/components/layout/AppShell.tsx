@@ -8,6 +8,7 @@ import { EXPAND_PANEL_VARIANTS, PAGE_TRANSITION_VARIANTS } from "@/lib/motion/pr
 import { SidebarIsland } from "./SidebarIsland";
 import { GlobalTopbar } from "./GlobalTopbar";
 import { NewItemModal } from "./NewItemModal";
+import { FloatingMediaPlayer } from "./FloatingMediaPlayer";
 import { LoginGate } from "@/components/auth/LoginGate";
 
 /**
@@ -121,6 +122,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <NewItemModal />
+      <FloatingMediaPlayer />
     </>
   );
 }

@@ -75,6 +75,12 @@ import {
 } from "./supabase/roadmapSync";
 import { AgencyFlavor, getFlavorById } from "./flavors";
 
+export interface FloatingVideoItem {
+  videoId: string;
+  url: string;
+  title: string;
+}
+
 export interface NewTaskDatePreset {
   year: number;
   month: number; // 0..11
@@ -177,6 +183,7 @@ interface AppState {
   pendingMutations: number;
   isNewModalOpen: boolean;
   newModalInitialDate: NewTaskDatePreset | null;
+  floatingVideo: FloatingVideoItem | null;
   resourceCategories: string[];
   industryCategories: string[];
   recentClientIds: string[];
@@ -225,6 +232,8 @@ interface AppContextValue extends AppState {
   toggleBusy: () => void;
   setNewModalOpen: (open: boolean) => void;
   openNewTaskModal: (date?: NewTaskDatePreset) => void;
+  openFloatingVideo: (video: FloatingVideoItem) => void;
+  closeFloatingVideo: () => void;
   toggleSubtask: (taskId: string, subtaskId: string) => void;
   updateTaskStatus: (taskId: string, status: TaskStatus) => void;
   assignTaskTo: (taskId: string, memberId: string) => void;
@@ -439,6 +448,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [pendingMutations, setPendingMutations] = useState(0);
   const [isNewModalOpen, setNewModalOpenRaw] = useState(false);
   const [newModalInitialDate, setNewModalInitialDate] = useState<NewTaskDatePreset | null>(null);
+  const [floatingVideo, setFloatingVideo] = useState<FloatingVideoItem | null>(null);
   const [customResourceCategories, setCustomResourceCategories] = useState<string[]>([
     ...RESOURCE_CATEGORIES,
   ]);
@@ -1085,6 +1095,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const openNewTaskModal = (date?: NewTaskDatePreset) => {
     setNewModalInitialDate(date ?? null);
     setNewModalOpenRaw(true);
+  };
+
+  const openFloatingVideo = (video: FloatingVideoItem) => {
+    setFloatingVideo(video);
+  };
+
+  const closeFloatingVideo = () => {
+    setFloatingVideo(null);
   };
 
   const activeFlavorKeyForLists = selectedFlavorId ?? ENV_CONFIG.activeFlavor;
@@ -2581,6 +2599,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         pendingMutations,
         isNewModalOpen,
         newModalInitialDate,
+        floatingVideo,
         resourceCategories,
         industryCategories,
         recentClientIds,
@@ -2610,6 +2629,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         toggleBusy,
         setNewModalOpen,
         openNewTaskModal,
+        openFloatingVideo,
+        closeFloatingVideo,
         toggleSubtask,
         updateTaskStatus,
         assignTaskTo,

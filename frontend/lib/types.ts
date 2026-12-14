@@ -286,7 +286,7 @@ export interface ResourceItem {
   taskId?: string;
   title: string;
   description: string;
-  kind: "tool" | "doc" | "forum" | "report" | "figma" | "meet" | "drive" | "github";
+  kind: "tool" | "doc" | "forum" | "report" | "video" | "figma" | "meet" | "drive" | "github";
   url: string;
   /** 'link' = recurso externo; 'sop' = artículo/guía interna */
   entryType?: "link" | "sop";

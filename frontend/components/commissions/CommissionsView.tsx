@@ -211,8 +211,16 @@ export function CommissionsView() {
   };
 
   return (
-    <RevealStack className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <RevealStack
+      className="space-y-5"
+      itemClassName={(index) =>
+        index === 0
+          ? "sticky -top-4 z-30 -mx-1 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          : undefined
+      }
+    >
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
             Comisiones & Honorarios
@@ -293,6 +301,7 @@ export function CommissionsView() {
             </button>
           );
         })}
+      </div>
       </div>
 
       <AnimatePresence mode="wait">

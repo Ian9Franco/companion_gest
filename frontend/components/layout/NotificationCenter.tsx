@@ -23,8 +23,9 @@ export function NotificationCenter() {
   const [open, setOpen] = useState(false);
   const [notifTab, setNotifTab] = useState<"all" | "mentions">("all");
 
+  // Las notificaciones leídas se ocultan automáticamente para mantener el centro limpio
   const myNotifs = notifications.filter(
-    (n) => !currentUserId || n.recipientId === currentUserId
+    (n) => !n.read && (!currentUserId || n.recipientId === currentUserId)
   );
   const mentionNotifs = myNotifs.filter(
     (n) =>
@@ -34,8 +35,8 @@ export function NotificationCenter() {
       n.title.toLowerCase().includes("comentó")
   );
   const visibleNotifs = notifTab === "mentions" ? mentionNotifs : myNotifs;
-  const unread = myNotifs.filter((n) => !n.read).length;
-  const unreadMentions = mentionNotifs.filter((n) => !n.read).length;
+  const unread = myNotifs.length;
+  const unreadMentions = mentionNotifs.length;
   const hint = typeof window !== "undefined" ? iosPushHint() : "";
   const [hasSubscription, setHasSubscription] = useState(false);
   const [pushError, setPushError] = useState("");
@@ -195,41 +196,53 @@ export function NotificationCenter() {
             )}
 
             <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-              {visibleNotifs.length === 0 ? (
-                <p className="text-xs text-[#9A968E] py-4 text-center">
-                  {notifTab === "mentions"
-                    ? "No tenés menciones ni comentarios recientes."
-                    : "No tienes notificaciones nuevas."}
-                </p>
-              ) : (
-                visibleNotifs.map((n) => (
-                  <Link
-                    key={n.id}
-                    href={n.href}
-                    onClick={() => {
-                      markNotificationRead(n.id);
-                      setOpen(false);
-                    }}
-                    className={`block rounded-2xl p-3 border transition-colors ${
-                      n.read
-                        ? "bg-[#FAF8F3]/60 border-[#E6E2D8]"
-                        : "bg-[#F6C8E4]/25 border-[#E5A7CD]"
-                    }`}
+              <AnimatePresence mode="popLayout">
+                {visibleNotifs.length === 0 ? (
+                  <motion.p
+                    key="empty-notifs"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="text-xs text-[#9A968E] py-4 text-center"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#141413]">
-                        {n.title}
-                      </span>
-                      <span className="text-[10px] text-[#9A968E]">
-                        {n.createdAt}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#5C5A55] mt-0.5 line-clamp-2">
-                      {n.body}
-                    </p>
-                  </Link>
-                ))
-              )}
+                    {notifTab === "mentions"
+                      ? "No tenés menciones ni comentarios pendientes."
+                      : "Todo al día · Sin notificaciones pendientes."}
+                  </motion.p>
+                ) : (
+                  visibleNotifs.map((n) => (
+                    <motion.div
+                      key={n.id}
+                      layout
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, x: 24, scale: 0.95 }}
+                      transition={MOTION_SPRINGS.snappy}
+                    >
+                      <Link
+                        href={n.href}
+                        onClick={() => {
+                          markNotificationRead(n.id);
+                          setOpen(false);
+                        }}
+                        className="block rounded-2xl p-3 border transition-colors bg-[#F6C8E4]/25 border-[#E5A7CD] hover:bg-[#F6C8E4]/40"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#141413]">
+                            {n.title}
+                          </span>
+                          <span className="text-[10px] text-[#9A968E]">
+                            {n.createdAt}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#5C5A55] mt-0.5 line-clamp-2">
+                          {n.body}
+                        </p>
+                      </Link>
+                    </motion.div>
+                  ))
+                )}
+              </AnimatePresence>
             </div>
           </motion.div>
         )}

@@ -271,8 +271,16 @@ export function PlannerView() {
     : CLIENT_PALETTES.rose;
 
   return (
-    <RevealStack className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <RevealStack
+      className="min-w-0 space-y-4"
+      itemClassName={(index) =>
+        index === 0
+          ? "sticky -top-4 z-30 -mx-1 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          : undefined
+      }
+    >
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
             Planificador
@@ -485,6 +493,7 @@ export function PlannerView() {
             );
           })}
         </div>
+      </div>
       </div>
 
       <AnimatePresence mode="wait">
