@@ -23,6 +23,16 @@
 
   --shadow-card: 0 2px 10px rgba(20, 20, 19, 0.03);
   --shadow-float: 0 14px 36px -10px rgba(20, 20, 19, 0.10);
+
+  --chat-own-bg: #141413;
+  --chat-own-text: #FAF8F3;
+  --chat-own-muted: rgba(250, 248, 243, 0.72);
+  --chat-own-quote-bg: rgba(255, 255, 255, 0.12);
+  --chat-other-bg: #F2EFE9;
+  --chat-other-text: #141413;
+  --chat-other-muted: #7C7971;
+  --chat-other-border: #E6E2D8;
+  --chat-other-quote-bg: rgba(255, 255, 255, 0.75);
 }
 
 [data-theme="afternoon"] {
@@ -47,6 +57,16 @@
 
   --shadow-card: 0 2px 12px rgba(28, 24, 20, 0.04);
   --shadow-float: 0 14px 36px -10px rgba(28, 24, 20, 0.12);
+
+  --chat-own-bg: #1B1714;
+  --chat-own-text: #F9F4EC;
+  --chat-own-muted: rgba(249, 244, 236, 0.72);
+  --chat-own-quote-bg: rgba(255, 255, 255, 0.12);
+  --chat-other-bg: #EAE0D2;
+  --chat-other-text: #1C1814;
+  --chat-other-muted: #7A6E61;
+  --chat-other-border: #DFD4C3;
+  --chat-other-quote-bg: rgba(255, 255, 255, 0.65);
 }
 
 [data-theme="night"] {
@@ -71,6 +91,16 @@
 
   --shadow-card: 0 2px 14px rgba(0, 0, 0, 0.28);
   --shadow-float: 0 16px 40px -10px rgba(0, 0, 0, 0.55);
+
+  --chat-own-bg: #3B82F6;
+  --chat-own-text: #FFFFFF;
+  --chat-own-muted: rgba(255, 255, 255, 0.78);
+  --chat-own-quote-bg: rgba(255, 255, 255, 0.16);
+  --chat-other-bg: #26262E;
+  --chat-other-text: #F4F1EA;
+  --chat-other-muted: #9E9B94;
+  --chat-other-border: #343440;
+  --chat-other-quote-bg: rgba(255, 255, 255, 0.08);
 }
 
 /* ============================================================================
@@ -102,6 +132,16 @@
   --accent-secondary: #6B1F42;
   --accent-olive: #A09C3E;
   --accent-rose: #D9A7A8;
+
+  --chat-own-bg: #4A1426;
+  --chat-own-text: #EFE8D2;
+  --chat-own-muted: rgba(239, 232, 210, 0.75);
+  --chat-own-quote-bg: rgba(239, 232, 210, 0.14);
+  --chat-other-bg: #EFE8D2;
+  --chat-other-text: #2A0B15;
+  --chat-other-muted: #7C5A62;
+  --chat-other-border: #DFD5BC;
+  --chat-other-quote-bg: rgba(255, 255, 255, 0.70);
 }
 
 [data-flavor="palo-alto"][data-theme="afternoon"] {
@@ -127,6 +167,16 @@
   --accent-secondary: #4A1426;
   --accent-olive: #A09C3E;
   --accent-rose: #D9A7A8;
+
+  --chat-own-bg: #6B1F42;
+  --chat-own-text: #EFE8D2;
+  --chat-own-muted: rgba(239, 232, 210, 0.76);
+  --chat-own-quote-bg: rgba(239, 232, 210, 0.15);
+  --chat-other-bg: #E5DBC0;
+  --chat-other-text: #2A0B15;
+  --chat-other-muted: #6E5358;
+  --chat-other-border: #D9A7A8;
+  --chat-other-quote-bg: rgba(255, 255, 255, 0.65);
 }
 
 [data-flavor="palo-alto"][data-theme="night"] {
@@ -152,6 +202,129 @@
   --accent-secondary: #D9A7A8;
   --accent-olive: #A09C3E;
   --accent-rose: #D9A7A8;
+
+  --chat-own-bg: #8F2654;
+  --chat-own-text: #FFF8EC;
+  --chat-own-muted: rgba(255, 248, 236, 0.76);
+  --chat-own-quote-bg: rgba(255, 255, 255, 0.14);
+  --chat-other-bg: #260B16;
+  --chat-other-text: #EFE8D2;
+  --chat-other-muted: #B89398;
+  --chat-other-border: #5B2036;
+  --chat-other-quote-bg: rgba(255, 255, 255, 0.08);
+}
+
+/* ============================================================================
+ * Flavor: Fanger Design (Aislado por [data-flavor="fanger"]).
+ * Monocromático blanco / negro con acentos en amarillo (#FACC15).
+ * Sidebar:
+ *   - Mañana: Azul corporativo (#12367A)
+ *   - Tarde:  Negro (#0D0D0F)
+ *   - Noche:  Blanco (#FFFFFF)
+ * ============================================================================ */
+[data-flavor="fanger"][data-theme="morning"] {
+  --bg-canvas: #F7F7F6;
+  --bg-canvas-alt: #ECECE9;
+  --bg-surface: #FFFFFF;
+  --bg-sidebar-island: #12367A;
+  --bg-sidebar-hover: #1B4799;
+  --bg-sidebar-card: #183F8A;
+  --text-sidebar: #FFFFFF;
+  --text-sidebar-muted: #BFDBFE;
+  --bg-sidebar-active: #FACC15;
+  --text-sidebar-active: #0D0D0F;
+  --border-subtle: #E4E4E2;
+  --border-strong: #0D0D0F;
+
+  --text-primary: #0D0D0F;
+  --text-secondary: #4B4B52;
+  --text-muted: #767680;
+  --text-on-dark: #FFFFFF;
+
+  --accent-primary: #0D0D0F;
+  --accent-secondary: #FACC15;
+  --accent-olive: #FACC15;
+  --accent-rose: #FEF08A;
+
+  --chat-own-bg: #0D0D0F;
+  --chat-own-text: #FFFFFF;
+  --chat-own-muted: rgba(255, 255, 255, 0.72);
+  --chat-own-quote-bg: rgba(255, 255, 255, 0.12);
+  --chat-other-bg: #ECECE9;
+  --chat-other-text: #0D0D0F;
+  --chat-other-muted: #62626B;
+  --chat-other-border: #DEDED9;
+  --chat-other-quote-bg: rgba(255, 255, 255, 0.80);
+}
+
+[data-flavor="fanger"][data-theme="afternoon"] {
+  --bg-canvas: #EFEFED;
+  --bg-canvas-alt: #E4E4E0;
+  --bg-surface: #FAFAFA;
+  --bg-sidebar-island: #0D0D0F;
+  --bg-sidebar-hover: #1D1D22;
+  --bg-sidebar-card: #17171B;
+  --text-sidebar: #FAFAFA;
+  --text-sidebar-muted: #A1A1AA;
+  --bg-sidebar-active: #FACC15;
+  --text-sidebar-active: #0D0D0F;
+  --border-subtle: #D4D4D0;
+  --border-strong: #0D0D0F;
+
+  --text-primary: #0D0D0F;
+  --text-secondary: #3F3F46;
+  --text-muted: #71717A;
+  --text-on-dark: #FAFAFA;
+
+  --accent-primary: #0D0D0F;
+  --accent-secondary: #FACC15;
+  --accent-olive: #FACC15;
+  --accent-rose: #FEF08A;
+
+  --chat-own-bg: #0D0D0F;
+  --chat-own-text: #FFFFFF;
+  --chat-own-muted: rgba(255, 255, 255, 0.72);
+  --chat-own-quote-bg: rgba(255, 255, 255, 0.12);
+  --chat-other-bg: #E4E4E0;
+  --chat-other-text: #0D0D0F;
+  --chat-other-muted: #52525B;
+  --chat-other-border: #D4D4D0;
+  --chat-other-quote-bg: rgba(255, 255, 255, 0.78);
+}
+
+[data-flavor="fanger"][data-theme="night"] {
+  --bg-canvas: #0A0A0C;
+  --bg-canvas-alt: #131317;
+  --bg-surface: #18181D;
+  --bg-sidebar-island: #FFFFFF;
+  --bg-sidebar-hover: #F4F4F5;
+  --bg-sidebar-card: #F4F4F5;
+  --text-sidebar: #0D0D0F;
+  --text-sidebar-muted: #52525B;
+  --bg-sidebar-active: #0D0D0F;
+  --text-sidebar-active: #FACC15;
+  --border-subtle: #2A2A32;
+  --border-strong: #FACC15;
+
+  --text-primary: #FAFAFA;
+  --text-secondary: #D4D4D8;
+  --text-muted: #8E8E98;
+  --text-on-dark: #FAFAFA;
+
+  --accent-primary: #FACC15;
+  --accent-secondary: #FFFFFF;
+  --accent-olive: #FACC15;
+  --accent-rose: #FACC15;
+
+  --chat-own-bg: #FACC15;
+  --chat-own-text: #0D0D0F;
+  --chat-own-muted: rgba(13, 13, 15, 0.68);
+  --chat-own-quote-bg: rgba(13, 13, 15, 0.10);
+  --chat-other-bg: #24242C;
+  --chat-other-text: #FAFAFA;
+  --chat-other-muted: #A1A1AA;
+  --chat-other-border: #343440;
+  --chat-other-quote-bg: rgba(255, 255, 255, 0.08);
 }
 
 /* Familias Pastel Editorial */

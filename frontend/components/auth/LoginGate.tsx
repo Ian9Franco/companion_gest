@@ -264,7 +264,11 @@ export function LoginGate() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="ian@paloalto.agencia"
+                  placeholder={
+                    activeFlavor.id === "fanger"
+                      ? "nombre@fangerdesign.com.ar"
+                      : "ian@paloalto.agencia"
+                  }
                   className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2.5 text-xs focus:outline-none focus:border-[#4A1426]"
                 />
               </div>
@@ -383,7 +387,11 @@ export function LoginGate() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="nombre@paloalto.agencia"
+                  placeholder={
+                    activeFlavor.id === "fanger"
+                      ? "nombre@fangerdesign.com.ar"
+                      : "nombre@paloalto.agencia"
+                  }
                   className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#4A1426]"
                 />
               </div>

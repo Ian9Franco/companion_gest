@@ -136,6 +136,55 @@ body {
   color: var(--text-secondary);
 }
 
+/* ============================================================================
+ * Overrides exclusivos del Flavor Fanger Design (monocromático + acento amarillo)
+ * ============================================================================ */
+[data-flavor="fanger"] .bg-white:not(.keep-light):not(.keep-light *) {
+  background-color: var(--bg-surface);
+}
+
+[data-flavor="fanger"] .bg-\[\#FAF8F3\]:not(.keep-light):not(.keep-light *):not(.pastel-surface *) {
+  background-color: var(--bg-canvas);
+}
+
+[data-flavor="fanger"] .bg-\[\#F2EFE9\]:not(.keep-light):not(.keep-light *),
+[data-flavor="fanger"] .bg-\[\#F2EFE9\]\/75:not(.keep-light):not(.keep-light *) {
+  background-color: var(--bg-canvas-alt);
+}
+
+[data-flavor="fanger"] .border-\[\#E6E2D8\] {
+  border-color: var(--border-subtle) !important;
+}
+
+[data-flavor="fanger"] .bg-\[\#F6C8E4\] {
+  background-color: #FACC15 !important;
+  color: #0D0D0F !important;
+}
+
+[data-flavor="fanger"]:not([data-theme="night"]) .bg-\[\#141413\]:not(.pastel-surface *):not(.keep-dark) {
+  background-color: #0D0D0F !important;
+  color: #FFFFFF !important;
+}
+
+[data-flavor="fanger"][data-theme="night"] .bg-\[\#141413\]:not(.pastel-surface *):not(.keep-dark) {
+  background-color: #FACC15 !important;
+  color: #0D0D0F !important;
+}
+
+[data-flavor="fanger"] .text-\[\#141413\]:not(.pastel-surface):not(.pastel-surface *):not(.keep-light):not(.keep-light *) {
+  color: var(--text-primary);
+}
+
+[data-flavor="fanger"] .text-\[\#5C5A55\]:not(.pastel-surface):not(.pastel-surface *):not(.keep-light):not(.keep-light *) {
+  color: var(--text-secondary);
+}
+
+[data-flavor="fanger"][data-theme="night"] select,
+[data-flavor="fanger"][data-theme="night"] select option {
+  background-color: #18181D;
+  color: #FAFAFA;
+}
+
 /* Contraste y estilo unificado para todos los <select> y <option> */
 [data-theme="morning"],
 [data-theme="afternoon"] {
@@ -171,6 +220,34 @@ select {
 /* Mantener tinta oscura legible dentro de tarjetas pastel en cualquier tema */
 .pastel-surface {
   color: #141413;
+}
+
+/* Burbujas de chat estilo WhatsApp / Instagram DM con contraste garantizado en los 3 temas y flavors */
+.chat-bubble-own {
+  background-color: var(--chat-own-bg);
+  color: var(--chat-own-text);
+}
+
+.chat-bubble-own-muted {
+  color: var(--chat-own-muted);
+}
+
+.chat-bubble-own-quote {
+  background-color: var(--chat-own-quote-bg);
+}
+
+.chat-bubble-other {
+  background-color: var(--chat-other-bg);
+  color: var(--chat-other-text);
+  border: 1px solid var(--chat-other-border);
+}
+
+.chat-bubble-other-muted {
+  color: var(--chat-other-muted);
+}
+
+.chat-bubble-other-quote {
+  background-color: var(--chat-other-quote-bg);
 }
 
 /* Scrollbar sutil */

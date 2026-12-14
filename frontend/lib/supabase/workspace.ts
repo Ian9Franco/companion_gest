@@ -370,19 +370,63 @@ export async function ensureOwnProfile(
   }
 }
 
+async function fetchAllFlavorTasks(
+  supabase: SupabaseClient,
+  activeFlavorId: string
+) {
+  const PAGE = 1000;
+  const rows: Record<string, unknown>[] = [];
+  for (let from = 0; from < 10_000; from += PAGE) {
+    const { data, error } = await supabase
+      .from("tasks")
+      .select("*")
+      .eq("flavor_id", activeFlavorId)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .range(from, from + PAGE - 1);
+    if (error) return { data: null, error };
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < PAGE) break;
+  }
+  return { data: rows, error: null };
+}
+
 export async function loadWorkspace(
   supabase: SupabaseClient,
-  fallbackFlavorId: string
+  activeFlavorId: string
 ): Promise<WorkspaceData | null> {
   const [profilesRes, clientsRes, tasksRes, resourcesRes, channelsRes, notificationsRes, auditRes] =
     await Promise.all([
       supabase.from("profiles").select("*").order("created_at", { ascending: true }),
-      supabase.from("clients").select("*").is("deleted_at", null).order("created_at", { ascending: true }),
-      supabase.from("tasks").select("*").is("deleted_at", null).order("created_at", { ascending: false }),
-      supabase.from("resources").select("*").order("created_at", { ascending: false }),
-      supabase.from("chat_channels").select("id, flavor_id, kind, name, client_id, participant_low, participant_high, archived_at, archived_with_client, deleted_at, created_by, created_at").order("created_at", { ascending: true }),
-      supabase.from("notifications").select("*").order("created_at", { ascending: false }),
-      supabase.from("audit_log").select("*").order("created_at", { ascending: false }).limit(120),
+      supabase
+        .from("clients")
+        .select("*")
+        .eq("flavor_id", activeFlavorId)
+        .is("deleted_at", null)
+        .order("created_at", { ascending: true }),
+      fetchAllFlavorTasks(supabase, activeFlavorId),
+      supabase
+        .from("resources")
+        .select("*")
+        .eq("flavor_id", activeFlavorId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("chat_channels")
+        .select("id, flavor_id, kind, name, client_id, participant_low, participant_high, archived_at, archived_with_client, deleted_at, created_by, created_at")
+        .eq("flavor_id", activeFlavorId)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("notifications")
+        .select("*")
+        .eq("flavor_id", activeFlavorId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("audit_log")
+        .select("*")
+        .eq("flavor_id", activeFlavorId)
+        .order("created_at", { ascending: false })
+        .limit(120),
     ]);
 
   if (profilesRes.error) {
@@ -402,11 +446,9 @@ export async function loadWorkspace(
   }
 
   const members = (profilesRes.data ?? []).map((row) => mapMember(row));
-  const flavorId =
-    (profilesRes.data ?? []).find((row) => row.flavor_id)?.flavor_id || fallbackFlavorId;
 
   return {
-    flavorId: String(flavorId),
+    flavorId: activeFlavorId,
     members,
     clients: clientsRes.error ? null : (clientsRes.data ?? []).map((row) => mapClient(row)),
     tasks: tasksRes.error ? null : (tasksRes.data ?? []).map((row) => mapTask(row)),

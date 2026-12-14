@@ -4,12 +4,18 @@ import React, { useState } from "react";
 import { motion } from "framer-motion";
 import { BookmarkPlus, CheckCheck, Reply, Video } from "lucide-react";
 import { Client, TaskItem, TeamMember, TeamMessage } from "@/lib/types";
+import { formatMessagePreview, isEmojiOnly, parseChatMedia } from "@/lib/chatMedia";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { ChatMessageBody } from "./ChatMessageBody";
 
 interface ChatMessageCardProps {
   msg: TeamMessage;
+  isOwn: boolean;
+  showAuthorHeader: boolean;
+  showAvatar: boolean;
+  isGroupedWithPrev: boolean;
+  isGroupedWithNext: boolean;
   author?: TeamMember;
   replyTo?: TeamMessage;
   replyAuthor?: TeamMember;
@@ -38,14 +44,19 @@ function formatFullTimestamp(iso?: string, fallback?: string): string {
 }
 
 /**
- * Tarjeta de mensaje del chat de equipo:
- * - Botones de acción (Responder y Guardar en ficha) visibles solo al hover/foco.
- * - Cita interactiva cuando responde a otro mensaje.
- * - Hora exacta + tooltip con fecha completa.
- * - Confirmación de lectura ("Visto por...") con doble tilde.
+ * Burbuja de chat estilo WhatsApp / Instagram DM:
+ * - Mensajes propios alineados a la derecha con color de acento; recibidos a la izquierda con avatar al pie del bloque.
+ * - Agrupación consecutiva del mismo autor para un flujo visual limpio.
+ * - Acciones (Responder / Ficha) flotantes junto a la burbuja solo al hacer hover o foco.
+ * - Soporte nativo para imágenes, GIFs, emojis grandes, citas interactivas y confirmación de lectura.
  */
 export function ChatMessageCard({
   msg,
+  isOwn,
+  showAuthorHeader,
+  showAvatar,
+  isGroupedWithPrev,
+  isGroupedWithNext,
   author,
   replyTo,
   replyAuthor,
@@ -63,202 +74,276 @@ export function ChatMessageCard({
   const [noteClientId, setNoteClientId] = useState(defaultClientId);
   const activeClients = clients.filter((c) => !c.archivedAt);
 
+  const parsed = parseChatMedia(msg.content);
+  const hasOnlyMedia = parsed.media.length > 0 && !parsed.text;
+  const isFramelessEmoji =
+    parsed.media.length === 0 &&
+    isEmojiOnly(parsed.text) &&
+    !replyTo &&
+    !msg.replyToId &&
+    !linkedTask &&
+    !msg.isMeetingInvite;
+
+  const bubbleRadius = isOwn
+    ? `${isGroupedWithPrev ? "rounded-tr-md" : "rounded-tr-[20px]"} ${
+        isGroupedWithNext ? "rounded-br-md" : "rounded-br-[5px]"
+      } rounded-l-[20px]`
+    : `${isGroupedWithPrev ? "rounded-tl-md" : "rounded-tl-[20px]"} ${
+        isGroupedWithNext ? "rounded-bl-md" : "rounded-bl-[5px]"
+      } rounded-r-[20px]`;
+
+  const actionControls = (
+    <div
+      className={`flex items-center gap-1 shrink-0 transition-opacity ${
+        savingOpen
+          ? "opacity-100"
+          : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => onReply(msg)}
+        title="Responder mensaje"
+        className="w-7 h-7 rounded-full bg-white border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer shadow-2xs transition-colors"
+      >
+        <Reply className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          const preferred = activeClients.some((c) => c.id === defaultClientId)
+            ? defaultClientId
+            : (activeClients[0]?.id ?? "");
+          setNoteClientId(preferred);
+          setSavingOpen((o) => !o);
+        }}
+        title="Guardar en ficha de cliente"
+        className="w-7 h-7 rounded-full bg-white border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer shadow-2xs transition-colors"
+      >
+        <BookmarkPlus className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 6 }}
+      initial={{ opacity: 0, y: 5 }}
       animate={{ opacity: 1, y: 0 }}
       transition={MOTION_SPRINGS.snappy}
       id={`msg-${msg.id}`}
-      className="group flex items-start gap-3 rounded-2xl"
+      className={`group flex flex-col ${isGroupedWithPrev ? "mt-1" : "mt-3"} ${
+        isOwn ? "items-end" : "items-start"
+      }`}
     >
-      <ProfileAvatar
-        icon={author?.icon ?? "sparkles"}
-        color={author?.color ?? "#FCE694"}
-        avatarUrl={author?.avatarUrl}
-        size="sm"
-      />
-      <div className="flex-1 min-w-0 rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3 transition-colors group-hover:border-[#CFC9BC]">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-xs font-bold text-[#141413] truncate">
-              {author?.name ?? "Equipo"}
+      {/* Nombre del remitente solo en el primer mensaje de un bloque recibido */}
+      {!isOwn && showAuthorHeader && (
+        <div className="flex items-center gap-1.5 ml-10 mb-1">
+          <span className="text-[11px] font-bold text-[#5C5A55]">
+            {author?.name ?? "Equipo"}
+          </span>
+          {author?.isAgent && (
+            <span className="keep-light rounded bg-[#E5DEFF] text-[#4C1D95] px-1.5 py-0.2 text-[9px] font-extrabold uppercase">
+              IA
             </span>
-            {author?.isAgent && (
-              <span className="rounded bg-[#E5DEFF] text-[#4C1D95] px-1.5 py-0.2 text-[9px] font-extrabold uppercase">
-                IA
-              </span>
-            )}
-          </div>
+          )}
+        </div>
+      )}
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {/* Acciones solo al hacer hover o foco */}
-            <div
-              className={`flex items-center gap-1 transition-opacity ${
-                savingOpen
-                  ? "opacity-100"
-                  : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+      <div
+        className={`flex items-end gap-2 w-full ${
+          isOwn ? "justify-end" : "justify-start"
+        }`}
+      >
+        {/* Avatar al pie del último mensaje del bloque para mensajes recibidos */}
+        {!isOwn && (
+          <div className="w-8 shrink-0 flex justify-center">
+            {showAvatar ? (
+              <ProfileAvatar
+                icon={author?.icon ?? "sparkles"}
+                color={author?.color ?? "#FCE694"}
+                avatarUrl={author?.avatarUrl}
+                size="sm"
+              />
+            ) : null}
+          </div>
+        )}
+
+        {/* Acciones flotantes a la izquierda para mensajes propios (estilo Instagram DM) */}
+        {isOwn && <div className="self-center">{actionControls}</div>}
+
+        {/* Burbuja principal */}
+        <div
+          className={`relative w-fit max-w-[82%] sm:max-w-[72%] min-w-[72px] transition-colors ${bubbleRadius} ${
+            isFramelessEmoji
+              ? "px-1 py-0.5 bg-transparent"
+              : hasOnlyMedia && !replyTo && !msg.replyToId && !linkedTask && !msg.isMeetingInvite
+              ? `${isOwn ? "chat-bubble-own" : "chat-bubble-other"} p-1.5`
+              : `${isOwn ? "chat-bubble-own" : "chat-bubble-other"} px-3.5 py-2`
+          }`}
+        >
+          {/* Cita del mensaje respondido */}
+          {replyTo ? (
+            <button
+              type="button"
+              onClick={() => onJumpToMessage(replyTo.id)}
+              className={`mb-1.5 w-full text-left rounded-xl border-l-2 border-current/60 px-2.5 py-1.5 text-[11px] transition-opacity hover:opacity-90 cursor-pointer ${
+                isOwn ? "chat-bubble-own-quote" : "chat-bubble-other-quote"
               }`}
             >
-              <button
-                type="button"
-                onClick={() => onReply(msg)}
-                title="Responder mensaje"
-                className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#141413] px-2 py-0.5 text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
-              >
-                <Reply className="w-3 h-3" />
-                <span className="hidden sm:inline">Responder</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const preferred = activeClients.some((c) => c.id === defaultClientId)
-                    ? defaultClientId
-                    : (activeClients[0]?.id ?? "");
-                  setNoteClientId(preferred);
-                  setSavingOpen((o) => !o);
-                }}
-                title="Guardar en ficha de cliente"
-                className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#141413] px-2 py-0.5 text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
-              >
-                <BookmarkPlus className="w-3 h-3" />
-                <span className="hidden sm:inline">Ficha</span>
-              </button>
-            </div>
+              <span className="font-bold block text-[10px]">
+                {replyAuthor?.name ?? "Equipo"}
+              </span>
+              <span className="opacity-80 line-clamp-1">
+                {formatMessagePreview(replyTo.content, 90)}
+              </span>
+            </button>
+          ) : msg.replyToId ? (
+            <button
+              type="button"
+              onClick={() => onJumpToMessage(msg.replyToId!)}
+              className={`mb-1.5 inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                isOwn ? "chat-bubble-own-quote" : "chat-bubble-other-quote"
+              }`}
+            >
+              <Reply className="w-3 h-3" />
+              <span>Ver mensaje respondido</span>
+            </button>
+          ) : null}
 
+          <ChatMessageBody text={msg.content} isOwn={isOwn} onToast={onToast} />
+
+          {linkedTask && (
+            <div className="keep-light mt-2 inline-flex items-center gap-2 rounded-lg bg-white/95 border border-black/10 px-2.5 py-1 text-[11px] font-semibold text-[#141413]">
+              <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
+              <span>{linkedTask.title}</span>
+            </div>
+          )}
+
+          {msg.isMeetingInvite && (
+            <div className="mt-2">
+              <a
+                href="https://meet.google.com/new"
+                target="_blank"
+                rel="noreferrer"
+                className="keep-light inline-flex items-center gap-1.5 rounded-lg bg-white text-[#141413] border border-black/10 px-3 py-1 text-[11px] font-bold hover:opacity-90"
+              >
+                <Video className="w-3 h-3" /> Abrir Google Meet
+              </a>
+            </div>
+          )}
+
+          {/* Hora + estado de envío al pie derecho de la burbuja */}
+          <div
+            className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] tabular-nums ${
+              isFramelessEmoji
+                ? "text-[#9A968E]"
+                : isOwn
+                ? "chat-bubble-own-muted"
+                : "chat-bubble-other-muted"
+            }`}
+          >
             {msg.sendState === "sending" && (
-              <span className="text-[10px] font-bold text-[#9A968E]">Enviando</span>
+              <span className="font-semibold">Enviando…</span>
             )}
             {msg.sendState === "failed" && (
               <button
                 type="button"
                 onClick={() => onRetry(msg.id)}
                 title={msg.sendError || "No se pudo enviar"}
-                className="rounded-md bg-[#FAD4C0] px-2 py-0.5 text-[10px] font-bold text-[#4A1E05] cursor-pointer"
+                className="keep-light rounded-md bg-[#FAD4C0] px-1.5 py-0.5 text-[10px] font-bold text-[#4A1E05] cursor-pointer"
               >
                 Reintentar
               </button>
             )}
-
-            <span
-              title={formatFullTimestamp(msg.createdAt, msg.timestamp)}
-              className="text-[10px] text-[#9A968E] tabular-nums"
-            >
+            <span title={formatFullTimestamp(msg.createdAt, msg.timestamp)}>
               {msg.timestamp}
             </span>
+            {isOwn && msg.sendState !== "sending" && msg.sendState !== "failed" && (
+              <CheckCheck
+                className={`w-3.5 h-3.5 ${
+                  seenBy.length > 0 ? "text-[#38BDF8]" : "opacity-65"
+                }`}
+              />
+            )}
           </div>
+
+          {msg.sendState === "failed" && msg.sendError && (
+            <p className="mt-1 text-[10px] font-semibold text-[#FCA5A5]">
+              {msg.sendError}
+            </p>
+          )}
         </div>
 
-        {/* Cita del mensaje respondido */}
-        {replyTo ? (
-          <button
-            type="button"
-            onClick={() => onJumpToMessage(replyTo.id)}
-            className="mt-1.5 w-full text-left rounded-xl bg-white/85 border-l-2 border-[#141413] px-2.5 py-1.5 text-[11px] hover:bg-white transition-colors cursor-pointer"
-          >
-            <span className="font-bold text-[#141413] block text-[10px]">
-              Respondiendo a {replyAuthor?.name ?? "Equipo"}
-            </span>
-            <span className="text-[#5C5A55] line-clamp-1">{replyTo.content}</span>
-          </button>
-        ) : msg.replyToId ? (
-          <button
-            type="button"
-            onClick={() => onJumpToMessage(msg.replyToId!)}
-            className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-white/85 border border-[#E6E2D8] px-2 py-0.5 text-[10px] font-semibold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
-          >
-            <Reply className="w-3 h-3" />
-            <span>Ver mensaje respondido</span>
-          </button>
-        ) : null}
-
-        <ChatMessageBody text={msg.content} onToast={onToast} />
-
-        {msg.sendState === "failed" && msg.sendError && (
-          <p className="mt-1 text-[10px] font-semibold text-[#7C2D12]">{msg.sendError}</p>
-        )}
-
-        {savingOpen && (
-          <form
-            className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] p-2"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              const targetClientId = activeClients.some((c) => c.id === noteClientId)
-                ? noteClientId
-                : (activeClients[0]?.id ?? "");
-              if (!targetClientId) {
-                onToast("Primero creá un cliente activo para guardar esta nota.");
-                setSavingOpen(false);
-                return;
-              }
-              const ok = await onSaveToClient(msg.id, targetClientId);
-              setSavingOpen(false);
-              onToast(
-                ok ? "Guardado en la ficha del cliente" : "No se pudo guardar en la ficha"
-              );
-            }}
-          >
-            <select
-              value={noteClientId}
-              onChange={(event) => setNoteClientId(event.target.value)}
-              className="rounded-lg border border-[#E6E2D8] bg-[#FAF8F3] px-2 py-1 text-[11px]"
-            >
-              {activeClients.length === 0 && <option value="">Sin clientes activos</option>}
-              {activeClients.map((client) => (
-                <option key={client.id} value={client.id}>
-                  {client.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              disabled={activeClients.length === 0}
-              className="rounded-lg bg-[#141413] text-white px-2.5 py-1 text-[10px] font-bold cursor-pointer disabled:opacity-40"
-            >
-              Guardar
-            </button>
-            <button
-              type="button"
-              onClick={() => setSavingOpen(false)}
-              className="rounded-lg border border-[#E6E2D8] px-2 py-1 text-[10px] font-bold text-[#5C5A55] cursor-pointer"
-            >
-              Cancelar
-            </button>
-          </form>
-        )}
-
-        {linkedTask && (
-          <div className="mt-2 inline-flex items-center gap-2 rounded-lg bg-white border border-[#E6E2D8] px-3 py-1 text-[11px] font-semibold">
-            <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
-            <span>{linkedTask.title}</span>
-          </div>
-        )}
-
-        {msg.isMeetingInvite && (
-          <div className="mt-2">
-            <a
-              href="https://meet.google.com/new"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#141413] text-white px-3 py-1 text-[11px] font-semibold"
-            >
-              <Video className="w-3 h-3" /> Abrir Google Meet
-            </a>
-          </div>
-        )}
-
-        {/* Confirmación de lectura ("Visto por...") */}
-        {seenBy.length > 0 && (
-          <div
-            title={`Visto por: ${seenBy.map((m) => m.name).join(", ")}`}
-            className="mt-1.5 flex items-center justify-end gap-1 text-[10px] font-semibold text-[#5C5A55]"
-          >
-            <CheckCheck className="w-3 h-3 text-[#3B82F6]" />
-            <span className="truncate max-w-[220px]">
-              Visto por {seenBy.map((m) => m.name).join(", ")}
-            </span>
-          </div>
-        )}
+        {/* Acciones flotantes a la derecha para mensajes recibidos */}
+        {!isOwn && <div className="self-center">{actionControls}</div>}
       </div>
+
+      {/* Selector inline para guardar el mensaje en la ficha del cliente */}
+      {savingOpen && (
+        <form
+          className={`mt-1.5 flex flex-wrap items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] p-2 shadow-xs ${
+            isOwn ? "mr-0" : "ml-10"
+          }`}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const targetClientId = activeClients.some((c) => c.id === noteClientId)
+              ? noteClientId
+              : (activeClients[0]?.id ?? "");
+            if (!targetClientId) {
+              onToast("Primero creá un cliente activo para guardar esta nota.");
+              setSavingOpen(false);
+              return;
+            }
+            const ok = await onSaveToClient(msg.id, targetClientId);
+            setSavingOpen(false);
+            onToast(
+              ok ? "Guardado en la ficha del cliente" : "No se pudo guardar en la ficha"
+            );
+          }}
+        >
+          <select
+            value={noteClientId}
+            onChange={(event) => setNoteClientId(event.target.value)}
+            className="rounded-lg border border-[#E6E2D8] bg-[#FAF8F3] px-2 py-1 text-[11px]"
+          >
+            {activeClients.length === 0 && <option value="">Sin clientes activos</option>}
+            {activeClients.map((client) => (
+              <option key={client.id} value={client.id}>
+                {client.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            disabled={activeClients.length === 0}
+            className="rounded-lg bg-[#141413] text-white px-2.5 py-1 text-[10px] font-bold cursor-pointer disabled:opacity-40"
+          >
+            Guardar
+          </button>
+          <button
+            type="button"
+            onClick={() => setSavingOpen(false)}
+            className="rounded-lg border border-[#E6E2D8] px-2 py-1 text-[10px] font-bold text-[#5C5A55] cursor-pointer"
+          >
+            Cancelar
+          </button>
+        </form>
+      )}
+
+      {/* Confirmación de lectura ("Visto por...") debajo de la burbuja */}
+      {seenBy.length > 0 && (
+        <div
+          title={`Visto por: ${seenBy.map((m) => m.name).join(", ")}`}
+          className={`mt-1 flex items-center gap-1 text-[10px] font-semibold text-[#9A968E] ${
+            isOwn ? "justify-end pr-1" : "ml-10"
+          }`}
+        >
+          <CheckCheck className="w-3 h-3 text-[#3B82F6]" />
+          <span className="truncate max-w-[240px]">
+            Visto por {seenBy.map((m) => m.name).join(", ")}
+          </span>
+        </div>
+      )}
     </motion.div>
   );
 }

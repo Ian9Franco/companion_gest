@@ -14,6 +14,10 @@ import {
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, TeamMember, TeamMessage } from "@/lib/types";
+import {
+  buildMessageWithMedia,
+  ChatMediaAttachment,
+} from "@/lib/chatMedia";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { ChatMessageCard } from "@/components/team/ChatMessageCard";
 import { MentionComposer } from "@/components/team/MentionComposer";
@@ -45,6 +49,23 @@ function formatDaySeparator(iso: string, nowMs: number | null): string {
     month: "short",
     year: "numeric",
   });
+}
+
+/** Determina si dos mensajes consecutivos pertenecen a la misma ráfaga (mismo autor, mismo día y < 5 min). */
+function isSameBurst(a?: TeamMessage, b?: TeamMessage): boolean {
+  if (!a || !b) return false;
+  if (a.authorId !== b.authorId) return false;
+  const dayA = getDayKey(a.createdAt);
+  const dayB = getDayKey(b.createdAt);
+  if (dayA && dayB && dayA !== dayB) return false;
+  if (a.createdAt && b.createdAt) {
+    const msA = Date.parse(a.createdAt);
+    const msB = Date.parse(b.createdAt);
+    if (!Number.isNaN(msA) && !Number.isNaN(msB)) {
+      return Math.abs(msB - msA) <= 5 * 60_000;
+    }
+  }
+  return true;
 }
 
 export function TeamView() {
@@ -83,6 +104,7 @@ export function TeamView() {
   }
 
   const [draft, setDraft] = useState("");
+  const [attachments, setAttachments] = useState<ChatMediaAttachment[]>([]);
   const [replyTo, setReplyTo] = useState<TeamMessage | null>(null);
   const [showNewChat, setShowNewChat] = useState(false);
   const [newChatClientId, setNewChatClientId] = useState("");
@@ -209,6 +231,7 @@ export function TeamView() {
     setPendingDelete(false);
     setConfirmName("");
     setReplyTo(null);
+    setAttachments([]);
     stickToBottom.current = true;
     setChannelId(id);
   };
@@ -289,10 +312,22 @@ export function TeamView() {
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft.trim() || deletedHere || openClientArchived) return;
+    if (deletedHere || openClientArchived) return;
+    const payload = buildMessageWithMedia(draft, attachments);
+    if (!payload) return;
     stickToBottom.current = true;
-    sendMessage(channelId, draft, { replyToId: replyTo?.id });
+    sendMessage(channelId, payload, { replyToId: replyTo?.id });
     setDraft("");
+    setAttachments([]);
+    setReplyTo(null);
+  };
+
+  const handleQuickSendGif = (gifUrl: string) => {
+    if (deletedHere || openClientArchived) return;
+    stickToBottom.current = true;
+    sendMessage(channelId, buildMessageWithMedia("", [{ kind: "gif", url: gifUrl }]), {
+      replyToId: replyTo?.id,
+    });
     setReplyTo(null);
   };
 
@@ -710,7 +745,7 @@ export function TeamView() {
                   });
                 });
               }}
-              className="space-y-3 max-h-[420px] overflow-y-auto pr-1"
+              className="pb-1 max-h-[460px] overflow-y-auto pr-1"
             >
               {channelMessages.length === 0 && !deletedHere && (
                 <p className="py-10 text-center text-xs text-[#9A968E]">
@@ -718,6 +753,9 @@ export function TeamView() {
                 </p>
               )}
               {channelMessages.map((msg, idx) => {
+                const prevMsg = idx > 0 ? channelMessages[idx - 1] : undefined;
+                const nextMsg =
+                  idx < channelMessages.length - 1 ? channelMessages[idx + 1] : undefined;
                 const author = members.find((m) => m.id === msg.authorId);
                 const linkedTask = msg.linkedTaskId
                   ? tasks.find((t) => t.id === msg.linkedTaskId)
@@ -728,13 +766,19 @@ export function TeamView() {
                   : undefined;
 
                 const dayKey = getDayKey(msg.createdAt);
-                const prevDayKey = idx > 0 ? getDayKey(channelMessages[idx - 1].createdAt) : "";
+                const prevDayKey = prevMsg ? getDayKey(prevMsg.createdAt) : "";
                 const showDayDivider = Boolean(dayKey && dayKey !== prevDayKey);
+
+                const isOwn = Boolean(currentUser && msg.authorId === currentUser.id);
+                const groupedPrev = !showDayDivider && isSameBurst(prevMsg, msg);
+                const nextDayKey = nextMsg ? getDayKey(nextMsg.createdAt) : "";
+                const nextHasDivider = Boolean(nextDayKey && nextDayKey !== dayKey);
+                const groupedNext = !nextHasDivider && isSameBurst(msg, nextMsg);
 
                 return (
                   <React.Fragment key={msg.id}>
                     {showDayDivider && msg.createdAt && (
-                      <div className="flex items-center gap-2 py-1">
+                      <div className="flex items-center gap-2 py-2">
                         <span className="h-px flex-1 bg-[#E6E2D8]" />
                         <span className="rounded-full bg-[#FAF8F3] border border-[#E6E2D8] px-2.5 py-0.5 text-[10px] font-bold text-[#9A968E]">
                           {formatDaySeparator(msg.createdAt, nowMs)}
@@ -744,6 +788,11 @@ export function TeamView() {
                     )}
                     <ChatMessageCard
                       msg={msg}
+                      isOwn={isOwn}
+                      showAuthorHeader={!groupedPrev}
+                      showAvatar={!groupedNext}
+                      isGroupedWithPrev={groupedPrev}
+                      isGroupedWithNext={groupedNext}
                       author={author}
                       replyTo={quoted}
                       replyAuthor={quotedAuthor}
@@ -770,8 +819,12 @@ export function TeamView() {
           <MentionComposer
             draft={draft}
             onDraftChange={setDraft}
+            attachments={attachments}
+            onAttachmentsChange={setAttachments}
+            onQuickSendGif={handleQuickSendGif}
             onSubmit={handleSend}
             disabled={deletedHere || openClientArchived}
+            flavorId={activeFlavor.id}
             placeholder={
               deletedHere
                 ? "Este chat fue eliminado"
@@ -785,6 +838,7 @@ export function TeamView() {
               replyTo ? members.find((m) => m.id === replyTo.authorId) : undefined
             }
             onCancelReply={() => setReplyTo(null)}
+            onToast={setToast}
           />
         </section>
       </div>

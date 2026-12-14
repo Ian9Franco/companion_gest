@@ -1,39 +1,60 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
-import { Send, X } from "lucide-react";
+import { ImagePlus, Loader2, Send, Smile, X } from "lucide-react";
 import { TeamMember, TeamMessage } from "@/lib/types";
+import {
+  ChatMediaAttachment,
+  formatMessagePreview,
+  uploadChatImage,
+} from "@/lib/chatMedia";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import { EmojiPickerPopover, GifPickerPopover } from "./ChatAttachmentPickers";
 
 interface MentionComposerProps {
   draft: string;
   onDraftChange: (next: string) => void;
+  attachments: ChatMediaAttachment[];
+  onAttachmentsChange: React.Dispatch<React.SetStateAction<ChatMediaAttachment[]>>;
+  onQuickSendGif: (gifUrl: string) => void;
   onSubmit: (e: React.FormEvent) => void;
   disabled: boolean;
+  flavorId: string;
   placeholder: string;
   members: TeamMember[];
   replyTo: TeamMessage | null;
   replyAuthor?: TeamMember;
   onCancelReply: () => void;
+  onToast: (text: string) => void;
 }
 
 /**
- * Compositor de chat con barra de respuesta citada y autocompletado `@mención`
- * navegable con teclado (Flechas + Enter/Tab) o clic.
+ * Compositor de chat estilo WhatsApp / Instagram DM:
+ * - Barra de respuesta citada con vista previa limpia.
+ * - Autocompletado `@mención` navegable con teclado.
+ * - Adjuntos: selector de Emojis, buscador de GIFs (Giphy), subida de imágenes y pegado desde portapapeles.
  */
 export function MentionComposer({
   draft,
   onDraftChange,
+  attachments,
+  onAttachmentsChange,
+  onQuickSendGif,
   onSubmit,
   disabled,
+  flavorId,
   placeholder,
   members,
   replyTo,
   replyAuthor,
   onCancelReply,
+  onToast,
 }: MentionComposerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [highlightIdx, setHighlightIdx] = useState(0);
+  const [openPopover, setOpenPopover] = useState<"emoji" | "gif" | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const mentionMatch = useMemo(() => {
     const match = draft.match(/(?:^|\s)@([^\s@]*)$/);
@@ -53,6 +74,71 @@ export function MentionComposer({
     inputRef.current?.focus();
   };
 
+  const insertEmoji = (emoji: string) => {
+    const input = inputRef.current;
+    if (!input) {
+      onDraftChange(`${draft}${emoji}`);
+      return;
+    }
+    const start = input.selectionStart ?? draft.length;
+    const end = input.selectionEnd ?? draft.length;
+    const next = `${draft.slice(0, start)}${emoji}${draft.slice(end)}`;
+    onDraftChange(next);
+    window.requestAnimationFrame(() => {
+      input.focus();
+      const pos = start + emoji.length;
+      input.setSelectionRange(pos, pos);
+    });
+  };
+
+  const handleImageFiles = async (files: FileList | File[]) => {
+    const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
+    if (list.length === 0) return;
+    const remainingSlots = Math.max(0, 4 - attachments.length);
+    if (remainingSlots === 0) {
+      onToast("Podés adjuntar hasta 4 imágenes por mensaje.");
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const added: ChatMediaAttachment[] = [];
+      for (const file of list.slice(0, remainingSlots)) {
+        const url = await uploadChatImage(file, flavorId);
+        added.push({
+          kind: file.type === "image/gif" ? "gif" : "image",
+          url,
+        });
+      }
+      if (added.length > 0) {
+        onAttachmentsChange((prev) => [...prev, ...added]);
+      }
+    } catch (error) {
+      onToast(
+        error instanceof Error ? error.message : "No se pudo adjuntar la imagen."
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    if (disabled) return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const imageFiles: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.startsWith("image/")) {
+        const file = items[i].getAsFile();
+        if (file) imageFiles.push(file);
+      }
+    }
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      void handleImageFiles(imageFiles);
+    }
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!showMenu || !mentionMatch) return;
     if (e.key === "ArrowDown") {
@@ -70,8 +156,12 @@ export function MentionComposer({
     }
   };
 
+  const canSend =
+    !disabled && !uploading && (draft.trim().length > 0 || attachments.length > 0);
+
   return (
     <div className="chat-composer sticky z-20 bottom-[calc(5.5rem+env(safe-area-inset-bottom)+var(--keyboard-overlap,0px))] lg:bottom-0 bg-white pt-3 mt-3 border-t border-[#E6E2D8] space-y-2 relative">
+      {/* Menú de @menciones */}
       {showMenu && mentionMatch && (
         <div className="absolute left-0 right-16 bottom-full mb-2 rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-float)] p-1.5 z-30 max-h-48 overflow-y-auto space-y-0.5">
           <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9A968E]">
@@ -106,6 +196,33 @@ export function MentionComposer({
         </div>
       )}
 
+      {/* Popovers flotantes de Emoji y GIF (Giphy) */}
+      {openPopover === "emoji" && !disabled && (
+        <div className="absolute left-0 bottom-full mb-2 z-40">
+          <EmojiPickerPopover
+            onSelect={insertEmoji}
+            onClose={() => setOpenPopover(null)}
+          />
+        </div>
+      )}
+      {openPopover === "gif" && !disabled && (
+        <div className="absolute right-0 bottom-full mb-2 z-40">
+          <GifPickerPopover
+            onSelectGif={(url) => {
+              setOpenPopover(null);
+              if (draft.trim() || attachments.length > 0) {
+                onAttachmentsChange((prev) => [...prev.slice(0, 3), { kind: "gif", url }]);
+                inputRef.current?.focus();
+              } else {
+                onQuickSendGif(url);
+              }
+            }}
+            onClose={() => setOpenPopover(null)}
+          />
+        </div>
+      )}
+
+      {/* Cita activa de respuesta */}
       {replyTo && (
         <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] border-l-2 border-l-[#141413] px-3 py-1.5 text-xs">
           <div className="min-w-0">
@@ -113,7 +230,7 @@ export function MentionComposer({
               Respondiendo a {replyAuthor?.name ?? "Equipo"}
             </span>
             <span className="text-[11px] text-[#5C5A55] truncate block">
-              {replyTo.content}
+              {formatMessagePreview(replyTo.content, 100)}
             </span>
           </div>
           <button
@@ -127,24 +244,132 @@ export function MentionComposer({
         </div>
       )}
 
-      <form onSubmit={onSubmit} className="flex gap-2">
-        <input
-          ref={inputRef}
-          type="text"
-          value={draft}
-          onChange={(e) => onDraftChange(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={disabled}
-          placeholder={placeholder}
-          className="flex-1 min-w-0 min-h-11 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-4 py-2.5 text-base focus:outline-none focus:border-[#141413] disabled:opacity-60"
-        />
+      {/* Vista previa de imágenes / GIFs pendientes */}
+      {(attachments.length > 0 || uploading) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2">
+          {attachments.map((att, idx) => (
+            <div
+              key={`${att.url.slice(0, 32)}-${idx}`}
+              className="relative w-16 h-16 rounded-xl overflow-hidden border border-[#E6E2D8] bg-white shrink-0"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={att.url}
+                alt="Adjunto listo para enviar"
+                className="w-full h-full object-cover"
+              />
+              {att.kind === "gif" && (
+                <span className="absolute bottom-0.5 left-0.5 rounded bg-black/70 px-1 text-[8px] font-extrabold text-white">
+                  GIF
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  onAttachmentsChange((prev) => prev.filter((_, i) => i !== idx))
+                }
+                aria-label="Quitar adjunto"
+                className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          ))}
+          {uploading && (
+            <div className="w-16 h-16 rounded-xl border border-dashed border-[#E6E2D8] flex flex-col items-center justify-center gap-1 text-[10px] text-[#9A968E]">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Subiendo</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Input oculto de selección de imágenes */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files) void handleImageFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+
+      {/* Barra compositora estilo Instagram / WhatsApp */}
+      <form
+        onSubmit={(e) => {
+          setOpenPopover(null);
+          onSubmit(e);
+        }}
+        className="flex items-center gap-1.5"
+      >
+        <div className="flex-1 min-w-0 flex items-center gap-1 rounded-full bg-[#FAF8F3] border border-[#E6E2D8] focus-within:border-[#141413] px-2 py-1 transition-colors">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => setOpenPopover((p) => (p === "emoji" ? null : "emoji"))}
+            title="Emojis"
+            aria-label="Abrir selector de emojis"
+            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors disabled:opacity-40 ${
+              openPopover === "emoji"
+                ? "bg-[#141413] text-white"
+                : "text-[#5C5A55] hover:bg-[#F2EFE9] hover:text-[#141413]"
+            }`}
+          >
+            <Smile className="w-4 h-4" />
+          </button>
+
+          <input
+            ref={inputRef}
+            type="text"
+            value={draft}
+            onChange={(e) => onDraftChange(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
+            disabled={disabled}
+            placeholder={placeholder}
+            className="flex-1 min-w-0 min-h-9 bg-transparent px-1.5 text-sm focus:outline-none disabled:opacity-60"
+          />
+
+          <button
+            type="button"
+            disabled={disabled || uploading}
+            onClick={() => {
+              setOpenPopover(null);
+              fileInputRef.current?.click();
+            }}
+            title="Adjuntar imagen (o pegá con Ctrl+V)"
+            aria-label="Adjuntar imagen"
+            className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-[#5C5A55] hover:bg-[#F2EFE9] hover:text-[#141413] cursor-pointer transition-colors disabled:opacity-40"
+          >
+            <ImagePlus className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => setOpenPopover((p) => (p === "gif" ? null : "gif"))}
+            title="Buscar GIF en Giphy"
+            aria-label="Abrir buscador de GIFs"
+            className={`h-7 px-2 rounded-full text-[10px] font-extrabold tracking-wide shrink-0 cursor-pointer transition-colors disabled:opacity-40 ${
+              openPopover === "gif"
+                ? "bg-[#141413] text-white"
+                : "border border-[#E6E2D8] text-[#5C5A55] hover:border-[#141413] hover:text-[#141413]"
+            }`}
+          >
+            GIF
+          </button>
+        </div>
+
         <button
           type="submit"
-          disabled={disabled}
-          className="min-h-11 shrink-0 rounded-xl bg-[#141413] text-white px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#2A2A28] cursor-pointer disabled:opacity-50"
+          disabled={!canSend}
+          className="min-h-10 shrink-0 rounded-full bg-[#141413] text-white px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#2A2A28] cursor-pointer disabled:opacity-45 transition-opacity"
         >
           <Send className="w-3.5 h-3.5" />
-          <span>Enviar</span>
+          <span className="hidden sm:inline">Enviar</span>
         </button>
       </form>
     </div>

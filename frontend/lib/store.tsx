@@ -26,6 +26,7 @@ import {
   SEED_TASKS,
 } from "./seedData";
 import { ProfileIconId } from "@/components/ui/ProfileIcon";
+import { formatMessageForClientNote, formatMessagePreview } from "./chatMedia";
 import { ENV_CONFIG, isSupabaseConfigured } from "./supabase/config";
 import { getSupabaseClient } from "./supabase/client";
 import { ensureRealtimeAuth, openTeamRealtime, type PresenceMode, type TeamRealtime } from "./supabase/teamRealtime";
@@ -136,10 +137,13 @@ interface AppState {
   taskReads: Record<string, string[]>;
   /** Mapa channelId -> { userId: lastReadAtIso } */
   channelReads: ChannelReadMap;
+  /** Flavors/agencias a los que tiene acceso la cuenta autenticada */
+  allowedFlavorIds: string[];
 }
 
 interface AppContextValue extends AppState {
   selectFlavor: (flavorId: string) => void;
+  switchAgency: (flavorId: string) => Promise<{ ok: boolean; error?: string }>;
   clearFlavor: () => void;
   loginAs: (memberId: string) => void;
   loginWithEmail: (
@@ -221,7 +225,8 @@ interface AppContextValue extends AppState {
   syncNow: () => void;
 }
 
-const STORAGE_KEY = "companion_palo_alto_v2";
+const STORAGE_KEY_PREFIX = "companion_gest_state_v3_";
+const storageKeyFor = (flavorId: string) => `${STORAGE_KEY_PREFIX}${flavorId || "palo-alto"}`;
 const FLAVOR_STORAGE_KEY = "companion_selected_flavor_v1";
 const FLAVOR_COOKIE_NAME = "companion_flavor";
 const DELETED_CLIENTS_KEY = "companion_deleted_client_ids";
@@ -377,6 +382,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [taskReads, setTaskReads] = useState<Record<string, string[]>>({});
   const [channelReads, setChannelReads] = useState<ChannelReadMap>({});
+  const [allowedFlavorIds, setAllowedFlavorIds] = useState<string[]>([]);
+  const [flavorEpoch, setFlavorEpoch] = useState(0);
   const [hydrated, setHydrated] = useState(false);
   const remoteAuthoritative = useRef(false);
   const flavorIdRef = useRef(ENV_CONFIG.activeFlavor);
@@ -440,7 +447,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setHydrated(true);
           return;
         }
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(storageKeyFor(savedFlavor || ENV_CONFIG.activeFlavor));
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed.members)) setMembers(parsed.members);
@@ -503,7 +510,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (snap.chatChannels) setChatChannels(snap.chatChannels);
     };
 
-    const readLocalSeed = (): {
+    const readLocalSeed = (flavorId: string): {
       clients: Client[];
       tasks: TaskItem[];
       resources: ResourceItem[];
@@ -520,7 +527,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         auditLog: [] as AuditEntry[],
       };
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(storageKeyFor(flavorId));
         if (!raw) return empty;
         const parsed = JSON.parse(raw);
         return {
@@ -544,34 +551,77 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (cancelled || token !== requestSeq) return;
       if (!user) {
         setCurrentUserId(null);
+        setAllowedFlavorIds([]);
         initialDone = true;
         return;
       }
       setCurrentUserId(user.id);
-      const { data: deletions } = await supabase.from("client_deletions").select("id");
-      for (const row of deletions ?? []) {
-        deletedClientIds.current.add(String(row.id));
-        rememberDeletedClient(String(row.id));
-      }
 
-      const flavorGuess =
-        readCachedFlavor() ?? ENV_CONFIG.activeFlavor;
-      const localSeed = readLocalSeed();
+      const desiredFlavor =
+        readCachedFlavor() ?? flavorIdRef.current ?? ENV_CONFIG.activeFlavor;
 
       if (mode === "full") {
-        await ensureOwnProfile(supabase, user, flavorGuess);
+        await ensureOwnProfile(supabase, user, desiredFlavor);
         if (cancelled || token !== requestSeq) return;
-        const { data: self, error: profileError } = await supabase
-          .from("profiles")
+
+        // Intentar activar el flavor elegido por el usuario (validado en Postgres contra user_flavors)
+        const { data: switched, error: switchError } = await supabase.rpc(
+          "switch_active_flavor",
+          { target_flavor: desiredFlavor }
+        );
+        let activeFlavorId = desiredFlavor;
+        if (!switchError && typeof switched === "string" && switched) {
+          activeFlavorId = switched;
+        } else {
+          // Si la cuenta no tiene acceso al flavor cacheado, usar el flavor autorizado del perfil
+          const { data: self, error: profileError } = await supabase
+            .from("profiles")
+            .select("flavor_id, active_flavor_id")
+            .eq("id", user.id)
+            .maybeSingle();
+          if (profileError) console.warn("[Supabase profiles]", profileError.message);
+          activeFlavorId = String(self?.active_flavor_id || self?.flavor_id || desiredFlavor);
+        }
+
+        // Cargar agencias autorizadas para mostrar selector solo si pertenece a más de una
+        const { data: memberships } = await supabase
+          .from("user_flavors")
           .select("flavor_id")
-          .eq("id", user.id)
-          .maybeSingle();
-        if (profileError) console.warn("[Supabase profiles]", profileError.message);
-        const flavorId = String(self?.flavor_id || flavorGuess);
-        flavorIdRef.current = flavorId;
-        setSelectedFlavorId(flavorId);
-        writeCachedFlavor(flavorId);
+          .eq("user_id", user.id);
+        if (!cancelled && Array.isArray(memberships)) {
+          setAllowedFlavorIds(memberships.map((row) => String(row.flavor_id)));
+        }
+
+        flavorIdRef.current = activeFlavorId;
+        setSelectedFlavorId(activeFlavorId);
+        writeCachedFlavor(activeFlavorId);
+
+        // Limpiar estado en memoria de otra agencia antes de hidratar la actual
+        setClients([]);
+        setTasks([]);
+        setResources([]);
+        setMessages([]);
+        setChatChannels([]);
+        setNotifications([]);
+        setAuditLog([]);
+        setClientNotes([]);
+        setTaskReads({});
+        setChannelReads({});
+        setActiveClientFilter("all");
+        channelPages.current = {};
+        latestByChannel.current = {};
       }
+
+      const { data: deletions } = await supabase
+        .from("client_deletions")
+        .select("id")
+        .eq("flavor_id", flavorIdRef.current);
+      deletedClientIds.current = new Set();
+      for (const row of deletions ?? []) {
+        deletedClientIds.current.add(String(row.id));
+      }
+
+      const localSeed = readLocalSeed(flavorIdRef.current);
 
       let snap = await loadWorkspace(supabase, flavorIdRef.current);
       if (!snap || cancelled || token !== requestSeq) return;
@@ -791,13 +841,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("online", onNetOnline);
       window.removeEventListener("offline", onNetOffline);
     };
-  }, [useMocks]);
+  }, [useMocks, flavorEpoch]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !selectedFlavorId) return;
     try {
       localStorage.setItem(
-        STORAGE_KEY,
+        storageKeyFor(selectedFlavorId),
         JSON.stringify({
           members,
           currentUserId,
@@ -812,7 +862,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignorar cuota excedida
     }
-  }, [members, currentUserId, clients, tasks, resources, messages, notifications, auditLog, hydrated]);
+  }, [selectedFlavorId, members, currentUserId, clients, tasks, resources, messages, notifications, auditLog, hydrated]);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -846,6 +896,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSelectedFlavorId(flavorId);
     flavorIdRef.current = flavorId;
     writeCachedFlavor(flavorId);
+  };
+
+  /**
+   * Cambia de agencia en vivo para cuentas con acceso multi-agencia (ej. Palo Alto <-> Fanger),
+   * validando permisos en Supabase y reiniciando las suscripciones Realtime sin mezclar datos.
+   */
+  const switchAgency = async (
+    flavorId: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks) {
+      selectFlavor(flavorId);
+      return { ok: true };
+    }
+    const { error } = await supabase.rpc("switch_active_flavor", {
+      target_flavor: flavorId,
+    });
+    if (error) {
+      return {
+        ok: false,
+        error: `No tenés acceso a ${getFlavorById(flavorId).agencyName}.`,
+      };
+    }
+    selectFlavor(flavorId);
+    setFlavorEpoch((n) => n + 1);
+    return { ok: true };
   };
 
   const clearFlavor = () => {
@@ -907,7 +983,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const remote = () => {
     const supabase = getSupabaseClient();
-    if (!supabase || useMocks || isOffline || !currentUserId) return null;
+    if (!supabase || useMocks || !currentUserId) return null;
     return supabase;
   };
 
@@ -943,14 +1019,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const recordMutation = () => {
-    if (isOffline) {
-      setPendingMutations((n) => n + 1);
-    } else {
-      setPendingMutations((n) => n + 1);
-      setTimeout(() => {
-        setPendingMutations((n) => Math.max(0, n - 1));
-      }, 650);
-    }
+    setPendingMutations((n) => n + 1);
+    setTimeout(() => {
+      setPendingMutations((n) => Math.max(0, n - 1));
+    }, 650);
   };
 
   const loginAs = (memberId: string) => {
@@ -973,14 +1045,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
+    const desiredFlavor = selectedFlavorId ?? readCachedFlavor() ?? ENV_CONFIG.activeFlavor;
     // Asegurar que exista su fila en public.profiles sin pisar edición previa ni flavor_id inmutable
-    await ensureOwnProfile(
-      supabase,
-      data.user,
-      selectedFlavorId ?? ENV_CONFIG.activeFlavor
-    );
+    await ensureOwnProfile(supabase, data.user, desiredFlavor);
 
+    // Validar que esta cuenta pertenezca a la agencia elegida (aislamiento estricto)
+    const { error: switchError } = await supabase.rpc("switch_active_flavor", {
+      target_flavor: desiredFlavor,
+    });
+    if (switchError) {
+      await supabase.auth.signOut().catch(() => {});
+      return {
+        ok: false,
+        error: `Tu cuenta no pertenece a ${getFlavorById(desiredFlavor).agencyName}. Elegí tu agencia o creá una cuenta nueva en este espacio.`,
+      };
+    }
+
+    flavorIdRef.current = desiredFlavor;
+    writeCachedFlavor(desiredFlavor);
     setCurrentUserId(data.user.id);
+    setFlavorEpoch((n) => n + 1);
     return { ok: true };
   };
 
@@ -1195,7 +1279,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const syncNow = () => {
-    if (isOffline) return;
     setPendingMutations(0);
     setMessages((msgs) =>
       msgs.map((m) => (m.pendingSync ? { ...m, pendingSync: false } : m))
@@ -1880,7 +1963,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       sourceMessageId: message.id,
       authorId: message.authorId,
       authorName: members.find((member) => member.id === message.authorId)?.name ?? "Equipo",
-      body: message.content,
+      body: formatMessageForClientNote(message.content),
       originalAt: message.createdAt || new Date().toISOString(),
       savedBy: currentUserId,
     });
@@ -1915,24 +1998,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       linkedTaskId: options?.linkedTaskId,
       replyToId: options?.replyToId,
       isMeetingInvite: options?.isMeetingInvite,
-      pendingSync: isOffline,
-      sendState: isOffline ? "failed" : "sending",
-      sendError: isOffline
-        ? "Sin conexión a internet. Reintentá cuando vuelva la red."
-        : undefined,
+      pendingSync: false,
+      sendState: "sending",
       createdAt: now.toISOString(),
     };
     setMessages((prev) => [...prev, newMsg]);
     markChannelRead(channelId);
-    if (isOffline) {
-      console.warn("[chat] envío cancelado: modo sin conexión");
-    } else {
-      const direct = chatChannels.some(
-        (channel) => channel.id === channelId && channel.kind === "dm"
-      );
-      teamRealtimeRef.current?.publish(newMsg, direct ? "direct" : "shared");
-      void deliverMessage(newMsg);
-      if (useMocks) {
+    const direct = chatChannels.some(
+      (channel) => channel.id === channelId && channel.kind === "dm"
+    );
+    teamRealtimeRef.current?.publish(newMsg, direct ? "direct" : "shared");
+    void deliverMessage(newMsg);
+    if (useMocks) {
         const channel = chatChannels.find((item) => item.id === channelId);
         const mentioned = members.filter(
           (member) =>
@@ -1957,14 +2034,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             actorId: authorId,
             kind: "team_message",
             title,
-            body: content.trim().slice(0, 140),
+            body: formatMessagePreview(content, 140),
             href: `/team?channel=${encodeURIComponent(channelId)}&message=${newMsg.id}`,
             createdAt: "Justo ahora",
             read: false,
           });
         });
       }
-    }
   };
 
   const rememberChannel = (channel: ChatChannel | null) => {
@@ -2141,7 +2217,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         hydrated,
         taskReads,
         channelReads,
+        allowedFlavorIds,
         selectFlavor,
+        switchAgency,
         clearFlavor,
         loginAs,
         loginWithEmail,

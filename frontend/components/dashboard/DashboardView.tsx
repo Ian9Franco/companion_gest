@@ -50,6 +50,7 @@ export function DashboardView() {
     searchQuery,
   } = useAppStore();
   const [memberFilter, setMemberFilter] = useState<string | "all">("all");
+  const [showAllClientPills, setShowAllClientPills] = useState(false);
   const [statsMonth, setStatsMonth] = useState(11);
   const [statsYear, setStatsYear] = useState(2026);
 
@@ -57,9 +58,30 @@ export function DashboardView() {
     () => new Set(clients.filter((client) => client.archivedAt).map((client) => client.id)),
     [clients]
   );
-  const visibleClients = clients.filter((client) => !client.archivedAt);
+  const visibleClients = useMemo(
+    () => clients.filter((client) => !client.archivedAt),
+    [clients]
+  );
   const clientFilter =
     activeClientFilter !== "all" && archivedClientIds.has(activeClientFilter) ? "all" : activeClientFilter;
+
+  const activeTasks = useMemo(
+    () =>
+      tasks.filter(
+        (t) => t.status !== "finalizada" && !archivedClientIds.has(t.clientId)
+      ),
+    [tasks, archivedClientIds]
+  );
+
+  const displayedClientPills = useMemo(() => {
+    if (showAllClientPills || visibleClients.length <= 10) return visibleClients;
+    const base = visibleClients.slice(0, 10);
+    if (clientFilter !== "all" && !base.some((c) => c.id === clientFilter)) {
+      const selected = visibleClients.find((c) => c.id === clientFilter);
+      if (selected) return [...base, selected];
+    }
+    return base;
+  }, [visibleClients, showAllClientPills, clientFilter]);
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
@@ -180,7 +202,7 @@ export function DashboardView() {
                   : "text-[#5C5A55] hover:text-[#141413]"
               }`}
             >
-              Todo el equipo ({tasks.length})
+              Todo el equipo ({activeTasks.length})
             </button>
             <button
               type="button"
@@ -194,7 +216,7 @@ export function DashboardView() {
               <UserCheck className="w-3 h-3" />
               Mis tareas (
               {currentUser
-                ? tasks.filter((t) => t.assigneeIds.includes(currentUser.id)).length
+                ? activeTasks.filter((t) => t.assigneeIds.includes(currentUser.id)).length
                 : 0}
               )
             </button>
@@ -210,7 +232,7 @@ export function DashboardView() {
             icon={<Layers className="w-3.5 h-3.5" />}
             onClick={() => setActiveClientFilter("all")}
           />
-          {visibleClients.map((client) => {
+          {displayedClientPills.map((client) => {
             const palette = CLIENT_PALETTES[client.palette];
             return (
               <PillFilter
@@ -227,6 +249,17 @@ export function DashboardView() {
               />
             );
           })}
+          {visibleClients.length > 10 && (
+            <button
+              type="button"
+              onClick={() => setShowAllClientPills((prev) => !prev)}
+              className="rounded-full border border-[#E6E2D8] bg-white hover:border-[#141413] px-3 py-1.5 text-xs font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer transition-colors"
+            >
+              {showAllClientPills
+                ? "Mostrar menos"
+                : `Ver todos (${visibleClients.length})`}
+            </button>
+          )}
         </div>
 
         {/* Pulso del Equipo Hoy (carga y filtro rápido por integrante) */}
@@ -399,7 +432,7 @@ export function DashboardView() {
 
       {/* Right Rail */}
       <div className="lg:col-span-4 xl:col-span-3">
-        <TodayRightRail tasks={filteredTasks} />
+        <TodayRightRail tasks={filteredTasks} onSelectTask={setSelectedTaskId} />
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
+  ArrowLeftRight,
   CalendarDays,
   CheckSquare,
   ChevronLeft,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { APP_VERSION, useAppStore } from "@/lib/store";
+import { getFlavorById } from "@/lib/flavors";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
@@ -42,6 +44,8 @@ export function SidebarIsland() {
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const {
     activeFlavor,
+    allowedFlavorIds,
+    switchAgency,
     isOffline,
     isBusy,
     pendingMutations,
@@ -50,45 +54,21 @@ export function SidebarIsland() {
     updateOwnAvatar,
     logout,
   } = useAppStore();
+  const [switchingAgency, setSwitchingAgency] = useState(false);
 
   const isNight = resolvedTheme === "night";
-  const isPaloAlto = activeFlavor.id === "palo-alto";
-  const isFanger = activeFlavor.id === "fanger";
 
   const navItems = activeFlavor.features.commissions
     ? [...NAV_ITEMS, { href: "/commissions", label: "Comisiones", Icon: Coins }]
     : NAV_ITEMS;
 
-  // Colorimetría por flavor (Palo Alto bordó / Fanger slate-blue)
-  const sidebarStyle =
-    !isNight && isPaloAlto
-      ? ({
-          "--bg-sidebar-island": "#4A1426",
-          "--bg-sidebar-hover": "#6B1F42",
-          "--bg-sidebar-card": "#6B1F42",
-          "--text-sidebar": "#EFE8D2",
-          "--text-sidebar-muted": "#D9A7A8",
-          "--bg-sidebar-active": "#EFE8D2",
-          "--text-sidebar-active": "#4A1426",
-        } as React.CSSProperties)
-      : !isNight && isFanger
-      ? ({
-          "--bg-sidebar-island": "#0F172A",
-          "--bg-sidebar-hover": "#1E293B",
-          "--bg-sidebar-card": "#1E293B",
-          "--text-sidebar": "#F8FAFC",
-          "--text-sidebar-muted": "#94A3B8",
-          "--bg-sidebar-active": "#2563EB",
-          "--text-sidebar-active": "#FFFFFF",
-        } as React.CSSProperties)
-      : undefined;
-
+  // La colorimetría por flavor y horario vive en `styles/tokens.css`
+  // ([data-flavor="palo-alto" | "fanger"][data-theme="morning" | "afternoon" | "night"])
   return (
     <>
       <motion.aside
         animate={{ width: expanded ? 220 : 76 }}
         transition={MOTION_SPRINGS.gentle}
-        style={sidebarStyle}
         className="hidden lg:flex flex-col justify-between shrink-0 lg:h-full lg:overflow-y-auto lg:overflow-x-hidden bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] p-3.5 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative transition-colors"
       >
         <div>
@@ -180,8 +160,45 @@ export function SidebarIsland() {
           </nav>
         </div>
 
-        {/* Pie: Música + Sync + Perfil + Versión */}
+        {/* Pie: Agencia (si multi-agencia) + Música + Sync + Perfil + Versión */}
         <div className="pt-4 border-t border-black/10 space-y-2.5">
+          {allowedFlavorIds.length > 1 && (
+            <div className="rounded-xl bg-[var(--bg-sidebar-card)] p-1.5 space-y-1">
+              {expanded && (
+                <p className="px-1.5 text-[9px] font-bold uppercase tracking-wider text-[var(--text-sidebar-muted)] flex items-center gap-1">
+                  <ArrowLeftRight className="w-2.5 h-2.5" />
+                  Cambiar agencia
+                </p>
+              )}
+              <div className={expanded ? "grid grid-cols-2 gap-1" : "flex flex-col gap-1"}>
+                {allowedFlavorIds.map((fid) => {
+                  const fl = getFlavorById(fid);
+                  const isCurrent = activeFlavor.id === fid;
+                  return (
+                    <button
+                      key={fid}
+                      type="button"
+                      disabled={isCurrent || switchingAgency}
+                      onClick={async () => {
+                        setSwitchingAgency(true);
+                        await switchAgency(fid);
+                        setSwitchingAgency(false);
+                      }}
+                      title={`Cambiar a ${fl.agencyName}`}
+                      className={`rounded-lg px-2 py-1 text-[10px] font-bold truncate transition-colors cursor-pointer disabled:cursor-default ${
+                        isCurrent
+                          ? "bg-[var(--bg-sidebar-active)] text-[var(--text-sidebar-active)]"
+                          : "text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)]"
+                      }`}
+                    >
+                      {expanded ? fl.agencyName.split(" ")[0] : fl.agencyName.slice(0, 2).toUpperCase()}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <SidebarMediaWidget expanded={expanded} />
 
           <div

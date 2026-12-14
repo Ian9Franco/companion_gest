@@ -139,7 +139,7 @@ export function GlobalTopbar() {
         <div className="w-full flex items-center justify-between gap-2 rounded-2xl bg-[#FAD4C0] px-3 py-2 text-xs font-semibold text-[#4A1E05]">
           <span className="inline-flex items-center gap-2">
             <CloudOff className="w-3.5 h-3.5 shrink-0" />
-            Sin conexión a internet: los cambios se sincronizarán cuando vuelva la red.
+            Conexión inestable detectada — podés seguir enviando y guardando normalmente.
           </span>
         </div>
       )}
@@ -272,7 +272,7 @@ export function GlobalTopbar() {
           )}
         </button>
 
-        {pendingMutations > 0 && !isOffline && (
+        {pendingMutations > 0 && (
           <button
             type="button"
             onClick={syncNow}
