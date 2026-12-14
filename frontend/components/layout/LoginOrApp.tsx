@@ -6,7 +6,18 @@ import { LoginGate } from "@/components/auth/LoginGate";
 
 /** Si no hay sesión, login; si hay, deja pasar el árbol (layout servidor + slot de página). */
 export function LoginOrApp({ children }: { children: React.ReactNode }) {
-  const { currentUser, currentUserId } = useAppStore();
+  const { currentUser, currentUserId, hydrated, authReady } = useAppStore();
+
+  if (!hydrated || !authReady) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F3] flex items-center justify-center p-4">
+        <span className="text-xs font-bold text-[#9A968E] tracking-wider uppercase">
+          Restaurando sesión...
+        </span>
+      </div>
+    );
+  }
+
   const sessionReady = Boolean(currentUser || currentUserId);
   if (!sessionReady) return <LoginGate />;
   return <>{children}</>;
