@@ -377,7 +377,7 @@ export function MentionComposer({
         }}
         className="flex items-center gap-1.5"
       >
-        <div className="flex-1 min-w-0 flex items-center gap-1 rounded-full bg-[#FAF8F3] border border-[#E6E2D8] focus-within:border-[#141413] px-2 py-1 transition-colors">
+        <div className="keep-light flex-1 min-w-0 flex items-center gap-1 rounded-full bg-[#FAF8F3] border border-[#E6E2D8] focus-within:border-[#141413] px-2 py-1 transition-colors">
           <button
             type="button"
             disabled={disabled}

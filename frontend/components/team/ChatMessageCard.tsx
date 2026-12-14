@@ -104,7 +104,7 @@ export function ChatMessageCard({
         onClick={() => onReply(msg)}
         title="Responder mensaje"
         aria-label="Responder mensaje"
-        className="w-7 h-7 rounded-full bg-white border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer shadow-2xs transition-colors"
+        className="keep-light w-7 h-7 rounded-full bg-white border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer shadow-2xs transition-colors"
       >
         <Reply className="w-3.5 h-3.5" />
       </button>
@@ -120,7 +120,7 @@ export function ChatMessageCard({
         title="Guardar en ficha de cliente"
         aria-label="Guardar en ficha de cliente"
         aria-expanded={savingOpen}
-        className="w-7 h-7 rounded-full bg-white border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer shadow-2xs transition-colors"
+        className="keep-light w-7 h-7 rounded-full bg-white border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer shadow-2xs transition-colors"
       >
         <BookmarkPlus className="w-3.5 h-3.5" />
       </button>

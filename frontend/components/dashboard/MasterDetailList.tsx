@@ -92,8 +92,14 @@ export function MasterDetailList({
                 key={task.id}
                 type="button"
                 onClick={() => onSelect(task.id)}
+<<<<<<< HEAD
                 className="relative w-full text-left rounded-full px-3.5 py-2.5 border border-[#E6E2D8] border-l-[3px] bg-white flex items-center gap-3 cursor-pointer transition-shadow hover:shadow-xs overflow-hidden"
                 style={taskTypeStripeStyle(task)}
+=======
+                className={`relative w-full text-left rounded-full px-3.5 py-2.5 border border-[#E6E2D8] bg-white flex items-center gap-3 cursor-pointer transition-shadow hover:shadow-xs overflow-hidden ${
+                  isSelected ? "keep-light" : ""
+                }`}
+>>>>>>> 83a07c4 (Fix Fanger night contrast on pastels and chat avatars)
               >
                 {isSelected && (
                   <motion.span

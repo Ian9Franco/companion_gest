@@ -742,7 +742,7 @@ export function TeamView() {
                 <button
                   type="button"
                   onClick={handleInstantMeet}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#F6C8E4] hover:bg-[#E5A7CD] text-[#141413] px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors"
+                  className="keep-light inline-flex items-center gap-1.5 rounded-xl bg-[#F6C8E4] hover:bg-[#E5A7CD] text-[#141413] px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors"
                 >
                   <Video className="w-3.5 h-3.5" />
                   <span>Meet automático</span>

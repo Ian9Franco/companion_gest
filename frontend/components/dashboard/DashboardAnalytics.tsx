@@ -177,7 +177,7 @@ export function DashboardAnalytics({
                   delay: 0.12 + index * 0.06,
                   ease: MOTION_EASING.editorial,
                 }}
-                className="rounded-xl border border-[#E6E2D8] p-2.5 text-center space-y-0.5"
+                className="keep-light rounded-xl border border-[#E6E2D8] p-2.5 text-center space-y-0.5"
                 style={{ backgroundColor: s.bg }}
               >
                 <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#141413]/75">
