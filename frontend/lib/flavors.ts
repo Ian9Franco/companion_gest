@@ -71,7 +71,7 @@ export const FLAVORS: Record<string, AgencyFlavor> = {
       "E-Commerce & Mantenimiento",
     ],
     features: {
-      commissions: false,
+      commissions: true,
       perPlatformStatus: true,
       productionCounters: true,
       teamChat: true,
@@ -133,7 +133,7 @@ export const FLAVORS: Record<string, AgencyFlavor> = {
       "Contenido",
     ],
     features: {
-      commissions: false,
+      commissions: true,
       perPlatformStatus: true,
       productionCounters: true,
       teamChat: true,
