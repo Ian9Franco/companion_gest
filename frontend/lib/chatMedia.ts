@@ -102,15 +102,30 @@ export function isEmojiOnly(text: string): boolean {
   return stripped.length === 0;
 }
 
-/**
- * Redimensiona y comprime una imagen en cliente (Canvas -> WebP/JPEG)
- * para garantizar envíos rápidos y livianos.
- */
-export async function compressImageFile(
-  file: File,
-  maxSide = 880,
-  quality = 0.72
-): Promise<{ blob: Blob; dataUrl: string; ext: string }> {
+const LONGEST_SIDE = 1600;
+const START_QUALITY = 0.8;
+const TARGET_BYTES = 400 * 1024;
+const LEAVE_ALONE_BYTES = 200 * 1024;
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+
+type Drawable = {
+  width: number;
+  height: number;
+  draw: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
+  close: () => void;
+};
+
+/** Loads a photo with EXIF orientation applied, so phone pictures are not sideways. */
+async function loadOriented(file: File): Promise<Drawable> {
+  if (typeof createImageBitmap === "function") {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    return {
+      width: bitmap.width,
+      height: bitmap.height,
+      draw: (ctx, width, height) => ctx.drawImage(bitmap, 0, 0, width, height),
+      close: () => bitmap.close(),
+    };
+  }
   const objectUrl = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -119,44 +134,112 @@ export async function compressImageFile(
       el.onerror = () => reject(new Error("No se pudo leer la imagen."));
       el.src = objectUrl;
     });
-
-    const scale = Math.min(1, maxSide / Math.max(img.width, img.height, 1));
-    const width = Math.max(1, Math.round(img.width * scale));
-    const height = Math.max(1, Math.round(img.height * scale));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas no disponible.");
-    ctx.drawImage(img, 0, 0, width, height);
-
-    let mime = "image/webp";
-    let ext = "webp";
-    let dataUrl = canvas.toDataURL(mime, quality);
-    if (!dataUrl.startsWith("data:image/webp")) {
-      mime = "image/jpeg";
-      ext = "jpg";
-      dataUrl = canvas.toDataURL(mime, quality);
-    }
-
-    // Si supera ~140 KB en base64, comprimimos más para cuidar el free tier de Supabase
-    if (dataUrl.length > 140_000 && maxSide > 560) {
-      return compressImageFile(file, 560, 0.62);
-    }
-
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error("Error al comprimir la imagen."))),
-        mime,
-        quality
-      );
-    });
-
-    return { blob, dataUrl, ext };
+    return {
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+      draw: (ctx, width, height) => ctx.drawImage(img, 0, 0, width, height),
+      close: () => undefined,
+    };
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number) {
+  return new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), type, quality);
+  });
+}
+
+function extensionFor(type: string) {
+  if (type === "image/png") return "png";
+  if (type === "image/webp") return "webp";
+  if (type === "image/gif") return "gif";
+  return "jpg";
+}
+
+/**
+ * Resize and compress a photo before it is stored.
+ * GIFs are returned unchanged so the animation survives. Files already under
+ * ~200 KB are left alone. Everything else is capped at 1600px and WebP ~0.8.
+ */
+export async function compressImageFile(
+  file: File
+): Promise<{ blob: Blob; ext: string; contentType: string }> {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error("La imagen supera 15 MB.");
+  }
+  if (file.type === "image/gif" || file.size <= LEAVE_ALONE_BYTES) {
+    const contentType = file.type || "image/jpeg";
+    return { blob: file, ext: extensionFor(contentType), contentType };
+  }
+
+  const image = await loadOriented(file);
+  try {
+    let maxSide = Math.min(LONGEST_SIDE, Math.max(image.width, image.height));
+    let quality = START_QUALITY;
+    let contentType = "image/webp";
+
+    const render = async (side: number, nextQuality: number, type: string) => {
+      const scale = Math.min(1, side / Math.max(image.width, image.height, 1));
+      const width = Math.max(1, Math.round(image.width * scale));
+      const height = Math.max(1, Math.round(image.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas no disponible.");
+      image.draw(ctx, width, height);
+      let blob = await canvasToBlob(canvas, type, nextQuality);
+      let outType = type;
+      if (type === "image/webp" && (!blob || blob.type !== "image/webp")) {
+        blob = await canvasToBlob(canvas, "image/jpeg", nextQuality);
+        outType = "image/jpeg";
+      }
+      return { blob, contentType: outType };
+    };
+
+    let rendered = await render(maxSide, quality, contentType);
+    if (!rendered.blob) throw new Error("No se pudo comprimir la imagen.");
+    contentType = rendered.contentType;
+    let blob = rendered.blob;
+
+    for (let attempt = 0; blob.size > TARGET_BYTES && attempt < 6; attempt += 1) {
+      if (quality > 0.55) quality = Math.round((quality - 0.08) * 100) / 100;
+      else maxSide = Math.max(960, Math.round(maxSide * 0.8));
+      rendered = await render(maxSide, quality, contentType);
+      if (!rendered.blob || rendered.blob.size >= blob.size) break;
+      blob = rendered.blob;
+      contentType = rendered.contentType;
+    }
+
+    if (blob.size >= file.size) {
+      const originalType = file.type || "image/jpeg";
+      return { blob: file, ext: extensionFor(originalType), contentType: originalType };
+    }
+    return { blob, ext: extensionFor(contentType), contentType };
+  } finally {
+    image.close();
+  }
+}
+
+/** Data URL of a photo with EXIF orientation applied, for the avatar cropper. */
+export async function orientedImageDataUrl(file: File): Promise<string> {
+  if (file.type === "image/gif") {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("No se pudo leer el GIF."));
+      reader.readAsDataURL(file);
+    });
+  }
+  const prepared = await compressImageFile(file);
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("No se pudo preparar la imagen."));
+    reader.readAsDataURL(prepared.blob);
+  });
 }
 
 /**
@@ -168,26 +251,21 @@ export async function uploadChatImage(file: File, flavorId: string): Promise<str
     throw new Error("Solo se admiten archivos de imagen.");
   }
 
-  // Conserva GIFs animados locales chicos sin aplanarlos en canvas
-  if (file.type === "image/gif" && file.size <= 350_000) {
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ""));
-      reader.onerror = () => reject(new Error("No se pudo leer el GIF."));
-      reader.readAsDataURL(file);
-    });
-    return dataUrl;
+  if (file.size > 15 * 1024 * 1024) {
+    throw new Error("La imagen supera 15 MB.");
   }
 
-  const { blob, dataUrl, ext } = await compressImageFile(file);
+  const prepared = await compressImageFile(file);
 
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
-      const path = `${flavorId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const { error } = await supabase.storage
-        .from("chat-media")
-        .upload(path, blob, { contentType: blob.type, upsert: false });
+      const path = `${flavorId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${prepared.ext}`;
+      const { error } = await supabase.storage.from("chat-media").upload(path, prepared.blob, {
+        contentType: prepared.contentType,
+        upsert: false,
+        cacheControl: "31536000",
+      });
       if (!error) {
         const { data } = supabase.storage.from("chat-media").getPublicUrl(path);
         if (data?.publicUrl) return data.publicUrl;
@@ -197,5 +275,14 @@ export async function uploadChatImage(file: File, flavorId: string): Promise<str
     }
   }
 
-  return dataUrl;
+  if (prepared.contentType === "image/gif" && prepared.blob.size > 350_000) {
+    throw new Error("No se pudo subir el GIF. Probá con uno más chico.");
+  }
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("No se pudo preparar la imagen."));
+    reader.readAsDataURL(prepared.blob);
+  });
 }

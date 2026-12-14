@@ -4,6 +4,7 @@ import React, { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Upload, X, ZoomIn } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { orientedImageDataUrl } from "@/lib/chatMedia";
 
 interface AvatarEditorModalProps {
   open: boolean;
@@ -41,22 +42,17 @@ export function AvatarEditorModal({
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        const result = reader.result;
-        const probe = new Image();
-        probe.onload = () => {
-          setNatSize({ w: probe.naturalWidth, h: probe.naturalHeight });
-        };
-        probe.src = result;
-        setSrc(result);
-        setZoom(1);
-        setOffsetX(0);
-        setOffsetY(0);
-      }
-    };
-    reader.readAsDataURL(file);
+    void orientedImageDataUrl(file).then((result) => {
+      const probe = new Image();
+      probe.onload = () => {
+        setNatSize({ w: probe.naturalWidth, h: probe.naturalHeight });
+      };
+      probe.src = result;
+      setSrc(result);
+      setZoom(1);
+      setOffsetX(0);
+      setOffsetY(0);
+    });
   };
 
   const handleExportCompressed = () => {
