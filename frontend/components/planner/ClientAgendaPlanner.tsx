@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeftRight, Check, Copy, GripVertical, Plus, StickyNote, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Copy, GripVertical, Plus, StickyNote, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -340,7 +340,6 @@ export function ClientAgendaPlanner({
                       !currentUser || task.createdBy === currentUser.id;
                     const isDraft = task.status === "borrador";
                     const isInternalNote = task.tags?.includes("nota_interna");
-                    const isDone = task.status === "completada";
 
                     if (isInternalNote) {
                       return (
@@ -353,42 +352,18 @@ export function ClientAgendaPlanner({
                             setOverDay(null);
                           }}
                           onClick={() => onSelectTask(task.id)}
-                          className={`rounded-xl px-2.5 py-1.5 flex flex-wrap items-center gap-2 border max-w-full transition-opacity ${
-                            isDone
-                              ? "border-[#EED06B]/60 bg-[#FEF9C3]/25 opacity-65"
-                              : "border-[#EED06B] bg-[#FEF9C3]/45"
-                          }`}
+                          className="rounded-xl px-2.5 py-2 flex flex-wrap items-center gap-2 border border-[#D97706]/35 border-l-[3px] border-l-[#D97706] bg-[var(--bg-canvas)] max-w-full transition-colors hover:border-[#D97706]/65"
                         >
-                          <span className="cursor-grab active:cursor-grabbing text-[#9A968E] hover:text-[#141413]">
+                          <span className="cursor-grab active:cursor-grabbing text-[var(--text-muted)] hover:text-[var(--text-primary)]">
                             <GripVertical className="w-3.5 h-3.5" />
                           </span>
 
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              updateTaskStatus(
-                                task.id,
-                                isDone ? "planificada" : "completada"
-                              );
-                            }}
-                            title={
-                              isDone
-                                ? "Desmarcar nota interna"
-                                : "Marcar nota interna como completada (tachar)"
-                            }
-                            className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                              isDone
-                                ? "bg-[#141413] border-[#141413] text-white"
-                                : "bg-white border-[#B45309]/45 text-transparent hover:border-[#141413]"
-                            }`}
+                          <span
+                            title="Nota interna · No se incluye en el informe PDF"
+                            className="keep-light inline-flex items-center gap-1 rounded-md bg-[#FEF3C7] text-[#78350F] border border-[#F59E0B]/45 px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0"
                           >
-                            <Check className="w-3 h-3 stroke-[3]" />
-                          </button>
-
-                          <span className="keep-light inline-flex items-center gap-1 rounded-md bg-[#FCE694] text-[#452E04] px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">
                             <StickyNote className="w-2.5 h-2.5" />
-                            Nota interna · No PDF
+                            Nota interna
                           </span>
 
                           <input
@@ -398,15 +373,31 @@ export function ClientAgendaPlanner({
                               updateTaskFields(task.id, { title: e.target.value })
                             }
                             placeholder="Instructivo / fix interno..."
-                            className={`min-w-0 flex-1 bg-transparent text-xs font-bold text-[#141413] focus:outline-none focus:bg-white/80 rounded px-1.5 py-0.5 ${
-                              isDone ? "line-through opacity-75" : ""
-                            }`}
+                            className="min-w-[140px] flex-1 bg-transparent text-xs font-bold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:bg-[var(--bg-surface)] rounded-md px-2 py-1 transition-colors"
                           />
+
+                          <select
+                            value={task.status}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) =>
+                              updateTaskStatus(task.id, e.target.value as TaskStatus)
+                            }
+                            style={{
+                              backgroundColor: statusMeta.bg,
+                              color: statusMeta.fg,
+                            }}
+                            className="keep-light rounded-md px-2 py-1 text-[10px] font-extrabold border border-black/10 focus:outline-none cursor-pointer shrink-0"
+                          >
+                            <option value="planificada">Pendiente</option>
+                            <option value="en_progreso">En curso</option>
+                            <option value="completada">Listo</option>
+                            <option value="descartada">Descartada</option>
+                          </select>
 
                           {creator && (
                             <span
                               title={`Creado por ${creator.name}`}
-                              className="inline-flex items-center gap-1 rounded-full bg-white/75 px-1.5 py-0.5 text-[10px] font-bold text-[#141413] shrink-0"
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-primary)] shrink-0"
                             >
                               <ProfileAvatar
                                 icon={creator.icon}
@@ -429,7 +420,7 @@ export function ClientAgendaPlanner({
                                 });
                               }}
                               title="Convertir a publicación del planificador (PDF)"
-                              className="inline-flex items-center gap-1 h-6 rounded-md bg-white/85 border border-[#E6E2D8] hover:border-[#141413] px-2 text-[10px] font-bold text-[#141413] cursor-pointer"
+                              className="inline-flex items-center gap-1 h-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--text-primary)] px-2.5 text-[10.5px] font-bold text-[var(--text-primary)] transition-colors cursor-pointer"
                             >
                               <ArrowLeftRight className="w-3 h-3" />
                               <span className="hidden md:inline">A publicación</span>
@@ -441,9 +432,9 @@ export function ClientAgendaPlanner({
                                 duplicateTask(task.id);
                               }}
                               title="Duplicar nota interna"
-                              className="w-6 h-6 rounded-md bg-white/80 border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                              className="w-7 h-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--text-primary)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                             >
-                              <Copy className="w-3 h-3" />
+                              <Copy className="w-3.5 h-3.5" />
                             </button>
                             {canDelete && (
                               <button
@@ -453,9 +444,9 @@ export function ClientAgendaPlanner({
                                   deleteTask(task.id);
                                 }}
                                 title="Eliminar nota interna"
-                                className="w-6 h-6 rounded-md bg-white/80 border border-[#E6E2D8] hover:bg-[#FAD4C0] text-[#7C2D12] flex items-center justify-center cursor-pointer"
+                                className="w-7 h-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:bg-[#EF4444]/15 hover:border-[#EF4444]/45 text-[#EF4444] flex items-center justify-center transition-colors cursor-pointer"
                               >
-                                <Trash2 className="w-3 h-3" />
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             )}
                           </div>

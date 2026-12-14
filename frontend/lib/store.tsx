@@ -87,6 +87,19 @@ export interface NewTaskDatePreset {
   day: number; // 1..31
 }
 
+type TaskUndoEntry =
+  | { kind: "create"; taskId: string; label: string; timestamp: number }
+  | { kind: "delete"; previous: TaskItem; label: string; timestamp: number }
+  | {
+      kind: "update";
+      previous: TaskItem;
+      label: string;
+      timestamp: number;
+      coalesceKey?: string;
+    };
+
+const MAX_TASK_UNDO = 30;
+
 function detectCurrentSection(fallback: AppSection = "general"): AppSection {
   if (typeof window === "undefined") return fallback;
   const p = window.location.pathname || "/";
@@ -244,6 +257,10 @@ interface AppContextValue extends AppState {
   duplicateTask: (taskId: string) => void;
   deleteTask: (taskId: string) => void;
   addTask: (task: Omit<TaskItem, "id" | "createdBy">) => void;
+  canUndoTask: boolean;
+  undoTaskCount: number;
+  lastUndoTaskLabel: string | null;
+  undoLastTaskAction: () => string | null;
   addClient: (client: Omit<Client, "id">) => void;
   archiveClient: (clientId: string) => Promise<string | null>;
   restoreClient: (clientId: string) => Promise<string | null>;
@@ -377,6 +394,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Seed data is only for a local demo without Supabase. A configured project
   // always shares the flavor workspace, even if the mock flag was left on.
   const useMocks = ENV_CONFIG.enableMockData && !isSupabaseConfigured();
+  const [taskUndoStack, setTaskUndoStack] = useState<TaskUndoEntry[]>([]);
 
   const [selectedFlavorId, setSelectedFlavorId] = useState<string | null>(
     useMocks ? ENV_CONFIG.activeFlavor : null
@@ -688,6 +706,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (switchedAgency) {
           setClients([]);
           setTasks([]);
+          setTaskUndoStack([]);
           setResources([]);
           setMessages([]);
           setChatChannels([]);
@@ -1631,10 +1650,59 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const pushTaskUndo = (entry: TaskUndoEntry) => {
+    setTaskUndoStack((prev) => {
+      if (entry.kind === "update" && entry.coalesceKey && prev.length > 0) {
+        const top = prev[prev.length - 1];
+        if (
+          top.kind === "update" &&
+          top.coalesceKey === entry.coalesceKey &&
+          entry.timestamp - top.timestamp < 2500
+        ) {
+          const next = prev.slice();
+          next[next.length - 1] = { ...top, timestamp: entry.timestamp };
+          return next;
+        }
+      }
+      const next = [...prev, entry];
+      return next.length > MAX_TASK_UNDO ? next.slice(next.length - MAX_TASK_UNDO) : next;
+    });
+  };
+
+  const undoLastTaskAction = (): string | null => {
+    if (taskUndoStack.length === 0) return null;
+    const entry = taskUndoStack[taskUndoStack.length - 1];
+    setTaskUndoStack((prev) => prev.slice(0, -1));
+    recordMutation();
+    if (entry.kind === "create") {
+      setTasks((prev) => prev.filter((t) => t.id !== entry.taskId));
+      const supabase = remote();
+      if (supabase) void removeTask(supabase, entry.taskId);
+    } else if (entry.kind === "delete") {
+      setTasks((prev) =>
+        prev.some((t) => t.id === entry.previous.id) ? prev : [entry.previous, ...prev]
+      );
+      publishTask(entry.previous, 0);
+    } else {
+      setTasks((prev) =>
+        prev.map((t) => (t.id === entry.previous.id ? entry.previous : t))
+      );
+      publishTask(entry.previous, 0);
+    }
+    pushAudit(detectCurrentSection("planner"), "deshizo", entry.label, "Acción revertida");
+    return entry.label;
+  };
+
   const toggleSubtask = (taskId: string, subtaskId: string) => {
     recordMutation();
     const target = tasks.find((t) => t.id === taskId);
     if (!target) return;
+    pushTaskUndo({
+      kind: "update",
+      previous: target,
+      label: `Subtarea en "${target.title}"`,
+      timestamp: Date.now(),
+    });
     const subtasks = target.subtasks.map((s) =>
       s.id === subtaskId ? { ...s, done: !s.done } : s
     );
@@ -1660,7 +1728,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateTaskStatus = (taskId: string, status: TaskStatus) => {
     recordMutation();
     const target = tasks.find((t) => t.id === taskId);
-    if (!target) return;
+    if (!target || target.status === status) return;
+    pushTaskUndo({
+      kind: "update",
+      previous: target,
+      label: `Cambiar estado de "${target.title}"`,
+      timestamp: Date.now(),
+    });
     const next = { ...target, status };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next);
@@ -1722,7 +1796,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const clamped = Math.max(0, Math.min(6, dayIndex));
     recordMutation();
     const target = tasks.find((t) => t.id === taskId);
-    if (!target) return;
+    if (!target || target.dayIndex === clamped) return;
+    pushTaskUndo({
+      kind: "update",
+      previous: target,
+      label: `Mover "${target.title}"`,
+      timestamp: Date.now(),
+    });
     const next = { ...target, dayIndex: clamped };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next);
@@ -1733,7 +1813,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const clamped = Math.max(1, Math.min(31, planDay));
     recordMutation();
     const target = tasks.find((t) => t.id === taskId);
-    if (!target) return;
+    if (!target || target.planDay === clamped) return;
+    pushTaskUndo({
+      kind: "update",
+      previous: target,
+      label: `Mover "${target.title}" al día ${clamped}`,
+      timestamp: Date.now(),
+    });
     const jsDay = new Date(target.planYear, target.planMonth, clamped).getDay();
     const next: TaskItem = {
       ...target,
@@ -1750,7 +1836,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const clampedDay = Math.max(1, Math.min(31, day));
     recordMutation();
     const target = tasks.find((t) => t.id === taskId);
-    if (!target) return;
+    if (
+      !target ||
+      (target.planYear === year && target.planMonth === month && target.planDay === clampedDay)
+    ) {
+      return;
+    }
+    pushTaskUndo({
+      kind: "update",
+      previous: target,
+      label: `Mover "${target.title}" al ${String(clampedDay).padStart(2, "0")}/${String(month + 1).padStart(2, "0")}`,
+      timestamp: Date.now(),
+    });
     const jsDay = new Date(year, month, clampedDay).getDay();
     const next: TaskItem = {
       ...target,
@@ -1774,10 +1871,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     recordMutation();
     const target = tasks.find((t) => t.id === taskId);
     if (!target) return;
-    const next = { ...target, ...patch };
-    setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     const isTextEdit =
       "title" in patch || "notes" in patch || "internalNotes" in patch || "description" in patch;
+    const keys = Object.keys(patch).sort().join(",");
+    const wasInternal = Boolean(target.tags?.includes("nota_interna"));
+    const willBeInternal = "tags" in patch ? Boolean(patch.tags?.includes("nota_interna")) : wasInternal;
+    const undoLabel =
+      wasInternal !== willBeInternal
+        ? willBeInternal
+          ? `Convertir "${target.title}" a nota interna`
+          : `Convertir "${target.title}" a publicación`
+        : `Editar "${target.title}"`;
+    pushTaskUndo({
+      kind: "update",
+      previous: target,
+      label: undoLabel,
+      timestamp: Date.now(),
+      coalesceKey: isTextEdit ? `${taskId}:${keys}` : undefined,
+    });
+    const next = { ...target, ...patch };
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next, isTextEdit ? 350 : 0);
     touchRecentClient(target.clientId);
   };
@@ -1795,6 +1908,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         id: createId(),
       })),
     };
+    pushTaskUndo({
+      kind: "create",
+      taskId: copy.id,
+      label: `Duplicar "${source.title}"`,
+      timestamp: Date.now(),
+    });
     setTasks((prev) => [copy, ...prev]);
     publishTask(copy);
     pushAudit(detectCurrentSection("planner"), "duplicó", copy.title, `Copia de ${source.title}`);
@@ -1807,6 +1926,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     recordMutation();
+    pushTaskUndo({
+      kind: "delete",
+      previous: target,
+      label: `Eliminar "${target.title}"`,
+      timestamp: Date.now(),
+    });
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
     const supabase = remote();
     if (supabase) void removeTask(supabase, taskId);
@@ -1821,6 +1946,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       id: createId(),
       createdBy: creatorId,
     };
+    pushTaskUndo({
+      kind: "create",
+      taskId: newTask.id,
+      label: task.tags?.includes("nota_interna")
+        ? `Crear nota interna`
+        : `Crear "${newTask.title}"`,
+      timestamp: Date.now(),
+    });
     setTasks((prev) => [newTask, ...prev]);
     publishTask(newTask);
     touchRecentClient(newTask.clientId);
@@ -2635,6 +2768,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         duplicateTask,
         deleteTask,
         addTask,
+        canUndoTask: taskUndoStack.length > 0,
+        undoTaskCount: taskUndoStack.length,
+        lastUndoTaskLabel:
+          taskUndoStack.length > 0 ? taskUndoStack[taskUndoStack.length - 1].label : null,
+        undoLastTaskAction,
         addClient,
         archiveClient,
         restoreClient,

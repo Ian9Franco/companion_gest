@@ -10,6 +10,7 @@ import {
   ChevronRight,
   FileDown,
   Search,
+  Undo2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES } from "@/lib/types";
@@ -49,7 +50,53 @@ const MODES: { id: PlannerMode; label: string }[] = [
  * Drag & Drop entre fechas, cambio de mes/año y generador de Informe PDF.
  */
 export function PlannerView() {
-  const { clients, tasks, searchQuery, touchRecentClient, selectedFlavorId, hydrated } = useAppStore();
+  const {
+    clients,
+    tasks,
+    searchQuery,
+    touchRecentClient,
+    selectedFlavorId,
+    hydrated,
+    canUndoTask,
+    undoTaskCount,
+    lastUndoTaskLabel,
+    undoLastTaskAction,
+  } = useAppStore();
+  const [undoToast, setUndoToast] = useState<string | null>(null);
+  const undoToastTimerRef = useRef<number | null>(null);
+
+  const handleUndo = React.useCallback(() => {
+    const label = undoLastTaskAction();
+    if (!label) return;
+    setUndoToast(`Deshecho: ${label}`);
+    if (undoToastTimerRef.current) window.clearTimeout(undoToastTimerRef.current);
+    undoToastTimerRef.current = window.setTimeout(() => {
+      setUndoToast(null);
+    }, 2400);
+  }, [undoLastTaskAction]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!canUndoTask) return;
+      e.preventDefault();
+      handleUndo();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (undoToastTimerRef.current) window.clearTimeout(undoToastTimerRef.current);
+    };
+  }, [canUndoTask, handleUndo]);
   const searchParams = useSearchParams();
   const qpClient = searchParams.get("client");
   const qpTask = searchParams.get("task");
@@ -463,6 +510,30 @@ export function PlannerView() {
 
           <button
             type="button"
+            onClick={handleUndo}
+            disabled={!canUndoTask}
+            title={
+              canUndoTask && lastUndoTaskLabel
+                ? `Deshacer: ${lastUndoTaskLabel} (Ctrl+Z)`
+                : "No hay acciones para deshacer (Ctrl+Z)"
+            }
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+              canUndoTask
+                ? "bg-white border-[#E6E2D8] hover:border-[#141413] text-[#141413] cursor-pointer"
+                : "bg-[var(--bg-canvas)] border-[#E6E2D8]/70 text-[#9A968E] opacity-55 cursor-not-allowed"
+            }`}
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+            <span>Deshacer</span>
+            {undoTaskCount > 0 && (
+              <span className="rounded-md bg-[var(--bg-canvas-alt)] px-1.5 py-0.2 text-[10px] font-mono tabular-nums">
+                {undoTaskCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={goToToday}
             title="Ir al día de hoy"
             className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-3 py-2 text-xs font-bold text-[#141413] cursor-pointer transition-colors"
@@ -481,6 +552,21 @@ export function PlannerView() {
           </button>
         </div>
       </div>
+
+      <AnimatePresence>
+        {undoToast && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18 }}
+            className="inline-flex items-center gap-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] shadow-xs"
+          >
+            <Undo2 className="w-3.5 h-3.5 text-[#D97706]" />
+            <span>{undoToast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Contadores + Selector de Vista */}
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -170,6 +170,7 @@ export function MonthGrid({
 
               <div className="space-y-1">
                 {dayTasks.slice(0, 2).map((task) => {
+                  const isInternalNote = task.tags?.includes("nota_interna");
                   const statusMeta = TASK_STATUS_META[task.status];
                   return (
                     <button
@@ -185,13 +186,16 @@ export function MonthGrid({
                         e.stopPropagation();
                         onSelect(task.id);
                       }}
-                      style={{
-                        backgroundColor: statusMeta.bg,
-                        color: statusMeta.fg,
-                      }}
-                      className="w-full text-left truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold cursor-grab active:cursor-grabbing hover:opacity-85"
+                      style={
+                        isInternalNote
+                          ? { backgroundColor: "#FEF3C7", color: "#78350F" }
+                          : { backgroundColor: statusMeta.bg, color: statusMeta.fg }
+                      }
+                      className={`keep-light w-full text-left truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold cursor-grab active:cursor-grabbing hover:opacity-85 ${
+                        isInternalNote ? "border-l-2 border-[#D97706]" : ""
+                      }`}
                     >
-                      {task.contentType} · {task.title}
+                      {isInternalNote ? `Nota · ${task.title}` : `${task.contentType} · ${task.title}`}
                     </button>
                   );
                 })}

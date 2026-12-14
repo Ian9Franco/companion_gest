@@ -270,7 +270,7 @@ export function UpcomingInspector({
             }
             className={`inline-flex items-center justify-center gap-1 rounded-lg py-1 text-[10.5px] font-bold cursor-pointer transition-colors ${
               task.tags?.includes("nota_interna")
-                ? "bg-[#FCE694] text-[#452E04]"
+                ? "keep-light bg-[#FEF3C7] text-[#78350F] border border-[#F59E0B]/45"
                 : "text-[#5C5A55] hover:text-[#141413]"
             }`}
           >
