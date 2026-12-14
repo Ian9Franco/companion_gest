@@ -4,9 +4,9 @@ import { CONTENT_TYPES } from "@/lib/types";
 export type TaskTypeVisual = {
   key: string;
   label: string;
-  /** Soft fill for badges (works on dark UI panels). */
+  /** Soft fill for badges (`.keep-light` chips on light surfaces). */
   bg: string;
-  /** Text on badge fill. */
+  /** Text on badge fill (dark enough for WCAG on `bg`). */
   fg: string;
   /** Left stripe / accent on cards. */
   accent: string;
@@ -16,50 +16,50 @@ const CONTENT_TYPE_META: Record<ContentType, TaskTypeVisual> = {
   Video: {
     key: "Video",
     label: "Video",
-    bg: "rgba(88, 101, 242, 0.22)",
-    fg: "#C7D2FE",
+    bg: "#E5DEFF",
+    fg: "#4C1D95",
     accent: "#6366F1",
   },
   Flyer: {
     key: "Flyer",
     label: "Flyer",
-    bg: "rgba(245, 158, 11, 0.24)",
-    fg: "#FDE68A",
+    bg: "#FEF3C7",
+    fg: "#78350F",
     accent: "#F59E0B",
   },
   Diseño: {
     key: "Diseño",
     label: "Diseño",
-    bg: "rgba(236, 72, 153, 0.2)",
-    fg: "#FBCFE8",
+    bg: "#FCE7F3",
+    fg: "#831843",
     accent: "#EC4899",
   },
   Carrusel: {
     key: "Carrusel",
     label: "Carrusel",
-    bg: "rgba(20, 184, 166, 0.22)",
-    fg: "#99F6E4",
+    bg: "#CCFBF1",
+    fg: "#115E59",
     accent: "#14B8A6",
   },
   Mailing: {
     key: "Mailing",
     label: "Mailing",
-    bg: "rgba(34, 197, 94, 0.2)",
-    fg: "#BBF7D0",
+    bg: "#DCFCE7",
+    fg: "#14532D",
     accent: "#22C55E",
   },
   Web: {
     key: "Web",
     label: "Web",
-    bg: "rgba(59, 130, 246, 0.22)",
-    fg: "#BFDBFE",
+    bg: "#DBEAFE",
+    fg: "#1E3A8A",
     accent: "#3B82F6",
   },
   Otro: {
     key: "Otro",
     label: "Otro",
-    bg: "rgba(154, 150, 142, 0.28)",
-    fg: "#E8E6E1",
+    bg: "#F2EFE9",
+    fg: "#44403C",
     accent: "#9A968E",
   },
 };
@@ -67,16 +67,16 @@ const CONTENT_TYPE_META: Record<ContentType, TaskTypeVisual> = {
 const PUBLICATION_META: TaskTypeVisual = {
   key: "publication",
   label: "Publicación",
-  bg: "rgba(250, 204, 21, 0.22)",
-  fg: "#FEF08A",
+  bg: "#FEF3C7",
+  fg: "#78350F",
   accent: "#EAB308",
 };
 
 const UNKNOWN_META: TaskTypeVisual = {
   key: "unknown",
   label: "Sin tipo",
-  bg: "rgba(107, 114, 128, 0.25)",
-  fg: "#E5E7EB",
+  bg: "#F2EFE9",
+  fg: "#5C5A55",
   accent: "#6B7280",
 };
 
