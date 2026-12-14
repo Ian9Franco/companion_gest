@@ -49,6 +49,7 @@ export function NewItemModal() {
 
   useEffect(() => {
     if (!isNewModalOpen) return;
+    setAssigneeIds([]);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const timer = window.setTimeout(() => {
@@ -265,9 +266,33 @@ export function NewItemModal() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#5C5A55] mb-1">
-                    Asignar a
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-semibold text-[#5C5A55]">
+                      Asignar a
+                    </label>
+                    {currentUser && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAssigneeIds((current) =>
+                            current.includes(currentUser.id)
+                              ? current.filter((id) => id !== currentUser.id)
+                              : [...current, currentUser.id]
+                          )
+                        }
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold border cursor-pointer transition-colors ${
+                          assigneeIds.includes(currentUser.id)
+                            ? "bg-[#141413] text-white border-[#141413]"
+                            : "bg-white text-[#5C5A55] border-[#E6E2D8] hover:border-[#141413]"
+                        }`}
+                      >
+                        Asignarme
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-[#9A968E] mb-1.5">
+                    Si no elegís a nadie, la tarea queda sin responsable y podés usar Tomar después.
+                  </p>
                   <div className="flex flex-wrap gap-1.5">
                     {members.map((member) => {
                       const checked = assigneeIds.includes(member.id);

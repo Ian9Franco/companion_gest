@@ -19,7 +19,9 @@ Un clic te agrega como responsable usando la misma lógica que asignar integrant
 
 Al crear una tarea (modal nuevo ítem, borradores del planificador, notas internas, “Hoy”, etc.) el **creador** queda en `created_by` como metadato, pero **no** se agrega automáticamente a `assignee_ids`. La pieza queda libre para que alguien la tome o se asigne explícitamente en el formulario de creación.
 
-En el modal **Nuevo ítem**, los checkboxes de *Asignar a* parten desmarcados; solo se asignan las personas que elijas ahí.
+En el modal **Nuevo ítem**, los checkboxes de *Asignar a* parten desmarcados al abrir; solo se asignan las personas que elijas (o **Asignarme**). Si solo te asignás a vos, la tarea **no** queda libre para Tomar.
+
+Más detalle: [ASIGNACION-TAREAS.md](./ASIGNACION-TAREAS.md).
 
 ## Permisos
 
