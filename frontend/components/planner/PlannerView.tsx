@@ -13,6 +13,7 @@ import {
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { RevealStack } from "@/components/motion/RevealStack";
 import { usePersistView } from "@/lib/viewCache";
 import { ClientAgendaPlanner } from "./ClientAgendaPlanner";
 import { WeekGrid } from "./WeekGrid";
@@ -270,7 +271,7 @@ export function PlannerView() {
     : CLIENT_PALETTES.rose;
 
   return (
-    <div className="space-y-4">
+    <RevealStack className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
@@ -512,10 +513,10 @@ export function PlannerView() {
         ) : (
           <motion.div
             key={`${mode}-${isAllClients ? "all" : selectedClient?.id}-${month}-${year}`}
-            initial={{ opacity: 0, y: 6 }}
+            initial={{ opacity: 0, y: 28 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18 }}
+            exit={{ opacity: 0, y: -16 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           >
             {mode === "agenda" && (
               <ClientAgendaPlanner
@@ -589,6 +590,6 @@ export function PlannerView() {
         year={year}
         allMonthTasks={allMonthTasks}
       />
-    </div>
+    </RevealStack>
   );
 }

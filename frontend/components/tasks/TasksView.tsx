@@ -1,166 +1,15 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
-import { Check, Eye, UserCheck } from "lucide-react";
+import { motion } from "framer-motion";
+import { Eye, UserCheck } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
-import {
-  CLIENT_PALETTES,
-  TASK_STATUS_META,
-  TaskStatus,
-} from "@/lib/types";
-import {
-  BENTO_CONTAINER_VARIANTS,
-  BENTO_ITEM_VARIANTS,
-  EXPAND_PANEL_VARIANTS,
-  MOTION_SPRINGS,
-} from "@/lib/motion/presets";
-import { AvatarStack } from "@/components/ui/AvatarStack";
-import { ProgressRing } from "@/components/ui/ProgressRing";
-import { getSupabaseClient } from "@/lib/supabase/client";
-import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
-
-interface TaskComment {
-  id: string;
-  taskId: string;
-  authorId: string;
-  body: string;
-  createdAt: string;
-}
-
-function TaskThread({
-  taskId,
-  highlightComment,
-}: {
-  taskId: string;
-  highlightComment?: string;
-}) {
-  const { members, addTaskComment, markNotificationsMatching } = useAppStore();
-  const [comments, setComments] = useState<TaskComment[]>([]);
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    const supabase = getSupabaseClient();
-    if (!supabase) return;
-    let cancelled = false;
-    const load = async () => {
-      const { data } = await supabase
-        .from("task_comments")
-        .select("id, task_id, author_id, body, created_at")
-        .eq("task_id", taskId)
-        .order("created_at", { ascending: true });
-      if (cancelled) return;
-      setComments(
-        (data ?? []).map((row) => ({
-          id: String(row.id),
-          taskId: String(row.task_id),
-          authorId: String(row.author_id),
-          body: String(row.body),
-          createdAt: String(row.created_at),
-        }))
-      );
-    };
-    let stop = () => {};
-    void (async () => {
-      await load();
-      await ensureRealtimeAuth(supabase);
-      if (cancelled) return;
-      const topic = `task-comments:${taskId}`;
-      for (const existing of supabase.getChannels()) {
-        if (existing.topic === `realtime:${topic}`) supabase.removeChannel(existing);
-      }
-      const channel = supabase
-        .channel(topic)
-        .on(
-          "postgres_changes",
-          { event: "INSERT", schema: "public", table: "task_comments", filter: `task_id=eq.${taskId}` },
-          () => void load()
-        )
-        .subscribe();
-      stop = () => {
-        void supabase.removeChannel(channel);
-      };
-    })();
-    return () => {
-      cancelled = true;
-      stop();
-    };
-  }, [taskId]);
-
-  useEffect(() => {
-    if (!highlightComment) return;
-    markNotificationsMatching(`comment=${highlightComment}`);
-    const timer = window.setTimeout(() => {
-      document.getElementById(`comment-${highlightComment}`)?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-    }, 80);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [highlightComment, comments.length]);
-
-  return (
-    <div className="space-y-2 pt-1">
-      {comments.map((comment) => (
-        <div
-          key={comment.id}
-          id={`comment-${comment.id}`}
-          className={`rounded-xl bg-[#FAF8F3] px-2.5 py-2 ${
-            comment.id === highlightComment ? "task-flash" : ""
-          }`}
-        >
-          <p className="text-[11px] font-bold text-[#141413]">
-            {members.find((member) => member.id === comment.authorId)?.name ?? "Equipo"}
-          </p>
-          <p className="text-xs text-[#5C5A55] whitespace-pre-wrap">{comment.body}</p>
-        </div>
-      ))}
-      <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setError("");
-          void addTaskComment(taskId, draft).then((reason) => {
-            if (reason) {
-              setError(reason);
-              console.error("[tareas] comentario:", reason);
-              return;
-            }
-            setDraft("");
-          });
-        }}
-      >
-        <input
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder="Comentar la tarea"
-          className="min-h-11 flex-1 rounded-xl border border-[#E6E2D8] px-3 text-base"
-        />
-        <button
-          type="submit"
-          className="min-h-11 rounded-xl bg-[#141413] text-white px-3 text-xs font-bold cursor-pointer"
-        >
-          Enviar
-        </button>
-      </form>
-      {error && <p className="text-[11px] font-semibold text-[#7C2D12]">{error}</p>}
-    </div>
-  );
-}
-
-const STATUS_COLUMNS: TaskStatus[] = [
-  "borrador",
-  "a_planificar",
-  "planificada",
-  "en_progreso",
-  "en_revision",
-  "completada",
-  "descartada",
-];
+import { TaskItem, TaskStatus } from "@/lib/types";
+import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { RevealStack } from "@/components/motion/RevealStack";
+import { STATUS_COLUMNS, TaskColumn } from "@/components/tasks/TaskColumn";
 
 export function TasksView() {
   const {
@@ -218,10 +67,9 @@ export function TasksView() {
     markNotificationsMatching(`task=${requestedTask}`);
     const timer = window.setTimeout(() => {
       const element = document.getElementById(`task-${requestedTask}`);
-      element?.scrollIntoView({ behavior: "smooth", block: "center" });
       element?.classList.add("task-flash");
       window.setTimeout(() => element?.classList.remove("task-flash"), 1800);
-    }, 60);
+    }, 220);
     return () => window.clearTimeout(timer);
     // markNotificationsMatching is recreated every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -231,12 +79,6 @@ export function TasksView() {
     () => new Set(clients.filter((client) => client.archivedAt).map((client) => client.id)),
     [clients]
   );
-
-  const isTaskUnread = (taskId: string) => {
-    if (!currentUser) return false;
-    const readers = taskReads[taskId] ?? [];
-    return !readers.includes(currentUser.id);
-  };
 
   const filtered = useMemo(() => {
     const base = tasks.filter((t) => {
@@ -259,269 +101,183 @@ export function TasksView() {
     });
   }, [tasks, activeClientFilter, onlyMyTasks, currentUser, searchQuery, archivedClientIds, unreadFirst, taskReads]);
 
+  const { columns, finalized } = useMemo(() => {
+    const grouped = Object.fromEntries(
+      STATUS_COLUMNS.map((status) => [status, [] as TaskItem[]])
+    ) as Record<TaskStatus, TaskItem[]>;
+    const done: TaskItem[] = [];
+    for (const task of filtered) {
+      if (task.status === "finalizada") done.push(task);
+      else if (grouped[task.status]) grouped[task.status].push(task);
+    }
+    return { columns: grouped, finalized: done };
+  }, [filtered]);
+
+  const clientById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients]);
+  const memberById = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
+
+  const onToggleOpen = useCallback(
+    (taskId: string) => {
+      setOpenTaskId((current) => {
+        const opening = current !== taskId;
+        if (opening) markTaskRead(taskId);
+        return opening ? taskId : "";
+      });
+    },
+    [markTaskRead]
+  );
+  const onStatus = useCallback(
+    (taskId: string, status: TaskStatus) => updateTaskStatus(taskId, status),
+    [updateTaskStatus]
+  );
+  const onToggleSubtask = useCallback(
+    (taskId: string, subtaskId: string) => toggleSubtask(taskId, subtaskId),
+    [toggleSubtask]
+  );
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
+    <RevealStack
+      className="flex h-full min-h-0 w-full min-w-0 flex-col gap-3 sm:gap-4"
+      itemClassName={(index) =>
+        index === 1 ? "flex min-h-0 min-w-0 flex-1 flex-col" : "shrink-0"
+      }
+    >
+      <div className="flex flex-col gap-3 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:items-center min-[900px]:justify-between">
+        <h1 className="font-editorial text-xl sm:text-2xl md:text-3xl font-bold text-[#141413]">
           Tareas & Publicaciones
         </h1>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 min-[900px]:w-auto">
           <motion.button
             type="button"
             whileHover={{ y: -1 }}
             whileTap={{ scale: 0.96 }}
             transition={MOTION_SPRINGS.snappy}
-            onClick={() => setUnreadFirst((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
-              unreadFirst
-                ? "bg-[#EC4899] text-white border-[#EC4899]"
-                : "bg-white text-[#141413] border-[#E6E2D8]"
+            onClick={() => setUnreadFirst((value) => !value)}
+            className={`relative inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold cursor-pointer ${
+              unreadFirst ? "text-white" : "text-[#141413]"
             }`}
           >
-            <Eye className="w-3.5 h-3.5" />
-            <span>No leídos primero</span>
+            {unreadFirst && (
+              <motion.span
+                layoutId="tasks-unread-pill"
+                transition={MOTION_SPRINGS.snappy}
+                className="absolute inset-0 rounded-lg bg-[#EC4899]"
+              />
+            )}
+            {!unreadFirst && (
+              <span className="absolute inset-0 rounded-lg border border-[#E6E2D8] bg-white" />
+            )}
+            <Eye className="relative z-10 w-3.5 h-3.5" />
+            <span className="relative z-10 sm:hidden">No leídos</span>
+            <span className="relative z-10 hidden sm:inline">No leídos primero</span>
           </motion.button>
-          <motion.button
-            type="button"
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.96 }}
-            transition={MOTION_SPRINGS.snappy}
-            onClick={() => setOnlyMyTasks(!onlyMyTasks)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
-              onlyMyTasks
-                ? "bg-[#141413] text-white border-[#141413]"
-                : "bg-white text-[#141413] border-[#E6E2D8]"
-            }`}
-          >
-            <UserCheck className="w-3.5 h-3.5" />
-            <span>{onlyMyTasks ? "Viendo: Mis tareas" : "Viendo: Todo el equipo"}</span>
-          </motion.button>
+
+          <div className="inline-flex min-h-10 items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
+            <button
+              type="button"
+              onClick={() => setOnlyMyTasks(false)}
+              className={`relative rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                !onlyMyTasks ? "text-white" : "text-[#5C5A55] hover:text-[#141413]"
+              }`}
+            >
+              {!onlyMyTasks && (
+                <motion.span
+                  layoutId="tasks-scope-pill"
+                  transition={MOTION_SPRINGS.snappy}
+                  className="absolute inset-0 rounded-lg bg-[#141413]"
+                />
+              )}
+              <span className="relative z-10 sm:hidden">Equipo</span>
+              <span className="relative z-10 hidden sm:inline">Todo el equipo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setOnlyMyTasks(true)}
+              className={`relative inline-flex items-center gap-1 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                onlyMyTasks ? "text-white" : "text-[#5C5A55] hover:text-[#141413]"
+              }`}
+            >
+              {onlyMyTasks && (
+                <motion.span
+                  layoutId="tasks-scope-pill"
+                  transition={MOTION_SPRINGS.snappy}
+                  className="absolute inset-0 rounded-lg bg-[#141413]"
+                />
+              )}
+              <UserCheck className="relative z-10 w-3 h-3" />
+              <span className="relative z-10">Mis tareas</span>
+            </button>
+          </div>
         </div>
       </div>
 
       <motion.div
-        variants={BENTO_CONTAINER_VARIANTS}
+        variants={{
+          hidden: {},
+          visible: { transition: { staggerChildren: 0.11, delayChildren: 0.12 } },
+        }}
         initial="hidden"
         animate="visible"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7 gap-3.5 items-start"
+        className="flex h-0 min-h-0 w-full min-w-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-mandatory lg:snap-proximity"
       >
-        {STATUS_COLUMNS.map((statusKey) => {
-          const meta = TASK_STATUS_META[statusKey];
-          const colTasks = filtered.filter((t) => t.status === statusKey && t.status !== "finalizada");
-
-          return (
-            <motion.div
-              key={statusKey}
-              variants={BENTO_ITEM_VARIANTS}
-              className="min-w-0 rounded-[22px] bg-[#F2EFE9]/75 border border-[#E6E2D8] p-3 space-y-3"
-            >
-              <div className="flex items-center justify-between px-1">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full"
-                    style={{ backgroundColor: meta.dot }}
-                  />
-                  <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#141413]">
-                    {meta.label}
-                  </h2>
-                </div>
-                <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#5C5A55] tabular-nums">
-                  {colTasks.length}
-                </span>
-              </div>
-
-              <div className="space-y-2.5">
-                <AnimatePresence mode="popLayout">
-                  {colTasks.map((task) => {
-                    const client = clients.find((c) => c.id === task.clientId);
-                    const palette = client
-                      ? CLIENT_PALETTES[client.palette]
-                      : CLIENT_PALETTES.amber;
-                    const taskMembers = members.filter((m) =>
-                      task.assigneeIds.includes(m.id)
-                    );
-                    const doneSubs = task.subtasks.filter((s) => s.done).length;
-                    const pct =
-                      task.subtasks.length > 0
-                        ? (doneSubs / task.subtasks.length) * 100
-                        : task.status === "completada"
-                        ? 100
-                        : 20;
-
-                    return (
-                      <motion.div
-                        key={task.id}
-                        layout
-                        initial={{ opacity: 0, y: 8, scale: 0.96 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -6, scale: 0.94 }}
-                        whileHover={{ y: -2 }}
-                        transition={MOTION_SPRINGS.gentle}
-                        id={`task-${task.id}`}
-                        className="rounded-[18px] bg-white border border-[#E6E2D8] p-3.5 shadow-xs space-y-2.5"
-                      >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          {isTaskUnread(task.id) && (
-                            <span
-                              title="Sin leer"
-                              className="w-2 h-2 rounded-full bg-[#EC4899] shrink-0"
-                            />
-                          )}
-                          <span
-                            className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-[#141413] truncate"
-                            style={{ backgroundColor: client ? palette.bg : "#F2EFE9" }}
-                          >
-                            {client?.name ?? "Interna"}
-                          </span>
-                        </div>
-                        <ProgressRing
-                          percent={task.progress && task.subtasks.length === 0 ? task.progress : pct}
-                          size={26}
-                          strokeWidth={3}
-                          color={palette.accent}
-                        />
-                      </div>
-
-                      <div>
-                        <span className="text-[10px] font-bold text-[#9A968E] uppercase">
-                          {task.category}
-                        </span>
-                        <h3 className="text-sm font-bold text-[#141413] leading-snug">
-                          {task.title}
-                        </h3>
-                      </div>
-
-                      {task.subtasks.length > 0 && (
-                        <div className="space-y-1">
-                          {task.subtasks.slice(0, 2).map((s) => (
-                            <button
-                              key={s.id}
-                              type="button"
-                              onClick={() => toggleSubtask(task.id, s.id)}
-                              className="w-full flex items-center gap-2 text-left text-[11px] text-[#5C5A55] hover:text-[#141413] cursor-pointer"
-                            >
-                              <motion.span
-                                animate={{ scale: s.done ? [1, 1.2, 1] : 1 }}
-                                transition={MOTION_SPRINGS.tactile}
-                                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                                  s.done
-                                    ? "bg-[#141413] border-[#141413] text-white"
-                                    : "border-[#CFC9BC]"
-                                }`}
-                              >
-                                {s.done && (
-                                  <Check className="w-2.5 h-2.5 stroke-[3]" />
-                                )}
-                              </motion.span>
-                              <span
-                                className={s.done ? "line-through opacity-60" : ""}
-                              >
-                                {s.title}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="pt-2 border-t border-[#E6E2D8] flex items-center justify-between gap-2">
-                        <AvatarStack members={taskMembers} max={3} size="xs" />
-                        <select
-                          value={task.status}
-                          onChange={(e) =>
-                            updateTaskStatus(
-                              task.id,
-                              e.target.value as TaskStatus
-                            )
-                          }
-                          className="rounded-full bg-[#FAF8F3] border border-[#E6E2D8] px-2 py-1 text-[10px] font-bold text-[#141413] focus:outline-none cursor-pointer"
-                        >
-                          {[...STATUS_COLUMNS, "finalizada" as TaskStatus].map((st) => (
-                            <option key={st} value={st}>
-                              {TASK_STATUS_META[st].label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const opening = openTaskId !== task.id;
-                          setOpenTaskId(opening ? task.id : "");
-                          if (opening) markTaskRead(task.id);
-                        }}
-                        className="min-h-10 text-left text-[11px] font-bold text-[#5C5A55] cursor-pointer flex items-center justify-between w-full"
-                      >
-                        <span>{openTaskId === task.id ? "Ocultar detalles" : "Comentar / Ver"}</span>
-                        {(taskReads[task.id]?.length ?? 0) > 0 && (
-                          <span className="inline-flex items-center gap-1 text-[10px] text-[#9A968E] font-semibold">
-                            <Eye className="w-3 h-3" /> {taskReads[task.id].length}
-                          </span>
-                        )}
-                      </button>
-                      <AnimatePresence>
-                        {openTaskId === task.id && (
-                          <motion.div
-                            key={`thread-${task.id}`}
-                            variants={EXPAND_PANEL_VARIANTS}
-                            initial="hidden"
-                            animate="visible"
-                            exit="exit"
-                            className="space-y-2"
-                          >
-                            {(taskReads[task.id]?.length ?? 0) > 0 && (
-                              <p className="text-[10px] text-[#9A968E]">
-                                Visto por:{" "}
-                                {taskReads[task.id]
-                                  .map((uid) => members.find((m) => m.id === uid)?.name)
-                                  .filter(Boolean)
-                                  .join(", ")}
-                              </p>
-                            )}
-                            <TaskThread
-                              taskId={task.id}
-                              highlightComment={requestedTask === task.id ? requestedComment : ""}
-                            />
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </motion.div>
-                  );
-                })}
-                </AnimatePresence>
-              </div>
-            </motion.div>
-          );
-        })}
+        {STATUS_COLUMNS.map((statusKey) => (
+          <TaskColumn
+            key={statusKey}
+            statusKey={statusKey}
+            tasks={columns[statusKey]}
+            clientById={clientById}
+            memberById={memberById}
+            currentUserId={currentUser?.id ?? null}
+            taskReads={taskReads}
+            openTaskId={openTaskId}
+            highlightTaskId={requestedTask}
+            highlightComment={requestedComment}
+            onToggleOpen={onToggleOpen}
+            onStatus={onStatus}
+            onToggleSubtask={onToggleSubtask}
+          />
+        ))}
       </motion.div>
 
-      {filtered.some((task) => task.status === "finalizada") && (
-        <section className="rounded-[24px] bg-white border border-[#E6E2D8] p-4 space-y-3">
-          <h2 className="text-sm font-bold text-[#141413]">Archivadas / Finalizadas</h2>
-          <div className="space-y-2">
-            {filtered
-              .filter((task) => task.status === "finalizada")
-              .map((task) => (
-                <div id={`task-${task.id}`} key={task.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#FAF8F3] px-3 py-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#141413] truncate">{task.title}</p>
-                    <p className="text-[11px] text-[#5C5A55]">
-                      {clients.find((client) => client.id === task.clientId)?.name ?? "Sin cliente"}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => updateTaskStatus(task.id, "en_progreso")}
-                    className="rounded-full bg-[#141413] text-white px-3 py-1.5 text-[11px] font-bold cursor-pointer"
-                  >
-                    Restaurar
-                  </button>
+      {finalized.length > 0 && (
+        <motion.section
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ ...MOTION_SPRINGS.gentle, delay: 0.12 }}
+          className="flex max-h-40 shrink-0 flex-col overflow-hidden rounded-[24px] border border-[#E6E2D8] bg-white"
+        >
+          <h2 className="shrink-0 px-4 pt-3 pb-2 text-sm font-bold text-[#141413]">
+            Archivadas / Finalizadas
+          </h2>
+          <div className="min-h-0 space-y-2 overflow-y-auto overscroll-y-contain px-4 pb-3">
+            {finalized.map((task, index) => (
+              <motion.div
+                id={`task-${task.id}`}
+                key={task.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, delay: Math.min(index, 6) * 0.03 }}
+                className="flex items-center justify-between gap-3 rounded-2xl bg-[#FAF8F3] px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#141413] truncate">{task.title}</p>
+                  <p className="text-[11px] text-[#5C5A55]">
+                    {clientById.get(task.clientId)?.name ?? "Sin cliente"}
+                  </p>
                 </div>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => updateTaskStatus(task.id, "en_progreso")}
+                  className="rounded-full bg-[#141413] text-white px-3 py-1.5 text-[11px] font-bold cursor-pointer"
+                >
+                  Restaurar
+                </button>
+              </motion.div>
+            ))}
           </div>
-        </section>
+        </motion.section>
       )}
-    </div>
+    </RevealStack>
   );
 }

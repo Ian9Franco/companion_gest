@@ -1,7 +1,9 @@
 "use client";
 
 import React from "react";
+import { motion } from "framer-motion";
 import { PUBLISH_PLATFORMS, PublishPlatform, TaskItem } from "@/lib/types";
+import { MOTION_EASING } from "@/lib/motion/presets";
 
 interface DashboardAnalyticsProps {
   monthTasks: TaskItem[];
@@ -82,7 +84,7 @@ export function DashboardAnalytics({
         </div>
 
         <div className="space-y-2">
-          {platformCounts.map((p) => {
+          {platformCounts.map((p, index) => {
             const pct = Math.round((p.count / maxPlatform) * 100);
             const pubPct = p.count > 0 ? Math.round((p.published / p.count) * 100) : 0;
             return (
@@ -94,15 +96,27 @@ export function DashboardAnalytics({
                   {p.id}
                 </span>
                 <div className="flex-1 h-2.5 rounded-full bg-[#F2EFE9] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#C3D7F7] relative overflow-hidden transition-all"
-                    style={{ width: `${p.count > 0 ? Math.max(8, pct) : 0}%` }}
+                  <motion.div
+                    className="h-full rounded-full bg-[#C3D7F7] relative overflow-hidden"
+                    initial={{ width: 0 }}
+                    animate={{ width: `${p.count > 0 ? Math.max(8, pct) : 0}%` }}
+                    transition={{
+                      duration: 0.55,
+                      delay: index * 0.04,
+                      ease: MOTION_EASING.editorial,
+                    }}
                   >
-                    <div
-                      className="h-full bg-[#141413] rounded-full transition-all"
-                      style={{ width: `${pubPct}%` }}
+                    <motion.div
+                      className="h-full bg-[#141413] rounded-full"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${pubPct}%` }}
+                      transition={{
+                        duration: 0.45,
+                        delay: 0.12 + index * 0.04,
+                        ease: MOTION_EASING.editorial,
+                      }}
                     />
-                  </div>
+                  </motion.div>
                 </div>
                 <span className="w-10 text-right font-mono text-[11px] font-bold tabular-nums text-[#5C5A55]">
                   {p.count}
@@ -127,27 +141,42 @@ export function DashboardAnalytics({
         {/* Barra apilada proporcional */}
         <div className="h-4 w-full rounded-full bg-[#F2EFE9] overflow-hidden flex">
           {prodSum > 0 &&
-            slices.map((s) =>
+            slices.map((s, index) =>
               s.value > 0 ? (
-                <div
+                <motion.div
                   key={s.label}
                   title={`${s.label}: ${s.value}`}
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{
+                    duration: 0.5,
+                    delay: index * 0.08,
+                    ease: MOTION_EASING.editorial,
+                  }}
                   style={{
                     width: `${(s.value / prodSum) * 100}%`,
                     backgroundColor: s.color,
+                    transformOrigin: "left center",
                   }}
-                  className="h-full transition-all"
+                  className="h-full"
                 />
               ) : null
             )}
         </div>
 
         <div className="grid grid-cols-3 gap-2">
-          {slices.map((s) => {
+          {slices.map((s, index) => {
             const pct = prodSum > 0 ? Math.round((s.value / prodSum) * 100) : 0;
             return (
-              <div
+              <motion.div
                 key={s.label}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.28,
+                  delay: 0.12 + index * 0.06,
+                  ease: MOTION_EASING.editorial,
+                }}
                 className="rounded-xl border border-[#E6E2D8] p-2.5 text-center space-y-0.5"
                 style={{ backgroundColor: s.bg }}
               >
@@ -160,7 +189,7 @@ export function DashboardAnalytics({
                 <p className="text-[10px] font-bold tabular-nums text-[#5C5A55]">
                   {pct}%
                 </p>
-              </div>
+              </motion.div>
             );
           })}
         </div>

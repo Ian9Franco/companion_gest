@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { motion } from "framer-motion";
 import { Plus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { TASK_STATUS_META, TaskItem } from "@/lib/types";
@@ -108,8 +109,11 @@ export function MonthGrid({
           const isOver = overDay === day;
 
           return (
-            <div
+            <motion.div
               key={day}
+              initial={{ opacity: 0, y: 16, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.4, delay: Math.min(idx, 27) * 0.018, ease: [0.22, 1, 0.36, 1] }}
               onClick={() => onSelectDay(day)}
               onDragOver={(e) => {
                 e.preventDefault();
@@ -142,9 +146,13 @@ export function MonthGrid({
                     {day}
                   </span>
                   {isToday && (
-                    <span className="hidden sm:inline text-[9px] font-extrabold uppercase tracking-wider text-[#EC4899]">
+                    <motion.span
+                      animate={{ scale: [1, 1.12, 1] }}
+                      transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+                      className="hidden sm:inline text-[9px] font-extrabold uppercase tracking-wider text-[#EC4899]"
+                    >
                       Hoy
-                    </span>
+                    </motion.span>
                   )}
                 </div>
                 <button
@@ -193,7 +201,7 @@ export function MonthGrid({
                   </p>
                 )}
               </div>
-            </div>
+            </motion.div>
           );
         })}
       </div>

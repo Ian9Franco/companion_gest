@@ -216,9 +216,12 @@ export function WeekGrid({
 
       <div className="min-w-[780px] relative">
         <div className="grid grid-cols-7 gap-2.5 pb-3 border-b border-[#E6E2D8]">
-          {columns.map((col) => (
-            <div
+          {columns.map((col, idx) => (
+            <motion.div
               key={`${col.year}-${col.month}-${col.day}`}
+              initial={{ opacity: 0, y: 22 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
               className={`rounded-xl py-2 px-2 flex items-center justify-between transition-colors ${
                 col.isToday
                   ? "bg-[#EC4899] text-white shadow-xs"
@@ -229,9 +232,13 @@ export function WeekGrid({
                 <div className="text-[10px] font-bold tracking-wider uppercase opacity-85 flex items-center gap-1">
                   <span>{col.label}</span>
                   {col.isToday && (
-                    <span className="rounded bg-white/25 px-1 text-[8.5px] font-extrabold">
+                    <motion.span
+                      animate={{ scale: [1, 1.14, 1] }}
+                      transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+                      className="rounded bg-white/25 px-1 text-[8.5px] font-extrabold"
+                    >
                       HOY
-                    </span>
+                    </motion.span>
                   )}
                 </div>
                 <div className="text-xs font-extrabold tabular-nums mt-0.5">
@@ -250,7 +257,7 @@ export function WeekGrid({
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
-            </div>
+            </motion.div>
           ))}
         </div>
 
@@ -278,8 +285,11 @@ export function WeekGrid({
             const isOver = overCol === idx;
 
             return (
-              <div
+              <motion.div
                 key={`${col.year}-${col.month}-${col.day}`}
+                initial={{ opacity: 0, y: 28 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.12 + idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
                 onDragOver={(e) => {
                   e.preventDefault();
                   setOverCol(idx);
@@ -412,7 +422,7 @@ export function WeekGrid({
                     </motion.div>
                   );
                 })}
-              </div>
+              </motion.div>
             );
           })}
         </div>

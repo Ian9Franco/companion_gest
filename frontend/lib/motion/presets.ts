@@ -53,6 +53,17 @@ export const BENTO_ITEM_VARIANTS = {
   },
 };
 
+/** Página: las secciones directas entran una detrás de otra. */
+export const PAGE_STACK_VARIANTS = {
+  hidden: {},
+  visible: {
+    transition: {
+      staggerChildren: 0.07,
+      delayChildren: 0.02,
+    },
+  },
+};
+
 /** Entrada escalonada rápida para listas y columnas (ideal para 10–50+ ítems) */
 export const LIST_CONTAINER_VARIANTS = {
   hidden: { opacity: 0 },

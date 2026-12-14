@@ -64,6 +64,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     deleteClient,
     previewClientDelete,
     selectedFlavorId,
+    activeFlavor,
   } = useAppStore();
   const fieldSnapshotRef = useRef<Record<string, string>>({});
   const client = clients.find((c) => c.id === clientId);
@@ -147,7 +148,9 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
   // Inversión mensual + Campañas activas + Historial numérico de cambios
   const [budgetDraft, setBudgetDraft] = useState<string | null>(null);
+  const [serviceFeeDraft, setServiceFeeDraft] = useState<string | null>(null);
   const currentBudgetValue = budgetDraft ?? client?.dossier.marketingBudget ?? "";
+  const currentServiceFee = serviceFeeDraft ?? client?.dossier.serviceFee ?? "";
   const [campName, setCampName] = useState("");
   const [campChannel, setCampChannel] =
     useState<ClientCampaign["channel"]>("Meta Ads");
@@ -321,6 +324,35 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     });
     setWebVersion("");
     setWebSummary("");
+  };
+
+  const handleSaveServiceFee = () => {
+    const next = currentServiceFee.trim();
+    const prev = (dossier.serviceFee ?? "").trim();
+    if (next === prev) return;
+    setServiceFeeDraft(null);
+    const nowStr = new Date().toLocaleString("es-AR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    updateClientDossier(client.id, {
+      ...dossier,
+      serviceFee: next,
+      budgetChangelog: [
+        {
+          id: makeId("bc"),
+          target: `Servicio ${activeFlavor.agencyName}`,
+          previousValue: prev || "Sin definir",
+          newValue: next || "Sin definir",
+          changedBy: currentUser?.name ?? "Ian",
+          changedAt: nowStr,
+        },
+        ...(dossier.budgetChangelog ?? []),
+      ],
+    });
   };
 
   const handleSaveMonthlyBudget = () => {
@@ -977,28 +1009,57 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
               className="w-full rounded-2xl bg-white/85 border border-black/10 p-3 text-sm text-[#141413]"
             />
           </div>
-          <div className="pastel-surface rounded-[24px] bg-[#C3D7F7]/65 border border-[#9FBCEB] p-5 space-y-2.5">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#102A54]">
-              Inversión Mensual de Marketing
-            </h2>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={currentBudgetValue}
-                onChange={(e) => setBudgetDraft(e.target.value)}
-                placeholder="Ej. $450.000 ARS / mes"
-                className="keep-light flex-1 rounded-xl bg-white/90 border border-black/10 px-3 py-2 text-sm font-bold text-[#141413]"
-              />
-              <button
-                type="button"
-                onClick={handleSaveMonthlyBudget}
-                className="rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-bold cursor-pointer"
-              >
-                Actualizar
-              </button>
+          <div className="pastel-surface rounded-[24px] bg-[#C3D7F7]/65 border border-[#9FBCEB] p-5 space-y-4">
+            <div className="space-y-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#102A54]">
+                Inversión total del cliente
+              </h2>
+              <p className="text-[11px] text-[#102A54]/80">
+                Lo que el cliente destina a pauta y producción. No es lo que cobra la agencia.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={currentBudgetValue}
+                  onChange={(e) => setBudgetDraft(e.target.value)}
+                  placeholder="Ej. $450.000 ARS / mes"
+                  className="keep-light flex-1 rounded-xl bg-white/90 border border-black/10 px-3 py-2 text-sm font-bold text-[#141413]"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveMonthlyBudget}
+                  className="rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  Actualizar
+                </button>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#102A54]">
+                Valor del servicio · {activeFlavor.agencyName}
+              </h2>
+              <p className="text-[11px] text-[#102A54]/80">
+                Lo que cobra la agencia a este cliente. Cada cuenta puede tener un fee distinto.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={currentServiceFee}
+                  onChange={(e) => setServiceFeeDraft(e.target.value)}
+                  placeholder="Ej. $180.000 ARS / mes"
+                  className="keep-light flex-1 rounded-xl bg-white/90 border border-black/10 px-3 py-2 text-sm font-bold text-[#141413]"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveServiceFee}
+                  className="rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  Actualizar
+                </button>
+              </div>
             </div>
             <p className="text-[11px] text-[#102A54]/80">
-              Cada cambio queda registrado en el historial numérico de la solapa Ads & Campañas.
+              Cada cambio queda en el historial de la solapa Ads & Campañas y sale en el informe PDF.
             </p>
           </div>
         </div>
@@ -1013,7 +1074,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                 Campañas Activas y Presupuesto Mensual
               </h2>
               <span className="text-xs font-bold text-[#141413]">
-                Inversión total: {dossier.marketingBudget || "Sin definir"}
+                Inversión: {dossier.marketingBudget || "Sin definir"} · Servicio: {dossier.serviceFee || "Sin definir"}
               </span>
             </div>
 

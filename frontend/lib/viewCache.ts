@@ -112,18 +112,24 @@ export function usePersistView<K extends keyof LastViews>(
   scope = ""
 ) {
   const restoreRef = useRef(restore);
-  restoreRef.current = restore;
   const snapshotRef = useRef(snapshot);
-  snapshotRef.current = snapshot;
   const skipWrite = useRef(true);
   const [restored, setRestored] = useState(false);
   const serialized = JSON.stringify(snapshot ?? null);
 
   useEffect(() => {
+    restoreRef.current = restore;
+    snapshotRef.current = snapshot;
+  });
+
+  useEffect(() => {
     if (!flavorId) return;
     skipWrite.current = true;
-    restoreRef.current(readLastViews(flavorId));
-    setRestored(true);
+    const timer = window.setTimeout(() => {
+      restoreRef.current(readLastViews(flavorId));
+      setRestored(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [flavorId, scope]);
 
   useEffect(() => {

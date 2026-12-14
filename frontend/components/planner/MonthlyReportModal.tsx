@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Printer, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
@@ -109,9 +110,15 @@ export function MonthlyReportModal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
+    const onBeforePrint = () => document.body.classList.add("printing-report");
+    const onAfterPrint = () => document.body.classList.remove("printing-report");
     window.addEventListener("keydown", onKey);
+    window.addEventListener("beforeprint", onBeforePrint);
+    window.addEventListener("afterprint", onAfterPrint);
     return () => {
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("beforeprint", onBeforePrint);
+      window.removeEventListener("afterprint", onAfterPrint);
       document.body.classList.remove("printing-report");
     };
   }, [open, onClose]);
@@ -167,8 +174,13 @@ export function MonthlyReportModal({
 
   const handlePrintPdf = () => {
     const prevTitle = document.title;
-    const safeName = reportSubject.replace(/[^\wÀ-ÿ-]+/g, "_");
-    document.title = `Informe_${safeName}_${monthLabel}_${year}`;
+    const slug = (value: string) =>
+      value
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^\w]+/g, "_")
+        .replace(/^_|_$/g, "");
+    document.title = `${slug(activeFlavor.agencyName)}_${slug(reportSubject)}_${slug(monthLabel)}_${year}`;
     document.body.classList.add("printing-report");
 
     const cleanup = () => {
@@ -177,27 +189,40 @@ export function MonthlyReportModal({
       window.removeEventListener("afterprint", cleanup);
     };
     window.addEventListener("afterprint", cleanup);
-    window.setTimeout(() => window.print(), 50);
+    // Esperar a que las fuentes estén listas y el portal haya aplicado la clase antes de abrir el diálogo de impresión
+    const runPrint = () => {
+      window.requestAnimationFrame(() => {
+        window.setTimeout(() => window.print(), 60);
+      });
+    };
+    if (document.fonts?.ready) {
+      void document.fonts.ready.then(runPrint);
+    } else {
+      runPrint();
+    }
   };
 
-  return (
-    <AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[90] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5 print:p-0 print:bg-white print:static"
-        onClick={onClose}
-      >
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div id="monthly-pdf-portal">
+      <AnimatePresence>
         <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96 }}
-          transition={MOTION_SPRINGS.gentle}
-          onClick={(e) => e.stopPropagation()}
-          className="keep-light w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-[24px] bg-white text-[#141413] border border-[#E6E2D8] shadow-[var(--shadow-float)] print:shadow-none print:border-0 print:max-h-none print:overflow-visible"
-          style={{ fontFamily: "var(--font-ui), 'DM Sans', system-ui, sans-serif" }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="pdf-modal-backdrop fixed inset-0 z-[90] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
+          onClick={onClose}
         >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={MOTION_SPRINGS.gentle}
+            onClick={(e) => e.stopPropagation()}
+            className="pdf-modal-shell keep-light w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-[24px] bg-white text-[#141413] border border-[#E6E2D8] shadow-[var(--shadow-float)]"
+            style={{ fontFamily: "var(--font-ui), 'DM Sans', system-ui, sans-serif" }}
+          >
           {/* Barra superior de control (oculta al imprimir PDF) */}
           <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-white/95 backdrop-blur-xs px-5 py-3.5 border-b border-[#E6E2D8] print:hidden">
             <div className="flex flex-wrap items-center gap-2">
@@ -241,10 +266,10 @@ export function MonthlyReportModal({
           </div>
 
           {/* Documento imprimible con identidad y tipografía de Companion + Flavor */}
-          <div id="monthly-pdf-report" className="p-6 sm:p-8 space-y-6 bg-white text-[#141413]">
+          <div id="monthly-pdf-report" className="keep-light p-6 sm:p-8 print:p-0 space-y-6 print:space-y-4 bg-white text-[#141413]">
             {/* Encabezado de marca del flavor elegido */}
             <div
-              className="rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4"
+              className="pdf-keep-together rounded-2xl p-5 sm:p-6 print:p-5 flex flex-wrap items-center justify-between gap-4"
               style={{ backgroundColor: theme.headerBg, color: theme.headerFg }}
             >
               <div className="flex items-center gap-4 min-w-0">
@@ -278,19 +303,19 @@ export function MonthlyReportModal({
                 >
                   {completedCount}/{scopedTasks.length} completadas ({completionPct}%)
                 </span>
-                {activeClient?.dossier.marketingBudget && (
-                  <p
-                    className="text-[11px] font-medium mt-1.5"
-                    style={{ color: theme.headerMuted }}
-                  >
-                    {activeClient.dossier.marketingBudget}
-                  </p>
+                {activeClient && (
+                  <div className="mt-1.5 space-y-0.5 text-[11px] font-semibold" style={{ color: theme.headerFg }}>
+                    <p>Inversión: {activeClient.dossier.marketingBudget || "Sin definir"}</p>
+                    <p>
+                      Servicio {activeFlavor.agencyName}: {activeClient.dossier.serviceFee || "Sin definir"}
+                    </p>
+                  </div>
                 )}
               </div>
             </div>
 
             {/* KPIs de producción */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="pdf-keep-together grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-3">
               {(
                 [
                   { label: "Publicaciones", value: pubCount },
@@ -319,7 +344,7 @@ export function MonthlyReportModal({
             </div>
 
             {/* Distribución por plataforma */}
-            <div>
+            <div className="pdf-keep-together">
               <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
                 Distribución por Plataforma
               </h3>
@@ -348,8 +373,8 @@ export function MonthlyReportModal({
             </div>
 
             {/* Tabla detallada de piezas */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="w-full text-left border-collapse text-xs print:text-[11px]">
                 <thead>
                   <tr
                     className="border-b-2 text-[10px] font-extrabold uppercase tracking-wider text-[#5C5A55]"
@@ -380,23 +405,23 @@ export function MonthlyReportModal({
                       const taskClient = clients.find((c) => c.id === t.clientId);
                       return (
                         <tr key={t.id} className="break-inside-avoid">
-                          <td className="py-2.5 pr-3 font-mono tabular-nums text-[#5C5A55] whitespace-nowrap">
+                          <td className="py-2.5 pr-3 font-mono tabular-nums text-[#5C5A55] whitespace-nowrap align-top">
                             {String(t.planDay).padStart(2, "0")}/
                             {String(t.planMonth + 1).padStart(2, "0")}
                           </td>
                           {!activeClient && (
-                            <td className="py-2.5 pr-3 font-semibold text-[#5C5A55] whitespace-nowrap">
+                            <td className="py-2.5 pr-3 font-semibold text-[#5C5A55] align-top break-words">
                               {taskClient?.name ?? "Interna"}
                             </td>
                           )}
-                          <td className="py-2.5 pr-3 font-bold text-[#141413]">
+                          <td className="py-2.5 pr-3 font-bold text-[#141413] align-top break-words">
                             {t.title}
                           </td>
-                          <td className="py-2.5 pr-3 whitespace-nowrap">{t.contentType}</td>
-                          <td className="py-2.5 pr-3 font-mono text-[11px]">
+                          <td className="py-2.5 pr-3 whitespace-nowrap align-top">{t.contentType}</td>
+                          <td className="py-2.5 pr-3 font-mono text-[11px] align-top break-words">
                             {t.platforms.join(", ") || "—"}
                           </td>
-                          <td className="py-2.5 pr-3 whitespace-nowrap">
+                          <td className="py-2.5 pr-3 whitespace-nowrap align-top">
                             <span
                               className="inline-block rounded-md px-2 py-0.5 text-[10px] font-bold"
                               style={{ backgroundColor: st.bg, color: st.fg }}
@@ -404,7 +429,7 @@ export function MonthlyReportModal({
                               {st.label}
                             </span>
                           </td>
-                          <td className="py-2.5 text-[#5C5A55]">{t.notes || "—"}</td>
+                          <td className="py-2.5 text-[#5C5A55] align-top break-words">{t.notes || "—"}</td>
                         </tr>
                       );
                     })
@@ -415,19 +440,21 @@ export function MonthlyReportModal({
 
             {/* Pie del informe */}
             <div
-              className="pt-4 border-t flex items-center justify-between text-[10px] text-[#9A968E]"
+              className="pdf-keep-together pt-4 border-t flex items-center justify-between text-[10px] text-[#9A968E]"
               style={{ borderColor: theme.border }}
             >
               <span className="font-semibold">
-                {activeFlavor.agencyName} · Generado con {activeFlavor.baseProduct}_gest
+                {activeFlavor.agencyName} · by companion
               </span>
               <span className="font-mono">
                 {monthLabel} {year}
               </span>
             </div>
           </div>
+          </motion.div>
         </motion.div>
-      </motion.div>
-    </AnimatePresence>
+      </AnimatePresence>
+    </div>,
+    document.body
   );
 }

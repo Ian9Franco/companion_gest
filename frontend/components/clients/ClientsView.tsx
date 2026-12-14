@@ -18,6 +18,7 @@ import {
   MOTION_SPRINGS,
 } from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
+import { RevealStack } from "@/components/motion/RevealStack";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 
 /**
@@ -137,7 +138,7 @@ export function ClientsView() {
   };
 
   return (
-    <div className="space-y-5">
+    <RevealStack className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
           {listMode === "archived" ? "Archivados" : "Clientes"} ({filteredClients.length})
@@ -445,9 +446,9 @@ export function ClientsView() {
         variants={LIST_CONTAINER_VARIANTS}
         initial="hidden"
         animate="visible"
-        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 p-3 -m-3"
       >
-        {filteredClients.map((client) => {
+        {filteredClients.map((client, index) => {
           const palette = CLIENT_PALETTES[client.palette];
           const clientTasks = tasks.filter((t) => t.clientId === client.id);
           const done = clientTasks.filter((t) => t.status === "completada").length;
@@ -466,9 +467,11 @@ export function ClientsView() {
             <motion.article
               key={client.id}
               variants={LIST_ITEM_VARIANTS}
-              whileHover={{ y: -4, scale: 1.01 }}
+              whileHover={{
+                boxShadow: "0 14px 28px -18px rgba(20,20,19,0.45)",
+                transition: MOTION_SPRINGS.snappy,
+              }}
               whileTap={{ scale: 0.985 }}
-              transition={MOTION_SPRINGS.snappy}
               className="rounded-[24px] bg-white border border-[#E6E2D8] p-3.5 flex flex-col justify-between shadow-[var(--shadow-card)]"
             >
               <div>
@@ -478,7 +481,19 @@ export function ClientsView() {
                     background: `linear-gradient(135deg, ${palette.bg} 0%, ${palette.motif} 100%)`,
                   }}
                 >
-                  <div className="flex items-center justify-between">
+                  <motion.span
+                    aria-hidden
+                    className="pointer-events-none absolute -right-8 -bottom-10 h-28 w-28 rounded-full"
+                    style={{ backgroundColor: palette.accent }}
+                    animate={{ x: [0, -10, 0], y: [0, -8, 0], scale: [1, 1.08, 1], opacity: [0.16, 0.28, 0.16] }}
+                    transition={{
+                      duration: 8,
+                      delay: index * 0.35,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                    }}
+                  />
+                  <div className="relative z-10 flex items-center justify-between">
                     <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#141413]">
                       {client.nextMilestone}
                     </span>
@@ -491,7 +506,7 @@ export function ClientsView() {
                       showLabel
                     />
                   </div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#141413]/75">
+                  <span className="relative z-10 text-[11px] font-bold uppercase tracking-wider text-[#141413]/75">
                     {client.industryCategory}
                   </span>
                 </div>
@@ -554,6 +569,6 @@ export function ClientsView() {
           );
         })}
       </motion.div>
-    </div>
+    </RevealStack>
   );
 }

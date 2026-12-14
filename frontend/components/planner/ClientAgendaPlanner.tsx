@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import { Copy, GripVertical, Plus, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
@@ -184,7 +185,7 @@ export function ClientAgendaPlanner({
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-sm bg-[#22C55E]" /> Publicado
           </span>
-          <span className="text-[#9A968E] font-medium">
+          <span className="hidden md:inline text-[#9A968E] font-medium">
             · Clic en cada red para rotar estado
           </span>
         </div>
@@ -192,7 +193,7 @@ export function ClientAgendaPlanner({
 
       {/* Lista compacta de días */}
       <div className="rounded-2xl bg-white border border-[#E6E2D8] divide-y divide-[#E6E2D8] overflow-hidden shadow-[var(--shadow-card)]">
-        {days.map((day) => {
+        {days.map((day, index) => {
           const jsDay = new Date(year, month, day).getDay();
           const weekday = WEEKDAY_SHORT[jsDay];
           const allDayTasks = tasks.filter((t) => t.planDay === day);
@@ -214,9 +215,12 @@ export function ClientAgendaPlanner({
           );
 
           return (
-            <div
+            <motion.div
               key={day}
               id={`agenda-day-${day}`}
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.48, delay: Math.min(index, 16) * 0.055, ease: [0.22, 1, 0.36, 1] }}
               onDragOver={(e) => {
                 e.preventDefault();
                 setOverDay(day);
@@ -254,9 +258,13 @@ export function ClientAgendaPlanner({
                     </span>
                   </span>
                   {isToday && (
-                    <span className="keep-light rounded-full bg-[#F6C8E4] text-[#4A1533] px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider">
+                    <motion.span
+                      animate={{ scale: [1, 1.14, 1] }}
+                      transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+                      className="keep-light rounded-full bg-[#F6C8E4] text-[#4A1533] px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider"
+                    >
                       Hoy
-                    </span>
+                    </motion.span>
                   )}
                   {visibleTasks.length === 0 && (
                     <span className="text-[11px] text-[#9A968E]">—</span>
@@ -295,7 +303,7 @@ export function ClientAgendaPlanner({
                           setOverDay(null);
                         }}
                         onClick={() => onSelectTask(task.id)}
-                        className={`rounded-xl px-2.5 py-1.5 flex flex-wrap xl:flex-nowrap items-center gap-2 border ${
+                        className={`rounded-xl px-2.5 py-2 sm:py-1.5 flex flex-wrap items-center gap-2 border max-w-full ${
                           isDraft
                             ? "border-dashed border-[#0EA5E9] bg-[#E0F2FE]/45"
                             : "border-[#E6E2D8] bg-[var(--bg-canvas)]"
@@ -332,10 +340,10 @@ export function ClientAgendaPlanner({
                           onChange={(e) =>
                             updateTaskFields(task.id, { title: e.target.value })
                           }
-                          className="min-w-[150px] flex-1 bg-transparent text-xs font-bold text-[#141413] focus:outline-none focus:bg-white rounded px-1.5 py-0.5"
+                          className="min-w-0 w-full sm:w-auto sm:min-w-[10rem] sm:flex-1 basis-full sm:basis-auto bg-transparent text-xs font-bold text-[#141413] focus:outline-none focus:bg-white rounded px-1.5 py-0.5"
                         />
 
-                        <div className="flex flex-wrap gap-0.5">
+                        <div className="flex max-w-full shrink-0 flex-wrap gap-0.5">
                           {PUBLISH_PLATFORMS.map((pl) => {
                             const st: PlatformPublishStatus | undefined =
                               task.platformStatuses?.[pl.id] ??
@@ -377,7 +385,7 @@ export function ClientAgendaPlanner({
 
                         {activeFlavor.features.productionCounters && (
                           <div
-                            className="inline-flex items-center gap-1"
+                            className="inline-flex max-w-full shrink-0 flex-wrap items-center gap-1"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {(
@@ -417,7 +425,7 @@ export function ClientAgendaPlanner({
                               contentType: e.target.value as ContentType,
                             })
                           }
-                          className="rounded-md bg-white border border-[#E6E2D8] px-1.5 py-0.5 text-[11px] font-bold cursor-pointer focus:outline-none"
+                          className="max-w-full shrink-0 rounded-md bg-white border border-[#E6E2D8] px-1.5 py-0.5 text-[11px] font-bold cursor-pointer focus:outline-none"
                         >
                           {CONTENT_TYPES.map((ct) => (
                             <option key={ct} value={ct}>
@@ -438,7 +446,7 @@ export function ClientAgendaPlanner({
                             backgroundColor: statusMeta.bg,
                             color: statusMeta.fg,
                           }}
-                          className="rounded-md px-1.5 py-0.5 text-[11px] font-bold cursor-pointer focus:outline-none"
+                          className="max-w-full shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold cursor-pointer focus:outline-none"
                         >
                           {(Object.keys(TASK_STATUS_META) as TaskStatus[]).map(
                             (st) => (
@@ -473,7 +481,7 @@ export function ClientAgendaPlanner({
                           onChange={(e) =>
                             updateTaskFields(task.id, { notes: e.target.value })
                           }
-                          className="w-28 rounded-md bg-white border border-[#E6E2D8] px-2 py-0.5 text-[11px] focus:outline-none"
+                          className="min-w-0 w-full sm:w-36 rounded-md bg-white border border-[#E6E2D8] px-2 py-0.5 text-[11px] focus:outline-none"
                         />
 
                         <input
@@ -485,7 +493,7 @@ export function ClientAgendaPlanner({
                               internalNotes: e.target.value,
                             })
                           }
-                          className="w-28 rounded-md bg-white border border-[#E6E2D8] px-2 py-0.5 text-[11px] focus:outline-none"
+                          className="min-w-0 w-full sm:w-36 rounded-md bg-white border border-[#E6E2D8] px-2 py-0.5 text-[11px] focus:outline-none"
                         />
 
                         <button
@@ -518,7 +526,7 @@ export function ClientAgendaPlanner({
                   })}
                 </div>
               )}
-            </div>
+            </motion.div>
           );
         })}
       </div>

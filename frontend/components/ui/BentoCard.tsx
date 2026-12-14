@@ -3,7 +3,7 @@
 import React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CLIENT_PALETTES, PaletteKey } from "@/lib/types";
-import { BENTO_ITEM_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { BENTO_ITEM_VARIANTS, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 
 export type MotifType = "cross" | "heart" | "triangle" | "star";
 
@@ -35,9 +35,11 @@ export function BentoCard({
   return (
     <motion.div
       variants={BENTO_ITEM_VARIANTS}
-      whileHover={{ y: -4, scale: 1.015 }}
-      whileTap={{ scale: 0.99 }}
-      transition={MOTION_SPRINGS.snappy}
+      whileHover={{
+        boxShadow: "0 16px 30px -18px rgba(20,20,19,0.4)",
+        transition: { duration: 0.22, ease: MOTION_EASING.editorial },
+      }}
+      whileTap={{ scale: 0.985 }}
       className="pastel-surface relative overflow-hidden rounded-[22px] p-4 border border-black/5 flex flex-col justify-between min-h-[148px] cursor-default"
       style={{
         backgroundColor: colors.bg,
@@ -45,21 +47,25 @@ export function BentoCard({
         boxShadow: "var(--shadow-card)",
       }}
     >
-      {/* Motivo geométrico decorativo con respiración minimalista persistente */}
       <motion.div
-        animate={{
-          rotate: [0, 5, 0],
-          scale: [1, 1.05, 1],
-        }}
-        transition={{
-          duration: 6,
-          repeat: Infinity,
-          ease: "easeInOut",
-        }}
-        className="pointer-events-none absolute -right-4 -bottom-4 opacity-55"
+        initial={{ opacity: 0, scale: 0.92, rotate: -6 }}
+        animate={{ opacity: 1, scale: 1, rotate: 0 }}
+        transition={{ duration: 0.7, ease: MOTION_EASING.editorial }}
+        className="pointer-events-none absolute -right-4 -bottom-4"
         style={{ color: colors.motif }}
       >
-        <MotifShape type={motif} />
+        <motion.div
+          animate={{ rotate: [0, 2.4, 0, -2.4, 0], scale: [1, 1.035, 1, 1.02, 1] }}
+          transition={{
+            duration: 11,
+            repeat: Infinity,
+            ease: "easeInOut",
+            delay: 0.7,
+          }}
+          className="opacity-55"
+        >
+          <MotifShape type={motif} />
+        </motion.div>
       </motion.div>
 
       <div className="relative z-10 flex items-start justify-between gap-2">

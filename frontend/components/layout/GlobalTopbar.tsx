@@ -242,8 +242,7 @@ export function GlobalTopbar() {
       <div className="flex w-full sm:w-auto items-center justify-end gap-1.5 sm:gap-2">
         <motion.button
           type="button"
-          whileHover={{ scale: 1.03, y: -1 }}
-          whileTap={{ scale: 0.95 }}
+          whileTap={{ scale: 0.97 }}
           transition={MOTION_SPRINGS.snappy}
           onClick={cycleTheme}
           title={`Tema: ${themePreference === "auto" ? `Automático (${resolvedTheme})` : themePreference}`}
@@ -278,8 +277,7 @@ export function GlobalTopbar() {
 
         <motion.button
           type="button"
-          whileHover={{ scale: 1.03, y: -1 }}
-          whileTap={{ scale: 0.95 }}
+          whileTap={{ scale: 0.97 }}
           transition={MOTION_SPRINGS.snappy}
           onClick={toggleBusy}
           title={
@@ -341,7 +339,6 @@ export function GlobalTopbar() {
 
         <motion.button
           type="button"
-          whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.97 }}
           transition={MOTION_SPRINGS.snappy}
           onClick={() => setNewModalOpen(true)}

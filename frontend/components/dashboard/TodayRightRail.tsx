@@ -303,12 +303,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
     : `${selectedDate.day} de ${MONTH_NAMES[selectedDate.month]} ${selectedDate.year}`;
 
   return (
-    <motion.aside
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={MOTION_SPRINGS.gentle}
-      className="rounded-[24px] bg-white border border-[#E6E2D8] p-4 space-y-5 shadow-[var(--shadow-card)]"
-    >
+    <aside className="rounded-[24px] bg-white border border-[#E6E2D8] p-4 space-y-5 shadow-[var(--shadow-card)]">
       {/* Mini-Calendario real */}
       <div>
         <div className="flex items-center justify-between gap-1 mb-3">
@@ -588,6 +583,6 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           </AnimatePresence>
         </div>
       </div>
-    </motion.aside>
+    </aside>
   );
 }

@@ -40,6 +40,7 @@ const EMPTY_DOSSIER: ClientDossier = {
   communicationStrategy: "",
   activePromos: "",
   marketingBudget: "",
+  serviceFee: "",
   activeCampaigns: [],
   budgetChangelog: [],
   adsTracking: [],

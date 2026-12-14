@@ -14,6 +14,7 @@ import {
 } from "@/lib/motion/presets";
 import { ResourceChip } from "@/components/ui/ResourceChip";
 import { ResourceDetailDrawer } from "./ResourceDetailDrawer";
+import { RevealStack } from "@/components/motion/RevealStack";
 
 const FOLDERS: {
   id: ResourceItem["kind"] | "all";
@@ -134,7 +135,7 @@ export function ResourcesView() {
   };
 
   return (
-    <div className="space-y-5">
+    <RevealStack className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
           Recursos & Links
@@ -166,8 +167,7 @@ export function ResourcesView() {
 
           <motion.button
             type="button"
-            whileHover={{ scale: 1.02, y: -1 }}
-            whileTap={{ scale: 0.96 }}
+            whileTap={{ scale: 0.97 }}
             transition={MOTION_SPRINGS.snappy}
             onClick={() => setShowAdd((s) => !s)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
@@ -278,7 +278,12 @@ export function ResourcesView() {
       </div>
 
       {/* Tarjetas de Carpetas (inspirado en Knowledge Base dark/sleek) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <motion.div
+        variants={LIST_CONTAINER_VARIANTS}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 p-2 -m-2"
+      >
         {FOLDERS.map((folder) => {
           const items = resources.filter((r) => r.kind === folder.id);
           const active = kindFilter === folder.id;
@@ -286,9 +291,12 @@ export function ResourcesView() {
             <motion.button
               key={folder.id}
               type="button"
-              whileHover={{ y: -3, scale: 1.01 }}
+              variants={LIST_ITEM_VARIANTS}
+              whileHover={{
+                boxShadow: "0 12px 24px -16px rgba(20,20,19,0.42)",
+                transition: MOTION_SPRINGS.snappy,
+              }}
               whileTap={{ scale: 0.97 }}
-              transition={MOTION_SPRINGS.snappy}
               onClick={() =>
                 setKindFilter((prev) =>
                   prev === folder.id ? "all" : folder.id
@@ -315,7 +323,7 @@ export function ResourcesView() {
             </motion.button>
           );
         })}
-      </div>
+      </motion.div>
 
       <AnimatePresence>
         {showAdd && (
@@ -466,7 +474,7 @@ export function ResourcesView() {
         variants={LIST_CONTAINER_VARIANTS}
         initial="hidden"
         animate="visible"
-        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 p-3 -m-3"
       >
         {filtered.map((res) => {
           const client = res.clientId
@@ -480,8 +488,10 @@ export function ResourcesView() {
             <motion.div
               key={res.id}
               variants={LIST_ITEM_VARIANTS}
-              whileHover={{ y: -3, scale: 1.01 }}
-              transition={MOTION_SPRINGS.snappy}
+              whileHover={{
+                boxShadow: "0 12px 24px -16px rgba(20,20,19,0.42)",
+                transition: MOTION_SPRINGS.snappy,
+              }}
               className="rounded-2xl bg-white border border-[#E6E2D8] p-4 flex flex-col justify-between shadow-[var(--shadow-card)]"
             >
               <div>
@@ -600,6 +610,6 @@ export function ResourcesView() {
         resource={selectedResource}
         onClose={() => setSelectedResourceId(null)}
       />
-    </div>
+    </RevealStack>
   );
 }

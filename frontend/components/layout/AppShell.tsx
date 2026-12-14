@@ -11,21 +11,31 @@ import { NewItemModal } from "./NewItemModal";
 import { LoginGate } from "@/components/auth/LoginGate";
 
 /**
- * Envoltorio de transición de página aislado en Suspense
- * para ser compatible con Next.js 16 Cache Components (`usePathname`).
+ * Contenedor `<main>` + transición de página aislados en Suspense
+ * para ser compatibles con Next.js 16 Cache Components (`usePathname`).
  */
-function PageTransition({ children }: { children: React.ReactNode }) {
+function ShellMain({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const tasksBoard = pathname === "/tasks" || pathname === "/team";
   return (
-    <motion.div
-      key={pathname}
-      className={pathname === "/tasks" ? "flex h-full min-h-0 flex-col" : undefined}
-      variants={PAGE_TRANSITION_VARIANTS}
-      initial="hidden"
-      animate="visible"
+    <main
+      id="main-scroll-container"
+      className={`flex-1 min-h-0 min-w-0 pt-4 lg:pr-1.5 ${tasksBoard ? "overflow-hidden" : "overflow-y-auto"}`}
     >
-      {children}
-    </motion.div>
+      <motion.div
+        key={pathname}
+        className={
+          tasksBoard
+            ? "flex h-full min-h-0 min-w-0 w-full flex-col"
+            : "min-w-0 w-full"
+        }
+        variants={PAGE_TRANSITION_VARIANTS}
+        initial="hidden"
+        animate="visible"
+      >
+        {children}
+      </motion.div>
+    </main>
   );
 }
 
@@ -96,14 +106,18 @@ function ShellContent({ children }: { children: React.ReactNode }) {
               </motion.div>
             )}
           </AnimatePresence>
-          <main
-            id="main-scroll-container"
-            className="flex-1 min-h-0 pt-4 overflow-y-auto lg:pr-1.5"
+          <Suspense
+            fallback={
+              <main
+                id="main-scroll-container"
+                className="flex-1 min-h-0 min-w-0 pt-4 lg:pr-1.5 overflow-y-auto"
+              >
+                {children}
+              </main>
+            }
           >
-            <Suspense fallback={<div>{children}</div>}>
-              <PageTransition>{children}</PageTransition>
-            </Suspense>
-          </main>
+            <ShellMain>{children}</ShellMain>
+          </Suspense>
         </div>
       </div>
       <NewItemModal />

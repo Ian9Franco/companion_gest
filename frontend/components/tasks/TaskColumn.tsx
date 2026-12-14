@@ -12,7 +12,7 @@ import {
   TaskStatus,
   TeamMember,
 } from "@/lib/types";
-import { BENTO_ITEM_VARIANTS, EXPAND_PANEL_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { EXPAND_PANEL_VARIANTS, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -308,6 +308,7 @@ const TaskCard = React.memo(function TaskCard({
   readIds,
   open,
   highlightComment,
+  enterIndex,
   onToggleOpen,
   onStatus,
   onToggleSubtask,
@@ -319,6 +320,7 @@ const TaskCard = React.memo(function TaskCard({
   readIds: string[];
   open: boolean;
   highlightComment: string;
+  enterIndex: number | null;
   onToggleOpen: (taskId: string) => void;
   onStatus: (taskId: string, status: TaskStatus) => void;
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
@@ -334,9 +336,16 @@ const TaskCard = React.memo(function TaskCard({
         : 20;
 
   return (
-    <div
+    <motion.div
       id={`task-${task.id}`}
-      className="rounded-[18px] bg-white border border-[#E6E2D8] p-3.5 shadow-xs space-y-2.5 transition-transform hover:-translate-y-0.5"
+      initial={enterIndex != null ? { opacity: 0, y: 22 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={
+        enterIndex != null
+          ? { duration: 0.45, delay: enterIndex * 0.07, ease: MOTION_EASING.editorial }
+          : { duration: 0 }
+      }
+      className="rounded-[18px] bg-white border border-[#E6E2D8] p-3.5 shadow-xs space-y-2.5 transition-shadow hover:shadow-md"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -351,7 +360,7 @@ const TaskCard = React.memo(function TaskCard({
           </span>
         </div>
         <ProgressRing
-          instant
+          instant={enterIndex == null}
           percent={task.progress && task.subtasks.length === 0 ? task.progress : pct}
           size={26}
           strokeWidth={3}
@@ -437,7 +446,7 @@ const TaskCard = React.memo(function TaskCard({
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </motion.div>
   );
 });
 
@@ -477,12 +486,25 @@ export function TaskColumn({
     scrollToId
   );
   const visible = tasks.slice(windowed.start, windowed.end);
+  const [intro, setIntro] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setIntro(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   return (
     <motion.section
       ref={sectionRef}
-      variants={BENTO_ITEM_VARIANTS}
-      className="flex h-full min-h-0 w-[min(88vw,300px)] shrink-0 snap-start flex-col overflow-hidden rounded-[22px] border border-[#E6E2D8] bg-[#F2EFE9]/75 lg:w-auto lg:min-w-[168px] lg:flex-1"
+      variants={{
+        hidden: { opacity: 0, y: 36, scale: 0.94 },
+        visible: {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          transition: { duration: 0.55, ease: MOTION_EASING.editorial },
+        },
+      }}
+      className="flex h-full min-h-0 w-[min(86vw,300px)] shrink-0 snap-start flex-col overflow-hidden rounded-[22px] border border-[#E6E2D8] bg-[#F2EFE9]/75 sm:w-[min(70vw,280px)] md:w-[300px] lg:w-[250px] 2xl:w-auto 2xl:min-w-[210px] 2xl:flex-1"
     >
       <header className="shrink-0 flex items-center justify-between gap-2 px-3 pt-3 pb-2.5">
         <div className="flex items-center gap-2 min-w-0">
@@ -491,14 +513,20 @@ export function TaskColumn({
             {meta.label}
           </h2>
         </div>
-        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#5C5A55] tabular-nums">
+        <motion.span
+          key={tasks.length}
+          initial={{ opacity: 0, y: 3 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
+          className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#5C5A55] tabular-nums"
+        >
           {tasks.length}
-        </span>
+        </motion.span>
       </header>
 
       <div
         ref={scrollerRef}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pb-3"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pt-2 pb-3"
         aria-label={meta.label}
       >
         <div style={{ height: windowed.total, position: "relative" }}>
@@ -519,6 +547,7 @@ export function TaskColumn({
                     readIds={readIds}
                     open={openTaskId === task.id}
                     highlightComment={highlightTaskId === task.id ? highlightComment : ""}
+                    enterIndex={intro && index < 12 ? index : null}
                     onToggleOpen={onToggleOpen}
                     onStatus={onStatus}
                     onToggleSubtask={onToggleSubtask}

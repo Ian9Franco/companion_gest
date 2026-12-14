@@ -171,7 +171,10 @@ export interface ClientDossier {
   brief: string;
   communicationStrategy: string;
   activePromos: string;
+  /** Lo que el cliente invierte en pauta y producción, al margen del fee de la agencia. */
   marketingBudget: string;
+  /** Lo que cobra la agencia (Palo Alto, Fanger, etc.) por el servicio de ese cliente. */
+  serviceFee?: string;
   activeCampaigns: ClientCampaign[];
   budgetChangelog: BudgetChangeEntry[];
   adsTracking: AdsTrackingEntry[];

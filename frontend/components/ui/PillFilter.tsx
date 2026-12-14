@@ -26,7 +26,6 @@ export function PillFilter({
     <motion.button
       type="button"
       onClick={onClick}
-      whileHover={{ y: -1 }}
       whileTap={{ scale: 0.97 }}
       transition={MOTION_SPRINGS.snappy}
       className={`inline-flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-[13px] font-semibold border transition-colors cursor-pointer shrink-0 ${

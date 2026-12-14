@@ -7,6 +7,7 @@ import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import { CommissionExtra } from "@/lib/types";
 import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { RevealStack } from "@/components/motion/RevealStack";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
   deleteCommissionExtraRemote,
@@ -210,7 +211,7 @@ export function CommissionsView() {
   };
 
   return (
-    <div className="space-y-5">
+    <RevealStack className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
@@ -523,6 +524,6 @@ export function CommissionsView() {
         </motion.div>
       )}
       </AnimatePresence>
-    </div>
+    </RevealStack>
   );
 }
