@@ -49,6 +49,7 @@ export function DashboardView() {
     resources,
     activeClientFilter,
     setActiveClientFilter,
+    recentClientIds,
     onlyMyTasks,
     setOnlyMyTasks,
     searchQuery,
@@ -77,15 +78,37 @@ export function DashboardView() {
     [tasks, archivedClientIds]
   );
 
+  // Ordena los clientes visibles por actividad reciente del usuario (tareas, chat, planificador)
+  // y muestra solo los 5 últimos antes del botón "Ver todos (N)".
+  const orderedVisibleClients = useMemo(() => {
+    const rank = new Map<string, number>();
+    recentClientIds.forEach((id, idx) => rank.set(id, idx));
+
+    // Fallback inicial: clientes con tareas activas recientes si aún no hay historial local
+    const taskFallback = new Map<string, number>();
+    activeTasks.forEach((t, idx) => {
+      if (t.clientId && !taskFallback.has(t.clientId)) {
+        taskFallback.set(t.clientId, idx);
+      }
+    });
+
+    return [...visibleClients].sort((a, b) => {
+      const ra = rank.has(a.id) ? rank.get(a.id)! : 10_000 + (taskFallback.get(a.id) ?? 10_000);
+      const rb = rank.has(b.id) ? rank.get(b.id)! : 10_000 + (taskFallback.get(b.id) ?? 10_000);
+      if (ra !== rb) return ra - rb;
+      return a.name.localeCompare(b.name);
+    });
+  }, [visibleClients, recentClientIds, activeTasks]);
+
   const displayedClientPills = useMemo(() => {
-    if (showAllClientPills || visibleClients.length <= 10) return visibleClients;
-    const base = visibleClients.slice(0, 10);
+    if (showAllClientPills || orderedVisibleClients.length <= 5) return orderedVisibleClients;
+    const base = orderedVisibleClients.slice(0, 5);
     if (clientFilter !== "all" && !base.some((c) => c.id === clientFilter)) {
-      const selected = visibleClients.find((c) => c.id === clientFilter);
+      const selected = orderedVisibleClients.find((c) => c.id === clientFilter);
       if (selected) return [...base, selected];
     }
     return base;
-  }, [visibleClients, showAllClientPills, clientFilter]);
+  }, [orderedVisibleClients, showAllClientPills, clientFilter]);
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
@@ -288,7 +311,7 @@ export function DashboardView() {
               />
             );
           })}
-          {visibleClients.length > 10 && (
+          {visibleClients.length > 5 && (
             <button
               type="button"
               onClick={() => setShowAllClientPills((prev) => !prev)}

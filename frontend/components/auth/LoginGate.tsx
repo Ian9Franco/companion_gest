@@ -187,7 +187,7 @@ export function LoginGate() {
               src={activeFlavor.logoLightBg}
               alt={activeFlavor.agencyName}
               className={`h-11 w-auto max-w-[170px] rounded-xl object-contain ${
-                activeFlavor.logoLightBg.endsWith(".svg") ? "logo-invert-on-dark" : ""
+                activeFlavor.id === "fanger" ? "logo-invert-on-dark" : ""
               }`}
             />
             <div>

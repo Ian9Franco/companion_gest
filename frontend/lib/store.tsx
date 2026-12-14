@@ -178,6 +178,7 @@ interface AppState {
   newModalInitialDate: NewTaskDatePreset | null;
   resourceCategories: string[];
   industryCategories: string[];
+  recentClientIds: string[];
   pushPermission: NotificationPermission | "unsupported";
   syncError: string | null;
   /** True una vez leída la caché local (incluye flavor guardado) */
@@ -215,6 +216,7 @@ interface AppContextValue extends AppState {
   notifyIncomingEmail: (fromName: string, subject: string) => void;
   logout: () => void;
   setActiveClientFilter: (clientId: string | "all") => void;
+  touchRecentClient: (clientId?: string | null) => void;
   setOnlyMyTasks: (val: boolean) => void;
   setSearchQuery: (q: string) => void;
   setSearchScope: (scope: SearchScope) => void;
@@ -423,7 +425,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       : []
   );
 
-  const [activeClientFilter, setActiveClientFilter] = useState<string | "all">("all");
+  const [activeClientFilter, setActiveClientFilterRaw] = useState<string | "all">("all");
+  const [recentClientIds, setRecentClientIds] = useState<string[]>([]);
   const [onlyMyTasks, setOnlyMyTasks] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchScope, setSearchScope] = useState<SearchScope>("all");
@@ -450,6 +453,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const remoteAuthoritative = useRef(false);
   const flavorIdRef = useRef(ENV_CONFIG.activeFlavor);
+  const loadedFlavorRef = useRef<string | null>(null);
+  const lastVisibleSyncRef = useRef<number>(0);
   const clientSaveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const taskSaveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const clientAuditTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -528,8 +533,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             );
           }
           if (Array.isArray(parsed.messages)) setMessages(parsed.messages);
+          if (Array.isArray(parsed.chatChannels)) setChatChannels(parsed.chatChannels);
+          if (parsed.channelReads && typeof parsed.channelReads === "object") {
+            setChannelReads(parsed.channelReads);
+          }
           if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
           if (Array.isArray(parsed.auditLog)) setAuditLog(parsed.auditLog);
+          loadedFlavorRef.current = savedFlavor || ENV_CONFIG.activeFlavor;
         }
       } catch {
         // Ignorar errores de lectura local
@@ -659,20 +669,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSelectedFlavorId(activeFlavorId);
         writeCachedFlavor(activeFlavorId);
 
-        // Limpiar estado en memoria de otra agencia antes de hidratar la actual
-        setClients([]);
-        setTasks([]);
-        setResources([]);
-        setMessages([]);
-        setChatChannels([]);
-        setNotifications([]);
-        setAuditLog([]);
-        setClientNotes([]);
-        setTaskReads({});
-        setChannelReads({});
-        setActiveClientFilter("all");
-        channelPages.current = {};
-        latestByChannel.current = {};
+        // Solo limpiamos memoria cuando cambiamos a OTRA agencia; al refrescar la misma,
+        // conservamos el caché local visible (stale-while-revalidate) mientras sincroniza.
+        const switchedAgency =
+          loadedFlavorRef.current !== null && loadedFlavorRef.current !== activeFlavorId;
+        loadedFlavorRef.current = activeFlavorId;
+        if (switchedAgency) {
+          setClients([]);
+          setTasks([]);
+          setResources([]);
+          setMessages([]);
+          setChatChannels([]);
+          setNotifications([]);
+          setAuditLog([]);
+          setClientNotes([]);
+          setTaskReads({});
+          setChannelReads({});
+          setActiveClientFilterRaw("all");
+          channelPages.current = {};
+          latestByChannel.current = {};
+        }
       }
 
       const { data: deletions } = await supabase
@@ -717,34 +733,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (reloaded) snap = reloaded;
       }
 
-      const { data: blob, error: snapError } = await supabase
-        .from("workspace_snapshots")
-        .select("*")
-        .eq("flavor_id", snap.flavorId)
-        .maybeSingle();
-      if (snapError) console.warn("[Supabase workspace_snapshots]", snapError.message);
-
       const normalizedEmpty =
         (snap.clients?.length ?? 0) === 0 &&
         (snap.tasks?.length ?? 0) === 0 &&
         (snap.messages?.length ?? 0) === 0;
-      const snapshotHasWork =
-        !!blob &&
-        ((Array.isArray(blob.clients) && blob.clients.length > 0) ||
-          (Array.isArray(blob.tasks) && blob.tasks.length > 0) ||
-          (Array.isArray(blob.messages) && blob.messages.length > 0));
 
-      if (mode === "full" && normalizedEmpty && snapshotHasWork && blob) {
-        await reconcileLocalWorkspace(supabase, snap.flavorId, user.id, {
-          clients: Array.isArray(blob.clients) ? blob.clients : [],
-          tasks: Array.isArray(blob.tasks) ? blob.tasks : [],
-          resources: Array.isArray(blob.resources) ? blob.resources : [],
-          messages: Array.isArray(blob.messages) ? blob.messages : [],
-          notifications: [],
-          auditLog: Array.isArray(blob.audit_log) ? blob.audit_log : [],
-        });
-        const reloaded = await loadWorkspace(supabase, snap.flavorId);
-        if (reloaded) snap = reloaded;
+      // Solo consultamos workspace_snapshots si la base normalizada está vacía (ahorra 1 query por carga)
+      if (mode === "full" && normalizedEmpty) {
+        const { data: blob, error: snapError } = await supabase
+          .from("workspace_snapshots")
+          .select("*")
+          .eq("flavor_id", snap.flavorId)
+          .maybeSingle();
+        if (snapError) console.warn("[Supabase workspace_snapshots]", snapError.message);
+
+        const snapshotHasWork =
+          !!blob &&
+          ((Array.isArray(blob.clients) && blob.clients.length > 0) ||
+            (Array.isArray(blob.tasks) && blob.tasks.length > 0) ||
+            (Array.isArray(blob.messages) && blob.messages.length > 0));
+
+        if (snapshotHasWork && blob) {
+          await reconcileLocalWorkspace(supabase, snap.flavorId, user.id, {
+            clients: Array.isArray(blob.clients) ? blob.clients : [],
+            tasks: Array.isArray(blob.tasks) ? blob.tasks : [],
+            resources: Array.isArray(blob.resources) ? blob.resources : [],
+            messages: Array.isArray(blob.messages) ? blob.messages : [],
+            notifications: [],
+            auditLog: Array.isArray(blob.audit_log) ? blob.audit_log : [],
+          });
+          const reloaded = await loadWorkspace(supabase, snap.flavorId);
+          if (reloaded) snap = reloaded;
+        }
       }
 
       applyRemote(snap);
@@ -885,6 +905,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      // Cooldown de 20s para no disparar consultas repetidas al cambiar rápido de pestaña
+      if (now - lastVisibleSyncRef.current < 20_000) return;
+      lastVisibleSyncRef.current = now;
       void ensureRealtimeAuth(supabase).then(() => backfillRef.current(openChannelRef.current));
     };
     const onNetOnline = () => setIsOffline(false);
@@ -908,30 +932,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!hydrated || !selectedFlavorId) return;
-    try {
-      localStorage.setItem(
-        storageKeyFor(selectedFlavorId),
-        JSON.stringify({
-          members,
-          currentUserId,
-          clients,
-          tasks,
-          resources,
-          messages,
-          notifications,
-          auditLog,
-        })
-      );
-    } catch {
-      // Ignorar cuota excedida
-    }
-  }, [selectedFlavorId, members, currentUserId, clients, tasks, resources, messages, notifications, auditLog, hydrated]);
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(
+          storageKeyFor(selectedFlavorId),
+          JSON.stringify({
+            members,
+            currentUserId,
+            clients,
+            tasks,
+            resources,
+            messages: messages.slice(-200),
+            chatChannels,
+            channelReads,
+            notifications: notifications.slice(0, 80),
+            auditLog: auditLog.slice(0, 120),
+          })
+        );
+      } catch {
+        // Ignorar cuota excedida
+      }
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [
+    selectedFlavorId,
+    members,
+    currentUserId,
+    clients,
+    tasks,
+    resources,
+    messages,
+    chatChannels,
+    channelReads,
+    notifications,
+    auditLog,
+    hydrated,
+  ]);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
       document.documentElement.setAttribute(
         "data-flavor",
-        selectedFlavorId || "palo-alto"
+        selectedFlavorId || "companion"
       );
     }
   }, [selectedFlavorId]);
@@ -1060,9 +1102,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           INDUSTRY_CATEGORIES
         )
       );
+      setRecentClientIds(
+        readStoredStringList(`companion_recent_clients_v1_${activeFlavorKeyForLists}`, [])
+      );
     }, 0);
     return () => window.clearTimeout(t);
   }, [activeFlavorKeyForLists]);
+
+  const touchRecentClient = (clientId?: string | null) => {
+    if (!clientId || clientId === "all" || clientId === "general") return;
+    setRecentClientIds((prev) => {
+      if (prev[0] === clientId) return prev;
+      const next = [clientId, ...prev.filter((id) => id !== clientId)].slice(0, 20);
+      writeStoredStringList(`companion_recent_clients_v1_${flavorKey()}`, next);
+      return next;
+    });
+  };
+
+  const setActiveClientFilter = (clientId: string | "all") => {
+    setActiveClientFilterRaw(clientId);
+    if (clientId !== "all") touchRecentClient(clientId);
+  };
 
   const resourceCategories = React.useMemo(() => {
     const set = new Set<string>(customResourceCategories);
@@ -1584,6 +1644,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const next = { ...target, status };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next);
+    touchRecentClient(target.clientId);
     pushAudit(detectCurrentSection("tasks"), "cambió estado", target.title, `Nuevo estado: ${status}`);
   };
 
@@ -1681,6 +1742,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const isTextEdit =
       "title" in patch || "notes" in patch || "internalNotes" in patch || "description" in patch;
     publishTask(next, isTextEdit ? 350 : 0);
+    touchRecentClient(target.clientId);
   };
 
   const duplicateTask = (taskId: string) => {
@@ -1724,6 +1786,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setTasks((prev) => [newTask, ...prev]);
     publishTask(newTask);
+    touchRecentClient(newTask.clientId);
     pushAudit(detectCurrentSection("planner"), "creó tarea", newTask.title, `Día ${newTask.planDay}`);
 
     const clientArchived = clients.some((client) => client.id === newTask.clientId && client.archivedAt);
@@ -2013,28 +2076,62 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const focusChannel = async (channelId: string) => {
     openChannelRef.current = channelId;
     markChannelRead(channelId);
+    const matchingChannel = chatChannelsRef.current.find((c) => c.id === channelId);
+    if (matchingChannel?.clientId) {
+      touchRecentClient(matchingChannel.clientId);
+    } else if (clients.some((c) => c.id === channelId)) {
+      touchRecentClient(channelId);
+    }
     const supabase = getSupabaseClient();
     if (!supabase || useMocks) return;
     await ensureRealtimeAuth(supabase);
     if (!channelPages.current[channelId]) {
-      const rows = await fetchChannelPage(supabase, channelId, { limit: 50 });
-      setMessages((prev) => {
-        const pending = prev.filter(
-          (message) =>
-            message.channelId === channelId &&
-            (message.sendState === "sending" || message.sendState === "failed")
+      const cachedForChannel = messagesRef.current.filter(
+        (m) => m.channelId === channelId && m.createdAt
+      );
+      if (cachedForChannel.length > 0) {
+        // Si ya tenemos mensajes cacheados en este canal, solo traemos el delta nuevo (`after`)
+        const sorted = [...cachedForChannel].sort((a, b) =>
+          (a.createdAt || "").localeCompare(b.createdAt || "")
         );
-        const pendingIds = new Set(pending.map((message) => message.id));
-        return [
-          ...prev.filter((message) => message.channelId !== channelId),
-          ...rows.filter((row) => !pendingIds.has(row.id)),
-          ...pending,
-        ];
-      });
-      channelPages.current[channelId] = {
-        oldest: rows[0]?.createdAt,
-        hasMore: rows.length === 50,
-      };
+        const latestIso = sorted[sorted.length - 1]?.createdAt;
+        const oldestIso = sorted[0]?.createdAt;
+        channelPages.current[channelId] = {
+          oldest: oldestIso,
+          hasMore: true,
+        };
+        if (latestIso) {
+          const freshRows = await fetchChannelPage(supabase, channelId, {
+            after: latestIso,
+            limit: 50,
+          });
+          if (freshRows.length > 0) {
+            setMessages((prev) => {
+              const ids = new Set(prev.map((item) => item.id));
+              return [...prev, ...freshRows.filter((row) => !ids.has(row.id))];
+            });
+          }
+        }
+      } else {
+        const rows = await fetchChannelPage(supabase, channelId, { limit: 50 });
+        setMessages((prev) => {
+          const pending = prev.filter(
+            (message) =>
+              message.channelId === channelId &&
+              (message.sendState === "sending" || message.sendState === "failed")
+          );
+          const pendingIds = new Set(pending.map((message) => message.id));
+          return [
+            ...prev.filter((message) => message.channelId !== channelId),
+            ...rows.filter((row) => !pendingIds.has(row.id)),
+            ...pending,
+          ];
+        });
+        channelPages.current[channelId] = {
+          oldest: rows[0]?.createdAt,
+          hasMore: rows.length === 50,
+        };
+      }
     }
     messageUnsubRef.current();
     messageUnsubRef.current = subscribeOpenMessages(
@@ -2245,6 +2342,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setMessages((prev) => [...prev, newMsg]);
     markChannelRead(channelId);
+    const matchingChannel = chatChannelsRef.current.find((c) => c.id === channelId);
+    if (matchingChannel?.clientId) touchRecentClient(matchingChannel.clientId);
+    else if (clients.some((c) => c.id === channelId)) touchRecentClient(channelId);
     const direct = chatChannels.some(
       (channel) => channel.id === channelId && channel.kind === "dm"
     );
@@ -2456,6 +2556,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         newModalInitialDate,
         resourceCategories,
         industryCategories,
+        recentClientIds,
         pushPermission,
         syncError,
         hydrated,
@@ -2474,6 +2575,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         notifyIncomingEmail,
         logout,
         setActiveClientFilter,
+        touchRecentClient,
         setOnlyMyTasks,
         setSearchQuery,
         setSearchScope,

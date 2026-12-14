@@ -108,8 +108,8 @@ export function isEmojiOnly(text: string): boolean {
  */
 export async function compressImageFile(
   file: File,
-  maxSide = 960,
-  quality = 0.74
+  maxSide = 880,
+  quality = 0.72
 ): Promise<{ blob: Blob; dataUrl: string; ext: string }> {
   const objectUrl = URL.createObjectURL(file);
   try {
@@ -140,9 +140,9 @@ export async function compressImageFile(
       dataUrl = canvas.toDataURL(mime, quality);
     }
 
-    // Si supera ~320 KB en base64, comprimimos un poco más para evitar payloads pesados
-    if (dataUrl.length > 320_000 && maxSide > 640) {
-      return compressImageFile(file, 640, 0.65);
+    // Si supera ~140 KB en base64, comprimimos más para cuidar el free tier de Supabase
+    if (dataUrl.length > 140_000 && maxSide > 560) {
+      return compressImageFile(file, 560, 0.62);
     }
 
     const blob = await new Promise<Blob>((resolve, reject) => {

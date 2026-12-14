@@ -46,7 +46,7 @@ const MODES: { id: PlannerMode; label: string }[] = [
  * Drag & Drop entre fechas, cambio de mes/año y generador de Informe PDF.
  */
 export function PlannerView() {
-  const { clients, tasks, searchQuery } = useAppStore();
+  const { clients, tasks, searchQuery, touchRecentClient } = useAppStore();
   const [selectedClientId, setSelectedClientId] = useState<string>("all");
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
@@ -309,6 +309,7 @@ export function PlannerView() {
                           type="button"
                           onClick={() => {
                             setSelectedClientId(c.id);
+                            touchRecentClient(c.id);
                             setClientDropdownOpen(false);
                             setClientSearch("");
                           }}

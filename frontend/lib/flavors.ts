@@ -116,9 +116,9 @@ export const FLAVORS: Record<string, AgencyFlavor> = {
     baseProduct: "companion",
     agencyName: "Companion Base",
     tagline: "Espacio de trabajo general",
-    accentGradient: "from-[#FCE694] via-[#F6C8E4] to-[#C3D7F7]",
-    logoDarkBg: "/flavors/paloalto/Monograma PA en marfil sobre borgoña.png",
-    logoLightBg: "/flavors/paloalto/Logotipo PA en borgoña sobre marfil.png",
+    accentGradient: "from-[#141413] via-[#3B82F6] to-[#B3C48A]",
+    logoDarkBg: "/flavors/companion/logo-dark.svg",
+    logoLightBg: "/flavors/companion/logo-light.svg",
     colors: {
       primary: "#141413",
       secondary: "#3B82F6",
