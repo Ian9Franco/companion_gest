@@ -124,7 +124,7 @@ export function ResourcesView() {
           ? "Video de YouTube reproducible en mini reproductor flotante."
           : "Recurso compartido."),
       kind: entryType === "sop" ? "doc" : detectedYt ? "video" : kind,
-      url: entryType === "sop" ? url.trim() : url.trim() || "https://companion.app",
+      url: url.trim(),
       entryType,
       content: entryType === "sop" ? content : "",
       categories,
