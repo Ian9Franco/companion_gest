@@ -20,7 +20,7 @@ export function CompanionLogo({
   alt = "Companion",
   className = "w-9 h-9 rounded-xl",
   intervalMs = 4000,
-  gifDurationMs = 2400,
+  gifDurationMs = 3000,
 }: CompanionLogoProps) {
   const [showGif, setShowGif] = useState(false);
   const [cycle, setCycle] = useState(0);
@@ -46,13 +46,13 @@ export function CompanionLogo({
 
   return (
     <span
-      className={`relative inline-block overflow-hidden shrink-0 bg-[#E4E4E4] ${className}`}
+      className={`relative inline-block overflow-hidden shrink-0 bg-[#DFDFDF] ${className}`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/companion.jpg"
         alt={alt}
-        className="w-full h-full object-cover scale-[1.85] block"
+        className="w-full h-full object-cover block"
       />
       {showGif && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -61,7 +61,7 @@ export function CompanionLogo({
           src={`/companion.gif?c=${cycle}`}
           alt=""
           aria-hidden="true"
-          className="absolute inset-0 w-full h-full object-cover scale-[1.85] block pointer-events-none"
+          className="absolute inset-0 w-full h-full object-cover block pointer-events-none"
         />
       )}
     </span>
