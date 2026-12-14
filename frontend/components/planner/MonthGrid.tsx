@@ -56,6 +56,7 @@ export function MonthGrid({
     const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
     addTask({
       clientId,
+      itemType: "publication",
       title: "Borrador sin título",
       description: "",
       status: "borrador",

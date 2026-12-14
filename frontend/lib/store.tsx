@@ -143,6 +143,43 @@ function mergeServerMessages(prev: TeamMessage[], server: TeamMessage[]): TeamMe
   return [...server, ...pending];
 }
 
+/** Conserva tareas creadas en este navegador que aún no figuran en un snapshot remoto. */
+function mergeServerTasks(prev: TaskItem[], server: TaskItem[]): TaskItem[] {
+  const serverIds = new Set(server.map((task) => task.id));
+  const localPending = prev.filter(
+    (task) => !serverIds.has(task.id) && isUserCreatedLocalId(task.id)
+  );
+  if (localPending.length === 0) return server;
+  const mergedIds = new Set(serverIds);
+  const prepend: TaskItem[] = [];
+  for (const task of localPending) {
+    if (mergedIds.has(task.id)) continue;
+    mergedIds.add(task.id);
+    prepend.push(task);
+  }
+  return [...prepend, ...server];
+}
+
+function mergeTaskRow(
+  prev: TaskItem[],
+  event: "INSERT" | "UPDATE" | "DELETE",
+  row: TaskItem | null,
+  id: string,
+  prepend = false
+): TaskItem[] {
+  if (event === "DELETE") return prev.filter((item) => item.id !== id);
+  if (!row) return prev;
+  const index = prev.findIndex((item) => item.id === id);
+  if (index === -1) return prepend ? [row, ...prev] : [...prev, row];
+  const prior = prev[index];
+  const merged: TaskItem = { ...prior, ...row };
+  if (!row.itemType && prior.itemType) merged.itemType = prior.itemType;
+  if (!row.contentType && prior.contentType) merged.contentType = prior.contentType;
+  const next = prev.slice();
+  next[index] = merged;
+  return next;
+}
+
 function sanitizeOutboundMessages(messages: TeamMessage[], currentUserId: string | null): TeamMessage[] {
   return messages.map((message) => {
     const outbound =
@@ -301,7 +338,7 @@ interface AppContextValue extends AppState {
   updateTaskFields: (taskId: string, patch: Partial<TaskItem>) => void;
   duplicateTask: (taskId: string) => void;
   deleteTask: (taskId: string) => void;
-  addTask: (task: Omit<TaskItem, "id" | "createdBy">) => void;
+  addTask: (task: Omit<TaskItem, "id" | "createdBy">) => string;
   canUndoTask: boolean;
   undoTaskCount: number;
   lastUndoTaskLabel: string | null;
@@ -694,7 +731,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setClients(snap.clients.filter((client) => !deletedClientIds.current.has(client.id)));
       }
       if (snap.tasks) {
-        setTasks(snap.tasks.filter((task) => !deletedClientIds.current.has(task.clientId)));
+        const serverTasks = snap.tasks.filter(
+          (task) => !deletedClientIds.current.has(task.clientId)
+        );
+        setTasks((prev) => mergeServerTasks(prev, serverTasks));
       }
       if (snap.resources) {
         setResources(
@@ -973,7 +1013,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setClients((prev) => applyRow(prev, event, client, id));
           },
           onTask: (event, task, id) => {
-            setTasks((prev) => applyRow(prev, event, task, id, true));
+            setTasks((prev) => mergeTaskRow(prev, event, task, id, true));
           },
           onResource: (event, resource, id) => {
             setResources((prev) => applyRow(prev, event, resource, id, true));
@@ -1738,7 +1778,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setClients(snap.clients.filter((client) => !deletedClientIds.current.has(client.id)));
       }
       if (snap.tasks) {
-        setTasks(snap.tasks.filter((task) => !deletedClientIds.current.has(task.clientId)));
+        const serverTasks = snap.tasks.filter(
+          (task) => !deletedClientIds.current.has(task.clientId)
+        );
+        setTasks((prev) => mergeServerTasks(prev, serverTasks));
       }
       if (snap.resources) {
         setResources(
@@ -1764,9 +1807,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (existing) clearTimeout(existing);
     const run = () => {
       taskSaveTimers.current.delete(task.id);
-      void saveTask(supabase, flavorKey(), task, currentUserId ?? undefined).then((err) =>
-        reportSaveError("guardar tarea", err)
-      );
+      void saveTask(supabase, flavorKey(), task, currentUserId ?? undefined).then((err) => {
+        reportSaveError("guardar tarea", err);
+        if (!err) {
+          setTasks((prev) =>
+            prev.some((item) => item.id === task.id) ? prev : [task, ...prev]
+          );
+        }
+      });
     };
     if (debounceMs > 0) {
       taskSaveTimers.current.set(task.id, setTimeout(run, debounceMs));
@@ -2101,13 +2149,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     pushAudit(detectCurrentSection("planner"), "eliminó", target.title, "Eliminada por su creador");
   };
 
-  const addTask = (task: Omit<TaskItem, "id" | "createdBy">) => {
+  const addTask = (task: Omit<TaskItem, "id" | "createdBy">): string => {
     recordMutation();
     const creatorId = currentUser?.id ?? "m1";
     const newTask: TaskItem = {
       ...task,
       id: createId(),
       createdBy: creatorId,
+      itemType: task.itemType ?? "publication",
     };
     pushTaskUndo({
       kind: "create",
@@ -2117,7 +2166,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         : `Crear "${newTask.title}"`,
       timestamp: Date.now(),
     });
-    setTasks((prev) => [newTask, ...prev]);
+    setTasks((prev) => (prev.some((t) => t.id === newTask.id) ? prev : [newTask, ...prev]));
     publishTask(newTask);
     touchRecentClient(newTask.clientId);
     pushAudit(detectCurrentSection("planner"), "creó tarea", newTask.title, `Día ${newTask.planDay}`);
@@ -2140,6 +2189,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
       });
     }
+    return newTask.id;
   };
 
   const addClient = (client: Omit<Client, "id">) => {
