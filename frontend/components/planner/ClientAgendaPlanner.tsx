@@ -89,10 +89,12 @@ export function ClientAgendaPlanner({
     return () => window.clearTimeout(timer);
   }, [today, year, month, focusTodayTick]);
 
-  // Auto-scroll suave en #main-scroll-container al arrastrar cerca de los bordes
+  // Auto-scroll suave en la columna de agenda (o main) al arrastrar cerca de los bordes
   const handleContainerDragOver = (e: React.DragEvent) => {
     if (!draggedId) return;
-    const scroller = document.getElementById("main-scroll-container");
+    const scroller =
+      document.getElementById("planner-agenda-scroll") ??
+      document.getElementById("main-scroll-container");
     if (!scroller) return;
     const rect = scroller.getBoundingClientRect();
     const edge = 90;
@@ -202,9 +204,9 @@ export function ClientAgendaPlanner({
   };
 
   return (
-    <div className="space-y-2.5" onDragOver={handleContainerDragOver}>
+    <div className="flex h-full min-h-0 flex-col gap-2.5" onDragOver={handleContainerDragOver}>
       {/* Barra compacta de filtro rápido */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#E6E2D8] rounded-xl px-3 py-1.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 bg-white border border-[#E6E2D8] rounded-xl px-3 py-1.5">
         <div className="flex flex-wrap items-center gap-1">
           {(
             [
@@ -244,8 +246,12 @@ export function ClientAgendaPlanner({
         </div>
       </div>
 
-      {/* Lista compacta de días */}
-      <div className="rounded-2xl bg-white border border-[#E6E2D8] divide-y divide-[#E6E2D8] overflow-hidden shadow-[var(--shadow-card)]">
+      {/* Lista compacta de días (scroll en columna del planificador vía #planner-agenda-scroll del padre) */}
+      <div
+        id="planner-agenda-scroll"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)]"
+      >
+        <div className="divide-y divide-[#E6E2D8]">
         {days.map((day, index) => {
           const jsDay = new Date(year, month, day).getDay();
           const weekday = WEEKDAY_SHORT[jsDay];
@@ -750,6 +756,7 @@ export function ClientAgendaPlanner({
             </motion.div>
           );
         })}
+        </div>
       </div>
     </div>
   );

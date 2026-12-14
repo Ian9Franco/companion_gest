@@ -51,6 +51,18 @@ const MODES: { id: PlannerMode; label: string; short: string }[] = [
   { id: "month", label: "Mes (Drag & Drop)", short: "Mes" },
 ];
 
+/** Columna izquierda / derecha con scroll independiente bajo el encabezado del planificador */
+const PLANNER_SPLIT =
+  "flex min-h-0 flex-1 flex-col gap-5 lg:grid lg:grid-cols-12 lg:items-stretch lg:overflow-hidden";
+const PLANNER_SCROLL =
+  "min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-0.5";
+const PLANNER_MAIN_COL = (fullWidth: boolean) =>
+  `flex min-h-0 flex-col max-lg:min-h-0 max-lg:flex-1 max-lg:overflow-hidden ${
+    fullWidth ? "lg:col-span-12" : "lg:col-span-8 xl:col-span-9"
+  }`;
+const PLANNER_SIDE_COL =
+  "flex min-h-0 flex-col max-lg:max-h-[min(42vh,22rem)] max-lg:shrink-0 max-lg:overflow-y-auto max-lg:overscroll-y-contain lg:col-span-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain xl:col-span-3";
+
 /**
  * Planificador dedicado POR CLIENTE con selector buscable escalable,
  * calendario real posicionado en el día actual en sus 3 vistas,
@@ -364,11 +376,11 @@ export function PlannerView() {
 
   return (
     <RevealStack
-      className="min-w-0 space-y-4"
+      className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4"
       itemClassName={(index) =>
         index === 0
-          ? "section-sticky-header lg:sticky lg:-top-4 lg:z-30 lg:-mx-1 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
-          : undefined
+          ? "section-sticky-header shrink-0 lg:sticky lg:-top-4 lg:z-30 lg:-mx-1 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          : "flex min-h-0 min-w-0 flex-1 flex-col"
       }
     >
       <div className="space-y-3">
@@ -666,10 +678,11 @@ export function PlannerView() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="flex min-h-0 flex-1 flex-col"
           >
             {mode === "agenda" && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                <div className={selectedTask ? "lg:col-span-8 xl:col-span-9" : "lg:col-span-12"}>
+              <div className={PLANNER_SPLIT}>
+                <div className={`${PLANNER_MAIN_COL(!selectedTask)} h-full`}>
                   <ClientAgendaPlanner
                     clientId={
                       isAllClients ? "" : (selectedClient?.id ?? selectedClientId)
@@ -684,7 +697,7 @@ export function PlannerView() {
                   />
                 </div>
                 {selectedTask && (
-                  <div className="lg:col-span-4 xl:col-span-3">
+                  <div className={PLANNER_SIDE_COL}>
                     <UpcomingInspector task={selectedTask} />
                   </div>
                 )}
@@ -692,41 +705,43 @@ export function PlannerView() {
             )}
 
             {mode !== "agenda" && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                <div className="lg:col-span-8 xl:col-span-9">
-                  {mode === "week" && (
-                    <WeekGrid
-                      clientId={selectedClient?.id ?? ""}
-                      weekAnchor={weekAnchor}
-                      today={today}
-                      onChangeWeekAnchor={handleWeekAnchorChange}
-                      onGoToday={goToToday}
-                      tasks={clientScopedTasks}
-                      selectedId={selectedId}
-                      onSelect={(id) => {
-                        setPickerDay(null);
-                        setSelectedId(id);
-                      }}
-                    />
-                  )}
-                  {mode === "month" && (
-                    <MonthGrid
-                      clientId={selectedClient?.id ?? ""}
-                      tasks={clientMonthTasks}
-                      month={month}
-                      year={year}
-                      today={today}
-                      selectedDay={pickerDay}
-                      selectedId={selectedId}
-                      onSelect={(id) => {
-                        setPickerDay(null);
-                        setSelectedId(id);
-                      }}
-                      onSelectDay={(day) => setPickerDay(day)}
-                    />
-                  )}
+              <div className={PLANNER_SPLIT}>
+                <div className={PLANNER_MAIN_COL(false)}>
+                  <div className={PLANNER_SCROLL}>
+                    {mode === "week" && (
+                      <WeekGrid
+                        clientId={selectedClient?.id ?? ""}
+                        weekAnchor={weekAnchor}
+                        today={today}
+                        onChangeWeekAnchor={handleWeekAnchorChange}
+                        onGoToday={goToToday}
+                        tasks={clientScopedTasks}
+                        selectedId={selectedId}
+                        onSelect={(id) => {
+                          setPickerDay(null);
+                          setSelectedId(id);
+                        }}
+                      />
+                    )}
+                    {mode === "month" && (
+                      <MonthGrid
+                        clientId={selectedClient?.id ?? ""}
+                        tasks={clientMonthTasks}
+                        month={month}
+                        year={year}
+                        today={today}
+                        selectedDay={pickerDay}
+                        selectedId={selectedId}
+                        onSelect={(id) => {
+                          setPickerDay(null);
+                          setSelectedId(id);
+                        }}
+                        onSelectDay={(day) => setPickerDay(day)}
+                      />
+                    )}
+                  </div>
                 </div>
-                <div className="lg:col-span-4 xl:col-span-3">
+                <div className={PLANNER_SIDE_COL}>
                   <UpcomingInspector
                     task={selectedTask}
                     pickerDay={pickerDay}
