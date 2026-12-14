@@ -13,7 +13,8 @@
   :root {
     --mobile-chrome-top-pad: 11.5rem;
     --mobile-chrome-bottom-pad: 5.5rem;
-    --mobile-chrome-duration: 280ms;
+    --mobile-chrome-duration: 230ms;
+    --mobile-nav-label-duration: 220ms;
     --mobile-chrome-ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
@@ -107,6 +108,7 @@
 
   html[data-mobile-nav-compact="1"] .mobile-bottom-nav {
     transform: scale(0.88);
+    justify-content: center;
   }
 
   .mobile-bottom-nav::-webkit-scrollbar {
@@ -141,6 +143,15 @@
 
   .mobile-nav-item--active {
     color: var(--text-sidebar-active);
+    padding-left: 0.45rem;
+    padding-right: 0.45rem;
+    transition: padding var(--mobile-nav-label-duration) var(--mobile-chrome-ease) 80ms;
+  }
+
+  html[data-mobile-nav-compact="1"] .mobile-nav-item--active {
+    padding-left: 0.2rem;
+    padding-right: 0.2rem;
+    transition: padding var(--mobile-nav-label-duration) var(--mobile-chrome-ease) 100ms;
   }
 
   .mobile-nav-active-pill {
@@ -160,24 +171,40 @@
     min-width: 0;
     align-items: center;
     justify-content: center;
-    gap: 0.375rem;
+  }
+
+  .mobile-nav-item--active .mobile-nav-item-inner {
+    display: inline-grid;
+    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.375rem;
+    transition:
+      grid-template-columns var(--mobile-nav-label-duration) var(--mobile-chrome-ease) 85ms,
+      column-gap var(--mobile-nav-label-duration) var(--mobile-chrome-ease) 85ms;
+  }
+
+  html[data-mobile-nav-compact="1"] .mobile-nav-item--active .mobile-nav-item-inner {
+    grid-template-columns: auto 0fr;
+    column-gap: 0;
+    transition:
+      grid-template-columns var(--mobile-nav-label-duration) var(--mobile-chrome-ease) 100ms,
+      column-gap var(--mobile-nav-label-duration) var(--mobile-chrome-ease) 100ms;
   }
 
   .mobile-nav-active-label {
-    position: absolute;
-    left: calc(50% + 0.55rem);
-    top: 50%;
-    max-width: min(4.75rem, 24vw);
+    grid-column: 2;
+    min-width: 0;
+    max-width: min(5rem, 28vw);
     opacity: 1;
     overflow: hidden;
     white-space: nowrap;
-    transform: translateY(-50%);
-    transition: opacity var(--mobile-chrome-duration) var(--mobile-chrome-ease);
     pointer-events: none;
+    transition: opacity 160ms ease 85ms;
   }
 
   html[data-mobile-nav-compact="1"] .mobile-nav-active-label {
     opacity: 0;
+    transition: opacity 125ms ease 0ms;
   }
 
   .mobile-nav-active-label > span {
@@ -186,12 +213,6 @@
     text-overflow: ellipsis;
     min-width: 0;
   }
-
-  .mobile-nav-item--active {
-    padding-left: 0.55rem;
-    padding-right: max(0.55rem, min(4.75rem, 24vw));
-  }
-
 
 }
 
