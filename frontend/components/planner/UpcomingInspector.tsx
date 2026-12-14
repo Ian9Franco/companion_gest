@@ -18,6 +18,8 @@ import {
 import { EXPAND_PANEL_VARIANTS, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import { AvatarStack } from "@/components/ui/AvatarStack";
+import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 
 /**
  * Configurador completo del contenido seleccionado (columna derecha en Semana/Mes):
@@ -527,6 +529,24 @@ export function UpcomingInspector({
             placeholder="Indicaciones internas, correcciones o links de trabajo..."
             className="w-full rounded-xl bg-[#FCE694]/30 border border-[#EED06B] p-2.5 text-xs focus:outline-none focus:border-[#141413]"
           />
+        </div>
+
+        {/* Responsable */}
+        <div className="pt-2 border-t border-[#E6E2D8] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[10px] font-bold uppercase text-[#9A968E] shrink-0">
+              Responsable
+            </span>
+            {task.assigneeIds.length > 0 ? (
+              <AvatarStack
+                members={members.filter((m) => task.assigneeIds.includes(m.id))}
+                size="xs"
+              />
+            ) : (
+              <span className="text-[11px] font-semibold text-[#9A968E]">Sin asignar</span>
+            )}
+          </div>
+          <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} />
         </div>
 
         {/* Creador inmutable */}
