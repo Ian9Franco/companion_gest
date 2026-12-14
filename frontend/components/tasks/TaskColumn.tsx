@@ -347,7 +347,7 @@ export const TaskCard = React.memo(function TaskCard({
   onStatus: (taskId: string, status: TaskStatus) => void;
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
 }) {
-  const { members } = useAppStore();
+  const { members, activeFlavor } = useAppStore();
   const palette = client ? CLIENT_PALETTES[client.palette] : CLIENT_PALETTES.amber;
   const doneSubs = task.subtasks.filter((subtask) => subtask.done).length;
   const pct =
@@ -374,7 +374,11 @@ export const TaskCard = React.memo(function TaskCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
           {unread && (
-            <span title="Sin leer" className="w-2 h-2 rounded-full bg-[#EC4899] shrink-0" />
+            <span
+              title="Sin leer"
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: activeFlavor.colors.secondary }}
+            />
           )}
           <span
             className="keep-light rounded-full px-2.5 py-0.5 text-[10px] font-bold text-[#141413] truncate"

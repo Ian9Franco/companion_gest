@@ -90,7 +90,8 @@ export function TaskList({
                     const member = memberById.get(id);
                     return member ? [member] : [];
                   })}
-                  readIds={readIds} unread={currentUserId !== null && !readIds.includes(currentUserId)}
+                  readIds={readIds}
+                  unread={currentUserId !== null && !readIds.includes(currentUserId)}
                   open={openTaskId === task.id} highlightComment={requestedTask === task.id ? requestedComment : ""}
                   enterIndex={null} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />;
               })}
