@@ -14,6 +14,7 @@ import {
   MobileScrollChromeProvider,
   useMobileScrollChrome,
 } from "./MobileScrollChromeContext";
+import { applyFlavorFavicon, flavorFaviconHref } from "@/lib/flavorFavicon";
 
 function ResponsiveTopbar() {
   const { scrollHeaderHidden } = useMobileScrollChrome();
@@ -33,8 +34,14 @@ function ResponsiveTopbar() {
  * llega desde un layout servidor como hermano serializado, no desde un único AppShell raíz.
  */
 export function DashboardChrome({ children }: { children: React.ReactNode }) {
-  const { currentUser, syncError, clearSyncError, selectedFlavorId, activeFlavor } =
-    useAppStore();
+  const {
+    currentUser,
+    currentUserId,
+    syncError,
+    clearSyncError,
+    selectedFlavorId,
+    activeFlavor,
+  } = useAppStore();
   const router = useRouter();
   const pathname = usePathname();
   const fillsViewport = pathname === "/tasks" || pathname === "/team";
@@ -45,34 +52,28 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (typeof document === "undefined") return;
+    const inAppShell = Boolean(currentUser || currentUserId);
     const isFlavorSession = Boolean(
-      currentUser && selectedFlavorId && selectedFlavorId !== "companion"
+      inAppShell && selectedFlavorId && selectedFlavorId !== "companion"
     );
-    const baseHref = isFlavorSession ? activeFlavor.favicon : "/favicon.ico";
-    const cacheTag = isFlavorSession ? selectedFlavorId : "companion";
-    const href = `${baseHref}?v=${cacheTag}`;
-
-    // Next/React own the metadata <link> nodes (hoisted to <head>): detaching them makes React
-    // throw `removeChild` of null on the next route commit, which aborts the navigation. Only
-    // retarget their href; create our own node only when none exists.
-    for (const rel of ["icon", "shortcut icon"]) {
-      const existing = document.head.querySelector<HTMLLinkElement>(`link[rel='${rel}']`);
-      if (existing) {
-        if (existing.getAttribute("href") !== href) existing.setAttribute("href", href);
-        continue;
-      }
-      const created = document.createElement("link");
-      created.rel = rel;
-      created.type = "image/x-icon";
-      created.href = href;
-      created.dataset.companionIcon = "true";
-      document.head.appendChild(created);
-    }
+    const href = flavorFaviconHref(
+      selectedFlavorId,
+      activeFlavor.favicon,
+      inAppShell
+    );
+    applyFlavorFavicon(href);
 
     document.title = isFlavorSession
       ? `${activeFlavor.agencyName} · companion_gest`
       : "Companion Gest";
-  }, [currentUser, selectedFlavorId, activeFlavor.agencyName, activeFlavor.favicon]);
+  }, [
+    pathname,
+    currentUser,
+    currentUserId,
+    selectedFlavorId,
+    activeFlavor.agencyName,
+    activeFlavor.favicon,
+  ]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
