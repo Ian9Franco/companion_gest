@@ -99,7 +99,7 @@ export function GlobalTopbar() {
           id: `t-${t.id}`,
           group: "Tarea",
           title: `${t.title} (${t.contentType})`,
-          href: "/planner",
+          href: `/tasks?task=${encodeURIComponent(t.id)}`,
         })
       );
 
