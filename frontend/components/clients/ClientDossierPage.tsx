@@ -32,8 +32,9 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 import {
   AdsTrackingEntry,
-  CLIENT_PALETTES,
   ClientCampaign,
+  getIndustryPaletteTokens,
+  getPaletteForIndustry,
 } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import {
@@ -244,7 +245,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     );
   }
 
-  const palette = CLIENT_PALETTES[client.palette];
+  const palette = getIndustryPaletteTokens(client.industryCategory);
   const dossier = client.dossier;
   const customTabs = dossier.customTabs ?? [];
   const clientTasksCount = tasks.filter((t) => t.clientId === client.id).length;
@@ -609,6 +610,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                 updateClientFields(client.id, {
                   industryCategory: next,
                   industry: next,
+                  palette: getPaletteForIndustry(next),
                 });
               }}
               className="keep-light rounded-full bg-white/80 hover:bg-white border border-black/10 px-2.5 py-0.5 text-[11px] font-bold text-[#141413] focus:outline-none focus:border-[#141413] cursor-pointer transition-colors"

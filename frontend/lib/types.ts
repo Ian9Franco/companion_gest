@@ -4,7 +4,15 @@ import { ProfileIconId } from "@/components/ui/ProfileIcon";
  * Tipos de dominio y paletas visuales de companion_gest (Flavor: Palo Alto).
  */
 
-export type PaletteKey = "amber" | "rose" | "sage" | "lavender" | "peach" | "violet";
+export type PaletteKey =
+  | "amber"
+  | "rose"
+  | "sage"
+  | "lavender"
+  | "peach"
+  | "violet"
+  | "sky"
+  | "stone";
 
 export interface PaletteTokens {
   bg: string;
@@ -57,7 +65,59 @@ export const CLIENT_PALETTES: Record<PaletteKey, PaletteTokens> = {
     glow: "rgba(109, 40, 217, 0.32)",
     textOnPastel: "#2B1059",
   },
+  sky: {
+    bg: "#BAE6FD",
+    motif: "#7DD3FC",
+    accent: "#0284C7",
+    glow: "rgba(2, 132, 199, 0.30)",
+    textOnPastel: "#0C4A6E",
+  },
+  stone: {
+    bg: "#E7E5E4",
+    motif: "#D6D3D1",
+    accent: "#57534E",
+    glow: "rgba(87, 83, 78, 0.24)",
+    textOnPastel: "#292524",
+  },
 };
+
+export const INDUSTRY_PALETTE_MAP: Record<string, PaletteKey> = {
+  "Gastronomía": "peach",
+  "Indumentaria": "rose",
+  "Salud": "sage",
+  "Propiedades": "amber",
+  "Arquitectura & Diseño": "lavender",
+  "E-Commerce": "violet",
+  "Tecnología & Fintech": "sky",
+  "Otros": "stone",
+};
+
+const PALETTE_CYCLE: PaletteKey[] = [
+  "peach",
+  "rose",
+  "sage",
+  "amber",
+  "lavender",
+  "violet",
+  "sky",
+];
+
+/** Devuelve la paleta predefinida correspondiente a un rubro (determinista también para rubros nuevos). */
+export function getPaletteForIndustry(industryCategory?: string): PaletteKey {
+  const clean = (industryCategory ?? "").trim();
+  if (!clean) return "stone";
+  const mapped = INDUSTRY_PALETTE_MAP[clean];
+  if (mapped) return mapped;
+  let hash = 0;
+  for (let i = 0; i < clean.length; i += 1) {
+    hash = (hash * 31 + clean.charCodeAt(i)) >>> 0;
+  }
+  return PALETTE_CYCLE[hash % PALETTE_CYCLE.length] ?? "lavender";
+}
+
+export function getIndustryPaletteTokens(industryCategory?: string): PaletteTokens {
+  return CLIENT_PALETTES[getPaletteForIndustry(industryCategory)];
+}
 
 export interface CommissionRates {
   pub: number;

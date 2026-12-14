@@ -54,6 +54,20 @@ export function SidebarIsland() {
     logout,
   } = useAppStore();
 
+  const resolveNavHref = (href: string) => {
+    if (href !== "/clients") return href;
+    // Si ya estamos dentro de una ficha 360°, "Clientes" vuelve al directorio en 1 clic
+    if (pathname.startsWith("/clients/")) return "/clients";
+    // Si venimos de otra sección y había una ficha 360° abierta, volvemos directo a esa ficha
+    if (selectedFlavorId) {
+      const rememberedId = readLastViews(selectedFlavorId).clients?.activeClientId;
+      if (rememberedId && clients.some((c) => c.id === rememberedId)) {
+        return `/clients/${rememberedId}`;
+      }
+    }
+    return "/clients";
+  };
+
   const handleNavClick = (href: string) => {
     // Si ya estamos dentro de una ficha 360° (/clients/[id]) y el usuario toca "Clientes",
     // volvemos explícitamente al directorio limpiando la ficha recordada.
@@ -177,7 +191,7 @@ export function SidebarIsland() {
               return (
                 <Link
                   key={href}
-                  href={href}
+                  href={resolveNavHref(href)}
                   prefetch
                   onClick={() => handleNavClick(href)}
                   className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13.5px] font-medium transition-colors ${
@@ -358,7 +372,7 @@ export function SidebarIsland() {
           return (
             <Link
               key={href}
-              href={href}
+              href={resolveNavHref(href)}
               prefetch
               onClick={() => handleNavClick(href)}
               aria-label={label}
