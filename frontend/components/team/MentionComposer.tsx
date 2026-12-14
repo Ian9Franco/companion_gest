@@ -282,7 +282,7 @@ export function MentionComposer({
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="flex items-center justify-between gap-2 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] border-l-2 border-l-[#141413] px-3 py-1.5 text-xs"
+            className="flex items-center justify-between gap-2 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1.5 text-xs"
           >
             <div className="min-w-0">
               <span className="text-[10px] font-extrabold text-[#141413] block">

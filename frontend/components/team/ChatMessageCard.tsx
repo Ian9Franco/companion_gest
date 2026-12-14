@@ -1,5 +1,6 @@
 "use client";
 
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import React, { useState } from "react";
 import { BookmarkPlus, CheckCheck, Reply, Video } from "lucide-react";
 import { Client, TaskItem, TeamMember, TeamMessage } from "@/lib/types";
@@ -184,7 +185,8 @@ export function ChatMessageCard({
             <button
               type="button"
               onClick={() => onJumpToMessage(replyTo.id)}
-              className={`mb-1.5 w-full text-left rounded-xl border-l-2 border-current/60 px-2.5 py-1.5 text-[11px] transition-opacity hover:opacity-90 cursor-pointer ${
+              onPointerMove={trackButtonEdge}
+              className={`ui-edge-light relative mb-1.5 w-full text-left rounded-xl px-2.5 py-1.5 text-[11px] transition-opacity hover:opacity-90 cursor-pointer ${
                 isOwn ? "chat-bubble-own-quote" : "chat-bubble-other-quote"
               }`}
             >

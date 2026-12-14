@@ -1,5 +1,6 @@
 "use client";
 
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -87,7 +88,8 @@ function TeamChannelButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className="ui-row-control relative w-full cursor-pointer rounded-xl text-xs font-bold"
+      onPointerMove={trackButtonEdge}
+      className="ui-edge-light ui-row-control relative w-full cursor-pointer rounded-xl text-xs font-bold"
     >
       <span className="relative z-10 flex w-full min-w-0 items-center gap-2.5 px-3 py-2">
         {children}

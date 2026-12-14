@@ -610,7 +610,28 @@ select {
 .ui-row-control[aria-pressed="true"] {
   background-color: var(--ui-hover);
   color: var(--text-primary);
-  box-shadow: inset 3px 0 var(--ui-action-bg);
+  font-weight: 800;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .ui-edge-light::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: radial-gradient(72px circle at var(--edge-x, 50%) var(--edge-y, 50%),
+      color-mix(in srgb, var(--ui-action-bg) 58%, transparent), transparent);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 200ms var(--ui-ease);
+  }
+
+  .ui-edge-light:hover::after {
+    opacity: 1;
+  }
 }
 
 .ui-action:not(:disabled):hover,
