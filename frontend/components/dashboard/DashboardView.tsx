@@ -14,9 +14,15 @@ import {
 } from "@/lib/motion/presets";
 import { BentoCard } from "@/components/ui/BentoCard";
 import { PillFilter } from "@/components/ui/PillFilter";
-import { DashboardAnalytics } from "./DashboardAnalytics";
+import {
+  DistribucionProduccionCard,
+  PublicacionesPorPlataformaCard,
+} from "./DashboardAnalytics";
 import { TeamMemberFacepile } from "./TeamMemberFacepile";
-import { MasterDetailList } from "./MasterDetailList";
+import {
+  ActiveTasksListPanel,
+  TaskInspectorPanel,
+} from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import {
@@ -632,20 +638,34 @@ export function DashboardView() {
               </select>
             </div>
           </div>
-          <DashboardAnalytics
-            monthTasks={monthTasks}
-            monthLabel={MONTHS[statsMonth]}
-            year={statsYear}
-          />
-        </motion.div>
-
-        {/* Lista Master-Detail acoplada */}
-        <motion.div variants={BENTO_ITEM_VARIANTS}>
-          <MasterDetailList
-            tasks={filteredTasks}
-            selectedId={selectedTaskId}
-            onSelect={setSelectedTaskId}
-          />
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-3.5 xl:gap-4 items-stretch">
+            <PublicacionesPorPlataformaCard
+              className="order-1 xl:order-1 min-w-0"
+              monthTasks={monthTasks}
+              monthLabel={MONTHS[statsMonth]}
+              year={statsYear}
+            />
+            <TaskInspectorPanel
+              className="order-4 xl:order-2 min-w-0"
+              selectedTask={
+                filteredTasks.find((t) => t.id === selectedTaskId) ?? filteredTasks[0]
+              }
+            />
+            <DistribucionProduccionCard
+              className="order-2 xl:order-3 min-w-0"
+              monthTasks={monthTasks}
+              monthLabel={MONTHS[statsMonth]}
+              year={statsYear}
+            />
+            <ActiveTasksListPanel
+              className="order-3 xl:order-4 min-w-0"
+              tasks={filteredTasks}
+              selectedTask={
+                filteredTasks.find((t) => t.id === selectedTaskId) ?? filteredTasks[0]
+              }
+              onSelect={setSelectedTaskId}
+            />
+          </div>
         </motion.div>
       </motion.div>
 
