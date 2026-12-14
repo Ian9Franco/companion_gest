@@ -292,7 +292,7 @@ export function NotificationCenter() {
           setOpen((o) => !o);
         }}
         title="Centro de notificaciones"
-        className="relative min-w-10 min-h-10 w-10 h-10 rounded-full bg-white border border-[#E6E2D8] flex items-center justify-center text-[#141413] hover:border-[#141413] transition-colors cursor-pointer"
+        className="relative min-w-11 min-h-11 w-11 h-11 max-lg:touch-manipulation rounded-full bg-white border border-[#E6E2D8] flex items-center justify-center text-[#141413] hover:border-[#141413] transition-colors cursor-pointer"
       >
         <Bell className="w-4 h-4" />
         {unread > 0 && (
