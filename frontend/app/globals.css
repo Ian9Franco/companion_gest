@@ -287,6 +287,7 @@ select {
 @page {
   size: A4 portrait;
   margin: 12mm;
+  background: #ffffff;
 }
 
 @media print {
@@ -295,9 +296,19 @@ select {
     print-color-adjust: exact !important;
   }
 
+  :root,
   html,
-  body {
+  html[data-theme],
+  html[data-theme="night"],
+  html[data-flavor],
+  body,
+  body.printing-report {
+    color-scheme: light !important;
+    --bg-canvas: #ffffff !important;
+    --bg-canvas-alt: #ffffff !important;
+    --bg-surface: #ffffff !important;
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #141413 !important;
     height: auto !important;
     min-height: 0 !important;

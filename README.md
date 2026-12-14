@@ -1,40 +1,120 @@
-# companion_gest · Flavor: Palo Alto
+# Companion Gest
 
-Aplicación web y PWA *offline-first* para gestión integral de agencia de marketing y desarrollo web: **clientes (ficha 360°), tareas y publicaciones, planificador semanal/mensual/Gantt, recursos compartidos y comunicación interna de equipo**.
+**Plataforma web y PWA de gestión operativa para agencias de marketing, diseño y desarrollo web**, construida sobre una arquitectura *multi-flavor* (marca blanca con aislamiento real de datos por agencia), sincronización en tiempo real con **Supabase** y caché *stale-while-revalidate* para una experiencia ágil en escritorio y móvil.
 
-## Capacidades principales
+- **Demo en vivo:** [companion-gest-two.vercel.app](https://companion-gest-two.vercel.app/)
+- **Versión actual:** `v0.4.0`
+- **Stack principal:** Next.js 16 (App Router + Cache Components) · React 19 · TypeScript · Tailwind CSS v4 · Framer Motion · Supabase (Auth, PostgreSQL + RLS, Realtime, Storage)
 
-- **Flavors (Marca Blanca):** Motor base `companion` configurado inicialmente para la agencia **Palo Alto** (`frontend/lib/flavors.ts`).
-- **Perfiles de equipo e iconos únicos:** Acceso por integrante con 4 iconos exclusivos (`Estrella`, `Brújula`, `Llama`, `Rayo`) sin repetición entre miembros y color personal libre.
-- **3 Temas automáticos por horario:** Mañana (`06:00–12:59`), Tarde (`13:00–19:59`) y Noche (`20:00–05:59`), con tipografía `Bricolage Grotesque` + `DM Sans` + `JetBrains Mono`.
-- **Dashboard "Hoy":** Saludo dinámico según la hora, sugerencia inteligente estilo asistente, pulso de carga por integrante, KPIs Bento animados y lista *Master-Detail* acoplada.
-- **Planificador y Estados de Agencia:** Vistas **Semana**, **Mes** y **Timeline Gantt** con 6 estados (`A planificar`, `Planificada`, `En progreso`, `En revisión`, `Completada`, `Descartada`).
-- **Clientes 360° (`/clients/[id]`):** Página dedicada con contactos, locales, protocolo de respuestas, brief, estrategia, promos, presupuestos, seguimiento de Meta/Google Ads/Mailing, changelog web y **solapas personalizadas** (`+ Nueva solapa`), más agrupación automática por rubro al superar 10 clientes.
-- **Notificaciones & PWA:** Centro de notificaciones interno + soporte de Web Push / Service Worker (`public/sw.js` + `app/manifest.ts`) para avisos tipo app nativa en móvil.
-- **Base de datos Supabase:** Migraciones SQL normalizadas y listas en `supabase/migrations/`.
+---
+
+## Arquitectura Multi-Flavor (Marca Blanca)
+
+Companion Gest separa completamente identidad visual, funcionalidades opcionales y datos operativos por agencia (`flavor_id` en base de datos y selección previa al login con caché local):
+
+| Flavor | Identidad visual | Datos y módulos |
+| --- | --- | --- |
+| **Companion Base** | Neutro editorial (`#FAF8F3` / `#141413`) | Motor base sin branding de agencia |
+| **Palo Alto** | Paleta borgoña/crema en 3 horarios (`Mañana`, `Tarde`, `Noche`) | Espacio operativo aislado para la agencia |
+| **Fanger Design** | Monocromático blanco/negro con acentos amarillos y sidebar azul en la mañana | Espacio aislado + módulo exclusivo de **Comisiones & Honorarios** (`PUB / DIS / VID` + Adicionales) |
+
+---
+
+## Funcionalidades principales
+
+### 1. Dashboard operativo
+- Saludo dinámico por horario, sugerencia contextual de foco y toggle **Todo el equipo / Mis tareas**.
+- Mini-planificador con calendario real posicionado en el día actual y botón **Añadir evento** enlazado a la fecha seleccionada.
+- Filtro rápido de los **5 clientes con actividad más reciente** (tareas, chat o planificador) + acceso al directorio completo.
+- Tarjetas KPI Bento animadas, pulso de carga por integrante y estado *Disponible / En llamada (Ocupado)*.
+
+### 2. Planificador mensual, semanal y agenda visual
+- **3 vistas sincronizadas con calendario real:** *Agenda Visual* (lista diaria día 01–31), *Semana (Drag & Drop)* y *Mes (Drag & Drop)* con inspector lateral de detalle.
+- Soporte para piezas de cliente o tareas **Internas** de agencia, plataformas de publicación (`IG`, `IH`, `FB`, `TT`, `LI`, `YT`, `EM`, `X`), conteos `PUB / DIS / VID` y rutas locales de carpetas/archivos.
+- **Generador de Informe Mensual PDF:** vista previa imprimible con identidad visual, logo y tipografía del flavor activo, paginación A4 limpia (portal + `@media print`) y nombre de archivo sugerido automático (`Cliente - Período - Agencia`).
+
+### 3. Clientes 360° (`/clients/[id]`)
+- Directorio con vista de **Activos / Archivados**, búsqueda instantánea y agrupación/gestión de **rubros personalizados** (crear y eliminar rubros).
+- Ficha 360° dedicada por cuenta: contactos, locales, protocolo de respuestas, brief, estrategia de comunicación, promociones, presupuesto/fee, seguimiento de Ads (Meta/Google/Mailing), changelog web y **solapas personalizadas**.
+
+### 4. Tablero de Tareas (Kanban)
+- 7 columnas de flujo operativo (`Borrador`, `A planificar`, `Planificada`, `En progreso`, `En revisión`, `Completada`, `Descartada`) + archivo de finalizadas.
+- Subtareas con progreso en anillo SVG, filtros *Mis tareas* y *No leídos primero*, indicadores de lectura (`Visto por...`) e hilos de comentarios en tiempo real.
+
+### 5. Recursos y Knowledge Base (SOPs)
+- Carpetas por tipo (`Herramientas`, `Documentación`, `Foros`, `Reportes`) + filtro entre **Links rápidos** y **Guías / SOPs internos**.
+- Fijado superior, alta/baja de **categorías personalizadas**, eliminación segura con confirmación y drawer lateral con edición y conversación en vivo.
+
+### 6. Chat de Equipo en tiempo real
+- Canales generales, chats por cliente y mensajes directos (DM) con diseño de burbujas diferenciadas estilo WhatsApp / Instagram DM.
+- Respuestas citadas, `@menciones` con autocompletado por teclado, recibos de lectura (`Visto por...`), estado de presencia y guardado de mensajes al contexto de un cliente.
+- **Adjuntos multimedia optimizados:** selector de emojis, buscador de GIFs (Giphy vía `/api/giphy`) y subida/pegado (`Ctrl+V`) de imágenes comprimidas en cliente a **WebP** (`≤ 880px`) hacia **Supabase Storage** (`chat-media`), manteniendo el consumo mínimo en Free Tier.
+
+### 7. Comisiones & Honorarios (exclusivo Fanger)
+- Cálculo automático mensual de entregables `PUB / DIS / VID` desde el Planificador multiplicado por tarifas unitarias configurables por integrante + registro de trabajos adicionales.
+
+### 8. Performance, Caché y PWA
+- Caché local *stale-while-revalidate* (`localStorage`) por agencia y carga incremental (*delta*) de mensajes por canal para recargas instantáneas sin re-consultar toda la base.
+- Service Worker (`public/sw.js`), Web App Manifest (`app/manifest.ts`), historial de actividad filtrado por sección y centro de notificaciones.
+
+---
 
 ## Estructura del repositorio
 
 ```text
 companion_gest/
-├── frontend/               # Next.js 16 (App Router, TypeScript, Tailwind v4, Framer Motion)
-├── supabase/migrations/    # Esquema PostgreSQL escalable + RLS + tablas de sync
-├── docs/                   # Documentación de diseño, animaciones, arquitectura y MVP offline
-├── inspo/                  # Referencias visuales del proyecto
+├── frontend/
+│   ├── app/                  # Next.js 16 App Router (/, /planner, /clients, /tasks, /resources, /team, /commissions)
+│   ├── components/           # Módulos UI por dominio + animaciones Framer Motion
+│   ├── lib/                  # Store global, flavors, caché SWR, compresión media y clientes Supabase
+│   ├── public/               # Assets por flavor, íconos PWA y Service Worker
+│   └── styles/               # Design tokens multi-flavor y temas horarios
+├── supabase/migrations/      # Esquema PostgreSQL normalizado, RLS, Storage y Realtime
+├── docs/                     # Arquitectura, diseño, animaciones y roadmap
 └── README.md
 ```
 
+---
+
 ## Desarrollo local
+
+### Requisitos
+- Node.js 20+
+- Proyecto de Supabase configurado (ver migraciones en `supabase/migrations/`)
+
+### Instalación y ejecución
 
 ```bash
 cd frontend
 npm install
+```
+
+Configurar `frontend/.env.local`:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-anon-key
+GIPHY_API_KEY=tu-giphy-key-opcional
+```
+
+Iniciar servidor de desarrollo:
+
+```bash
 npm run dev
 ```
 
-Abrir `http://localhost:3000`. Ver [docs/README.md](./docs/README.md) para la documentación completa.
+Abrir [http://localhost:3000](http://localhost:3000).
+
+### Scripts útiles
+
+```bash
+npm --prefix frontend run lint
+npm --prefix frontend run build
+```
+
+---
 
 ## Autor & Licencia
 
-- Portfolio: [ian-pontorno-portfolio.vercel.app](https://ian-pontorno-portfolio.vercel.app/)
+- Desarrollado por **Ian Pontorno** — [ian-pontorno-portfolio.vercel.app](https://ian-pontorno-portfolio.vercel.app/)
 - Licencia: MIT — ver [LICENSE](./LICENSE).

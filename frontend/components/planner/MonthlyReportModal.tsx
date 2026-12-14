@@ -131,6 +131,25 @@ export function MonthlyReportModal({
     [selectedClientId, clients]
   );
 
+  const reportSubject = activeClient ? activeClient.name : "Resumen Global de Agencia";
+
+  // Sugiere el nombre de archivo "Cliente - Período - Agencia" mientras el modal está abierto
+  // (Chrome "Guardar como PDF" y Ctrl+P toman `document.title` automáticamente).
+  const suggestedFilename = useMemo(() => {
+    const clean = (value: string) =>
+      value.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, " ").trim();
+    return `${clean(reportSubject)} - ${clean(monthLabel)} ${year} - ${clean(activeFlavor.agencyName)}`;
+  }, [reportSubject, monthLabel, year, activeFlavor.agencyName]);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevTitle = document.title;
+    document.title = suggestedFilename;
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [open, suggestedFilename]);
+
   const scopedTasks = useMemo(() => {
     return allMonthTasks
       .filter((t) => {
@@ -170,22 +189,12 @@ export function MonthlyReportModal({
       ? Math.round((completedCount / scopedTasks.length) * 100)
       : 0;
 
-  const reportSubject = activeClient ? activeClient.name : "Resumen Global de Agencia";
-
   const handlePrintPdf = () => {
-    const prevTitle = document.title;
-    const slug = (value: string) =>
-      value
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^\w]+/g, "_")
-        .replace(/^_|_$/g, "");
-    document.title = `${slug(activeFlavor.agencyName)}_${slug(reportSubject)}_${slug(monthLabel)}_${year}`;
+    document.title = suggestedFilename;
     document.body.classList.add("printing-report");
 
     const cleanup = () => {
       document.body.classList.remove("printing-report");
-      document.title = prevTitle;
       window.removeEventListener("afterprint", cleanup);
     };
     window.addEventListener("afterprint", cleanup);
