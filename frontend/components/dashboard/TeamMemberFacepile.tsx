@@ -30,7 +30,7 @@ export function TeamMemberFacepile({
   if (members.length === 0) return null;
 
   return (
-    <div className="flex items-center pl-0.5" role="group" aria-label="Filtrar por integrante">
+    <div className="flex items-center pl-0.5 pt-2" role="group" aria-label="Filtrar por integrante">
       <ul className="flex items-center list-none m-0 p-0">
         {members.map((m, index) => {
           const count = taskCountByMemberId[m.id] ?? 0;
@@ -71,13 +71,13 @@ export function TeamMemberFacepile({
                 />
                 {presenceClass && (
                   <span
-                    className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white ${presenceClass}`}
+                    className={`absolute bottom-0 left-0 w-2.5 h-2.5 rounded-full border-2 border-white ${presenceClass}`}
                     aria-hidden
                   />
                 )}
                 {count > 0 && (
                   <span
-                    className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-0.5 rounded-full bg-[#141413] text-white text-[9px] font-bold leading-[15px] text-center tabular-nums shadow-sm"
+                    className="absolute -top-1 left-1/2 -translate-x-1/2 min-w-[15px] h-[15px] px-0.5 rounded-full bg-[#141413] text-white text-[9px] font-bold leading-[15px] text-center tabular-nums shadow-sm z-[1]"
                     aria-hidden
                   >
                     {count > 99 ? "99+" : count}
