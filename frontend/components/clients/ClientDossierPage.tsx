@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { ClientDossierHistoryPanel } from "./ClientDossierHistoryPanel";
 import { useAppStore } from "@/lib/store";
+import { usePersistView } from "@/lib/viewCache";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 import {
@@ -62,12 +63,24 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     restoreClient,
     deleteClient,
     previewClientDelete,
+    selectedFlavorId,
   } = useAppStore();
   const fieldSnapshotRef = useRef<Record<string, string>>({});
   const client = clients.find((c) => c.id === clientId);
   const router = useRouter();
 
   const [activeTab, setActiveTab] = useState<TabId>("contact");
+  const dossierSnapshot = useMemo(() => ({ [clientId]: activeTab }), [clientId, activeTab]);
+  usePersistView(
+    selectedFlavorId,
+    "dossierTab",
+    dossierSnapshot,
+    (saved) => {
+      const tab = saved.dossierTab?.[clientId];
+      if (tab) setActiveTab(tab);
+    },
+    clientId
+  );
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [typedName, setTypedName] = useState("");

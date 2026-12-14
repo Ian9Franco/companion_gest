@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Layers, Sparkles, UserCheck } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { usePersistView } from "@/lib/viewCache";
 import { CLIENT_PALETTES } from "@/lib/types";
 import {
   BENTO_CONTAINER_VARIANTS,
@@ -53,6 +54,7 @@ export function DashboardView() {
     onlyMyTasks,
     setOnlyMyTasks,
     searchQuery,
+    selectedFlavorId,
   } = useAppStore();
   const [memberFilter, setMemberFilter] = useState<string | "all">("all");
   const [showAllClientPills, setShowAllClientPills] = useState(false);
@@ -138,17 +140,26 @@ export function DashboardView() {
   // Sugerencia inteligente / random estilo Gemini / GPT + saludo por hora (evaluado en cliente)
   const [promptIndex, setPromptIndex] = useState(0);
   const [greeting, setGreeting] = useState("Hola");
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const now = new Date();
-      setGreeting(getTimeGreeting());
-      setPromptIndex(Math.floor(Math.random() * 4));
-      setStatsMonth(now.getMonth());
-      setStatsYear(now.getFullYear());
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
+  const dashboardSnapshot = useMemo(
+    () => ({ memberId: memberFilter, statsMonth, statsYear }),
+    [memberFilter, statsMonth, statsYear]
+  );
+  usePersistView(selectedFlavorId, "dashboard", dashboardSnapshot, (saved) => {
+    const now = new Date();
+    const cached = saved.dashboard;
+    setGreeting(getTimeGreeting());
+    setPromptIndex(Math.floor(Math.random() * 4));
+    if (cached?.memberId === "all" || typeof cached?.memberId === "string") {
+      setMemberFilter(cached.memberId);
+    }
+    if (typeof cached?.statsMonth === "number" && typeof cached?.statsYear === "number") {
+      setStatsMonth(cached.statsMonth);
+      setStatsYear(cached.statsYear);
+      return;
+    }
+    setStatsMonth(now.getMonth());
+    setStatsYear(now.getFullYear());
+  });
   const suggestedTask =
     filteredTasks.find((t) => t.status === "en_progreso") ??
     filteredTasks.find((t) => t.status === "planificada") ??

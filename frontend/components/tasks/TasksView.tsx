@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Eye, UserCheck } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { usePersistView } from "@/lib/viewCache";
 import {
   CLIENT_PALETTES,
   TASK_STATUS_META,
@@ -176,8 +177,13 @@ export function TasksView() {
     markNotificationsMatching,
     taskReads,
     markTaskRead,
+    selectedFlavorId,
   } = useAppStore();
   const [unreadFirst, setUnreadFirst] = useState(false);
+  const unreadSnapshot = useMemo(() => ({ unreadFirst }), [unreadFirst]);
+  usePersistView(selectedFlavorId, "tasks", unreadSnapshot, (saved) => {
+    if (typeof saved.tasks?.unreadFirst === "boolean") setUnreadFirst(saved.tasks.unreadFirst);
+  });
   const searchParams = useSearchParams();
   const requestedTask = searchParams.get("task") || "";
   const requestedComment = searchParams.get("comment") || "";

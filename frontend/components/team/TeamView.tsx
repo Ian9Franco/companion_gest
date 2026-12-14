@@ -13,6 +13,7 @@ import {
   Video,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { usePersistView } from "@/lib/viewCache";
 import { CLIENT_PALETTES, TeamMember, TeamMessage } from "@/lib/types";
 import {
   buildMessageWithMedia,
@@ -91,12 +92,27 @@ export function TeamView() {
     markNotificationsMatching,
     retryMessage,
     saveMessageToClient,
+    selectedFlavorId,
   } = useAppStore();
 
   const searchParams = useSearchParams();
   const requestedChannel = searchParams.get("channel") || searchParams.get("canal") || "";
   const requestedMessage = searchParams.get("message") || "";
   const [channelId, setChannelId] = useState<string>(() => requestedChannel || "general");
+  const teamSnapshot = useMemo(
+    () => (channelId ? { channelId } : undefined),
+    [channelId]
+  );
+  usePersistView(
+    selectedFlavorId,
+    "team",
+    teamSnapshot,
+    (saved) => {
+      if (requestedChannel) return;
+      if (saved.team?.channelId) setChannelId(saved.team.channelId);
+    },
+    requestedChannel
+  );
   const [seenChannel, setSeenChannel] = useState(requestedChannel);
   if (requestedChannel && requestedChannel !== seenChannel) {
     setSeenChannel(requestedChannel);

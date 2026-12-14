@@ -19,6 +19,7 @@ function PageTransition({ children }: { children: React.ReactNode }) {
   return (
     <motion.div
       key={pathname}
+      className={pathname === "/tasks" ? "flex h-full min-h-0 flex-col" : undefined}
       variants={PAGE_TRANSITION_VARIANTS}
       initial="hidden"
       animate="visible"
@@ -68,11 +69,11 @@ function ShellContent({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <div className="min-h-screen lg:h-screen lg:overflow-hidden w-full max-w-[100vw] bg-[var(--bg-canvas)] text-[var(--text-primary)] px-2.5 md:px-3.5 py-2.5 md:py-3.5 pb-[calc(7.25rem+env(safe-area-inset-bottom))] lg:pb-3.5 flex gap-3.5 md:gap-4">
+      <div className="h-dvh overflow-hidden w-full max-w-[100vw] bg-[var(--bg-canvas)] text-[var(--text-primary)] px-2.5 md:px-3.5 py-2.5 md:py-3.5 pb-[calc(7.25rem+env(safe-area-inset-bottom))] lg:pb-3.5 flex gap-3.5 md:gap-4">
         <Suspense fallback={<div className="hidden lg:block w-[220px] shrink-0" />}>
           <SidebarIsland />
         </Suspense>
-        <div className="flex-1 min-w-0 flex flex-col lg:h-full lg:overflow-hidden">
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
           <GlobalTopbar />
           <AnimatePresence>
             {syncError && (
@@ -97,7 +98,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
           </AnimatePresence>
           <main
             id="main-scroll-container"
-            className="flex-1 pt-4 lg:overflow-y-auto lg:pr-1.5"
+            className="flex-1 min-h-0 pt-4 overflow-y-auto lg:pr-1.5"
           >
             <Suspense fallback={<div>{children}</div>}>
               <PageTransition>{children}</PageTransition>

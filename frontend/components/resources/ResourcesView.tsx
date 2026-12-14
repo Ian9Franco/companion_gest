@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { BookOpen, ExternalLink, Folder, Pin, Plus, Settings2, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { usePersistView } from "@/lib/viewCache";
 import { CLIENT_PALETTES, ResourceItem } from "@/lib/types";
 import {
   EXPAND_PANEL_VARIANTS,
@@ -37,6 +38,7 @@ export function ResourcesView() {
     resourceCategories,
     addResourceCategory,
     removeResourceCategory,
+    selectedFlavorId,
   } = useAppStore();
   const [kindFilter, setKindFilter] = useState<ResourceItem["kind"] | "all">(
     "all"
@@ -47,6 +49,28 @@ export function ResourcesView() {
   const [newCategoryName, setNewCategoryName] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [selectedResourceId, setSelectedResourceId] = useState<string | null>(null);
+  const resourcesSnapshot = useMemo(
+    () => ({
+      kind: kindFilter,
+      entry: entryFilter,
+      category: catFilter,
+      resourceId: selectedResourceId,
+    }),
+    [kindFilter, entryFilter, catFilter, selectedResourceId]
+  );
+  usePersistView(selectedFlavorId, "resources", resourcesSnapshot, (saved) => {
+    const cached = saved.resources;
+    if (!cached) return;
+    const kinds = ["all", "tool", "doc", "forum", "report", "figma", "meet", "drive", "github"];
+    if (cached.kind && kinds.includes(cached.kind)) {
+      setKindFilter(cached.kind as ResourceItem["kind"] | "all");
+    }
+    if (cached.entry === "all" || cached.entry === "link" || cached.entry === "sop") {
+      setEntryFilter(cached.entry);
+    }
+    if (typeof cached.category === "string") setCatFilter(cached.category);
+    if (cached.resourceId) setSelectedResourceId(cached.resourceId);
+  });
   const [showAdd, setShowAdd] = useState(false);
   const [entryType, setEntryType] = useState<"link" | "sop">("link");
   const [title, setTitle] = useState("");

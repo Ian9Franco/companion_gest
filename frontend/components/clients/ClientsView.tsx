@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { ExternalLink, FolderOpen, Layers, Plus, Settings2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { usePersistView } from "@/lib/viewCache";
 import {
   CLIENT_PALETTES,
   IndustryCategory,
@@ -36,6 +37,7 @@ export function ClientsView() {
     industryCategories,
     addIndustryCategory,
     removeIndustryCategory,
+    selectedFlavorId,
   } = useAppStore();
   const [showForm, setShowForm] = useState(false);
   const [manageRubros, setManageRubros] = useState(false);
@@ -54,6 +56,25 @@ export function ClientsView() {
   const [selectedCategory, setSelectedCategory] = useState<
     IndustryCategory | "all"
   >("all");
+  const clientsSnapshot = useMemo(
+    () => ({
+      listMode,
+      category: selectedCategory,
+      groupByCategory: manualGroupByCategory,
+    }),
+    [listMode, selectedCategory, manualGroupByCategory]
+  );
+  usePersistView(selectedFlavorId, "clients", clientsSnapshot, (saved) => {
+    const cached = saved.clients;
+    if (!cached) return;
+    if (cached.listMode === "active" || cached.listMode === "archived") setListMode(cached.listMode);
+    if (typeof cached.category === "string") {
+      setSelectedCategory(cached.category as IndustryCategory | "all");
+    }
+    if (typeof cached.groupByCategory === "boolean") {
+      setManualGroupByCategory(cached.groupByCategory);
+    }
+  });
 
   const scopedClients = useMemo(
     () => clients.filter((client) => (listMode === "archived" ? Boolean(client.archivedAt) : !client.archivedAt)),

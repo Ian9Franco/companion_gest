@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Coins, Plus, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { usePersistView } from "@/lib/viewCache";
 import { CommissionExtra } from "@/lib/types";
 import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -39,6 +40,7 @@ export function CommissionsView() {
     members,
     currentUser,
     updateOwnCommissionRates,
+    selectedFlavorId,
   } = useAppStore();
 
   const [tab, setTab] = useState<"summary" | "matrix" | "extras">("summary");
@@ -52,15 +54,20 @@ export function CommissionsView() {
   const [extraNotes, setExtraNotes] = useState("");
   const [rateDraft, setRateDraft] = useState<{ pub: string; dis: string; vid: string } | null>(null);
   const [rateNotice, setRateNotice] = useState("");
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const now = new Date();
-      setMonth(now.getMonth());
-      setYear(now.getFullYear());
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
+  const commissionsSnapshot = useMemo(
+    () => ({ tab, month, year, memberId: selectedMemberId }),
+    [tab, month, year, selectedMemberId]
+  );
+  usePersistView(selectedFlavorId, "commissions", commissionsSnapshot, (saved) => {
+    const now = new Date();
+    const cached = saved.commissions;
+    if (cached?.tab === "summary" || cached?.tab === "matrix" || cached?.tab === "extras") {
+      setTab(cached.tab);
+    }
+    setMonth(typeof cached?.month === "number" ? cached.month : now.getMonth());
+    setYear(typeof cached?.year === "number" ? cached.year : now.getFullYear());
+    if (typeof cached?.memberId === "string") setSelectedMemberId(cached.memberId);
+  });
 
   const isAdmin = currentUser?.appRole === "admin";
   const targetMember =

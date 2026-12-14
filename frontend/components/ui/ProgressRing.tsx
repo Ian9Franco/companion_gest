@@ -11,6 +11,8 @@ interface ProgressRingProps {
   color?: string;
   trackColor?: string;
   showLabel?: boolean;
+  /** Sin animación de entrada. Las tarjetas virtualizadas se montan al scrollear. */
+  instant?: boolean;
 }
 
 /**
@@ -23,6 +25,7 @@ export function ProgressRing({
   color = "#22C55E",
   trackColor = "#E6E2D8",
   showLabel = false,
+  instant = false,
 }: ProgressRingProps) {
   const clamped = Math.max(0, Math.min(100, percent));
   const radius = (size - strokeWidth) / 2;
@@ -43,19 +46,33 @@ export function ProgressRing({
           stroke={trackColor}
           strokeWidth={strokeWidth}
         />
-        <motion.circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          initial={{ strokeDashoffset: circumference }}
-          animate={{ strokeDashoffset: offset }}
-          transition={{ duration: 0.65, ease: MOTION_EASING.editorial }}
-        />
+        {instant ? (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+          />
+        ) : (
+          <motion.circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            initial={{ strokeDashoffset: circumference }}
+            animate={{ strokeDashoffset: offset }}
+            transition={{ duration: 0.65, ease: MOTION_EASING.editorial }}
+          />
+        )}
       </svg>
       {showLabel && (
         <span className="absolute text-[10px] font-bold text-[#141413] tabular-nums">

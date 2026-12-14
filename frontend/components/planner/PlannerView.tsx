@@ -13,6 +13,7 @@ import {
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { usePersistView } from "@/lib/viewCache";
 import { ClientAgendaPlanner } from "./ClientAgendaPlanner";
 import { WeekGrid } from "./WeekGrid";
 import { MonthGrid } from "./MonthGrid";
@@ -46,8 +47,8 @@ const MODES: { id: PlannerMode; label: string }[] = [
  * Drag & Drop entre fechas, cambio de mes/año y generador de Informe PDF.
  */
 export function PlannerView() {
-  const { clients, tasks, searchQuery, touchRecentClient } = useAppStore();
-  const [selectedClientId, setSelectedClientId] = useState<string>("all");
+  const { clients, tasks, searchQuery, touchRecentClient, selectedFlavorId, hydrated } = useAppStore();
+  const [selectedClientId, setSelectedClientId] = useState("");
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -58,27 +59,58 @@ export function PlannerView() {
   const [weekAnchor, setWeekAnchor] = useState<SimpleDate>({ year: 2026, month: 11, day: 13 });
   const [focusTodayTick, setFocusTodayTick] = useState(0);
   const [mode, setMode] = useState<PlannerMode>("agenda");
+  const [selectedId, setSelectedId] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
   const [pickerDay, setPickerDay] = useState<number | null>(null);
 
-  // Hidrata la fecha real en cliente y posiciona las 3 vistas en el día de hoy
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const now = new Date();
-      const realToday: SimpleDate = {
-        year: now.getFullYear(),
-        month: now.getMonth(),
-        day: now.getDate(),
-      };
-      setToday(realToday);
-      setMonth(realToday.month);
-      setYear(realToday.year);
-      setWeekAnchor(realToday);
-      setPickerDay(realToday.day);
-      setFocusTodayTick((n) => n + 1);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
+  const plannerSnapshot = useMemo(
+    () => ({
+      clientId: selectedClientId,
+      mode,
+      year,
+      month,
+      day: weekAnchor.day,
+      taskId: selectedId || undefined,
+    }),
+    [selectedClientId, mode, year, month, weekAnchor.day, selectedId]
+  );
+
+  const viewReady = usePersistView(selectedFlavorId, "planner", plannerSnapshot, (saved) => {
+    const now = new Date();
+    const realToday: SimpleDate = {
+      year: now.getFullYear(),
+      month: now.getMonth(),
+      day: now.getDate(),
+    };
+    setToday(realToday);
+    const cached = saved.planner;
+    const modeOk = cached?.mode === "agenda" || cached?.mode === "week" || cached?.mode === "month";
+    if (
+      cached &&
+      modeOk &&
+      Number.isFinite(cached.year) &&
+      Number.isFinite(cached.month)
+    ) {
+      setSelectedClientId(cached.clientId ?? "");
+      setMode(cached.mode);
+      setYear(cached.year);
+      setMonth(cached.month);
+      const day = Number.isFinite(cached.day) ? cached.day : realToday.day;
+      setWeekAnchor({ year: cached.year, month: cached.month, day });
+      setPickerDay(day);
+      if (cached.taskId) setSelectedId(cached.taskId);
+      if (cached.year === realToday.year && cached.month === realToday.month) {
+        setFocusTodayTick((n) => n + 1);
+      }
+      return;
+    }
+    setSelectedClientId("");
+    setMonth(realToday.month);
+    setYear(realToday.year);
+    setWeekAnchor(realToday);
+    setPickerDay(realToday.day);
+    setFocusTodayTick((n) => n + 1);
+  });
 
   // Cierra el selector de clientes al clickear afuera o presionar Escape
   useEffect(() => {
@@ -104,9 +136,12 @@ export function PlannerView() {
     [clients]
   );
   const isAllClients = selectedClientId === "all";
-  const selectedClient = isAllClients
-    ? undefined
-    : activeClients.find((c) => c.id === selectedClientId) ?? activeClients[0];
+  const selectedClient =
+    isAllClients || !selectedClientId
+      ? undefined
+      : activeClients.find((c) => c.id === selectedClientId);
+  const selectionPending =
+    Boolean(selectedClientId) && selectedClientId !== "all" && !selectedClient && !hydrated;
   const archivedClientIds = useMemo(
     () => new Set(clients.filter((c) => c.archivedAt).map((c) => c.id)),
     [clients]
@@ -128,16 +163,18 @@ export function PlannerView() {
     return tasks.filter((t) => {
       if (t.status === "finalizada") return false;
       if (t.clientId && archivedClientIds.has(t.clientId)) return false;
-      const matchClient = isAllClients
-        ? true
-        : Boolean(selectedClient && t.clientId === selectedClient.id);
+      const matchClient = !selectedClientId
+        ? false
+        : isAllClients
+          ? true
+          : Boolean(selectedClient && t.clientId === selectedClient.id);
       const matchQ =
         !q ||
         t.title.toLowerCase().includes(q) ||
         t.contentType.toLowerCase().includes(q);
       return matchClient && matchQ;
     });
-  }, [tasks, isAllClients, selectedClient, archivedClientIds, searchQuery]);
+  }, [tasks, isAllClients, selectedClient, selectedClientId, archivedClientIds, searchQuery]);
 
   // Todas las tareas activas del mes/año (para el selector interno del Informe PDF)
   const allMonthTasks = useMemo(
@@ -157,9 +194,6 @@ export function PlannerView() {
     [clientScopedTasks, month, year]
   );
 
-  const [selectedId, setSelectedId] = useState(
-    clientMonthTasks[0]?.id ?? "t1"
-  );
   const selectedTask =
     clientMonthTasks.find((t) => t.id === selectedId) ??
     clientScopedTasks.find((t) => t.id === selectedId) ??
@@ -252,7 +286,13 @@ export function PlannerView() {
             >
               <span
                 className="w-3 h-3 rounded-sm shrink-0"
-                style={{ backgroundColor: isAllClients ? "#141413" : clientPalette.bg }}
+                style={{
+                  backgroundColor: isAllClients
+                    ? "#141413"
+                    : selectedClient
+                      ? clientPalette.bg
+                      : "#E6E2D8",
+                }}
               />
               <span>{isAllClients ? "Todos los clientes" : (selectedClient?.name ?? "Elegir cliente")}</span>
               {!isAllClients && selectedClient && (
@@ -447,14 +487,27 @@ export function PlannerView() {
       </div>
 
       <AnimatePresence mode="wait">
-        {!isAllClients && !selectedClient ? (
+        {!viewReady || selectionPending ? null : !isAllClients && !selectedClient ? (
           <div className="rounded-2xl bg-white border border-[#E6E2D8] p-8 text-center space-y-2 shadow-[var(--shadow-card)]">
-            <p className="font-editorial text-lg font-bold text-[#141413]">
-              Todavía no hay clientes activos
-            </p>
-            <p className="text-xs text-[#5C5A55]">
-              Creá un cliente en la sección Clientes o cambiá a «Todos los clientes» para planificar tareas internas.
-            </p>
+            {activeClients.length === 0 ? (
+              <>
+                <p className="font-editorial text-lg font-bold text-[#141413]">
+                  Todavía no hay clientes activos
+                </p>
+                <p className="text-xs text-[#5C5A55]">
+                  Creá un cliente en la sección Clientes o cambiá a «Todos los clientes» para planificar tareas internas.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-editorial text-lg font-bold text-[#141413]">
+                  Ninguna tarea visible
+                </p>
+                <p className="text-xs text-[#5C5A55]">
+                  Elegí un cliente, o la vista global, para ver su plan. La próxima vez se abre esa misma vista.
+                </p>
+              </>
+            )}
           </div>
         ) : (
           <motion.div
