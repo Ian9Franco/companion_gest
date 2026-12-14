@@ -1,11 +1,15 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Layers, Sparkles, UserCheck } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES } from "@/lib/types";
-import { BENTO_CONTAINER_VARIANTS } from "@/lib/motion/presets";
+import {
+  BENTO_CONTAINER_VARIANTS,
+  BENTO_ITEM_VARIANTS,
+  MOTION_SPRINGS,
+} from "@/lib/motion/presets";
 import { BentoCard } from "@/components/ui/BentoCard";
 import { PillFilter } from "@/components/ui/PillFilter";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
@@ -175,53 +179,88 @@ export function DashboardView() {
   const doneDelta = formatMoM(monthDone, prevMonthDone);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={MOTION_SPRINGS.gentle}
+      className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
+    >
       <div className="lg:col-span-8 xl:col-span-9 space-y-5">
         {/* Saludo Editorial Dinámico + Prompt Asistente */}
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={MOTION_SPRINGS.gentle}
+          className="flex flex-wrap items-end justify-between gap-3"
+        >
           <div>
             <h1 className="font-editorial text-2xl md:text-3xl font-bold tracking-tight text-[#141413]">
               {greeting}, {currentUser?.name ?? "Equipo"}
             </h1>
-            <div className="mt-1.5 inline-flex items-center gap-2 rounded-full bg-white border border-[#E6E2D8] px-3.5 py-1 shadow-2xs">
-              <Sparkles className="w-3.5 h-3.5 text-[#EC4899] shrink-0" />
-              <span className="text-xs font-semibold text-[#141413]">
-                {activePrompt}
-              </span>
-            </div>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activePrompt}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.2 }}
+                className="mt-1.5 inline-flex items-center gap-2 rounded-full bg-white border border-[#E6E2D8] px-3.5 py-1 shadow-2xs"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#EC4899] shrink-0" />
+                <span className="text-xs font-semibold text-[#141413]">
+                  {activePrompt}
+                </span>
+              </motion.div>
+            </AnimatePresence>
           </div>
 
-          {/* Toggle Mis Tareas / Todo el Equipo con conteo exacto */}
+          {/* Toggle Mis Tareas / Todo el Equipo con píldora animada */}
           <div className="inline-flex items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
             <button
               type="button"
               onClick={() => setOnlyMyTasks(false)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+              className={`relative rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
                 !onlyMyTasks
-                  ? "bg-[#141413] text-white"
+                  ? "text-white"
                   : "text-[#5C5A55] hover:text-[#141413]"
               }`}
             >
-              Todo el equipo ({activeTasks.length})
+              {!onlyMyTasks && (
+                <motion.span
+                  layoutId="dashboard-scope-pill"
+                  transition={MOTION_SPRINGS.snappy}
+                  className="absolute inset-0 rounded-lg bg-[#141413]"
+                />
+              )}
+              <span className="relative z-10">Todo el equipo ({activeTasks.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setOnlyMyTasks(true)}
-              className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+              className={`relative inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
                 onlyMyTasks
-                  ? "bg-[#141413] text-white"
+                  ? "text-white"
                   : "text-[#5C5A55] hover:text-[#141413]"
               }`}
             >
-              <UserCheck className="w-3 h-3" />
-              Mis tareas (
-              {currentUser
-                ? activeTasks.filter((t) => t.assigneeIds.includes(currentUser.id)).length
-                : 0}
-              )
+              {onlyMyTasks && (
+                <motion.span
+                  layoutId="dashboard-scope-pill"
+                  transition={MOTION_SPRINGS.snappy}
+                  className="absolute inset-0 rounded-lg bg-[#141413]"
+                />
+              )}
+              <UserCheck className="w-3 h-3 relative z-10" />
+              <span className="relative z-10">
+                Mis tareas (
+                {currentUser
+                  ? activeTasks.filter((t) => t.assigneeIds.includes(currentUser.id)).length
+                  : 0}
+                )
+              </span>
             </button>
           </div>
-        </div>
+        </motion.div>
 
         {/* Tira de Filtros Pill por Cliente */}
         <div className="flex flex-wrap items-center gap-2 pb-1">
@@ -385,7 +424,12 @@ export function DashboardView() {
         </motion.section>
 
         {/* Selector de mes + Analítica de producción mensual */}
-        <div className="space-y-2.5">
+        <motion.div
+          variants={BENTO_ITEM_VARIANTS}
+          initial="hidden"
+          animate="visible"
+          className="space-y-2.5"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E]">
               Producción del mes
@@ -420,20 +464,26 @@ export function DashboardView() {
             monthLabel={MONTHS[statsMonth]}
             year={statsYear}
           />
-        </div>
+        </motion.div>
 
         {/* Lista Master-Detail acoplada */}
-        <MasterDetailList
-          tasks={filteredTasks}
-          selectedId={selectedTaskId}
-          onSelect={setSelectedTaskId}
-        />
+        <motion.div
+          variants={BENTO_ITEM_VARIANTS}
+          initial="hidden"
+          animate="visible"
+        >
+          <MasterDetailList
+            tasks={filteredTasks}
+            selectedId={selectedTaskId}
+            onSelect={setSelectedTaskId}
+          />
+        </motion.div>
       </div>
 
       {/* Right Rail */}
       <div className="lg:col-span-4 xl:col-span-3">
         <TodayRightRail tasks={filteredTasks} onSelectTask={setSelectedTaskId} />
       </div>
-    </div>
+    </motion.div>
   );
 }

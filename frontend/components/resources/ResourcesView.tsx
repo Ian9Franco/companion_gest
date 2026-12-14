@@ -2,9 +2,9 @@
 
 import React, { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { BookOpen, ExternalLink, Folder, Pin, Plus } from "lucide-react";
+import { BookOpen, ExternalLink, Folder, Pin, Plus, Settings2, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { CLIENT_PALETTES, RESOURCE_CATEGORIES, ResourceItem } from "@/lib/types";
+import { CLIENT_PALETTES, ResourceItem } from "@/lib/types";
 import {
   BENTO_CONTAINER_VARIANTS,
   BENTO_ITEM_VARIANTS,
@@ -25,13 +25,26 @@ const FOLDERS: {
 ];
 
 export function ResourcesView() {
-  const { resources, clients, activeClientFilter, searchQuery, addResource, updateResource } =
-    useAppStore();
+  const {
+    resources,
+    clients,
+    activeClientFilter,
+    searchQuery,
+    addResource,
+    updateResource,
+    deleteResource,
+    resourceCategories,
+    addResourceCategory,
+    removeResourceCategory,
+  } = useAppStore();
   const [kindFilter, setKindFilter] = useState<ResourceItem["kind"] | "all">(
     "all"
   );
   const [entryFilter, setEntryFilter] = useState<"all" | "link" | "sop">("all");
   const [catFilter, setCatFilter] = useState<string>("all");
+  const [manageCats, setManageCats] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [selectedResourceId, setSelectedResourceId] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [entryType, setEntryType] = useState<"link" | "sop">("link");
@@ -137,33 +150,96 @@ export function ResourcesView() {
         </div>
       </div>
 
-      {/* Filtros por categoría de Knowledge Base */}
-      <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          onClick={() => setCatFilter("all")}
-          className={`rounded-full px-3 py-1 text-[11px] font-bold border cursor-pointer ${
-            catFilter === "all"
-              ? "bg-[#141413] text-white border-[#141413]"
-              : "bg-white text-[#5C5A55] border-[#E6E2D8]"
-          }`}
-        >
-          Todas las categorías
-        </button>
-        {RESOURCE_CATEGORIES.map((cat) => (
+      {/* Filtros por categoría de Knowledge Base + alta/baja de categorías */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
-            key={cat}
             type="button"
-            onClick={() => setCatFilter((prev) => (prev === cat ? "all" : cat))}
+            onClick={() => setCatFilter("all")}
             className={`rounded-full px-3 py-1 text-[11px] font-bold border cursor-pointer ${
-              catFilter === cat
+              catFilter === "all"
                 ? "bg-[#141413] text-white border-[#141413]"
                 : "bg-white text-[#5C5A55] border-[#E6E2D8]"
             }`}
           >
-            {cat}
+            Todas las categorías
           </button>
-        ))}
+          {resourceCategories.map((cat) => (
+            <span
+              key={cat}
+              className={`inline-flex items-center gap-1 rounded-full text-[11px] font-bold border transition-colors ${
+                catFilter === cat
+                  ? "bg-[#141413] text-white border-[#141413]"
+                  : "bg-white text-[#5C5A55] border-[#E6E2D8]"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setCatFilter((prev) => (prev === cat ? "all" : cat))}
+                className="pl-3 pr-2 py-1 cursor-pointer"
+              >
+                {cat}
+              </button>
+              {manageCats && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (catFilter === cat) setCatFilter("all");
+                    setCategories((prev) => prev.filter((c) => c !== cat));
+                    removeResourceCategory(cat);
+                  }}
+                  title={`Eliminar categoría "${cat}"`}
+                  className="pr-2 py-1 text-[#EF4444] hover:opacity-80 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </span>
+          ))}
+          <button
+            type="button"
+            onClick={() => setManageCats((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold border cursor-pointer transition-colors ${
+              manageCats
+                ? "bg-[#FCE694] text-[#452E04] border-[#EED06B]"
+                : "bg-[#FAF8F3] text-[#5C5A55] border-[#E6E2D8] hover:border-[#141413]"
+            }`}
+          >
+            <Settings2 className="w-3 h-3" />
+            <span>{manageCats ? "Listo" : "Gestionar categorías"}</span>
+          </button>
+        </div>
+
+        {manageCats && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newCategoryName.trim()) return;
+              addResourceCategory(newCategoryName.trim());
+              setNewCategoryName("");
+            }}
+            className="inline-flex flex-wrap items-center gap-2 rounded-2xl bg-white border border-[#E6E2D8] p-2 shadow-2xs"
+          >
+            <input
+              type="text"
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+              placeholder="Nueva categoría (ej. TikTok Ads, Branding)..."
+              className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1.5 text-xs focus:outline-none focus:border-[#141413] w-64"
+            />
+            <button
+              type="submit"
+              disabled={!newCategoryName.trim()}
+              className="inline-flex items-center gap-1 rounded-xl bg-[#141413] text-white px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-40"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Crear categoría</span>
+            </button>
+            <span className="text-[10px] text-[#9A968E] px-1">
+              Tocá la × en cualquier categoría arriba para eliminarla.
+            </span>
+          </form>
+        )}
       </div>
 
       {/* Tarjetas de Carpetas (inspirado en Knowledge Base dark/sleek) */}
@@ -310,7 +386,7 @@ export function ResourcesView() {
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
-              {RESOURCE_CATEGORIES.map((cat) => {
+              {resourceCategories.map((cat) => {
                 const active = categories.includes(cat);
                 return (
                   <button
@@ -384,6 +460,38 @@ export function ResourcesView() {
                     >
                       <Pin className="w-3 h-3" />
                     </button>
+                    {confirmDeleteId === res.id ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#FAD4C0] px-1.5 py-0.5 text-[10px] font-bold text-[#7C2D12]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteResource(res.id);
+                            setConfirmDeleteId(null);
+                            if (selectedResourceId === res.id) setSelectedResourceId(null);
+                          }}
+                          className="underline cursor-pointer"
+                        >
+                          Sí, borrar
+                        </button>
+                        <span>·</span>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="cursor-pointer opacity-75"
+                        >
+                          No
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(res.id)}
+                        title="Eliminar recurso"
+                        className="w-6 h-6 rounded-md flex items-center justify-center text-[#9A968E] hover:bg-[#FAD4C0] hover:text-[#7C2D12] cursor-pointer transition-colors"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
                   <span
                     className="rounded-lg px-2.5 py-0.5 text-[10px] font-bold text-[#141413]"

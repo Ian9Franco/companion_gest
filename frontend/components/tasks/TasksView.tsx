@@ -184,6 +184,25 @@ export function TasksView() {
   }
 
   useEffect(() => {
+    if (!openTaskId) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const card = document.getElementById(`task-${openTaskId}`);
+      if (card && !card.contains(e.target as Node)) {
+        setOpenTaskId("");
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenTaskId("");
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openTaskId]);
+
+  useEffect(() => {
     if (!requestedTask) return;
     markNotificationsMatching(`task=${requestedTask}`);
     const timer = window.setTimeout(() => {

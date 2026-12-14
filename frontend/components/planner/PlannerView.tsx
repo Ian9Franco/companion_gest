@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  CalendarCheck2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -20,6 +21,12 @@ import { MonthlyReportModal } from "./MonthlyReportModal";
 
 type PlannerMode = "agenda" | "week" | "month";
 
+export interface SimpleDate {
+  year: number;
+  month: number; // 0..11
+  day: number; // 1..31
+}
+
 const MONTHS = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
@@ -35,6 +42,7 @@ const MODES: { id: PlannerMode; label: string }[] = [
 
 /**
  * Planificador dedicado POR CLIENTE con selector buscable escalable,
+ * calendario real posicionado en el día actual en sus 3 vistas,
  * Drag & Drop entre fechas, cambio de mes/año y generador de Informe PDF.
  */
 export function PlannerView() {
@@ -42,21 +50,59 @@ export function PlannerView() {
   const [selectedClientId, setSelectedClientId] = useState<string>("all");
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const [today, setToday] = useState<SimpleDate | null>(null);
   const [month, setMonth] = useState(11);
   const [year, setYear] = useState(2026);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const now = new Date();
-      setMonth(now.getMonth());
-      setYear(now.getFullYear());
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
+  const [weekAnchor, setWeekAnchor] = useState<SimpleDate>({ year: 2026, month: 11, day: 13 });
+  const [focusTodayTick, setFocusTodayTick] = useState(0);
   const [mode, setMode] = useState<PlannerMode>("agenda");
   const [reportOpen, setReportOpen] = useState(false);
+  const [pickerDay, setPickerDay] = useState<number | null>(null);
 
-  const activeClients = clients.filter((client) => !client.archivedAt);
+  // Hidrata la fecha real en cliente y posiciona las 3 vistas en el día de hoy
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const now = new Date();
+      const realToday: SimpleDate = {
+        year: now.getFullYear(),
+        month: now.getMonth(),
+        day: now.getDate(),
+      };
+      setToday(realToday);
+      setMonth(realToday.month);
+      setYear(realToday.year);
+      setWeekAnchor(realToday);
+      setPickerDay(realToday.day);
+      setFocusTodayTick((n) => n + 1);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Cierra el selector de clientes al clickear afuera o presionar Escape
+  useEffect(() => {
+    if (!clientDropdownOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setClientDropdownOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setClientDropdownOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [clientDropdownOpen]);
+
+  const activeClients = useMemo(
+    () => clients.filter((client) => !client.archivedAt),
+    [clients]
+  );
   const isAllClients = selectedClientId === "all";
   const selectedClient = isAllClients
     ? undefined
@@ -76,7 +122,8 @@ export function PlannerView() {
     );
   }, [activeClients, clientSearch]);
 
-  const clientMonthTasks = useMemo(() => {
+  // Tareas del cliente activo (sin filtrar por mes, útil para Semana cuando cruza cambio de mes)
+  const clientScopedTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tasks.filter((t) => {
       if (t.status === "finalizada") return false;
@@ -84,42 +131,81 @@ export function PlannerView() {
       const matchClient = isAllClients
         ? true
         : Boolean(selectedClient && t.clientId === selectedClient.id);
-      const matchPeriod = t.planMonth === month && t.planYear === year;
       const matchQ =
         !q ||
         t.title.toLowerCase().includes(q) ||
         t.contentType.toLowerCase().includes(q);
-      return matchClient && matchPeriod && matchQ;
+      return matchClient && matchQ;
     });
-  }, [tasks, isAllClients, selectedClient, archivedClientIds, month, year, searchQuery]);
+  }, [tasks, isAllClients, selectedClient, archivedClientIds, searchQuery]);
+
+  // Todas las tareas activas del mes/año (para el selector interno del Informe PDF)
+  const allMonthTasks = useMemo(
+    () =>
+      tasks.filter(
+        (t) =>
+          t.status !== "finalizada" &&
+          (!t.clientId || !archivedClientIds.has(t.clientId)) &&
+          t.planMonth === month &&
+          t.planYear === year
+      ),
+    [tasks, archivedClientIds, month, year]
+  );
+
+  const clientMonthTasks = useMemo(
+    () => clientScopedTasks.filter((t) => t.planMonth === month && t.planYear === year),
+    [clientScopedTasks, month, year]
+  );
 
   const [selectedId, setSelectedId] = useState(
     clientMonthTasks[0]?.id ?? "t1"
   );
-  const [pickerDay, setPickerDay] = useState<number | null>(null);
   const selectedTask =
-    clientMonthTasks.find((t) => t.id === selectedId) ?? clientMonthTasks[0];
+    clientMonthTasks.find((t) => t.id === selectedId) ??
+    clientScopedTasks.find((t) => t.id === selectedId) ??
+    clientMonthTasks[0];
   const dayTasksForPicker =
     pickerDay != null
       ? clientMonthTasks.filter((t) => t.planDay === pickerDay)
       : [];
 
+  const jumpToMonthYear = (nextYear: number, nextMonth: number) => {
+    setYear(nextYear);
+    setMonth(nextMonth);
+    const isTodayPeriod =
+      today !== null && today.year === nextYear && today.month === nextMonth;
+    const targetDay = isTodayPeriod ? today.day : 1;
+    setWeekAnchor({ year: nextYear, month: nextMonth, day: targetDay });
+    setPickerDay(isTodayPeriod ? today.day : null);
+  };
+
   const prevMonth = () => {
-    if (month === 0) {
-      setMonth(11);
-      setYear((y) => y - 1);
-    } else {
-      setMonth((m) => m - 1);
-    }
+    if (month === 0) jumpToMonthYear(year - 1, 11);
+    else jumpToMonthYear(year, month - 1);
   };
 
   const nextMonth = () => {
-    if (month === 11) {
-      setMonth(0);
-      setYear((y) => y + 1);
-    } else {
-      setMonth((m) => m + 1);
-    }
+    if (month === 11) jumpToMonthYear(year + 1, 0);
+    else jumpToMonthYear(year, month + 1);
+  };
+
+  const goToToday = () => {
+    const target: SimpleDate = today ?? {
+      year: new Date().getFullYear(),
+      month: new Date().getMonth(),
+      day: new Date().getDate(),
+    };
+    setYear(target.year);
+    setMonth(target.month);
+    setWeekAnchor(target);
+    setPickerDay(target.day);
+    setFocusTodayTick((n) => n + 1);
+  };
+
+  const handleWeekAnchorChange = (nextAnchor: SimpleDate) => {
+    setWeekAnchor(nextAnchor);
+    if (nextAnchor.month !== month) setMonth(nextAnchor.month);
+    if (nextAnchor.year !== year) setYear(nextAnchor.year);
   };
 
   const pubCount = clientMonthTasks.reduce(
@@ -157,8 +243,8 @@ export function PlannerView() {
             Planificador
           </h1>
 
-          {/* Selector de Cliente Escalable (Dropdown con búsqueda interna) */}
-          <div className="relative">
+          {/* Selector de Cliente Escalable (Dropdown con búsqueda interna y cierre al clickear afuera) */}
+          <div ref={dropdownRef} className="relative">
             <button
               type="button"
               onClick={() => setClientDropdownOpen((o) => !o)}
@@ -252,19 +338,20 @@ export function PlannerView() {
           </div>
         </div>
 
-        {/* Mes/Año + PDF */}
+        {/* Mes/Año + Botón Hoy + PDF */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-1 rounded-xl bg-white border border-[#E6E2D8] p-1">
             <button
               type="button"
               onClick={prevMonth}
+              aria-label="Mes anterior"
               className="w-7 h-7 rounded-lg hover:bg-[var(--bg-canvas-alt)] flex items-center justify-center cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <select
               value={month}
-              onChange={(e) => setMonth(Number(e.target.value))}
+              onChange={(e) => jumpToMonthYear(year, Number(e.target.value))}
               className="bg-transparent text-xs font-bold px-1 focus:outline-none cursor-pointer"
             >
               {MONTHS.map((m, idx) => (
@@ -275,7 +362,7 @@ export function PlannerView() {
             </select>
             <select
               value={year}
-              onChange={(e) => setYear(Number(e.target.value))}
+              onChange={(e) => jumpToMonthYear(Number(e.target.value), month)}
               className="bg-transparent text-xs font-bold font-mono px-1 focus:outline-none cursor-pointer"
             >
               {YEARS.map((y) => (
@@ -287,6 +374,7 @@ export function PlannerView() {
             <button
               type="button"
               onClick={nextMonth}
+              aria-label="Mes siguiente"
               className="w-7 h-7 rounded-lg hover:bg-[var(--bg-canvas-alt)] flex items-center justify-center cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
@@ -295,8 +383,18 @@ export function PlannerView() {
 
           <button
             type="button"
+            onClick={goToToday}
+            title="Ir al día de hoy"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-3 py-2 text-xs font-bold text-[#141413] cursor-pointer transition-colors"
+          >
+            <CalendarCheck2 className="w-3.5 h-3.5 text-[#EC4899]" />
+            <span>Hoy</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setReportOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FCE694] hover:bg-[#EED06B] text-[#452E04] px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors"
+            className="keep-light inline-flex items-center gap-1.5 rounded-xl bg-[#FCE694] hover:bg-[#EED06B] text-[#452E04] px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors"
           >
             <FileDown className="w-3.5 h-3.5" />
             <span>Informe PDF</span>
@@ -307,13 +405,13 @@ export function PlannerView() {
       {/* Contadores + Selector de Vista */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-          <span className="rounded-lg bg-[#DBEAFE] text-[#1E3A8A] border border-[#BFDBFE] px-3 py-1.5 tabular-nums">
+          <span className="keep-light rounded-lg bg-[#DBEAFE] text-[#1E3A8A] border border-[#BFDBFE] px-3 py-1.5 tabular-nums">
             PUB: {pubCount}
           </span>
-          <span className="rounded-lg bg-[#FCE7F3] text-[#831843] border border-[#FBCFE8] px-3 py-1.5 tabular-nums">
+          <span className="keep-light rounded-lg bg-[#FCE7F3] text-[#831843] border border-[#FBCFE8] px-3 py-1.5 tabular-nums">
             DIS: {designCount}
           </span>
-          <span className="rounded-lg bg-[#FEF3C7] text-[#78350F] border border-[#FDE68A] px-3 py-1.5 tabular-nums">
+          <span className="keep-light rounded-lg bg-[#FEF3C7] text-[#78350F] border border-[#FDE68A] px-3 py-1.5 tabular-nums">
             VID: {videoCount}
           </span>
           <span className="rounded-lg bg-white border border-[#E6E2D8] px-3 py-1.5 tabular-nums">
@@ -358,78 +456,84 @@ export function PlannerView() {
             </p>
           </div>
         ) : (
-        <motion.div
-          key={`${mode}-${isAllClients ? "all" : selectedClient?.id}-${month}-${year}`}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.18 }}
-        >
-          {mode === "agenda" && (
-            <ClientAgendaPlanner
-              clientId={selectedClient?.id ?? ""}
-              month={month}
-              year={year}
-              tasks={clientMonthTasks}
-              onSelectTask={setSelectedId}
-            />
-          )}
+          <motion.div
+            key={`${mode}-${isAllClients ? "all" : selectedClient?.id}-${month}-${year}`}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18 }}
+          >
+            {mode === "agenda" && (
+              <ClientAgendaPlanner
+                clientId={selectedClient?.id ?? ""}
+                month={month}
+                year={year}
+                today={today}
+                focusTodayTick={focusTodayTick}
+                tasks={clientMonthTasks}
+                onSelectTask={setSelectedId}
+              />
+            )}
 
-          {mode !== "agenda" && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <div className="lg:col-span-8 xl:col-span-9">
-                {mode === "week" && (
-                  <WeekGrid
-                    clientId={selectedClient?.id ?? ""}
-                    month={month}
-                    year={year}
-                    tasks={clientMonthTasks}
-                    selectedId={selectedId}
-                    onSelect={(id) => {
+            {mode !== "agenda" && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div className="lg:col-span-8 xl:col-span-9">
+                  {mode === "week" && (
+                    <WeekGrid
+                      clientId={selectedClient?.id ?? ""}
+                      weekAnchor={weekAnchor}
+                      today={today}
+                      onChangeWeekAnchor={handleWeekAnchorChange}
+                      onGoToday={goToToday}
+                      tasks={clientScopedTasks}
+                      selectedId={selectedId}
+                      onSelect={(id) => {
+                        setPickerDay(null);
+                        setSelectedId(id);
+                      }}
+                    />
+                  )}
+                  {mode === "month" && (
+                    <MonthGrid
+                      clientId={selectedClient?.id ?? ""}
+                      tasks={clientMonthTasks}
+                      month={month}
+                      year={year}
+                      today={today}
+                      selectedDay={pickerDay}
+                      onSelect={(id) => {
+                        setPickerDay(null);
+                        setSelectedId(id);
+                      }}
+                      onSelectDay={(day) => setPickerDay(day)}
+                    />
+                  )}
+                </div>
+                <div className="lg:col-span-4 xl:col-span-3">
+                  <UpcomingInspector
+                    task={selectedTask}
+                    pickerDay={pickerDay}
+                    dayTasks={dayTasksForPicker}
+                    onSelectFromDay={(id) => {
                       setPickerDay(null);
                       setSelectedId(id);
                     }}
                   />
-                )}
-                {mode === "month" && (
-                  <MonthGrid
-                    clientId={selectedClient?.id ?? ""}
-                    tasks={clientMonthTasks}
-                    month={month}
-                    year={year}
-                    selectedDay={pickerDay}
-                    onSelect={(id) => {
-                      setPickerDay(null);
-                      setSelectedId(id);
-                    }}
-                    onSelectDay={(day) => setPickerDay(day)}
-                  />
-                )}
+                </div>
               </div>
-              <div className="lg:col-span-4 xl:col-span-3">
-                <UpcomingInspector
-                  task={selectedTask}
-                  pickerDay={pickerDay}
-                  dayTasks={dayTasksForPicker}
-                  onSelectFromDay={(id) => {
-                    setPickerDay(null);
-                    setSelectedId(id);
-                  }}
-                />
-              </div>
-            </div>
-          )}
-        </motion.div>
+            )}
+          </motion.div>
         )}
       </AnimatePresence>
 
       <MonthlyReportModal
         open={reportOpen}
         onClose={() => setReportOpen(false)}
-        client={selectedClient}
+        initialClientId={selectedClient?.id ?? "all"}
+        clients={activeClients}
         monthLabel={MONTHS[month]}
         year={year}
-        tasks={clientMonthTasks}
+        allMonthTasks={allMonthTasks}
       />
     </div>
   );

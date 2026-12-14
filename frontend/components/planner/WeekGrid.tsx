@@ -1,40 +1,66 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Copy, Plus, Trash2, Video } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Plus, Trash2, Video } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
+import type { SimpleDate } from "./PlannerView";
 
-const WEEK_COLUMNS = [
-  { label: "LUN", date: "08/12" },
-  { label: "MAR", date: "09/12" },
-  { label: "MIÉ", date: "10/12" },
-  { label: "JUE", date: "11/12", isToday: true },
-  { label: "VIE", date: "12/12" },
-  { label: "SÁB", date: "13/12" },
-  { label: "DOM", date: "14/12" },
+const DAY_LABELS = ["LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM"];
+const MONTH_SHORT = [
+  "ene", "feb", "mar", "abr", "may", "jun",
+  "jul", "ago", "sep", "oct", "nov", "dic",
 ];
+
+interface WeekColumn {
+  label: string;
+  dayIndex: number;
+  year: number;
+  month: number;
+  day: number;
+  dateStr: string;
+  isToday: boolean;
+}
+
+function getMondayOf(anchor: SimpleDate): Date {
+  const d = new Date(anchor.year, anchor.month, anchor.day);
+  const offset = (d.getDay() + 6) % 7; // 0 = Lunes .. 6 = Domingo
+  d.setDate(d.getDate() - offset);
+  return d;
+}
+
+function getIsoWeekNumber(date: Date): number {
+  const utc = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  return Math.ceil(((utc.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+}
 
 interface WeekGridProps {
   clientId: string;
-  month: number;
-  year: number;
+  weekAnchor: SimpleDate;
+  today: SimpleDate | null;
+  onChangeWeekAnchor: (next: SimpleDate) => void;
+  onGoToday: () => void;
   tasks: TaskItem[];
   selectedId: string;
   onSelect: (id: string) => void;
 }
 
 /**
- * Grilla semanal con Drag & Drop entre columnas, botón "+" por día
- * y borrado exclusivo del creador.
+ * Grilla semanal REAL con Drag & Drop entre días exactos,
+ * navegación por semana (< / Hoy / >), reloj actual real y botón "+" por día.
  */
 export function WeekGrid({
   clientId,
-  month,
-  year,
+  weekAnchor,
+  today,
+  onChangeWeekAnchor,
+  onGoToday,
   tasks,
   selectedId,
   onSelect,
@@ -43,36 +69,104 @@ export function WeekGrid({
     clients,
     members,
     currentUser,
-    moveTaskDay,
+    activeFlavor,
+    moveTaskToDate,
     duplicateTask,
     deleteTask,
     addTask,
   } = useAppStore();
   const [dragId, setDragId] = useState<string | null>(null);
   const [overCol, setOverCol] = useState<number | null>(null);
+  const [clockLabel, setClockLabel] = useState("");
 
-  const handleAddOnWeekCol = (dayIdx: number) => {
-    const planDay = Math.min(28, 8 + dayIdx);
+  useEffect(() => {
+    const updateClock = () => {
+      const now = new Date();
+      setClockLabel(
+        `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
+      );
+    };
+    const boot = window.setTimeout(updateClock, 0);
+    const interval = window.setInterval(updateClock, 30_000);
+    return () => {
+      window.clearTimeout(boot);
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  const { columns, rangeLabel, isoWeek, containsToday } = useMemo(() => {
+    const monday = getMondayOf(weekAnchor);
+    const cols: WeekColumn[] = DAY_LABELS.map((label, idx) => {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + idx);
+      const y = d.getFullYear();
+      const m = d.getMonth();
+      const day = d.getDate();
+      const isToday = Boolean(
+        today && today.year === y && today.month === m && today.day === day
+      );
+      return {
+        label,
+        dayIndex: idx,
+        year: y,
+        month: m,
+        day,
+        dateStr: `${String(day).padStart(2, "0")}/${String(m + 1).padStart(2, "0")}`,
+        isToday,
+      };
+    });
+    const first = cols[0];
+    const last = cols[6];
+    const thu = new Date(monday);
+    thu.setDate(monday.getDate() + 3);
+    const labelRange =
+      first.month === last.month
+        ? `${first.day} – ${last.day} ${MONTH_SHORT[last.month]} ${last.year}`
+        : `${first.day} ${MONTH_SHORT[first.month]} – ${last.day} ${MONTH_SHORT[last.month]} ${last.year}`;
+    return {
+      columns: cols,
+      rangeLabel: labelRange,
+      isoWeek: getIsoWeekNumber(thu),
+      containsToday: cols.some((c) => c.isToday),
+    };
+  }, [weekAnchor, today]);
+
+  const shiftWeek = (deltaDays: number) => {
+    const monday = getMondayOf(weekAnchor);
+    monday.setDate(monday.getDate() + deltaDays);
+    onChangeWeekAnchor({
+      year: monday.getFullYear(),
+      month: monday.getMonth(),
+      day: monday.getDate(),
+    });
+  };
+
+  const handleAddOnWeekCol = (col: WeekColumn) => {
     addTask({
       clientId,
       title: "Borrador sin título",
       description: "",
       status: "borrador",
       priority: "media",
-      category: "Gestión de Redes",
+      category: activeFlavor.services[0] ?? "Gestión de Redes",
       contentType: "Flyer",
-      platforms: ["IG"],
+      platforms: clientId ? ["IG"] : [],
+      platformStatuses: clientId ? { IG: "pendiente" } : {},
+      pubCount: clientId ? 1 : 0,
+      disCount: 1,
+      vidCount: 0,
+      progress: 0,
       notes: "",
       internalNotes: "",
-      planYear: year,
-      planMonth: month,
-      planDay,
-      dayIndex: dayIdx,
+      planYear: col.year,
+      planMonth: col.month,
+      planDay: col.day,
+      dayIndex: col.dayIndex,
       durationDays: 1,
       startTime: "10:00",
       endTime: "11:00",
-      dueDate: `${year}-${String(month + 1).padStart(2, "0")}-${String(planDay).padStart(2, "0")}`,
-      assigneeIds: [currentUser?.id ?? "m1"],
+      dueDate: `${col.year}-${String(col.month + 1).padStart(2, "0")}-${String(col.day).padStart(2, "0")}`,
+      assigneeIds: currentUser?.id ? [currentUser.id] : [],
       tags: [],
       localPaths: [],
       subtasks: [],
@@ -80,31 +174,79 @@ export function WeekGrid({
   };
 
   return (
-    <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 overflow-x-auto shadow-[var(--shadow-card)]">
+    <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 overflow-x-auto shadow-[var(--shadow-card)] space-y-3">
+      {/* Navegación real de semanas */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-extrabold text-[#141413] capitalize">
+            {rangeLabel}
+          </span>
+          <span className="rounded-md bg-[#FAF8F3] border border-[#E6E2D8] px-2 py-0.5 text-[10px] font-mono font-bold text-[#5C5A55]">
+            Sem W{isoWeek}
+          </span>
+        </div>
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => shiftWeek(-7)}
+            aria-label="Semana anterior"
+            className="w-7 h-7 rounded-lg border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center cursor-pointer"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          {!containsToday && (
+            <button
+              type="button"
+              onClick={onGoToday}
+              className="rounded-lg border border-[#E6E2D8] hover:border-[#141413] px-2.5 py-1 text-[11px] font-bold cursor-pointer"
+            >
+              Esta semana
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => shiftWeek(7)}
+            aria-label="Semana siguiente"
+            className="w-7 h-7 rounded-lg border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center cursor-pointer"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
       <div className="min-w-[780px] relative">
         <div className="grid grid-cols-7 gap-2.5 pb-3 border-b border-[#E6E2D8]">
-          {WEEK_COLUMNS.map((col, idx) => (
+          {columns.map((col) => (
             <div
-              key={col.label}
+              key={`${col.year}-${col.month}-${col.day}`}
               className={`rounded-xl py-2 px-2 flex items-center justify-between transition-colors ${
                 col.isToday
-                  ? "bg-[#141413] text-[#FAF8F3]"
+                  ? "bg-[#EC4899] text-white shadow-xs"
                   : "bg-[#FAF8F3] text-[#5C5A55]"
               }`}
             >
               <div>
-                <div className="text-[10px] font-bold tracking-wider uppercase opacity-80">
-                  {col.label}
+                <div className="text-[10px] font-bold tracking-wider uppercase opacity-85 flex items-center gap-1">
+                  <span>{col.label}</span>
+                  {col.isToday && (
+                    <span className="rounded bg-white/25 px-1 text-[8.5px] font-extrabold">
+                      HOY
+                    </span>
+                  )}
                 </div>
                 <div className="text-xs font-extrabold tabular-nums mt-0.5">
-                  {col.date}
+                  {col.dateStr}
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => handleAddOnWeekCol(idx)}
-                title={`Agregar el ${col.label}`}
-                className="w-6 h-6 rounded-md bg-white/15 hover:bg-white/30 flex items-center justify-center cursor-pointer"
+                onClick={() => handleAddOnWeekCol(col)}
+                title={`Agregar el ${col.label} ${col.dateStr}`}
+                className={`w-6 h-6 rounded-md flex items-center justify-center cursor-pointer ${
+                  col.isToday
+                    ? "bg-white/20 hover:bg-white/35 text-white"
+                    : "bg-white border border-[#E6E2D8] hover:border-[#141413] text-[#141413]"
+                }`}
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -112,31 +254,40 @@ export function WeekGrid({
           ))}
         </div>
 
-        <div className="relative flex items-center gap-2 my-3">
-          <span className="rounded-md bg-[#F6C8E4] px-2.5 py-0.5 text-[10px] font-bold text-[#141413] tabular-nums shrink-0">
-            09:42
-          </span>
-          <div className="flex-1 border-t border-dashed border-[#EC4899]" />
-        </div>
+        {/* Línea de hora actual real (solo visible en la semana actual) */}
+        {containsToday && clockLabel && (
+          <div className="relative flex items-center gap-2 my-3">
+            <span className="keep-light inline-flex items-center gap-1.5 rounded-full bg-[#F6C8E4] px-2.5 py-0.5 text-[10px] font-bold text-[#141413] tabular-nums shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#EC4899] animate-pulse" />
+              {clockLabel}
+            </span>
+            <div className="flex-1 border-t border-dashed border-[#EC4899]" />
+          </div>
+        )}
 
-        <div className="grid grid-cols-7 gap-2.5 min-h-[380px]">
-          {WEEK_COLUMNS.map((col, dayIdx) => {
+        <div className="grid grid-cols-7 gap-2.5 min-h-[380px] mt-2">
+          {columns.map((col, idx) => {
             const dayTasks = tasks
-              .filter((t) => t.dayIndex === dayIdx)
-              .sort((a, b) => a.startTime.localeCompare(b.startTime));
-            const isOver = overCol === dayIdx;
+              .filter(
+                (t) =>
+                  t.planYear === col.year &&
+                  t.planMonth === col.month &&
+                  t.planDay === col.day
+              )
+              .sort((a, b) => (a.startTime || "23:59").localeCompare(b.startTime || "23:59"));
+            const isOver = overCol === idx;
 
             return (
               <div
-                key={col.label}
+                key={`${col.year}-${col.month}-${col.day}`}
                 onDragOver={(e) => {
                   e.preventDefault();
-                  setOverCol(dayIdx);
+                  setOverCol(idx);
                 }}
                 onDragLeave={() => setOverCol(null)}
                 onDrop={(e) => {
                   e.preventDefault();
-                  if (dragId) moveTaskDay(dragId, dayIdx);
+                  if (dragId) moveTaskToDate(dragId, col.year, col.month, col.day);
                   setDragId(null);
                   setOverCol(null);
                 }}
@@ -144,7 +295,7 @@ export function WeekGrid({
                   isOver
                     ? "bg-[#FCE694]/45 ring-2 ring-dashed ring-[#141413]"
                     : col.isToday
-                    ? "bg-[#FAF8F3]/90"
+                    ? "bg-[#F6C8E4]/15 ring-1 ring-[#EC4899]/30"
                     : "bg-[#FAF8F3]/40"
                 }`}
               >

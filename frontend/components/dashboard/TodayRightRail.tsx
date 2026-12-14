@@ -2,9 +2,11 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Plus, UserCheck, Users } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Check, ChevronLeft, ChevronRight, Plus, UserCheck, Users } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { CLIENT_PALETTES, TaskItem } from "@/lib/types";
+import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem } from "@/lib/types";
+import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 
 const WEEKDAYS = ["LU", "MA", "MI", "JU", "VI", "SA", "DO"];
@@ -53,7 +55,7 @@ function getIsoWeekNumber(year: number, month: number, day: number): number {
 /** Construye la grilla mensual real (semanas lunes..domingo, cubriendo los 28..31 días). */
 function buildCalendarWeeks(year: number, month: number): CalendarWeek[] {
   const firstOfMonth = new Date(year, month, 1);
-  const leadingEmpty = (firstOfMonth.getDay() + 6) % 7; // 0 = Lunes, 6 = Domingo
+  const leadingEmpty = (firstOfMonth.getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
   const prevMonth = month === 0 ? 11 : month - 1;
@@ -130,21 +132,26 @@ interface TodayRightRailProps {
 }
 
 /**
- * Panel derecho contextual del Dashboard:
- * Mini-calendario mensual real con cambio de mes/día, indicadores de carga por día,
- * toggle Equipo/Mías sincronizado y timeline del día seleccionado.
+ * Mini-Planificador contextual del Dashboard:
+ * - Mini-calendario mensual real con cambio de mes/día y puntos de carga.
+ * - Botón "Añadir evento" vinculado al día seleccionado + creación rápida inline para ese día.
+ * - Toggle Equipo / Mías sincronizado y check rápido de estado en cada tarjeta del timeline.
  */
 export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRailProps) {
   const {
     tasks: storeTasks,
     clients,
     members,
+    currentUser,
+    activeFlavor,
+    activeClientFilter,
     onlyMyTasks,
     setOnlyMyTasks,
-    setNewModalOpen,
+    openNewTaskModal,
+    addTask,
+    updateTaskStatus,
   } = useAppStore();
 
-  // Estado inicial estático para compatibilidad con Cache Components; hidratado al montar en cliente.
   const [today, setToday] = useState<CalendarDate | null>(null);
   const [viewYear, setViewYear] = useState(2026);
   const [viewMonth, setViewMonth] = useState(11);
@@ -154,6 +161,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
     day: 13,
   });
   const [clockLabel, setClockLabel] = useState("");
+  const [quickTitle, setQuickTitle] = useState("");
 
   useEffect(() => {
     const syncToNow = (jumpSelection: boolean) => {
@@ -187,7 +195,6 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
 
   const sourceTasks = propTasks ?? storeTasks;
 
-  // Mapa rápido fecha -> cantidad de tareas visibles (respeta filtros Equipo / Mis tareas / Cliente)
   const taskCountByDate = useMemo(() => {
     const counts = new Map<string, number>();
     for (const task of sourceTasks) {
@@ -242,6 +249,49 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
     }
   };
 
+  const handleQuickCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = quickTitle.trim();
+    if (!title) return;
+    const jsDay = new Date(selectedDate.year, selectedDate.month, selectedDate.day).getDay();
+    const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
+    const activeClientId =
+      activeClientFilter !== "all" &&
+      clients.some((c) => c.id === activeClientFilter && !c.archivedAt)
+        ? activeClientFilter
+        : "";
+    addTask({
+      clientId: activeClientId,
+      title,
+      description: "",
+      status: "planificada",
+      priority: "media",
+      category: activeFlavor.services[0] ?? "Gestión de Redes",
+      contentType: "Diseño",
+      platforms: activeClientId ? ["IG"] : [],
+      platformStatuses: activeClientId ? { IG: "pendiente" } : {},
+      pubCount: activeClientId ? 1 : 0,
+      disCount: 1,
+      vidCount: 0,
+      progress: 0,
+      notes: "",
+      internalNotes: "",
+      planYear: selectedDate.year,
+      planMonth: selectedDate.month,
+      planDay: selectedDate.day,
+      dayIndex,
+      durationDays: 1,
+      startTime: "10:00",
+      endTime: "11:00",
+      dueDate: `${selectedDate.year}-${String(selectedDate.month + 1).padStart(2, "0")}-${String(selectedDate.day).padStart(2, "0")}`,
+      assigneeIds: currentUser?.id ? [currentUser.id] : [],
+      tags: [],
+      localPaths: [],
+      subtasks: [],
+    });
+    setQuickTitle("");
+  };
+
   const isSelectedToday = sameDate(selectedDate, today);
   const isViewingTodayMonth =
     today !== null && viewYear === today.year && viewMonth === today.month;
@@ -253,7 +303,12 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
     : `${selectedDate.day} de ${MONTH_NAMES[selectedDate.month]} ${selectedDate.year}`;
 
   return (
-    <aside className="rounded-[24px] bg-white border border-[#E6E2D8] p-4 space-y-5 shadow-[var(--shadow-card)]">
+    <motion.aside
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={MOTION_SPRINGS.gentle}
+      className="rounded-[24px] bg-white border border-[#E6E2D8] p-4 space-y-5 shadow-[var(--shadow-card)]"
+    >
       {/* Mini-Calendario real */}
       <div>
         <div className="flex items-center justify-between gap-1 mb-3">
@@ -311,9 +366,10 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                 const count = taskCountByDate.get(key) ?? 0;
 
                 return (
-                  <button
+                  <motion.button
                     key={key}
                     type="button"
+                    whileTap={{ scale: 0.9 }}
                     onClick={() => handleSelectCell(cell)}
                     title={
                       count > 0
@@ -342,7 +398,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                         }`}
                       />
                     )}
-                  </button>
+                  </motion.button>
                 );
               })}
               <span className="text-[10px] font-semibold text-[#9A968E] tabular-nums">
@@ -352,17 +408,20 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           ))}
         </div>
 
-        <button
+        <motion.button
           type="button"
-          onClick={() => setNewModalOpen(true)}
+          whileHover={{ scale: 1.01 }}
+          whileTap={{ scale: 0.98 }}
+          transition={MOTION_SPRINGS.snappy}
+          onClick={() => openNewTaskModal(selectedDate)}
           className="mt-3 w-full rounded-full bg-[#141413] text-[#FAF8F3] py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#2A2A28] transition-colors cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Añadir evento</span>
-        </button>
+          <span>Añadir evento · {selectedHeaderLabel}</span>
+        </motion.button>
       </div>
 
-      {/* Timeline del día seleccionado */}
+      {/* Mini-Planificador del día seleccionado */}
       <div className="pt-3 border-t border-[#E6E2D8] space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -378,13 +437,13 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           </div>
           <Link
             href="/planner"
-            className="rounded-full bg-[#141413] text-white px-3 py-1 text-[11px] font-semibold shrink-0"
+            className="rounded-full bg-[#141413] text-white px-3 py-1 text-[11px] font-semibold shrink-0 hover:opacity-90 transition-opacity"
           >
-            Semana
+            Planificador
           </Link>
         </div>
 
-        {/* Toggle rápido Equipo / Mías sincronizado con Home */}
+        {/* Toggle rápido Equipo / Mías sincronizado con Dashboard */}
         <div className="grid grid-cols-2 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-0.5 text-[11px] font-bold">
           <button
             type="button"
@@ -412,8 +471,26 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           </button>
         </div>
 
-        <div className="relative space-y-2.5 max-h-[380px] overflow-y-auto pr-0.5">
-          {/* Línea de hora actual real (solo visible cuando estamos viendo hoy) */}
+        {/* Alta rápida estilo mini-planificador para el día elegido */}
+        <form onSubmit={handleQuickCreate} className="flex gap-1.5">
+          <input
+            type="text"
+            value={quickTitle}
+            onChange={(e) => setQuickTitle(e.target.value)}
+            placeholder={`Agregar rápido al ${selectedHeaderLabel}...`}
+            className="flex-1 min-w-0 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#141413]"
+          />
+          <button
+            type="submit"
+            disabled={!quickTitle.trim()}
+            title={`Crear tarea rápida el ${selectedHeaderLabel}`}
+            className="w-8 h-8 rounded-xl bg-[#141413] text-white flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-35"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+        </form>
+
+        <div className="relative space-y-2.5 max-h-[360px] overflow-y-auto pr-0.5">
           {isSelectedToday && clockLabel && (
             <div className="flex items-center gap-2 my-1">
               <span className="keep-light inline-flex items-center gap-1.5 rounded-full bg-[#F6C8E4] px-2.5 py-0.5 text-[10px] font-bold text-[#141413] tabular-nums">
@@ -424,50 +501,93 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
             </div>
           )}
 
-          {selectedDayTasks.length === 0 ? (
-            <p className="text-xs text-[#9A968E] py-4 text-center">
-              Sin tareas {onlyMyTasks ? "tuyas " : ""}programadas para el {selectedHeaderLabel}.
-            </p>
-          ) : (
-            selectedDayTasks.map((task) => {
-              const client = clients.find((c) => c.id === task.clientId);
-              const palette = client
-                ? CLIENT_PALETTES[client.palette]
-                : CLIENT_PALETTES.amber;
-              const taskMembers = members.filter((m) =>
-                task.assigneeIds.includes(m.id)
-              );
+          <AnimatePresence mode="popLayout">
+            {selectedDayTasks.length === 0 ? (
+              <motion.p
+                key="empty"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="text-xs text-[#9A968E] py-4 text-center"
+              >
+                Sin tareas {onlyMyTasks ? "tuyas " : ""}programadas para el {selectedHeaderLabel}.
+              </motion.p>
+            ) : (
+              selectedDayTasks.map((task) => {
+                const client = clients.find((c) => c.id === task.clientId);
+                const palette = client
+                  ? CLIENT_PALETTES[client.palette]
+                  : CLIENT_PALETTES.amber;
+                const taskMembers = members.filter((m) =>
+                  task.assigneeIds.includes(m.id)
+                );
+                const isDone = task.status === "completada";
+                const statusMeta = TASK_STATUS_META[task.status];
 
-              return (
-                <div key={task.id} className="flex items-start gap-2.5">
-                  <span className="w-10 text-[11px] font-semibold text-[#9A968E] tabular-nums pt-2 shrink-0">
-                    {task.startTime || "--:--"}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onSelectTask?.(task.id)}
-                    className="pastel-surface flex-1 text-left rounded-2xl p-3 border border-black/5 hover:brightness-[0.98] transition cursor-pointer"
-                    style={{ backgroundColor: palette.bg }}
+                return (
+                  <motion.div
+                    key={task.id}
+                    layout
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={MOTION_SPRINGS.snappy}
+                    className="flex items-start gap-2"
                   >
-                    <p className="text-xs font-bold text-[#141413] leading-snug">
-                      {task.title}
-                    </p>
-                    <p className="text-[11px] text-[#4A4742] mt-0.5">
-                      {client?.name ?? "Interna"} · {task.startTime} - {task.endTime}
-                    </p>
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <AvatarStack members={taskMembers} max={3} size="sm" />
-                      <span className="text-[10px] font-bold text-[#141413]/70 truncate">
-                        {task.category}
-                      </span>
+                    <span className="w-9 text-[10px] font-semibold text-[#9A968E] tabular-nums pt-2.5 shrink-0">
+                      {task.startTime || "--:--"}
+                    </span>
+                    <div
+                      onClick={() => onSelectTask?.(task.id)}
+                      className={`pastel-surface flex-1 rounded-2xl p-2.5 border border-black/5 hover:brightness-[0.98] transition cursor-pointer ${
+                        isDone ? "opacity-65" : ""
+                      }`}
+                      style={{ backgroundColor: palette.bg }}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p
+                          className={`text-xs font-bold text-[#141413] leading-snug ${
+                            isDone ? "line-through" : ""
+                          }`}
+                        >
+                          {task.title}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateTaskStatus(
+                              task.id,
+                              isDone ? "en_progreso" : "completada"
+                            );
+                          }}
+                          title={isDone ? "Reabrir tarea" : "Marcar completada"}
+                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                            isDone
+                              ? "bg-[#141413] border-[#141413] text-white"
+                              : "bg-white/80 border-[#141413]/30 text-transparent hover:border-[#141413]"
+                          }`}
+                        >
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </button>
+                      </div>
+                      <p className="text-[10.5px] text-[#4A4742] mt-0.5 truncate">
+                        {client?.name ?? "Interna"} · {statusMeta.label}
+                      </p>
+                      <div className="mt-1.5 flex items-center justify-between gap-2">
+                        <AvatarStack members={taskMembers} max={3} size="sm" />
+                        <span className="text-[10px] font-bold text-[#141413]/70 truncate">
+                          {task.category}
+                        </span>
+                      </div>
                     </div>
-                  </button>
-                </div>
-              );
-            })
-          )}
+                  </motion.div>
+                );
+              })
+            )}
+          </AnimatePresence>
         </div>
       </div>
-    </aside>
+    </motion.aside>
   );
 }

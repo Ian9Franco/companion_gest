@@ -1,49 +1,184 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Printer, X } from "lucide-react";
-import { ACTIVE_FLAVOR } from "@/lib/flavors";
+import { useAppStore } from "@/lib/store";
 import { Client, PUBLISH_PLATFORMS, TASK_STATUS_META, TaskItem } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 
 interface MonthlyReportModalProps {
   open: boolean;
   onClose: () => void;
-  client?: Client;
+  initialClientId: string; // client.id o "all"
+  clients: Client[];
   monthLabel: string;
   year: number;
-  tasks: TaskItem[];
+  allMonthTasks: TaskItem[];
+}
+
+interface ReportTheme {
+  headerBg: string;
+  headerFg: string;
+  headerMuted: string;
+  accentBg: string;
+  accentFg: string;
+  border: string;
+  kpiCards: [
+    { bg: string; fg: string },
+    { bg: string; fg: string },
+    { bg: string; fg: string },
+    { bg: string; fg: string },
+  ];
+}
+
+function getFlavorReportTheme(flavorId: string): ReportTheme {
+  if (flavorId === "fanger") {
+    return {
+      headerBg: "#0D0D0F",
+      headerFg: "#FFFFFF",
+      headerMuted: "#A1A1AA",
+      accentBg: "#FACC15",
+      accentFg: "#0D0D0F",
+      border: "#E4E4E2",
+      kpiCards: [
+        { bg: "#F4F4F5", fg: "#0D0D0F" },
+        { bg: "#FEF9C3", fg: "#422006" },
+        { bg: "#F4F4F5", fg: "#0D0D0F" },
+        { bg: "#0D0D0F", fg: "#FACC15" },
+      ],
+    };
+  }
+  if (flavorId === "palo-alto") {
+    return {
+      headerBg: "#4A1426",
+      headerFg: "#EFE8D2",
+      headerMuted: "#D9A7A8",
+      accentBg: "#A09C3E",
+      accentFg: "#FFFFFF",
+      border: "#DFD5BC",
+      kpiCards: [
+        { bg: "#F6F1E2", fg: "#4A1426" },
+        { bg: "#F6E2E4", fg: "#4A1426" },
+        { bg: "#ECECD0", fg: "#3F3D13" },
+        { bg: "#4A1426", fg: "#EFE8D2" },
+      ],
+    };
+  }
+  return {
+    headerBg: "#141413",
+    headerFg: "#FAF8F3",
+    headerMuted: "#B4B0A8",
+    accentBg: "#FCE694",
+    accentFg: "#452E04",
+    border: "#E6E2D8",
+    kpiCards: [
+      { bg: "#FCE694", fg: "#452E04" },
+      { bg: "#F6C8E4", fg: "#4A1533" },
+      { bg: "#C3D7F7", fg: "#102A54" },
+      { bg: "#B3C48A", fg: "#1B2E0D" },
+    ],
+  };
 }
 
 /**
- * Generador de Informe Mensual listo para exportar/imprimir como PDF
- * para enviar al cliente al cierre de mes (conteo por tipo de contenido y plataforma).
+ * Generador de Informe Mensual PDF con identidad visual, logo y tipografía
+ * del flavor activo (Palo Alto / Fanger Design) filtrado por el cliente seleccionado.
  */
 export function MonthlyReportModal({
   open,
   onClose,
-  client,
+  initialClientId,
+  clients,
   monthLabel,
   year,
-  tasks,
+  allMonthTasks,
 }: MonthlyReportModalProps) {
-  if (!open || !client) return null;
+  const { activeFlavor } = useAppStore();
+  const [selectedClientId, setSelectedClientId] = useState(initialClientId);
 
-  const activeTasks = tasks.filter((t) => t.status !== "descartada");
-  const videosCount = activeTasks.filter((t) => t.contentType === "Video").length;
-  const designCount = activeTasks.filter(
-    (t) =>
-      t.contentType === "Flyer" ||
-      t.contentType === "Diseño" ||
-      t.contentType === "Carrusel"
-  ).length;
-  const mailWebCount = activeTasks.filter(
-    (t) => t.contentType === "Mailing" || t.contentType === "Web"
-  ).length;
-  const completedCount = activeTasks.filter(
-    (t) => t.status === "completada"
-  ).length;
+  // Sincroniza el cliente preseleccionado cada vez que se abre desde el Planificador
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setTimeout(() => setSelectedClientId(initialClientId), 0);
+    return () => window.clearTimeout(t);
+  }, [open, initialClientId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.classList.remove("printing-report");
+    };
+  }, [open, onClose]);
+
+  const activeClient = useMemo(
+    () =>
+      selectedClientId === "all"
+        ? undefined
+        : clients.find((c) => c.id === selectedClientId),
+    [selectedClientId, clients]
+  );
+
+  const scopedTasks = useMemo(() => {
+    return allMonthTasks
+      .filter((t) => {
+        if (t.status === "descartada") return false;
+        if (activeClient) return t.clientId === activeClient.id;
+        return true;
+      })
+      .sort((a, b) => a.planDay - b.planDay);
+  }, [allMonthTasks, activeClient]);
+
+  if (!open) return null;
+
+  const theme = getFlavorReportTheme(activeFlavor.id);
+
+  const videosCount = scopedTasks.reduce(
+    (sum, t) => sum + (t.vidCount ?? (t.contentType === "Video" ? 1 : 0)),
+    0
+  );
+  const designCount = scopedTasks.reduce(
+    (sum, t) =>
+      sum +
+      (t.disCount ??
+        (t.contentType === "Flyer" ||
+        t.contentType === "Diseño" ||
+        t.contentType === "Carrusel"
+          ? 1
+          : 0)),
+    0
+  );
+  const pubCount = scopedTasks.reduce(
+    (sum, t) => sum + (t.pubCount ?? (t.platforms.length > 0 ? 1 : 0)),
+    0
+  );
+  const completedCount = scopedTasks.filter((t) => t.status === "completada").length;
+  const completionPct =
+    scopedTasks.length > 0
+      ? Math.round((completedCount / scopedTasks.length) * 100)
+      : 0;
+
+  const reportSubject = activeClient ? activeClient.name : "Resumen Global de Agencia";
+
+  const handlePrintPdf = () => {
+    const prevTitle = document.title;
+    const safeName = reportSubject.replace(/[^\wÀ-ÿ-]+/g, "_");
+    document.title = `Informe_${safeName}_${monthLabel}_${year}`;
+    document.body.classList.add("printing-report");
+
+    const cleanup = () => {
+      document.body.classList.remove("printing-report");
+      document.title = prevTitle;
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    window.setTimeout(() => window.print(), 50);
+  };
 
   return (
     <AnimatePresence>
@@ -51,28 +186,45 @@ export function MonthlyReportModal({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4 print:p-0 print:bg-white print:static"
+        className="fixed inset-0 z-[90] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5 print:p-0 print:bg-white print:static"
         onClick={onClose}
       >
         <motion.div
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
+          initial={{ opacity: 0, scale: 0.96, y: 10 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.96 }}
           transition={MOTION_SPRINGS.gentle}
           onClick={(e) => e.stopPropagation()}
-          id="monthly-pdf-report"
-          className="keep-light w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white text-[#141413] border border-[#E6E2D8] p-6 md:p-8 shadow-[var(--shadow-float)] print:shadow-none print:border-0 print:max-h-none"
+          className="keep-light w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-[24px] bg-white text-[#141413] border border-[#E6E2D8] shadow-[var(--shadow-float)] print:shadow-none print:border-0 print:max-h-none print:overflow-visible"
+          style={{ fontFamily: "var(--font-ui), 'DM Sans', system-ui, sans-serif" }}
         >
-          {/* Barra superior (oculta al imprimir) */}
-          <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#E6E2D8] print:hidden">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#5C5A55]">
-              Vista previa de Informe Mensual PDF
-            </span>
+          {/* Barra superior de control (oculta al imprimir PDF) */}
+          <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-white/95 backdrop-blur-xs px-5 py-3.5 border-b border-[#E6E2D8] print:hidden">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5C5A55]">
+                Informe Mensual PDF
+              </span>
+              <select
+                value={selectedClientId}
+                onChange={(e) => setSelectedClientId(e.target.value)}
+                aria-label="Seleccionar cliente del informe"
+                className="rounded-xl border border-[#E6E2D8] bg-[#FAF8F3] px-3 py-1.5 text-xs font-bold text-[#141413] focus:outline-none focus:border-[#141413] cursor-pointer"
+              >
+                <option value="all">Todos los clientes (resumen global)</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                onClick={handlePrintPdf}
+                className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-opacity hover:opacity-90"
+                style={{ backgroundColor: theme.headerBg, color: theme.headerFg }}
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Guardar / Imprimir PDF</span>
@@ -80,135 +232,199 @@ export function MonthlyReportModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-8 h-8 rounded-xl border border-[#E6E2D8] flex items-center justify-center cursor-pointer"
+                aria-label="Cerrar informe"
+                className="w-8 h-8 rounded-xl border border-[#E6E2D8] flex items-center justify-center text-[#141413] hover:bg-[#FAF8F3] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* Cuerpo del informe */}
-          <div className="space-y-6">
-            <div className="flex items-start justify-between gap-4 border-b border-[#E6E2D8] pb-4">
-              <div className="flex items-center gap-3">
+          {/* Documento imprimible con identidad y tipografía de Companion + Flavor */}
+          <div id="monthly-pdf-report" className="p-6 sm:p-8 space-y-6 bg-white text-[#141413]">
+            {/* Encabezado de marca del flavor elegido */}
+            <div
+              className="rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4"
+              style={{ backgroundColor: theme.headerBg, color: theme.headerFg }}
+            >
+              <div className="flex items-center gap-4 min-w-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={ACTIVE_FLAVOR.logoLightBg}
-                  alt={ACTIVE_FLAVOR.agencyName}
-                  className="h-11 w-auto rounded-lg object-contain"
+                  src={activeFlavor.logoDarkBg}
+                  alt={activeFlavor.agencyName}
+                  className="h-12 w-12 rounded-xl object-cover bg-white/10 shrink-0"
                 />
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#9A968E]">
-                    {ACTIVE_FLAVOR.agencyName} · Informe Mensual de Entregables
+                <div className="min-w-0">
+                  <p
+                    className="text-[10px] font-bold uppercase tracking-[0.18em]"
+                    style={{ color: theme.headerMuted }}
+                  >
+                    {activeFlavor.agencyName} · Informe Mensual de Entregables
                   </p>
-                  <h2 className="font-editorial text-2xl font-bold mt-0.5">
-                    {client.name}
+                  <h2 className="font-editorial text-2xl sm:text-3xl font-bold mt-0.5 leading-tight truncate">
+                    {reportSubject}
                   </h2>
-                  <p className="text-xs text-[#5C5A55]">
-                    Período: {monthLabel} {year} · {client.industryCategory}
+                  <p className="text-xs mt-0.5" style={{ color: theme.headerMuted }}>
+                    Período: {monthLabel} {year}
+                    {activeClient ? ` · ${activeClient.industryCategory}` : ` · ${clients.length} cuentas activas`}
                   </p>
                 </div>
               </div>
-              <div className="text-right">
-                <p className="text-xs font-bold">
-                  {completedCount}/{activeTasks.length} completadas
-                </p>
-                <p className="text-[11px] text-[#5C5A55]">
-                  {client.dossier.marketingBudget || "Plan mensual activo"}
-                </p>
+
+              <div className="text-right shrink-0">
+                <span
+                  className="inline-block rounded-full px-3 py-1 text-xs font-extrabold tabular-nums"
+                  style={{ backgroundColor: theme.accentBg, color: theme.accentFg }}
+                >
+                  {completedCount}/{scopedTasks.length} completadas ({completionPct}%)
+                </span>
+                {activeClient?.dossier.marketingBudget && (
+                  <p
+                    className="text-[11px] font-medium mt-1.5"
+                    style={{ color: theme.headerMuted }}
+                  >
+                    {activeClient.dossier.marketingBudget}
+                  </p>
+                )}
               </div>
             </div>
 
-            {/* Resumen por Tipo de Contenido */}
+            {/* KPIs de producción */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="rounded-xl bg-[#FCE694]/50 p-3">
-                <p className="text-[10px] font-bold uppercase text-[#452E04]">
-                  Videos / Reels
-                </p>
-                <p className="text-2xl font-extrabold tabular-nums mt-0.5">
-                  {videosCount}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[#F6C8E4]/50 p-3">
-                <p className="text-[10px] font-bold uppercase text-[#4A1533]">
-                  Diseños / Flyers
-                </p>
-                <p className="text-2xl font-extrabold tabular-nums mt-0.5">
-                  {designCount}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[#C3D7F7]/50 p-3">
-                <p className="text-[10px] font-bold uppercase text-[#102A54]">
-                  Web / Mailing
-                </p>
-                <p className="text-2xl font-extrabold tabular-nums mt-0.5">
-                  {mailWebCount}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[#B3C48A]/50 p-3">
-                <p className="text-[10px] font-bold uppercase text-[#1B2E0D]">
-                  Total Entregas
-                </p>
-                <p className="text-2xl font-extrabold tabular-nums mt-0.5">
-                  {activeTasks.length}
-                </p>
-              </div>
+              {(
+                [
+                  { label: "Publicaciones", value: pubCount },
+                  { label: "Diseños / Flyers", value: designCount },
+                  { label: "Videos / Reels", value: videosCount },
+                  { label: "Total Entregables", value: scopedTasks.length },
+                ] as const
+              ).map((kpi, idx) => (
+                <div
+                  key={kpi.label}
+                  className="rounded-2xl p-4 border"
+                  style={{
+                    backgroundColor: theme.kpiCards[idx].bg,
+                    color: theme.kpiCards[idx].fg,
+                    borderColor: theme.border,
+                  }}
+                >
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider opacity-80">
+                    {kpi.label}
+                  </p>
+                  <p className="font-editorial text-3xl font-extrabold tabular-nums mt-1">
+                    {kpi.value}
+                  </p>
+                </div>
+              ))}
             </div>
 
-            {/* Desglose por plataforma */}
+            {/* Distribución por plataforma */}
             <div>
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
+              <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
                 Distribución por Plataforma
               </h3>
               <div className="flex flex-wrap gap-2">
                 {PUBLISH_PLATFORMS.map((pl) => {
-                  const count = activeTasks.filter((t) =>
+                  const count = scopedTasks.filter((t) =>
                     t.platforms.includes(pl.id)
                   ).length;
                   if (count === 0) return null;
                   return (
                     <span
                       key={pl.id}
-                      className="rounded-lg border border-[#E6E2D8] px-3 py-1 text-xs font-bold tabular-nums"
+                      className="rounded-lg border px-3 py-1 text-xs font-bold tabular-nums"
+                      style={{ borderColor: theme.border }}
                     >
-                      {pl.label}: {count}
+                      {pl.label}: <span className="font-mono">{count}</span>
                     </span>
                   );
                 })}
+                {scopedTasks.every((t) => t.platforms.length === 0) && (
+                  <span className="text-xs text-[#9A968E]">
+                    Sin plataformas de publicación registradas en este período.
+                  </span>
+                )}
               </div>
             </div>
 
-            {/* Detalle de piezas */}
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[#E6E2D8] text-[10px] uppercase text-[#5C5A55]">
-                  <th className="py-2">Día</th>
-                  <th className="py-2">Pieza / Tarea</th>
-                  <th className="py-2">Tipo</th>
-                  <th className="py-2">Canales</th>
-                  <th className="py-2">Estado</th>
-                  <th className="py-2">Notas</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E6E2D8]">
-                {activeTasks
-                  .sort((a, b) => a.planDay - b.planDay)
-                  .map((t) => (
-                    <tr key={t.id}>
-                      <td className="py-2 font-mono tabular-nums">
-                        {String(t.planDay).padStart(2, "0")}/
-                        {String(t.planMonth + 1).padStart(2, "0")}
+            {/* Tabla detallada de piezas */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr
+                    className="border-b-2 text-[10px] font-extrabold uppercase tracking-wider text-[#5C5A55]"
+                    style={{ borderColor: theme.border }}
+                  >
+                    <th className="py-2.5 pr-3">Fecha</th>
+                    {!activeClient && <th className="py-2.5 pr-3">Cliente</th>}
+                    <th className="py-2.5 pr-3">Pieza / Entregable</th>
+                    <th className="py-2.5 pr-3">Tipo</th>
+                    <th className="py-2.5 pr-3">Canales</th>
+                    <th className="py-2.5 pr-3">Estado</th>
+                    <th className="py-2.5">Notas</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y" style={{ borderColor: theme.border }}>
+                  {scopedTasks.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={activeClient ? 6 : 7}
+                        className="py-8 text-center text-xs text-[#9A968E]"
+                      >
+                        No hay entregables cargados para {reportSubject} en {monthLabel} {year}.
                       </td>
-                      <td className="py-2 font-bold">{t.title}</td>
-                      <td className="py-2">{t.contentType}</td>
-                      <td className="py-2">{t.platforms.join(", ") || "—"}</td>
-                      <td className="py-2 font-semibold">
-                        {TASK_STATUS_META[t.status].label}
-                      </td>
-                      <td className="py-2 text-[#5C5A55]">{t.notes || "—"}</td>
                     </tr>
-                  ))}
-              </tbody>
-            </table>
+                  ) : (
+                    scopedTasks.map((t) => {
+                      const st = TASK_STATUS_META[t.status];
+                      const taskClient = clients.find((c) => c.id === t.clientId);
+                      return (
+                        <tr key={t.id} className="break-inside-avoid">
+                          <td className="py-2.5 pr-3 font-mono tabular-nums text-[#5C5A55] whitespace-nowrap">
+                            {String(t.planDay).padStart(2, "0")}/
+                            {String(t.planMonth + 1).padStart(2, "0")}
+                          </td>
+                          {!activeClient && (
+                            <td className="py-2.5 pr-3 font-semibold text-[#5C5A55] whitespace-nowrap">
+                              {taskClient?.name ?? "Interna"}
+                            </td>
+                          )}
+                          <td className="py-2.5 pr-3 font-bold text-[#141413]">
+                            {t.title}
+                          </td>
+                          <td className="py-2.5 pr-3 whitespace-nowrap">{t.contentType}</td>
+                          <td className="py-2.5 pr-3 font-mono text-[11px]">
+                            {t.platforms.join(", ") || "—"}
+                          </td>
+                          <td className="py-2.5 pr-3 whitespace-nowrap">
+                            <span
+                              className="inline-block rounded-md px-2 py-0.5 text-[10px] font-bold"
+                              style={{ backgroundColor: st.bg, color: st.fg }}
+                            >
+                              {st.label}
+                            </span>
+                          </td>
+                          <td className="py-2.5 text-[#5C5A55]">{t.notes || "—"}</td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pie del informe */}
+            <div
+              className="pt-4 border-t flex items-center justify-between text-[10px] text-[#9A968E]"
+              style={{ borderColor: theme.border }}
+            >
+              <span className="font-semibold">
+                {activeFlavor.agencyName} · Generado con {activeFlavor.baseProduct}_gest
+              </span>
+              <span className="font-mono">
+                {monthLabel} {year}
+              </span>
+            </div>
           </div>
         </motion.div>
       </motion.div>

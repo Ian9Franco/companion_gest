@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { GitCommitHorizontal, History, X } from "lucide-react";
@@ -14,7 +14,8 @@ function resolveSection(pathname: string): { id: AppSection; label: string } {
   if (pathname.startsWith("/tasks")) return { id: "tasks", label: "Tareas" };
   if (pathname.startsWith("/resources")) return { id: "resources", label: "Recursos" };
   if (pathname.startsWith("/team")) return { id: "team", label: "Equipo" };
-  return { id: "general", label: "Hoy" };
+  if (pathname.startsWith("/commissions")) return { id: "commissions", label: "Comisiones" };
+  return { id: "general", label: "Dashboard" };
 }
 
 /**
@@ -27,6 +28,15 @@ export function ActivityHistoryDrawer() {
 
   const section = resolveSection(pathname);
   const sectionLogs = auditLog.filter((e) => e.section === section.id);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   return (
     <>

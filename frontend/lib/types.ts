@@ -92,7 +92,8 @@ export type AppSection =
   | "clients"
   | "tasks"
   | "resources"
-  | "team";
+  | "team"
+  | "commissions";
 
 export interface AuditEntry {
   id: string;
@@ -144,7 +145,7 @@ export const INDUSTRY_CATEGORIES = [
   "Otros",
 ] as const;
 
-export type IndustryCategory = (typeof INDUSTRY_CATEGORIES)[number];
+export type IndustryCategory = string;
 
 export interface ClientCampaign {
   id: string;

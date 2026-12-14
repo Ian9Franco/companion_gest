@@ -40,6 +40,25 @@ export function NotificationCenter() {
   const [hasSubscription, setHasSubscription] = useState(false);
   const [pushError, setPushError] = useState("");
   const bellRef = React.useRef<HTMLButtonElement>(null);
+  const containerRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -65,7 +84,7 @@ export function NotificationCenter() {
   }, [unread]);
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
         ref={bellRef}
         type="button"

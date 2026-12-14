@@ -789,6 +789,19 @@ export async function saveResource(
   return null;
 }
 
+export async function removeResource(
+  supabase: SupabaseClient,
+  resourceId: string
+): Promise<string | null> {
+  if (!isUuid(resourceId)) return null;
+  const { error } = await supabase.from("resources").delete().eq("id", resourceId);
+  if (error) {
+    logError("eliminar recurso", error);
+    return error.message || "No se pudo eliminar el recurso.";
+  }
+  return null;
+}
+
 export async function saveMessage(
   supabase: SupabaseClient,
   flavorId: string,

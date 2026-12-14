@@ -3,11 +3,10 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ExternalLink, FolderOpen, Layers, Plus } from "lucide-react";
+import { ExternalLink, FolderOpen, Layers, Plus, Settings2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
-  INDUSTRY_CATEGORIES,
   IndustryCategory,
   PaletteKey,
 } from "@/lib/types";
@@ -25,8 +24,21 @@ import { ProgressRing } from "@/components/ui/ProgressRing";
  * (o manualmente con el toggle "Por rubro").
  */
 export function ClientsView() {
-  const { clients, tasks, members, resources, addClient, currentUser, restoreClient } = useAppStore();
+  const {
+    clients,
+    tasks,
+    members,
+    resources,
+    addClient,
+    currentUser,
+    restoreClient,
+    industryCategories,
+    addIndustryCategory,
+    removeIndustryCategory,
+  } = useAppStore();
   const [showForm, setShowForm] = useState(false);
+  const [manageRubros, setManageRubros] = useState(false);
+  const [newRubroName, setNewRubroName] = useState("");
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [listMode, setListMode] = useState<"active" | "archived">("active");
   const [name, setName] = useState("");
@@ -46,7 +58,7 @@ export function ClientsView() {
     () => clients.filter((client) => (listMode === "archived" ? Boolean(client.archivedAt) : !client.archivedAt)),
     [clients, listMode]
   );
-  const showCategoryDivision = scopedClients.length > 10 || manualGroupByCategory;
+  const showCategoryDivision = scopedClients.length > 10 || manualGroupByCategory || manageRubros;
 
   const filteredClients = useMemo(() => {
     if (!showCategoryDivision || selectedCategory === "all") return scopedClients;
@@ -54,9 +66,11 @@ export function ClientsView() {
   }, [scopedClients, showCategoryDivision, selectedCategory]);
 
   const categoriesPresent = useMemo(() => {
+    if (manageRubros) return industryCategories;
     const set = new Set(scopedClients.map((c) => c.industryCategory));
-    return INDUSTRY_CATEGORIES.filter((cat) => set.has(cat));
-  }, [scopedClients]);
+    const ordered = industryCategories.filter((cat) => set.has(cat));
+    return ordered.length > 0 ? ordered : industryCategories;
+  }, [scopedClients, industryCategories, manageRubros]);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,7 +121,7 @@ export function ClientsView() {
           {listMode === "archived" ? "Archivados" : "Clientes"} ({filteredClients.length})
         </h1>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setManualGroupByCategory((v) => !v)}
@@ -119,6 +133,19 @@ export function ClientsView() {
           >
             <Layers className="w-3.5 h-3.5" />
             <span>Por rubro</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setManageRubros((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
+              manageRubros
+                ? "bg-[#FCE694] text-[#452E04] border-[#EED06B]"
+                : "bg-white text-[#5C5A55] border-[#E6E2D8] hover:border-[#141413]"
+            }`}
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+            <span>{manageRubros ? "Listo rubros" : "Rubros"}</span>
           </button>
 
           <button
@@ -155,34 +182,87 @@ export function ClientsView() {
         </div>
       </div>
 
-      {/* Filtros por Rubro (activo > 10 clientes o toggle manual) */}
+      {/* Filtros por Rubro + alta/baja de rubros */}
       {showCategoryDivision && (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setSelectedCategory("all")}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-bold border cursor-pointer ${
-              selectedCategory === "all"
-                ? "bg-[#141413] text-white border-[#141413]"
-                : "bg-white text-[#5C5A55] border-[#E6E2D8]"
-            }`}
-          >
-            Todos los rubros
-          </button>
-          {categoriesPresent.map((cat) => (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
-              key={cat}
               type="button"
-              onClick={() => setSelectedCategory(cat)}
+              onClick={() => setSelectedCategory("all")}
               className={`rounded-full px-3.5 py-1.5 text-xs font-bold border cursor-pointer ${
-                selectedCategory === cat
+                selectedCategory === "all"
                   ? "bg-[#141413] text-white border-[#141413]"
                   : "bg-white text-[#5C5A55] border-[#E6E2D8]"
               }`}
             >
-              {cat}
+              Todos los rubros
             </button>
-          ))}
+            {categoriesPresent.map((cat) => (
+              <span
+                key={cat}
+                className={`inline-flex items-center rounded-full text-xs font-bold border transition-colors ${
+                  selectedCategory === cat
+                    ? "bg-[#141413] text-white border-[#141413]"
+                    : "bg-white text-[#5C5A55] border-[#E6E2D8]"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className="pl-3.5 pr-2.5 py-1.5 cursor-pointer"
+                >
+                  {cat}
+                </button>
+                {manageRubros && cat !== "Otros" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedCategory === cat) setSelectedCategory("all");
+                      if (industryCategory === cat) setIndustryCategory("Otros");
+                      removeIndustryCategory(cat);
+                    }}
+                    title={`Eliminar rubro "${cat}" (reasigna sus clientes a Otros)`}
+                    className="pr-2.5 py-1.5 text-[#EF4444] hover:opacity-80 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
+
+          {manageRubros && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const clean = newRubroName.trim();
+                if (!clean) return;
+                addIndustryCategory(clean);
+                setIndustryCategory(clean);
+                setNewRubroName("");
+              }}
+              className="inline-flex flex-wrap items-center gap-2 rounded-2xl bg-white border border-[#E6E2D8] p-2 shadow-2xs"
+            >
+              <input
+                type="text"
+                value={newRubroName}
+                onChange={(e) => setNewRubroName(e.target.value)}
+                placeholder="Nuevo rubro (ej. Estética, Automotriz)..."
+                className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1.5 text-xs focus:outline-none focus:border-[#141413] w-64"
+              />
+              <button
+                type="submit"
+                disabled={!newRubroName.trim()}
+                className="inline-flex items-center gap-1 rounded-xl bg-[#141413] text-white px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-40"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Crear rubro</span>
+              </button>
+              <span className="text-[10px] text-[#9A968E] px-1">
+                Tocá la × en un rubro para eliminarlo (sus clientes pasan a Otros).
+              </span>
+            </form>
+          )}
         </div>
       )}
 
@@ -233,13 +313,13 @@ export function ClientsView() {
               Rubro
             </label>
             <select
-              value={industryCategory}
+              value={industryCategories.includes(industryCategory) ? industryCategory : (industryCategories[0] ?? "Otros")}
               onChange={(e) =>
                 setIndustryCategory(e.target.value as IndustryCategory)
               }
               className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs focus:outline-none focus:border-[#141413]"
             >
-              {INDUSTRY_CATEGORIES.map((cat) => (
+              {industryCategories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
                 </option>

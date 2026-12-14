@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Copy, GripVertical, Plus, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
@@ -16,11 +16,14 @@ import {
   TaskStatus,
 } from "@/lib/types";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import type { SimpleDate } from "./PlannerView";
 
 interface ClientAgendaPlannerProps {
   clientId: string;
   month: number;
   year: number;
+  today: SimpleDate | null;
+  focusTodayTick: number;
   tasks: TaskItem[];
   onSelectTask: (id: string) => void;
 }
@@ -39,6 +42,8 @@ export function ClientAgendaPlanner({
   clientId,
   month,
   year,
+  today,
+  focusTodayTick,
   tasks,
   onSelectTask,
 }: ClientAgendaPlannerProps) {
@@ -58,6 +63,16 @@ export function ClientAgendaPlanner({
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [overDay, setOverDay] = useState<number | null>(null);
   const [agendaFilter, setAgendaFilter] = useState<AgendaFilter>("all");
+
+  // Posiciona automáticamente la vista en el día actual al entrar o al tocar "Hoy"
+  useEffect(() => {
+    if (!today || today.year !== year || today.month !== month) return;
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`agenda-day-${today.day}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [today, year, month, focusTodayTick]);
 
   // Auto-scroll suave en #main-scroll-container al arrastrar cerca de los bordes
   const handleContainerDragOver = (e: React.DragEvent) => {
@@ -194,10 +209,14 @@ export function ClientAgendaPlanner({
           }
 
           const isOver = overDay === day;
+          const isToday = Boolean(
+            today && today.year === year && today.month === month && today.day === day
+          );
 
           return (
             <div
               key={day}
+              id={`agenda-day-${day}`}
               onDragOver={(e) => {
                 e.preventDefault();
                 setOverDay(day);
@@ -210,13 +229,23 @@ export function ClientAgendaPlanner({
                 setOverDay(null);
               }}
               className={`px-3 py-1.5 transition-colors ${
-                isOver ? "bg-[#FCE694]/45" : "hover:bg-[var(--bg-canvas)]/50"
+                isOver
+                  ? "bg-[#FCE694]/45"
+                  : isToday
+                  ? "bg-[#F6C8E4]/20 ring-1 ring-inset ring-[#EC4899]/50"
+                  : "hover:bg-[var(--bg-canvas)]/50"
               }`}
             >
               <div className="flex items-center justify-between gap-2 min-h-[30px]">
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-canvas-alt)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#141413] w-[76px] justify-center shrink-0">
-                    <span className="uppercase text-[9.5px] text-[#5C5A55]">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums w-[76px] justify-center shrink-0 ${
+                      isToday
+                        ? "bg-[#EC4899] text-white shadow-2xs"
+                        : "bg-[var(--bg-canvas-alt)] text-[#141413]"
+                    }`}
+                  >
+                    <span className={`uppercase text-[9.5px] ${isToday ? "text-white/90" : "text-[#5C5A55]"}`}>
                       {weekday}
                     </span>
                     <span className="font-mono">
@@ -224,6 +253,11 @@ export function ClientAgendaPlanner({
                       {String(month + 1).padStart(2, "0")}
                     </span>
                   </span>
+                  {isToday && (
+                    <span className="keep-light rounded-full bg-[#F6C8E4] text-[#4A1533] px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider">
+                      Hoy
+                    </span>
+                  )}
                   {visibleTasks.length === 0 && (
                     <span className="text-[11px] text-[#9A968E]">—</span>
                   )}
@@ -273,7 +307,12 @@ export function ClientAgendaPlanner({
 
                         {!clientId && (
                           <span
-                            className="rounded-md px-1.5 py-0.5 text-[10px] font-bold shrink-0"
+                            title={
+                              task.clientId
+                                ? `Cliente: ${clients.find((c) => c.id === task.clientId)?.name ?? "Cliente"}`
+                                : "Tarea interna de la agencia / personal (sin cliente asignado)"
+                            }
+                            className="keep-light rounded-md px-1.5 py-0.5 text-[10px] font-bold shrink-0"
                             style={{
                               backgroundColor: task.clientId
                                 ? CLIENT_PALETTES[

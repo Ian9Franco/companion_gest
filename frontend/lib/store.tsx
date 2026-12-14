@@ -10,7 +10,9 @@ import {
   ClientDossier,
   ClientSavedNote,
   CommissionRates,
+  INDUSTRY_CATEGORIES,
   NotificationItem,
+  RESOURCE_CATEGORIES,
   ResourceItem,
   TaskItem,
   TaskStatus,
@@ -46,6 +48,7 @@ import {
   markNotificationReadRemote,
   openDirectMessage as openDirectMessageRemote,
   reconcileLocalWorkspace,
+  removeResource,
   removeTask,
   saveAudit,
   saveClient,
@@ -70,6 +73,49 @@ import {
   touchLastSeenRemote,
 } from "./supabase/roadmapSync";
 import { AgencyFlavor, getFlavorById } from "./flavors";
+
+export interface NewTaskDatePreset {
+  year: number;
+  month: number; // 0..11
+  day: number; // 1..31
+}
+
+function detectCurrentSection(fallback: AppSection = "general"): AppSection {
+  if (typeof window === "undefined") return fallback;
+  const p = window.location.pathname || "/";
+  if (p.startsWith("/planner")) return "planner";
+  if (p.startsWith("/clients")) return "clients";
+  if (p.startsWith("/tasks")) return "tasks";
+  if (p.startsWith("/resources")) return "resources";
+  if (p.startsWith("/team")) return "team";
+  if (p.startsWith("/commissions")) return "commissions";
+  if (p === "/") return "general";
+  return fallback;
+}
+
+function readStoredStringList(key: string, defaults: readonly string[]): string[] {
+  if (typeof window === "undefined") return [...defaults];
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [...defaults];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+    }
+  } catch {
+    // Ignorar localStorage corrupto
+  }
+  return [...defaults];
+}
+
+function writeStoredStringList(key: string, list: string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch {
+    // Ignorar error de cuota
+  }
+}
 
 function mergeServerMessages(prev: TeamMessage[], server: TeamMessage[]): TeamMessage[] {
   const serverIds = new Set(server.map((message) => message.id));
@@ -129,6 +175,9 @@ interface AppState {
   isBusy: boolean;
   pendingMutations: number;
   isNewModalOpen: boolean;
+  newModalInitialDate: NewTaskDatePreset | null;
+  resourceCategories: string[];
+  industryCategories: string[];
   pushPermission: NotificationPermission | "unsupported";
   syncError: string | null;
   /** True una vez leída la caché local (incluye flavor guardado) */
@@ -172,11 +221,13 @@ interface AppContextValue extends AppState {
   setThemePreference: (pref: ThemePreference) => void;
   toggleBusy: () => void;
   setNewModalOpen: (open: boolean) => void;
+  openNewTaskModal: (date?: NewTaskDatePreset) => void;
   toggleSubtask: (taskId: string, subtaskId: string) => void;
   updateTaskStatus: (taskId: string, status: TaskStatus) => void;
   assignTaskTo: (taskId: string, memberId: string) => void;
   moveTaskDay: (taskId: string, dayIndex: number) => void;
   moveTaskToDayOfMonth: (taskId: string, planDay: number) => void;
+  moveTaskToDate: (taskId: string, year: number, month: number, day: number) => void;
   updateTaskFields: (taskId: string, patch: Partial<TaskItem>) => void;
   duplicateTask: (taskId: string) => void;
   deleteTask: (taskId: string) => void;
@@ -195,6 +246,11 @@ interface AppContextValue extends AppState {
   toggleClientNotePinned: (noteId: string, pinned: boolean) => Promise<void>;
   addResource: (resource: Omit<ResourceItem, "id" | "updatedAt">) => void;
   updateResource: (resourceId: string, patch: Partial<ResourceItem>) => void;
+  deleteResource: (resourceId: string) => void;
+  addResourceCategory: (name: string) => void;
+  removeResourceCategory: (name: string) => void;
+  addIndustryCategory: (name: string) => void;
+  removeIndustryCategory: (name: string) => void;
   markTaskRead: (taskId: string) => void;
   updateOwnCommissionRates: (rates: CommissionRates) => Promise<string | null>;
   sendMessage: (
@@ -377,7 +433,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isBusy, setIsBusy] = useState(false);
   const isBusyRef = useRef(false);
   const [pendingMutations, setPendingMutations] = useState(0);
-  const [isNewModalOpen, setNewModalOpen] = useState(false);
+  const [isNewModalOpen, setNewModalOpenRaw] = useState(false);
+  const [newModalInitialDate, setNewModalInitialDate] = useState<NewTaskDatePreset | null>(null);
+  const [customResourceCategories, setCustomResourceCategories] = useState<string[]>([
+    ...RESOURCE_CATEGORIES,
+  ]);
+  const [customIndustryCategories, setCustomIndustryCategories] = useState<string[]>([
+    ...INDUSTRY_CATEGORIES,
+  ]);
   const [pushPermission, setPushPermission] = useState<NotificationPermission | "unsupported">("default");
   const [syncError, setSyncError] = useState<string | null>(null);
   const [taskReads, setTaskReads] = useState<Record<string, string[]>>({});
@@ -971,6 +1034,130 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     selectedFlavorId ??
     ENV_CONFIG.activeFlavor;
 
+  const setNewModalOpen = (open: boolean) => {
+    if (!open) setNewModalInitialDate(null);
+    setNewModalOpenRaw(open);
+  };
+
+  const openNewTaskModal = (date?: NewTaskDatePreset) => {
+    setNewModalInitialDate(date ?? null);
+    setNewModalOpenRaw(true);
+  };
+
+  const activeFlavorKeyForLists = selectedFlavorId ?? ENV_CONFIG.activeFlavor;
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setCustomResourceCategories(
+        readStoredStringList(
+          `companion_resource_cats_v1_${activeFlavorKeyForLists}`,
+          RESOURCE_CATEGORIES
+        )
+      );
+      setCustomIndustryCategories(
+        readStoredStringList(
+          `companion_industry_cats_v1_${activeFlavorKeyForLists}`,
+          INDUSTRY_CATEGORIES
+        )
+      );
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [activeFlavorKeyForLists]);
+
+  const resourceCategories = React.useMemo(() => {
+    const set = new Set<string>(customResourceCategories);
+    for (const r of resources) {
+      for (const c of r.categories ?? []) {
+        if (c.trim()) set.add(c.trim());
+      }
+    }
+    return Array.from(set);
+  }, [customResourceCategories, resources]);
+
+  const industryCategories = React.useMemo(() => {
+    const set = new Set<string>(customIndustryCategories);
+    for (const c of clients) {
+      if (c.industryCategory?.trim()) set.add(c.industryCategory.trim());
+    }
+    return Array.from(set);
+  }, [customIndustryCategories, clients]);
+
+  const addResourceCategory = (name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    setCustomResourceCategories((prev) => {
+      if (prev.some((c) => c.toLowerCase() === clean.toLowerCase())) return prev;
+      const next = [...prev, clean];
+      writeStoredStringList(`companion_resource_cats_v1_${flavorKey()}`, next);
+      return next;
+    });
+    pushAudit("resources", "creó categoría", clean, "Categoría de recursos");
+  };
+
+  const removeResourceCategory = (name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    setCustomResourceCategories((prev) => {
+      const next = prev.filter((c) => c !== clean);
+      writeStoredStringList(`companion_resource_cats_v1_${flavorKey()}`, next);
+      return next;
+    });
+    // Quitar la categoría eliminada de los recursos existentes que la tenían
+    const affected = resources.filter((r) => (r.categories ?? []).includes(clean));
+    if (affected.length > 0) {
+      const supabase = remote();
+      setResources((prev) =>
+        prev.map((r) => {
+          if (!(r.categories ?? []).includes(clean)) return r;
+          const updated: ResourceItem = {
+            ...r,
+            categories: (r.categories ?? []).filter((c) => c !== clean),
+          };
+          if (supabase && currentUserId) {
+            void saveResource(supabase, flavorKey(), updated, currentUserId);
+          }
+          return updated;
+        })
+      );
+    }
+    pushAudit("resources", "eliminó categoría", clean, "Categoría de recursos");
+  };
+
+  const addIndustryCategory = (name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    setCustomIndustryCategories((prev) => {
+      if (prev.some((c) => c.toLowerCase() === clean.toLowerCase())) return prev;
+      const next = [...prev, clean];
+      writeStoredStringList(`companion_industry_cats_v1_${flavorKey()}`, next);
+      return next;
+    });
+    pushAudit("clients", "creó rubro", clean, "Rubro de clientes");
+  };
+
+  const removeIndustryCategory = (name: string) => {
+    const clean = name.trim();
+    if (!clean || clean === "Otros") return;
+    setCustomIndustryCategories((prev) => {
+      const next = prev.filter((c) => c !== clean);
+      writeStoredStringList(`companion_industry_cats_v1_${flavorKey()}`, next);
+      return next;
+    });
+    // Reasignar clientes de ese rubro a "Otros" para que no reaparezca automáticamente
+    const affected = clients.filter((c) => c.industryCategory === clean);
+    if (affected.length > 0) {
+      setClients((prev) =>
+        prev.map((c) => {
+          if (c.industryCategory !== clean) return c;
+          const updated = { ...c, industryCategory: "Otros" };
+          publishClient(updated, 0);
+          return updated;
+        })
+      );
+    }
+    pushAudit("clients", "eliminó rubro", clean, "Rubro de clientes");
+  };
+
   const clearSyncError = () => setSyncError(null);
 
   const reportSaveError = (label: string, error: string | null) => {
@@ -1379,6 +1566,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next);
+    const sub = target.subtasks.find((s) => s.id === subtaskId);
+    if (sub) {
+      pushAudit(
+        detectCurrentSection("tasks"),
+        sub.done ? "reabrió subtarea" : "completó subtarea",
+        target.title,
+        sub.title
+      );
+    }
   };
 
   const updateTaskStatus = (taskId: string, status: TaskStatus) => {
@@ -1388,7 +1584,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const next = { ...target, status };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next);
-    pushAudit("planner", "cambió estado", target.title, `Nuevo estado: ${status}`);
+    pushAudit(detectCurrentSection("tasks"), "cambió estado", target.title, `Nuevo estado: ${status}`);
   };
 
   const assignTaskTo = (taskId: string, memberId: string) => {
@@ -1432,6 +1628,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const next = { ...target, dayIndex: clamped };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next);
+    pushAudit(detectCurrentSection("planner"), "reprogramó", target.title, "Movida de día");
   };
 
   const moveTaskToDayOfMonth = (taskId: string, planDay: number) => {
@@ -1439,17 +1636,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     recordMutation();
     const target = tasks.find((t) => t.id === taskId);
     if (!target) return;
+    const jsDay = new Date(target.planYear, target.planMonth, clamped).getDay();
     const next: TaskItem = {
       ...target,
       planDay: clamped,
-      dayIndex:
-        new Date(target.planYear, target.planMonth, clamped).getDay() === 0
-          ? 6
-          : new Date(target.planYear, target.planMonth, clamped).getDay() - 1,
+      dayIndex: jsDay === 0 ? 6 : jsDay - 1,
+      dueDate: `${target.planYear}-${String(target.planMonth + 1).padStart(2, "0")}-${String(clamped).padStart(2, "0")}`,
     };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next);
-    pushAudit("planner", "reprogramó", target.title, `Movida al día ${clamped}`);
+    pushAudit(detectCurrentSection("planner"), "reprogramó", target.title, `Movida al día ${clamped}`);
+  };
+
+  const moveTaskToDate = (taskId: string, year: number, month: number, day: number) => {
+    const clampedDay = Math.max(1, Math.min(31, day));
+    recordMutation();
+    const target = tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    const jsDay = new Date(year, month, clampedDay).getDay();
+    const next: TaskItem = {
+      ...target,
+      planYear: year,
+      planMonth: month,
+      planDay: clampedDay,
+      dayIndex: jsDay === 0 ? 6 : jsDay - 1,
+      dueDate: `${year}-${String(month + 1).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`,
+    };
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
+    publishTask(next);
+    pushAudit(
+      detectCurrentSection("planner"),
+      "reprogramó",
+      target.title,
+      `Movida al ${String(clampedDay).padStart(2, "0")}/${String(month + 1).padStart(2, "0")}/${year}`
+    );
   };
 
   const updateTaskFields = (taskId: string, patch: Partial<TaskItem>) => {
@@ -1478,7 +1698,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setTasks((prev) => [copy, ...prev]);
     publishTask(copy);
-    pushAudit("planner", "duplicó", copy.title, `Copia de ${source.title}`);
+    pushAudit(detectCurrentSection("planner"), "duplicó", copy.title, `Copia de ${source.title}`);
   };
 
   const deleteTask = (taskId: string) => {
@@ -1491,7 +1711,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
     const supabase = remote();
     if (supabase) void removeTask(supabase, taskId);
-    pushAudit("planner", "eliminó", target.title, "Eliminada por su creador");
+    pushAudit(detectCurrentSection("planner"), "eliminó", target.title, "Eliminada por su creador");
   };
 
   const addTask = (task: Omit<TaskItem, "id" | "createdBy">) => {
@@ -1504,7 +1724,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setTasks((prev) => [newTask, ...prev]);
     publishTask(newTask);
-    pushAudit("planner", "creó tarea", newTask.title, `Día ${newTask.planDay}`);
+    pushAudit(detectCurrentSection("planner"), "creó tarea", newTask.title, `Día ${newTask.planDay}`);
 
     const clientArchived = clients.some((client) => client.id === newTask.clientId && client.archivedAt);
     if (!clientArchived && !remote()) {
@@ -1629,6 +1849,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
     }
     pushAudit("resources", "actualizó recurso", next.title, next.entryType === "sop" ? "SOP" : next.kind);
+  };
+
+  const deleteResource = (resourceId: string) => {
+    const target = resources.find((r) => r.id === resourceId);
+    if (!target) return;
+    recordMutation();
+    setResources((prev) => prev.filter((r) => r.id !== resourceId));
+    const supabase = remote();
+    if (supabase) {
+      void removeResource(supabase, resourceId).then((err) =>
+        reportSaveError("eliminar recurso", err)
+      );
+    }
+    pushAudit("resources", "eliminó recurso", target.title, target.entryType === "sop" ? "SOP" : target.kind);
   };
 
   const markTaskRead = (taskId: string) => {
@@ -1876,6 +2110,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       console.error("[tareas] comentario:", error.message);
       return error.message;
     }
+    const targetTask = tasks.find((t) => t.id === taskId);
+    pushAudit(
+      detectCurrentSection("tasks"),
+      "comentó tarea",
+      targetTask?.title ?? "Tarea",
+      text.slice(0, 80)
+    );
     return null;
   };
 
@@ -2212,6 +2453,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isBusy,
         pendingMutations,
         isNewModalOpen,
+        newModalInitialDate,
+        resourceCategories,
+        industryCategories,
         pushPermission,
         syncError,
         hydrated,
@@ -2236,11 +2480,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setThemePreference,
         toggleBusy,
         setNewModalOpen,
+        openNewTaskModal,
         toggleSubtask,
         updateTaskStatus,
         assignTaskTo,
         moveTaskDay,
         moveTaskToDayOfMonth,
+        moveTaskToDate,
         updateTaskFields,
         duplicateTask,
         deleteTask,
@@ -2257,6 +2503,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         toggleClientNotePinned,
         addResource,
         updateResource,
+        deleteResource,
+        addResourceCategory,
+        removeResourceCategory,
+        addIndustryCategory,
+        removeIndustryCategory,
         markTaskRead,
         updateOwnCommissionRates,
         sendMessage,

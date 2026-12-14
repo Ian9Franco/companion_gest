@@ -13,11 +13,19 @@ import {
   TaskStatus,
 } from "@/lib/types";
 
-const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+const MONTH_NAMES = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
+
+function formatDateInput(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
 
 export function NewItemModal() {
   const {
     isNewModalOpen,
+    newModalInitialDate,
     setNewModalOpen,
     clients,
     members,
@@ -36,18 +44,35 @@ export function NewItemModal() {
   const [assigneeIds, setAssigneeIds] = useState<string[]>(() =>
     currentUser?.id ? [currentUser.id] : []
   );
-  const [dayIndex, setDayIndex] = useState(0);
+  const [dateStr, setDateStr] = useState("2026-12-13");
   const [startTime, setStartTime] = useState("10:00");
   const [endTime, setEndTime] = useState("11:30");
 
   useEffect(() => {
     if (!isNewModalOpen) return;
-    const timer = setTimeout(() => {
-      const d = new Date().getDay();
-      setDayIndex(d === 0 ? 6 : d - 1);
+    const timer = window.setTimeout(() => {
+      if (newModalInitialDate) {
+        setDateStr(
+          formatDateInput(
+            newModalInitialDate.year,
+            newModalInitialDate.month,
+            newModalInitialDate.day
+          )
+        );
+      } else {
+        const now = new Date();
+        setDateStr(formatDateInput(now.getFullYear(), now.getMonth(), now.getDate()));
+      }
     }, 0);
-    return () => clearTimeout(timer);
-  }, [isNewModalOpen]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setNewModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isNewModalOpen, newModalInitialDate, setNewModalOpen]);
 
   const effectiveClientId =
     clientId === "__internal__"
@@ -63,11 +88,14 @@ export function NewItemModal() {
     e.preventDefault();
     if (!title.trim()) return;
     if (!activeFlavor.features.allowInternalTasks && !effectiveClientId) return;
+    const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     const now = new Date();
-    const planYear = now.getFullYear();
-    const planMonth = now.getMonth();
-    const planDay = now.getDate();
-    const dueDate = `${planYear}-${String(planMonth + 1).padStart(2, "0")}-${String(planDay).padStart(2, "0")}`;
+    const planYear = match ? Number(match[1]) : now.getFullYear();
+    const planMonth = match ? Number(match[2]) - 1 : now.getMonth();
+    const planDay = match ? Number(match[3]) : now.getDate();
+    const jsDay = new Date(planYear, planMonth, planDay).getDay();
+    const computedDayIndex = jsDay === 0 ? 6 : jsDay - 1;
+    const dueDate = formatDateInput(planYear, planMonth, planDay);
     const chosen = new Set(assigneeIds);
     if (currentUser?.id) chosen.add(currentUser.id);
     const defaultDis =
@@ -93,7 +121,7 @@ export function NewItemModal() {
       planYear,
       planMonth,
       planDay,
-      dayIndex,
+      dayIndex: computedDayIndex,
       durationDays: 1,
       startTime,
       endTime,
@@ -106,6 +134,12 @@ export function NewItemModal() {
     setProgress(0);
     setNewModalOpen(false);
   };
+
+  const parsedDateBadge = (() => {
+    const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    return `${Number(m[3])} de ${MONTH_NAMES[Number(m[2]) - 1]} ${m[1]}`;
+  })();
 
   return (
     <AnimatePresence>
@@ -126,9 +160,16 @@ export function NewItemModal() {
             className="w-full max-w-lg max-h-[min(92dvh,100%)] overflow-y-auto rounded-[24px] bg-[#FAF8F3] border border-[#E6E2D8] p-5 sm:p-6 shadow-[var(--shadow-float)]"
           >
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-editorial text-xl font-bold text-[#141413]">
-                Programar nueva tarea
-              </h2>
+              <div>
+                <h2 className="font-editorial text-xl font-bold text-[#141413]">
+                  Programar nueva tarea
+                </h2>
+                {parsedDateBadge && (
+                  <p className="text-[11px] font-semibold text-[#EC4899] mt-0.5">
+                    Fecha elegida: {parsedDateBadge}
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setNewModalOpen(false)}
@@ -241,22 +282,18 @@ export function NewItemModal() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#5C5A55] mb-1">
-                    Día
+                    Fecha
                   </label>
-                  <select
-                    value={dayIndex}
-                    onChange={(e) => setDayIndex(Number(e.target.value))}
-                    className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-sm focus:outline-none focus:border-[#141413]"
-                  >
-                    {DAYS.map((d, idx) => (
-                      <option key={d} value={idx}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
+                  <input
+                    type="date"
+                    required
+                    value={dateStr}
+                    onChange={(e) => setDateStr(e.target.value)}
+                    className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-sm tabular-nums focus:outline-none focus:border-[#141413]"
+                  />
                 </div>
 
                 <div>

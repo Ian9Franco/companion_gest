@@ -4,12 +4,14 @@ import React, { useState } from "react";
 import { Plus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { TASK_STATUS_META, TaskItem } from "@/lib/types";
+import type { SimpleDate } from "./PlannerView";
 
 interface MonthGridProps {
   clientId: string;
   tasks: TaskItem[];
   month: number;
   year: number;
+  today: SimpleDate | null;
   selectedDay: number | null;
   onSelect: (id: string) => void;
   onSelectDay: (day: number) => void;
@@ -27,6 +29,7 @@ export function MonthGrid({
   tasks,
   month,
   year,
+  today,
   selectedDay,
   onSelect,
   onSelectDay,
@@ -97,7 +100,9 @@ export function MonthGrid({
             );
           }
 
-          const isToday = day === 11 && month === 11 && year === 2026;
+          const isToday = Boolean(
+            today && day === today.day && month === today.month && year === today.year
+          );
           const isSelectedDay = selectedDay === day;
           const dayTasks = tasks.filter((t) => t.planDay === day);
           const isOver = overDay === day;
@@ -128,13 +133,20 @@ export function MonthGrid({
               }`}
             >
               <div className="flex items-center justify-between">
-                <span
-                  className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums ${
-                    isToday ? "bg-[#141413] text-white" : "text-[#141413]"
-                  }`}
-                >
-                  {day}
-                </span>
+                <div className="flex items-center gap-1">
+                  <span
+                    className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums ${
+                      isToday ? "bg-[#EC4899] text-white" : "text-[#141413]"
+                    }`}
+                  >
+                    {day}
+                  </span>
+                  {isToday && (
+                    <span className="hidden sm:inline text-[9px] font-extrabold uppercase tracking-wider text-[#EC4899]">
+                      Hoy
+                    </span>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={(e) => {

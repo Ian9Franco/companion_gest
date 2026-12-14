@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, Loader2, Send, Smile, X } from "lucide-react";
 import { TeamMember, TeamMessage } from "@/lib/types";
 import {
@@ -52,9 +52,28 @@ export function MentionComposer({
 }: MentionComposerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
   const [highlightIdx, setHighlightIdx] = useState(0);
   const [openPopover, setOpenPopover] = useState<"emoji" | "gif" | null>(null);
   const [uploading, setUploading] = useState(false);
+
+  useEffect(() => {
+    if (!openPopover) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (composerRef.current && !composerRef.current.contains(e.target as Node)) {
+        setOpenPopover(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenPopover(null);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openPopover]);
 
   const mentionMatch = useMemo(() => {
     const match = draft.match(/(?:^|\s)@([^\s@]*)$/);
@@ -160,7 +179,10 @@ export function MentionComposer({
     !disabled && !uploading && (draft.trim().length > 0 || attachments.length > 0);
 
   return (
-    <div className="chat-composer sticky z-20 bottom-[calc(5.5rem+env(safe-area-inset-bottom)+var(--keyboard-overlap,0px))] lg:bottom-0 bg-white pt-3 mt-3 border-t border-[#E6E2D8] space-y-2 relative">
+    <div
+      ref={composerRef}
+      className="chat-composer sticky z-20 bottom-[calc(5.5rem+env(safe-area-inset-bottom)+var(--keyboard-overlap,0px))] lg:bottom-0 bg-white pt-3 mt-3 border-t border-[#E6E2D8] space-y-2 relative"
+    >
       {/* Menú de @menciones */}
       {showMenu && mentionMatch && (
         <div className="absolute left-0 right-16 bottom-full mb-2 rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-float)] p-1.5 z-30 max-h-48 overflow-y-auto space-y-0.5">

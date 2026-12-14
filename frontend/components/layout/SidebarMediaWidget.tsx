@@ -41,6 +41,25 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
   const spotifyClientId = ENV_CONFIG.spotifyClientId || customClientId;
   const [media, setMedia] = useState<MediaState>({ active: false });
   const [miniOpen, setMiniOpen] = useState(false);
+  const miniContainerRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!miniOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (miniContainerRef.current && !miniContainerRef.current.contains(e.target as Node)) {
+        setMiniOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMiniOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [miniOpen]);
 
   const syncMedia = async () => {
     if (spotifyClientId && getStoredSpotifyTokens()) {
@@ -293,7 +312,7 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
 
   if (!expanded) {
     return (
-      <div className="relative flex justify-center">
+      <div ref={miniContainerRef} className="relative flex justify-center">
         <button
           type="button"
           onClick={() => setMiniOpen((o) => !o)}

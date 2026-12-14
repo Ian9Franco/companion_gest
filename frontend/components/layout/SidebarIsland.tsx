@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
-  ArrowLeftRight,
   CalendarDays,
   CheckSquare,
   ChevronLeft,
@@ -20,13 +19,12 @@ import {
 } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { APP_VERSION, useAppStore } from "@/lib/store";
-import { getFlavorById } from "@/lib/flavors";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Hoy", Icon: LayoutDashboard },
+  { href: "/", label: "Dashboard", Icon: LayoutDashboard },
   { href: "/planner", label: "Planificador", Icon: CalendarDays },
   { href: "/clients", label: "Clientes", Icon: Users },
   { href: "/tasks", label: "Tareas", Icon: CheckSquare },
@@ -44,19 +42,37 @@ export function SidebarIsland() {
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const {
     activeFlavor,
-    allowedFlavorIds,
-    switchAgency,
     isOffline,
     isBusy,
     pendingMutations,
+    tasks,
+    clients,
     currentUser,
     resolvedTheme,
     updateOwnAvatar,
     logout,
   } = useAppStore();
-  const [switchingAgency, setSwitchingAgency] = useState(false);
 
   const isNight = resolvedTheme === "night";
+
+  // Conteo real de tareas pendientes (excluyendo completadas, descartadas, finalizadas y clientes archivados)
+  const archivedClientIds = React.useMemo(
+    () => new Set(clients.filter((c) => c.archivedAt).map((c) => c.id)),
+    [clients]
+  );
+  const { myPendingCount, teamPendingCount } = React.useMemo(() => {
+    const activePending = tasks.filter(
+      (t) =>
+        (!t.clientId || !archivedClientIds.has(t.clientId)) &&
+        t.status !== "completada" &&
+        t.status !== "descartada" &&
+        t.status !== "finalizada"
+    );
+    const mine = currentUser
+      ? activePending.filter((t) => t.assigneeIds.includes(currentUser.id)).length
+      : activePending.length;
+    return { myPendingCount: mine, teamPendingCount: activePending.length };
+  }, [tasks, archivedClientIds, currentUser]);
 
   const navItems = activeFlavor.features.commissions
     ? [...NAV_ITEMS, { href: "/commissions", label: "Comisiones", Icon: Coins }]
@@ -160,49 +176,18 @@ export function SidebarIsland() {
           </nav>
         </div>
 
-        {/* Pie: Agencia (si multi-agencia) + Música + Sync + Perfil + Versión */}
+        {/* Pie: Música + Sync + Perfil + Versión */}
         <div className="pt-4 border-t border-black/10 space-y-2.5">
-          {allowedFlavorIds.length > 1 && (
-            <div className="rounded-xl bg-[var(--bg-sidebar-card)] p-1.5 space-y-1">
-              {expanded && (
-                <p className="px-1.5 text-[9px] font-bold uppercase tracking-wider text-[var(--text-sidebar-muted)] flex items-center gap-1">
-                  <ArrowLeftRight className="w-2.5 h-2.5" />
-                  Cambiar agencia
-                </p>
-              )}
-              <div className={expanded ? "grid grid-cols-2 gap-1" : "flex flex-col gap-1"}>
-                {allowedFlavorIds.map((fid) => {
-                  const fl = getFlavorById(fid);
-                  const isCurrent = activeFlavor.id === fid;
-                  return (
-                    <button
-                      key={fid}
-                      type="button"
-                      disabled={isCurrent || switchingAgency}
-                      onClick={async () => {
-                        setSwitchingAgency(true);
-                        await switchAgency(fid);
-                        setSwitchingAgency(false);
-                      }}
-                      title={`Cambiar a ${fl.agencyName}`}
-                      className={`rounded-lg px-2 py-1 text-[10px] font-bold truncate transition-colors cursor-pointer disabled:cursor-default ${
-                        isCurrent
-                          ? "bg-[var(--bg-sidebar-active)] text-[var(--text-sidebar-active)]"
-                          : "text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)]"
-                      }`}
-                    >
-                      {expanded ? fl.agencyName.split(" ")[0] : fl.agencyName.slice(0, 2).toUpperCase()}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           <SidebarMediaWidget expanded={expanded} />
 
-          <div
-            className={`flex items-center gap-2.5 rounded-xl bg-[var(--bg-sidebar-card)] px-2.5 py-2 ${
+          <Link
+            href="/tasks"
+            title={
+              isBusy
+                ? "Modo ocupado activo — clic para ver tareas"
+                : `${myPendingCount} tareas pendientes tuyas · ${teamPendingCount} del equipo`
+            }
+            className={`flex items-center gap-2.5 rounded-xl bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] px-2.5 py-2 transition-colors ${
               expanded ? "" : "justify-center"
             }`}
           >
@@ -213,7 +198,9 @@ export function SidebarIsland() {
                   : isBusy
                   ? "bg-[#EC4899]"
                   : pendingMutations > 0
-                  ? "bg-[#F59E0B] animate-pulse"
+                  ? "bg-[#3B82F6] animate-pulse"
+                  : myPendingCount > 0
+                  ? "bg-[#F59E0B]"
                   : "bg-[#22C55E]"
               }`}
             />
@@ -226,14 +213,22 @@ export function SidebarIsland() {
                     ? "En llamada · Ocupado"
                     : pendingMutations > 0
                     ? "Sincronizando..."
-                    : "Al día"}
+                    : myPendingCount === 0
+                    ? "Al día"
+                    : `${myPendingCount} ${myPendingCount === 1 ? "pendiente" : "pendientes"}`}
                 </p>
                 <p className="text-[10px] text-[var(--text-sidebar-muted)] truncate tabular-nums">
-                  {isBusy ? "Avisos silenciados" : `${pendingMutations} pendientes`}
+                  {isBusy
+                    ? "Avisos silenciados"
+                    : teamPendingCount === 0
+                    ? "Sin tareas pendientes"
+                    : myPendingCount > 0
+                    ? `${teamPendingCount} en total (equipo)`
+                    : `0 tuyas · ${teamPendingCount} equipo`}
                 </p>
               </div>
             )}
-          </div>
+          </Link>
 
           {currentUser && (
             <div

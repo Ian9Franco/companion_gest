@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CalendarPlus, ExternalLink, Pin, Send, X } from "lucide-react";
+import { CalendarPlus, ExternalLink, Pin, Send, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { RESOURCE_CATEGORIES, ResourceComment, ResourceItem } from "@/lib/types";
+import { ResourceComment, ResourceItem } from "@/lib/types";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 import {
@@ -24,8 +24,16 @@ export function ResourceDetailDrawer({
   resource,
   onClose,
 }: ResourceDetailDrawerProps) {
-  const { members, currentUser, activeFlavor, updateResource } = useAppStore();
+  const {
+    members,
+    currentUser,
+    activeFlavor,
+    updateResource,
+    deleteResource,
+    resourceCategories,
+  } = useAppStore();
   const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftContent, setDraftContent] = useState("");
   const [draftCats, setDraftCats] = useState<string[]>([]);
@@ -77,6 +85,15 @@ export function ResourceDetailDrawer({
       stop();
     };
   }, [resource]);
+
+  useEffect(() => {
+    if (!resource) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [resource, onClose]);
 
   if (!resource) return null;
 
@@ -184,6 +201,37 @@ export function ResourceDetailDrawer({
                 Editar
               </button>
             )}
+            {confirmDelete ? (
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#FAD4C0] px-2.5 py-1.5 text-[11px] font-bold text-[#7C2D12]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    deleteResource(resource.id);
+                    setConfirmDelete(false);
+                    onClose();
+                  }}
+                  className="underline cursor-pointer"
+                >
+                  Confirmar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="opacity-75 cursor-pointer"
+                >
+                  No
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                title="Eliminar recurso"
+                className="rounded-xl bg-white border border-[#E6E2D8] hover:bg-[#FAD4C0] hover:text-[#7C2D12] px-2.5 py-1.5 text-xs font-bold text-[#5C5A55] cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -216,7 +264,7 @@ export function ResourceDetailDrawer({
               className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-sm font-bold"
             />
             <div className="flex flex-wrap gap-1.5">
-              {RESOURCE_CATEGORIES.map((cat) => {
+              {resourceCategories.map((cat) => {
                 const active = draftCats.includes(cat);
                 return (
                   <button
