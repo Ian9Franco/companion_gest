@@ -1,5 +1,10 @@
 import { ResourcesView } from "@/components/resources/ResourcesView";
+import { RouteMarker } from "@/components/layout/RouteMarker";
 
 export default function ResourcesPage() {
-  return <ResourcesView />;
+  return (
+    <RouteMarker route="/resources">
+      <ResourcesView />
+    </RouteMarker>
+  );
 }
