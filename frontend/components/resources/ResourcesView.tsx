@@ -360,7 +360,7 @@ export function ResourcesView() {
             animate="visible"
             exit="exit"
             onSubmit={handleAdd}
-            className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3"
+            className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3 overflow-hidden min-w-0 max-w-full"
           >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-1">
@@ -393,7 +393,7 @@ export function ResourcesView() {
             </label>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end min-w-0">
             <input
               type="text"
               required
@@ -404,14 +404,14 @@ export function ResourcesView() {
                   ? "Título SOP (ej. Checklist Onboarding Meta Ads)"
                   : "Título (ej. Foro Tailwind / Ad Library)"
               }
-              className="rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              className="min-w-0 w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
             />
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Resumen breve..."
-              className="rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              className="min-w-0 w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
             />
             <input
               type="url"
@@ -422,13 +422,17 @@ export function ResourcesView() {
                 if (extractYouTubeId(val)) setKind("video");
               }}
               placeholder={entryType === "sop" ? "URL opcional..." : "https://... (o link de YouTube)"}
-              className="rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              className="min-w-0 w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs sm:col-span-2 lg:col-span-1"
             />
-            <div className="flex gap-2">
+            <div
+              className={`grid gap-2 min-w-0 w-full ${
+                entryType === "link" ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"
+              } sm:col-span-2 lg:col-span-3`}
+            >
               <select
                 value={clientId}
                 onChange={(e) => setClientId(e.target.value)}
-                className="flex-1 rounded-xl border border-[#E6E2D8] px-2 py-2 text-xs"
+                className="min-w-0 w-full rounded-xl border border-[#E6E2D8] px-2 py-2 text-xs"
               >
                 <option value="general">Todo el equipo</option>
                 {clients.filter((c) => !c.archivedAt).map((c) => (
@@ -441,7 +445,7 @@ export function ResourcesView() {
                 <select
                   value={kind}
                   onChange={(e) => setKind(e.target.value as ResourceItem["kind"])}
-                  className="rounded-xl border border-[#E6E2D8] px-2 py-2 text-xs"
+                  className="min-w-0 w-full max-w-full rounded-xl border border-[#E6E2D8] px-2 py-2 text-xs truncate"
                 >
                   <option value="tool">Herramienta</option>
                   <option value="doc">Documentación</option>
@@ -465,8 +469,8 @@ export function ResourcesView() {
             />
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between min-w-0">
+            <div className="flex flex-wrap gap-1.5 min-w-0 flex-1">
               {resourceCategories.map((cat) => {
                 const active = categories.includes(cat);
                 return (
@@ -491,7 +495,7 @@ export function ResourcesView() {
             </div>
             <button
               type="submit"
-              className="rounded-xl bg-[#141413] text-white py-2 px-4 text-xs font-semibold cursor-pointer"
+              className="w-full sm:w-auto shrink-0 rounded-xl bg-[#141413] text-white py-2 px-4 text-xs font-semibold cursor-pointer"
             >
               Guardar {entryType === "sop" ? "SOP" : "recurso"}
             </button>
