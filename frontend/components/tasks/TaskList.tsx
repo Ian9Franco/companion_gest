@@ -7,14 +7,13 @@ import { TaskCard } from "./TaskColumn";
 const PAGE_SIZE = 20;
 
 export function TaskList({
-  tasks, groupByClient, clientById, memberById, currentUserId, taskReads,
+  tasks, groupByClient, clientById, memberById, taskReads,
   openTaskId, requestedTask, requestedComment, onToggleOpen, onStatus, onToggleSubtask,
 }: {
   tasks: TaskItem[];
   groupByClient: boolean;
   clientById: Map<string, Client>;
   memberById: Map<string, TeamMember>;
-  currentUserId: string | null;
   taskReads: Record<string, string[]>;
   openTaskId: string;
   requestedTask: string;
@@ -90,7 +89,7 @@ export function TaskList({
                     const member = memberById.get(id);
                     return member ? [member] : [];
                   })}
-                  readIds={readIds} unread={currentUserId !== null && !readIds.includes(currentUserId)}
+                  readIds={readIds}
                   open={openTaskId === task.id} highlightComment={requestedTask === task.id ? requestedComment : ""}
                   enterIndex={null} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />;
               })}

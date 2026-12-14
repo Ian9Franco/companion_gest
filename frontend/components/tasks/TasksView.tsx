@@ -354,7 +354,7 @@ export function TasksView() {
       {mode !== "board" && liveTasks.length > 0 && (
         <TaskList key={`${mode}:${assigneeScope}:${onlyToday}:${typeFilter}:${activeClientFilter}:${searchQuery}:${unreadFirst}`}
           tasks={liveTasks} groupByClient={mode === "client"} clientById={clientById} memberById={memberById}
-          currentUserId={currentUserId} taskReads={taskReads} openTaskId={openTaskId} requestedTask={requestedTask}
+          taskReads={taskReads} openTaskId={openTaskId} requestedTask={requestedTask}
           requestedComment={requestedComment} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />
       )}
 
@@ -372,7 +372,6 @@ export function TasksView() {
             tasks={columns[statusKey]}
             clientById={clientById}
             memberById={memberById}
-            currentUserId={currentUserId}
             taskReads={taskReads}
             openTaskId={openTaskId}
             highlightTaskId={requestedTask}
