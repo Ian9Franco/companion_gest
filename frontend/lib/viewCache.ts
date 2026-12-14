@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * Última vista de cada sección, por agencia.
@@ -133,18 +133,11 @@ export function usePersistView<K extends keyof LastViews>(
     snapshotRef.current = snapshot;
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!flavorId) return;
     skipWrite.current = true;
-    let cancelled = false;
-    queueMicrotask(() => {
-      if (cancelled) return;
-      restoreRef.current(readLastViews(flavorId));
-      setRestored(true);
-    });
-    return () => {
-      cancelled = true;
-    };
+    restoreRef.current(readLastViews(flavorId));
+    setRestored(true);
   }, [flavorId, scope]);
 
   useEffect(() => {

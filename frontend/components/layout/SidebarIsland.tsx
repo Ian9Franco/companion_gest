@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
@@ -53,18 +53,19 @@ export function SidebarIsland() {
     logout,
   } = useAppStore();
 
+  const rememberedDossierHref = useMemo(() => {
+    if (!selectedFlavorId) return null;
+    const rememberedId = readLastViews(selectedFlavorId).clients?.activeClientId;
+    if (!rememberedId) return null;
+    return clients.some((c) => c.id === rememberedId) ? `/clients/${rememberedId}` : null;
+  }, [selectedFlavorId, clients]);
+
   const resolveNavHref = (href: string) => {
     if (href !== "/clients") return href;
     // Si ya estamos dentro de una ficha 360°, "Clientes" vuelve al directorio en 1 clic
     if (pathname.startsWith("/clients/")) return "/clients";
     // Si venimos de otra sección y había una ficha 360° abierta, volvemos directo a esa ficha
-    if (selectedFlavorId) {
-      const rememberedId = readLastViews(selectedFlavorId).clients?.activeClientId;
-      if (rememberedId && clients.some((c) => c.id === rememberedId)) {
-        return `/clients/${rememberedId}`;
-      }
-    }
-    return "/clients";
+    return rememberedDossierHref ?? "/clients";
   };
 
   const handleNavClick = (href: string) => {
@@ -178,14 +179,14 @@ export function SidebarIsland() {
                   className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13.5px] font-medium transition-colors ${
                     active
                       ? "text-[var(--text-sidebar-active)]"
-                      : "text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)]"
+                      : "text-[var(--text-sidebar-muted)] [@media(hover:hover)]:hover:text-[var(--text-sidebar)] [@media(hover:hover)]:hover:bg-[var(--bg-sidebar-hover)]"
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="sidebar-active-card"
                       transition={MOTION_SPRINGS.snappy}
-                      className="absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
+                      className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
                     />
                   )}
                   <motion.span
@@ -198,7 +199,7 @@ export function SidebarIsland() {
                       className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
                         active
                           ? "bg-[var(--text-sidebar-active)] text-[var(--bg-sidebar-active)]"
-                          : "bg-[var(--bg-sidebar-card)] text-[var(--text-sidebar-muted)] group-hover:text-[var(--text-sidebar)]"
+                          : "bg-[var(--bg-sidebar-card)] text-[var(--text-sidebar-muted)] [@media(hover:hover)]:group-hover:text-[var(--text-sidebar)]"
                       }`}
                     >
                       <Icon className="w-4 h-4" />
@@ -367,7 +368,7 @@ export function SidebarIsland() {
                 <motion.span
                   layoutId="mobile-nav-pill"
                   transition={MOTION_SPRINGS.snappy}
-                  className="absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
+                  className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
                 />
               )}
               <Icon className="w-4 h-4 relative z-10 shrink-0" />

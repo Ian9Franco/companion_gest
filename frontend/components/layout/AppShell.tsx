@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { ChevronDown, ChevronUp } from "lucide-react";
@@ -12,38 +12,11 @@ import { NewItemModal } from "./NewItemModal";
 import { FloatingMediaPlayer } from "./FloatingMediaPlayer";
 import { LoginGate } from "@/components/auth/LoginGate";
 
-/**
- * Contenedor `<main>` + transición de página aislados en Suspense
- * para ser compatibles con Next.js 16 Cache Components (`usePathname`).
- */
-function ShellMain({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const tasksBoard = pathname === "/tasks" || pathname === "/team";
-  return (
-    <main
-      id="main-scroll-container"
-      className={`flex-1 min-h-0 min-w-0 pt-4 lg:pr-1.5 ${tasksBoard ? "overflow-hidden" : "overflow-y-auto"}`}
-    >
-      <motion.div
-        key={pathname}
-        className={
-          tasksBoard
-            ? "flex h-full min-h-0 min-w-0 w-full flex-col"
-            : "min-w-0 w-full"
-        }
-        variants={PAGE_TRANSITION_VARIANTS}
-        initial="hidden"
-        animate="visible"
-      >
-        {children}
-      </motion.div>
-    </main>
-  );
-}
-
 function ShellContent({ children }: { children: React.ReactNode }) {
   const { currentUser, syncError, clearSyncError, selectedFlavorId, activeFlavor } = useAppStore();
   const router = useRouter();
+  const pathname = usePathname();
+  const tasksBoard = pathname === "/tasks" || pathname === "/team";
   const [mobileChromeHidden, setMobileChromeHidden] = useState(false);
 
   // Sincroniza el favicon de la pestaña:
@@ -119,9 +92,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
           mobileChromeHidden ? "mobile-chrome-hidden" : ""
         }`}
       >
-        <Suspense fallback={<div className="hidden lg:block w-[220px] shrink-0" />}>
-          <SidebarIsland />
-        </Suspense>
+        <SidebarIsland />
         <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
           <div className={mobileChromeHidden ? "hidden lg:block" : ""}>
             <GlobalTopbar />
@@ -167,18 +138,24 @@ function ShellContent({ children }: { children: React.ReactNode }) {
               </motion.div>
             )}
           </AnimatePresence>
-          <Suspense
-            fallback={
-              <main
-                id="main-scroll-container"
-                className="flex-1 min-h-0 min-w-0 pt-4 lg:pr-1.5 overflow-y-auto"
-              >
-                {children}
-              </main>
-            }
+          <main
+            id="main-scroll-container"
+            className={`flex-1 min-h-0 min-w-0 pt-4 lg:pr-1.5 ${tasksBoard ? "overflow-hidden" : "overflow-y-auto"}`}
           >
-            <ShellMain>{children}</ShellMain>
-          </Suspense>
+            <motion.div
+              key={pathname}
+              className={
+                tasksBoard
+                  ? "flex h-full min-h-0 min-w-0 w-full flex-col"
+                  : "min-w-0 w-full"
+              }
+              variants={PAGE_TRANSITION_VARIANTS}
+              initial="hidden"
+              animate="visible"
+            >
+              {children}
+            </motion.div>
+          </main>
         </div>
       </div>
       <NewItemModal />
