@@ -143,7 +143,7 @@ export function ClientsView() {
       className="space-y-5"
       itemClassName={(index) =>
         index === 0
-          ? "section-sticky-header sticky -top-4 z-30 -mx-1 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          ? "section-sticky-header sticky -top-4 max-lg:top-0 z-30 -mx-1 max-lg:mx-0 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
           : undefined
       }
     >

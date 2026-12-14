@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 
 export type VerticalScrollDirection = "up" | "down";
 
-const DEFAULT_THRESHOLD = 10;
+const SCROLL_DOWN_THRESHOLD = 12;
+const SCROLL_UP_THRESHOLD = 10;
+const TOP_EPSILON = 4;
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined") return false;
@@ -35,15 +37,13 @@ function collectScrollTargets(mainScrollId: string): HTMLElement[] {
 
 /**
  * Tracks vertical scroll direction on real scroll surfaces inside the app shell.
- * rAF-throttled passive listeners; state updates only on direction / at-top changes.
+ * rAF-throttled passive listeners; compact chrome uses hysteresis to avoid flicker.
  */
 export function useScrollDirection(options?: {
   enabled?: boolean;
-  threshold?: number;
   mainScrollId?: string;
 }) {
   const enabled = options?.enabled ?? true;
-  const threshold = options?.threshold ?? DEFAULT_THRESHOLD;
   const mainScrollId = options?.mainScrollId ?? "main-scroll-container";
 
   const [direction, setDirection] = useState<VerticalScrollDirection>("up");
@@ -52,10 +52,10 @@ export function useScrollDirection(options?: {
 
   const metricsRef = useRef({
     lastY: 0,
-    activeScroller: null as HTMLElement | null,
     ticking: false,
     direction: "up" as VerticalScrollDirection,
     atTop: true,
+    compact: false,
   });
 
   useEffect(() => {
@@ -63,17 +63,26 @@ export function useScrollDirection(options?: {
 
     const metrics = metricsRef.current;
 
-    const applyState = (nextDir: VerticalScrollDirection, nextAtTop: boolean) => {
-      if (metrics.direction === nextDir && metrics.atTop === nextAtTop) return;
+    const publish = (
+      nextDir: VerticalScrollDirection,
+      nextAtTop: boolean,
+      nextCompact: boolean
+    ) => {
+      const dirChanged = metrics.direction !== nextDir || metrics.atTop !== nextAtTop;
+      const compactChanged = metrics.compact !== nextCompact;
+
       metrics.direction = nextDir;
       metrics.atTop = nextAtTop;
-      setDirection(nextDir);
-      setAtTop(nextAtTop);
-      if (prefersReducedMotion()) {
-        setCompactChrome(false);
-        return;
+      metrics.compact = nextCompact;
+
+      if (dirChanged) {
+        setDirection(nextDir);
+        setAtTop(nextAtTop);
       }
-      setCompactChrome(!nextAtTop && nextDir === "down");
+      if (compactChanged) {
+        const reduced = prefersReducedMotion();
+        setCompactChrome(reduced ? false : nextCompact);
+      }
     };
 
     const readScrollTop = (el: HTMLElement) => Math.max(0, el.scrollTop);
@@ -81,7 +90,6 @@ export function useScrollDirection(options?: {
     const onScroll = (event: Event) => {
       const scroller = event.currentTarget as HTMLElement;
       if (!scroller) return;
-      metrics.activeScroller = scroller;
 
       if (metrics.ticking) return;
       metrics.ticking = true;
@@ -89,18 +97,30 @@ export function useScrollDirection(options?: {
       requestAnimationFrame(() => {
         metrics.ticking = false;
         const y = readScrollTop(scroller);
-        const nextAtTop = y <= 2;
+        const nextAtTop = y <= TOP_EPSILON;
+        const delta = y - metrics.lastY;
         let nextDir = metrics.direction;
 
-        const delta = y - metrics.lastY;
-        if (!nextAtTop && Math.abs(delta) >= threshold) {
-          nextDir = delta > 0 ? "down" : "up";
-        } else if (nextAtTop) {
+        if (!nextAtTop) {
+          if (delta >= SCROLL_DOWN_THRESHOLD) nextDir = "down";
+          else if (delta <= -SCROLL_UP_THRESHOLD) nextDir = "up";
+        } else {
           nextDir = "up";
         }
 
+        let nextCompact = metrics.compact;
+        if (prefersReducedMotion()) {
+          nextCompact = false;
+        } else if (nextAtTop) {
+          nextCompact = false;
+        } else if (delta >= SCROLL_DOWN_THRESHOLD) {
+          nextCompact = true;
+        } else if (delta <= -SCROLL_UP_THRESHOLD) {
+          nextCompact = false;
+        }
+
         metrics.lastY = y;
-        applyState(nextDir, nextAtTop);
+        publish(nextDir, nextAtTop, nextCompact);
       });
     };
 
@@ -109,8 +129,8 @@ export function useScrollDirection(options?: {
       const primary = targets[0] ?? document.getElementById(mainScrollId);
       if (primary instanceof HTMLElement) {
         metrics.lastY = readScrollTop(primary);
-        metrics.activeScroller = primary;
-        applyState("up", metrics.lastY <= 2);
+        const top = metrics.lastY <= TOP_EPSILON;
+        publish("up", top, false);
       }
       return targets;
     };
@@ -137,7 +157,7 @@ export function useScrollDirection(options?: {
       window.removeEventListener("companion-mobile-scroll-rebind", onRebind);
       targets.forEach((t) => t.removeEventListener("scroll", onScroll));
     };
-  }, [enabled, threshold, mainScrollId]);
+  }, [enabled, mainScrollId]);
 
   return { direction, atTop, compactChrome };
 }
