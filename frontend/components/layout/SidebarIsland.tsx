@@ -171,52 +171,52 @@ export function SidebarIsland() {
 
           {/* Navegación */}
           <nav className="space-y-1">
-            {navItems.map(({ href, label, Icon }) => {
-              const active =
-                href === "/" ? pathname === "/" : pathname.startsWith(href);
-              return (
-                <Link
-                  key={href}
-                  href={resolveNavHref(href)}
-                  prefetch={false}
-                  onClick={() => handleNavClick(href)}
-                  className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13.5px] font-medium transition-colors ${
-                    active
-                      ? "text-[var(--text-sidebar-active)]"
-                      : "text-[var(--text-sidebar-muted)] [@media(hover:hover)]:hover:text-[var(--text-sidebar)] [@media(hover:hover)]:hover:bg-[var(--bg-sidebar-hover)]"
-                  }`}
-                >
-                  {active && (
+            {navItems.map(({ href, label, Icon }) => (
+              <SectionNavLink
+                key={href}
+                href={href}
+                resolveHref={resolveNavHref}
+                onSectionClick={handleNavClick}
+                pendingClassName=""
+                className="group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13.5px] font-medium transition-colors [@media(hover:hover)]:hover:bg-[var(--bg-sidebar-hover)]"
+                activeClassName="[@media(hover:hover)]:hover:!bg-transparent"
+              >
+                {({ active }) => (
+                  <>
+                    {active && (
+                      <motion.span
+                        layoutId="sidebar-active-card"
+                        transition={MOTION_SPRINGS.snappy}
+                        className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
+                      />
+                    )}
                     <motion.span
-                      layoutId="sidebar-active-card"
+                      whileHover={{ x: active ? 0 : 2 }}
+                      whileTap={{ scale: 0.97 }}
                       transition={MOTION_SPRINGS.snappy}
-                      className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
-                    />
-                  )}
-                  <motion.span
-                    whileHover={{ x: active ? 0 : 2 }}
-                    whileTap={{ scale: 0.97 }}
-                    transition={MOTION_SPRINGS.snappy}
-                    className="relative z-10 flex items-center gap-3 w-full"
-                  >
-                    <span
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+                      className={`relative z-10 flex items-center gap-3 w-full ${
                         active
-                          ? "bg-[var(--text-sidebar-active)] text-[var(--bg-sidebar-active)]"
-                          : "bg-[var(--bg-sidebar-card)] text-[var(--text-sidebar-muted)] [@media(hover:hover)]:group-hover:text-[var(--text-sidebar)]"
+                          ? "text-[var(--text-sidebar-active)]"
+                          : "text-[var(--text-sidebar-muted)] [@media(hover:hover)]:group-hover:text-[var(--text-sidebar)]"
                       }`}
                     >
-                      <Icon className="w-4 h-4" />
-                    </span>
-                    {expanded && (
-                      <span className="whitespace-nowrap font-bold">
-                        {label}
+                      <span
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+                          active
+                            ? "bg-[var(--text-sidebar-active)] text-[var(--bg-sidebar-active)]"
+                            : "bg-[var(--bg-sidebar-card)] text-[var(--text-sidebar-muted)] [@media(hover:hover)]:group-hover:text-[var(--text-sidebar)]"
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
                       </span>
-                    )}
-                  </motion.span>
-                </Link>
-              );
-            })}
+                      {expanded && (
+                        <span className="whitespace-nowrap font-bold">{label}</span>
+                      )}
+                    </motion.span>
+                  </>
+                )}
+              </SectionNavLink>
+            ))}
           </nav>
         </div>
 
