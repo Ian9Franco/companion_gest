@@ -16,6 +16,7 @@ export interface PlannerViewState {
   month: number;
   day: number;
   taskId?: string;
+  onlyUnassigned?: boolean;
 }
 
 export type TasksMode = "board" | "list" | "client";
@@ -24,6 +25,7 @@ export interface TasksViewState {
   mode?: TasksMode;
   clientId?: string | "all";
   onlyMyTasks?: boolean;
+  assigneeScope?: "mine" | "team" | "unassigned";
   unreadFirst?: boolean;
 }
 
@@ -53,7 +55,7 @@ export interface CommissionsViewState {
 }
 
 export interface DashboardViewState {
-  memberId?: string | "all";
+  memberId?: string | "all" | "unassigned";
   statsMonth?: number;
   statsYear?: number;
 }

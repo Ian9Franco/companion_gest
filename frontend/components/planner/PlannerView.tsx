@@ -11,6 +11,7 @@ import {
   FileDown,
   Search,
   Undo2,
+  UserPlus,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES } from "@/lib/types";
@@ -22,6 +23,11 @@ import { WeekGrid } from "./WeekGrid";
 import { MonthGrid } from "./MonthGrid";
 import { UpcomingInspector } from "./UpcomingInspector";
 import { MonthlyReportModal } from "./MonthlyReportModal";
+import {
+  isTaskUnassigned,
+  parseTaskAssigneeScope,
+  TASK_ASSIGNEE_QUERY,
+} from "@/lib/taskAssignees";
 
 type PlannerMode = "agenda" | "week" | "month";
 
@@ -103,6 +109,8 @@ export function PlannerView() {
   const qpYear = searchParams.get("year");
   const qpMonth = searchParams.get("month");
   const qpDay = searchParams.get("day");
+  const qpAssignee = searchParams.get(TASK_ASSIGNEE_QUERY);
+  const [onlyUnassigned, setOnlyUnassigned] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState("");
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
@@ -126,8 +134,9 @@ export function PlannerView() {
       month,
       day: weekAnchor.day,
       taskId: selectedId || undefined,
+      onlyUnassigned,
     }),
-    [selectedClientId, mode, year, month, weekAnchor.day, selectedId]
+    [selectedClientId, mode, year, month, weekAnchor.day, selectedId, onlyUnassigned]
   );
 
   usePersistView(selectedFlavorId, "planner", plannerSnapshot, (saved) => {
@@ -190,7 +199,16 @@ export function PlannerView() {
     setWeekAnchor(realToday);
     setPickerDay(realToday.day);
     setFocusTodayTick((n) => n + 1);
+    if (typeof cached?.onlyUnassigned === "boolean") {
+      setOnlyUnassigned(cached.onlyUnassigned);
+    }
   });
+
+  useEffect(() => {
+    if (parseTaskAssigneeScope(qpAssignee) === "unassigned") {
+      setOnlyUnassigned(true);
+    }
+  }, [qpAssignee]);
 
   // Cierra el selector de clientes al clickear afuera o presionar Escape
   useEffect(() => {
@@ -253,9 +271,10 @@ export function PlannerView() {
         !q ||
         t.title.toLowerCase().includes(q) ||
         t.contentType.toLowerCase().includes(q);
-      return matchClient && matchQ;
+      const matchAssignee = !onlyUnassigned || isTaskUnassigned(t.assigneeIds);
+      return matchClient && matchQ && matchAssignee;
     });
-  }, [tasks, isAllClients, selectedClient, selectedClientId, archivedClientIds, searchQuery]);
+  }, [tasks, isAllClients, selectedClient, selectedClientId, archivedClientIds, searchQuery, onlyUnassigned]);
 
   // Todas las publicaciones activas del mes/año (para el selector interno del Informe PDF)
   const allMonthTasks = useMemo(
@@ -585,6 +604,19 @@ export function PlannerView() {
           <span className="rounded-lg bg-white border border-[#E6E2D8] px-3 py-1.5 tabular-nums">
             Completadas: {doneCount}/{clientMonthTasks.length}
           </span>
+          <button
+            type="button"
+            aria-pressed={onlyUnassigned}
+            onClick={() => setOnlyUnassigned((value) => !value)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 tabular-nums transition-colors cursor-pointer ${
+              onlyUnassigned
+                ? "bg-[#141413] border-[#141413] text-white"
+                : "bg-white border-[#E6E2D8] text-[#141413] hover:border-[#141413]"
+            }`}
+          >
+            <UserPlus className="w-3.5 h-3.5 shrink-0" />
+            Sin asignar
+          </button>
         </div>
 
         <div className="grid w-full grid-cols-3 items-center rounded-xl bg-white border border-[#E6E2D8] p-1 lg:inline-flex lg:w-auto">

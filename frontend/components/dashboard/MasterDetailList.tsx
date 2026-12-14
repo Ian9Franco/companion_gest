@@ -11,6 +11,8 @@ import { ProgressRing } from "@/components/ui/ProgressRing";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { ResourceChip } from "@/components/ui/ResourceChip";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
+import { isTaskUnassigned } from "@/lib/taskAssignees";
 
 interface MasterDetailListProps {
   tasks: TaskItem[];
@@ -128,6 +130,11 @@ export function MasterDetailList({
                 </div>
 
                 <div className="relative z-10 flex items-center gap-2 shrink-0">
+                  {isTaskUnassigned(task.assigneeIds) && (
+                    <span className="hidden sm:inline-block rounded-full bg-[#141413] text-white px-2 py-0.5 text-[10px] font-bold">
+                      Sin asignar
+                    </span>
+                  )}
                   <span
                     className="hidden sm:inline-block rounded-full px-2 py-0.5 text-[10px] font-bold"
                     style={{ backgroundColor: statusMeta.bg, color: statusMeta.fg }}
@@ -196,12 +203,19 @@ export function MasterDetailList({
 
                 {/* Asignar / Reasignar rápido entre integrantes */}
                 <div className="mt-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1.5 inline-flex items-center gap-1">
-                    <UserPlus className="w-3 h-3" />
-                    {currentUser && selectedTask.createdBy === currentUser.id
-                      ? "Asignado a (clic para asignar/quitar)"
-                      : "Asignado a (podés sumar o quitar a quienes agregaste)"}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider opacity-70 inline-flex items-center gap-1">
+                      <UserPlus className="w-3 h-3" />
+                      {currentUser && selectedTask.createdBy === currentUser.id
+                        ? "Asignado a (clic para asignar/quitar)"
+                        : "Asignado a (podés sumar o quitar a quienes agregaste)"}
+                    </p>
+                    <TakeTaskButton
+                      taskId={selectedTask.id}
+                      assigneeIds={selectedTask.assigneeIds}
+                      size="compact"
+                    />
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     {members.map((m) => {
                       const assigned = selectedTask.assigneeIds.includes(m.id);

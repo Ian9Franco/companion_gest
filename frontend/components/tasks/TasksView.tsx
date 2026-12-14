@@ -3,7 +3,7 @@
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { Eye, UserCheck } from "lucide-react";
+import { Eye, UserCheck, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { type TasksMode, usePersistView } from "@/lib/viewCache";
 import { TASK_STATUS_META, TaskItem, TaskStatus } from "@/lib/types";
@@ -11,6 +11,12 @@ import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { STATUS_COLUMNS, TaskColumn } from "@/components/tasks/TaskColumn";
 import { TaskList } from "./TaskList";
+import {
+  isTaskUnassigned,
+  parseTaskAssigneeScope,
+  TASK_ASSIGNEE_QUERY,
+  type TaskAssigneeScope,
+} from "@/lib/taskAssignees";
 
 const FINALIZED_BATCH = 20;
 const TASK_MODES = [
@@ -57,10 +63,16 @@ export function TasksView() {
   const [preferredMode, setPreferredMode] = useState<TasksMode>();
   const mobile = useSyncExternalStore(subscribeToViewport, readMobile, readServerMobile);
   const mode = preferredMode ?? (mobile ? "list" : "board");
-  const viewSnapshot = useMemo(() => ({ unreadFirst, mode: preferredMode }), [unreadFirst, preferredMode]);
+  const [assigneeScope, setAssigneeScope] = useState<TaskAssigneeScope>("mine");
+  const viewSnapshot = useMemo(
+    () => ({ unreadFirst, mode: preferredMode, assigneeScope }),
+    [unreadFirst, preferredMode, assigneeScope]
+  );
   usePersistView(selectedFlavorId, "tasks", viewSnapshot, (saved) => {
     if (typeof saved.tasks?.unreadFirst === "boolean") setUnreadFirst(saved.tasks.unreadFirst);
     setPreferredMode(TASK_MODES.find(({ id }) => id === saved.tasks?.mode)?.id);
+    const scope = saved.tasks?.assigneeScope ?? (saved.tasks?.onlyMyTasks === false ? "team" : "mine");
+    setAssigneeScope(scope);
   });
   const searchParams = useSearchParams();
   const requestedTask = searchParams.get("task") || "";
@@ -71,12 +83,22 @@ export function TasksView() {
     setSelection({ request: requestedTask, id });
   }, [requestedTask]);
   const [boardSelection, setBoardSelection] = useState<{ request: string; status: TaskStatus }>();
-  const [onlyMyTasks, setOnlyMyTasks] = useState(true);
   const [onlyToday, setOnlyToday] = useState(true);
   const [finalizedLimit, setFinalizedLimit] = useState(FINALIZED_BATCH);
   const finalizedList = useRef<HTMLDivElement>(null);
   const finalizedEnd = useRef<HTMLButtonElement>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | "task" | "publication">("all");
+
+  useEffect(() => {
+    const fromUrl = parseTaskAssigneeScope(searchParams.get(TASK_ASSIGNEE_QUERY));
+    if (!fromUrl) return;
+    setAssigneeScope(fromUrl);
+    if (fromUrl === "unassigned") {
+      setOnlyToday(false);
+      setPreferredMode((current) => current ?? "list");
+    }
+  }, [searchParams]);
+
   useEffect(() => {
     if (!openTaskId) return;
     const onPointerDown = (e: MouseEvent) => {
@@ -124,16 +146,22 @@ export function TasksView() {
       if (task.clientId && archivedClientIds.has(task.clientId)) return false;
       if (task.id === requestedTask) return true;
       const itemKind = task.itemType === "task" ? "task" : "publication";
+      const matchAssignee =
+        assigneeScope === "team"
+          ? true
+          : assigneeScope === "unassigned"
+            ? isTaskUnassigned(task.assigneeIds)
+            : Boolean(currentUserId && task.assigneeIds.includes(currentUserId));
       return (typeFilter === "all" || itemKind === typeFilter)
         && (activeClientFilter === "all" || task.clientId === activeClientFilter)
-        && (!onlyMyTasks || Boolean(currentUserId && task.assigneeIds.includes(currentUserId)))
+        && matchAssignee
         && (!onlyToday || isTaskForDate(task, date, localDateKey))
         && (!q || task.title.toLowerCase().includes(q));
     });
     if (!unreadFirst || !currentUserId) return base;
     const unread = (task: TaskItem) => Number(!(taskReads[task.id] ?? []).includes(currentUserId));
     return base.sort((a, b) => unread(b) - unread(a));
-  }, [tasks, activeClientFilter, onlyMyTasks, onlyToday, currentUserId, searchQuery,
+  }, [tasks, activeClientFilter, assigneeScope, onlyToday, currentUserId, searchQuery,
     archivedClientIds, unreadFirst, taskReads, typeFilter, localDateKey, requestedTask]);
 
   const { columns, finalized } = useMemo(() => {
@@ -270,11 +298,11 @@ export function TasksView() {
             <span className="relative z-10 hidden sm:inline">No leídos primero</span>
           </motion.button>
 
-          <div className="inline-flex min-h-10 items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
+          <div className="inline-flex min-h-10 flex-wrap items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
             <button
               type="button"
-              aria-pressed={!onlyMyTasks}
-              onClick={() => changeFilter(() => setOnlyMyTasks(false))}
+              aria-pressed={assigneeScope === "team"}
+              onClick={() => changeFilter(() => setAssigneeScope("team"))}
               className="ui-option inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer"
             >
               <span className="relative z-10 sm:hidden">Equipo</span>
@@ -282,12 +310,26 @@ export function TasksView() {
             </button>
             <button
               type="button"
-              aria-pressed={onlyMyTasks}
-              onClick={() => changeFilter(() => setOnlyMyTasks(true))}
+              aria-pressed={assigneeScope === "mine"}
+              onClick={() => changeFilter(() => setAssigneeScope("mine"))}
               className="ui-option inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer"
             >
               <UserCheck className="relative z-10 w-3 h-3" />
               <span className="relative z-10">Mis tareas</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={assigneeScope === "unassigned"}
+              onClick={() =>
+                changeFilter(() => {
+                  setAssigneeScope("unassigned");
+                  setOnlyToday(false);
+                })
+              }
+              className="ui-option inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer"
+            >
+              <UserPlus className="relative z-10 w-3 h-3" />
+              <span className="relative z-10">Sin asignar</span>
             </button>
           </div>
         </div>
@@ -310,7 +352,7 @@ export function TasksView() {
       )}
 
       {mode !== "board" && liveTasks.length > 0 && (
-        <TaskList key={`${mode}:${onlyMyTasks}:${onlyToday}:${typeFilter}:${activeClientFilter}:${searchQuery}:${unreadFirst}`}
+        <TaskList key={`${mode}:${assigneeScope}:${onlyToday}:${typeFilter}:${activeClientFilter}:${searchQuery}:${unreadFirst}`}
           tasks={liveTasks} groupByClient={mode === "client"} clientById={clientById} memberById={memberById}
           currentUserId={currentUserId} taskReads={taskReads} openTaskId={openTaskId} requestedTask={requestedTask}
           requestedComment={requestedComment} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />
