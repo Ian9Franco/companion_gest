@@ -144,9 +144,11 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
             </AnimatePresence>
             <main
               id="main-scroll-container"
-              className={`main-scroll-surface min-h-0 min-w-0 flex-1 lg:pt-4 lg:pr-1.5 ${fillsViewport ? "overflow-hidden" : "overflow-y-auto"}`}
+              className={`main-scroll-surface min-h-0 min-w-0 max-w-full flex-1 overflow-x-clip lg:pt-4 lg:pl-0 lg:pr-1.5 ${fillsViewport ? "overflow-y-hidden" : "overflow-y-auto"}`}
             >
-              <div className={`mobile-scroll-pad min-w-0 w-full ${fillsViewport ? "mobile-viewport-panel flex h-full min-h-0 flex-col" : ""}`}>
+              <div
+                className={`mobile-scroll-pad min-w-0 w-full max-w-full overflow-x-clip ${fillsViewport ? "mobile-viewport-panel flex h-full min-h-0 flex-col" : ""}`}
+              >
                 <RouteBody className={fillsViewport ? "flex min-h-0 min-w-0 flex-1 flex-col" : "min-w-0 w-full"}>
                   {children}
                 </RouteBody>
