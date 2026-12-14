@@ -2,19 +2,19 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
-First, run the development server:
-
 ```bash
+npm install
+cp .env.example .env.local
+# Completar NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY para datos reales
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
+
+- **Datos reales:** Supabase configurado en `.env.local` (ver `.env.example`).
+- **Demo offline:** `MOCK_DATA=true` en `.env.local` (sin credenciales Supabase).
+
+Ver también el README del repositorio (`../README.md`) para migraciones y despliegue.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 

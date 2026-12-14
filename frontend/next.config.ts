@@ -24,12 +24,22 @@ function resolveAppVersion(): string {
   return base;
 }
 
+/** Mock estático opt-in: NEXT_PUBLIC_ENABLE_MOCK_DATA, NEXT_PUBLIC_MOCK_DATA o MOCK_DATA. */
+function resolveEnableMockData(): string {
+  const direct = process.env.NEXT_PUBLIC_ENABLE_MOCK_DATA?.trim();
+  if (direct === "true" || direct === "false") return direct;
+  if (process.env.NEXT_PUBLIC_MOCK_DATA?.trim() === "true") return "true";
+  if (process.env.MOCK_DATA?.trim() === "true") return "true";
+  return "false";
+}
+
 const nextConfig: NextConfig = {
   // NO habilitar `cacheComponents` ni `partialPrefetching` aquí: con Next 16 el primer tap/click
   // en `<Link>` puede quedar “en stall” (sin navegar) hasta un segundo intento. El prefetch
   // por defecto del App Router y la viewCache en memoria (`lib/viewCache.ts`) son suficientes.
   env: {
     NEXT_PUBLIC_APP_VERSION: resolveAppVersion(),
+    NEXT_PUBLIC_ENABLE_MOCK_DATA: resolveEnableMockData(),
   },
   async headers() {
     return [
