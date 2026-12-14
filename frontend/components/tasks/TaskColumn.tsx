@@ -19,6 +19,7 @@ import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
+import { TaskTypeBadge, taskTypeStripeStyle } from "@/components/tasks/TaskTypeBadge";
 
 export const STATUS_COLUMNS: TaskStatus[] = [
   "borrador",
@@ -368,10 +369,11 @@ export const TaskCard = React.memo(function TaskCard({
           ? { duration: 0.2, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
           : { duration: 0 }
       }
-      className={`relative ui-panel ui-card-interaction task-detail-card min-w-0 rounded-[18px] [--task-detail-radius:18px] ${open ? "ui-edge-light" : ""} ${compact ? "p-3 space-y-1.5" : "p-3.5 space-y-2.5"}`}
+      className={`relative ui-panel ui-card-interaction task-detail-card min-w-0 rounded-[18px] border-l-[3px] [--task-detail-radius:18px] ${open ? "ui-edge-light" : ""} ${compact ? "p-3 space-y-1.5" : "p-3.5 space-y-2.5"}`}
+      style={taskTypeStripeStyle(task)}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
           {unread && (
             <span title="Sin leer" className="w-2 h-2 rounded-full bg-[#EC4899] shrink-0" />
           )}
@@ -381,6 +383,7 @@ export const TaskCard = React.memo(function TaskCard({
           >
             {client?.name ?? "Interna"}
           </span>
+          <TaskTypeBadge task={task} />
         </div>
         <ProgressRing
           instant={enterIndex == null}
@@ -393,7 +396,9 @@ export const TaskCard = React.memo(function TaskCard({
 
       <div>
         <span className="text-[10px] font-bold text-[#9A968E] uppercase">{task.category}</span>
-        <h3 className="text-sm font-bold text-[#141413] leading-snug break-words">{task.title}</h3>
+        <h3 className="text-sm font-bold text-[var(--text-primary,#141413)] leading-snug break-words">
+          {task.title}
+        </h3>
       </div>
 
       {task.subtasks.length > 0 && (

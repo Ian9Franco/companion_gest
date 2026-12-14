@@ -13,6 +13,7 @@ import { ResourceChip } from "@/components/ui/ResourceChip";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { isTaskUnassigned } from "@/lib/taskAssignees";
+import { TaskTypeBadge, taskTypeStripeStyle } from "@/components/tasks/TaskTypeBadge";
 
 interface MasterDetailListProps {
   tasks: TaskItem[];
@@ -91,7 +92,8 @@ export function MasterDetailList({
                 key={task.id}
                 type="button"
                 onClick={() => onSelect(task.id)}
-                className="relative w-full text-left rounded-full px-3.5 py-2.5 border border-[#E6E2D8] bg-white flex items-center gap-3 cursor-pointer transition-shadow hover:shadow-xs overflow-hidden"
+                className="relative w-full text-left rounded-full px-3.5 py-2.5 border border-[#E6E2D8] border-l-[3px] bg-white flex items-center gap-3 cursor-pointer transition-shadow hover:shadow-xs overflow-hidden"
+                style={taskTypeStripeStyle(task)}
               >
                 {isSelected && (
                   <motion.span
@@ -130,6 +132,7 @@ export function MasterDetailList({
                 </div>
 
                 <div className="relative z-10 flex items-center gap-2 shrink-0">
+                  <TaskTypeBadge task={task} className="hidden sm:inline-flex" />
                   {isTaskUnassigned(task.assigneeIds) && (
                     <span className="hidden sm:inline-block rounded-full bg-[#141413] text-white px-2 py-0.5 text-[10px] font-bold">
                       Sin asignar
