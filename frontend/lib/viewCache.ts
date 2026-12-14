@@ -23,7 +23,10 @@ export type TasksMode = "board" | "list" | "client";
 
 export interface TasksViewState {
   mode?: TasksMode;
+  /** @deprecated use clientIds — legacy single-client filter */
   clientId?: string | "all";
+  /** Por cliente: vacío = todos los clientes; uno o más = filtro multi-select */
+  clientIds?: string[];
   onlyMyTasks?: boolean;
   assigneeScope?: "mine" | "team" | "unassigned";
   unreadFirst?: boolean;
