@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ExternalLink, X } from "lucide-react";
+import { Check, Copy, ExternalLink, FolderOpen, X } from "lucide-react";
 import { isEmojiOnly, parseChatMedia } from "@/lib/chatMedia";
 
 type Part =
@@ -61,6 +61,7 @@ export function ChatMessageBody({
   onToast: (message: string) => void;
 }) {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const { media, text: cleanText } = parseChatMedia(text);
   const bigEmoji = media.length === 0 && isEmojiOnly(cleanText);
 
@@ -73,39 +74,20 @@ export function ChatMessageBody({
     return () => window.removeEventListener("keydown", onKey);
   }, [lightboxUrl]);
 
-  const openPath = async (path: string) => {
-    let opened = false;
-    try {
-      const res = await fetch("/api/open-path", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetPath: path }),
-      });
-      const data = (await res.json()) as { ok?: boolean };
-      opened = Boolean(data.ok);
-    } catch {
-      opened = false;
-    }
-    if (!opened) {
-      const url = toOpenableUrl(path);
-      if (url) {
-        const popup = window.open(url, "_blank", "noopener,noreferrer");
-        opened = Boolean(popup);
-      }
-    }
+  const copyPath = async (path: string) => {
     try {
       await navigator.clipboard.writeText(path);
-      onToast(
-        opened
-          ? "Ruta abierta y copiada al portapapeles."
-          : "Ruta copiada. El navegador no abre rutas locales desde https."
-      );
+      setCopiedPath(path);
+      onToast("Ruta copiada al portapapeles.");
+      window.setTimeout(() => {
+        setCopiedPath((prev) => (prev === path ? null : prev));
+      }, 1800);
     } catch {
-      onToast(
-        opened
-          ? "Se abrió la ruta."
-          : "El navegador bloqueó el archivo local y no se pudo copiar la ruta."
-      );
+      const url = toOpenableUrl(path);
+      if (url) {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+      onToast("No se pudo copiar la ruta automáticamente.");
     }
   };
 
@@ -190,17 +172,38 @@ export function ChatMessageBody({
                   );
                 }
                 if (part.type === "path") {
+                  const isCopied = copiedPath === part.value;
                   return (
                     <button
                       key={`${part.value}-${index}`}
                       type="button"
-                      onClick={() => void openPath(part.value)}
-                      title="Abrir o copiar la ruta"
-                      className={`mx-0.5 inline rounded-md px-1.5 py-0.5 font-mono text-[11px] underline decoration-dotted cursor-pointer ${
-                        isOwn ? "bg-black/20 text-current" : "bg-black/5 text-current"
+                      onClick={() => void copyPath(part.value)}
+                      title={`Copiar ruta: ${part.value}`}
+                      className={`keep-light my-0.5 mx-0.5 inline-flex max-w-full items-center gap-1.5 align-middle rounded-lg border px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                        isCopied
+                          ? "bg-[#DCFCE7] border-[#86EFAC] text-[#166534]"
+                          : isOwn
+                            ? "bg-white/95 hover:bg-white border-black/15 text-[#141413]"
+                            : "bg-white hover:bg-[#FAF8F3] border-[#E6E2D8] text-[#141413]"
                       }`}
                     >
-                      {part.value}
+                      <FolderOpen className="w-3.5 h-3.5 shrink-0 text-[#D97706]" />
+                      <span className="truncate max-w-[220px] sm:max-w-[300px]">
+                        {part.value}
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 rounded bg-black/5 px-1.5 py-0.5 font-sans text-[10px] font-bold shrink-0">
+                        {isCopied ? (
+                          <>
+                            <Check className="w-3 h-3 text-[#16A34A]" />
+                            <span>Copiado</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3 opacity-70" />
+                            <span>Copiar</span>
+                          </>
+                        )}
+                      </span>
                     </button>
                   );
                 }
