@@ -125,7 +125,7 @@ export function usePersistView<K extends keyof LastViews>(
   const restoreRef = useRef(restore);
   const snapshotRef = useRef(snapshot);
   const skipWrite = useRef(true);
-  const [restored, setRestored] = useState(false);
+  const [restored, setRestored] = useState(true);
   const serialized = JSON.stringify(snapshot ?? null);
 
   useEffect(() => {

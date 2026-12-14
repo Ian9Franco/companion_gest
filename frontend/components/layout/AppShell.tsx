@@ -13,7 +13,9 @@ import { FloatingMediaPlayer } from "./FloatingMediaPlayer";
 import { LoginGate } from "@/components/auth/LoginGate";
 
 function ShellContent({ children }: { children: React.ReactNode }) {
-  const { currentUser, syncError, clearSyncError, selectedFlavorId, activeFlavor } = useAppStore();
+  const { currentUser, currentUserId, syncError, clearSyncError, selectedFlavorId, activeFlavor } =
+    useAppStore();
+  const sessionReady = Boolean(currentUser || currentUserId);
   const router = useRouter();
   const pathname = usePathname();
   const tasksBoard = pathname === "/tasks" || pathname === "/team";
@@ -81,7 +83,24 @@ function ShellContent({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  if (!currentUser) {
+  useEffect(() => {
+    if (!sessionReady) return;
+    const navPaths = ["/", "/planner", "/clients", "/tasks", "/resources", "/team", "/commissions"];
+    const schedule =
+      typeof window.requestIdleCallback === "function"
+        ? (cb: () => void) => window.requestIdleCallback(cb, { timeout: 2500 })
+        : (cb: () => void) => window.setTimeout(cb, 1200);
+    const cancel =
+      typeof window.cancelIdleCallback === "function"
+        ? (id: number) => window.cancelIdleCallback(id)
+        : (id: number) => window.clearTimeout(id);
+    const idleId = schedule(() => {
+      for (const href of navPaths) router.prefetch(href);
+    });
+    return () => cancel(idleId as number);
+  }, [sessionReady, router]);
+
+  if (!sessionReady) {
     return <LoginGate />;
   }
 
@@ -150,7 +169,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
                   : "min-w-0 w-full"
               }
               variants={PAGE_TRANSITION_VARIANTS}
-              initial="hidden"
+              initial={false}
               animate="visible"
             >
               {children}

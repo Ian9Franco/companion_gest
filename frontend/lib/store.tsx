@@ -558,66 +558,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      try {
-        if (typeof window !== "undefined" && "Notification" in window) {
-          setPushPermission(Notification.permission);
-        } else {
-          setPushPermission("unsupported");
-        }
-        const savedFlavor = readCachedFlavor();
-        if (savedFlavor) {
-          setSelectedFlavorId(savedFlavor);
-          flavorIdRef.current = savedFlavor;
-        }
-        if (localStorage.getItem("companion_busy_mode_v1") === "1") {
-          setIsBusy(true);
-          isBusyRef.current = true;
-        }
-        if (typeof navigator !== "undefined") {
-          setIsOffline(!navigator.onLine);
-        }
-        if (remoteAuthoritative.current) {
-          setHydrated(true);
-          return;
-        }
-        const raw = localStorage.getItem(storageKeyFor(savedFlavor || ENV_CONFIG.activeFlavor));
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed.members)) setMembers(parsed.members);
-          if ("currentUserId" in parsed) setCurrentUserId(parsed.currentUserId);
-          const gone = readDeletedClientIds();
-          if (Array.isArray(parsed.clients)) {
-            setClients(parsed.clients.filter((client: Client) => !gone.has(client.id)));
-          }
-          if (Array.isArray(parsed.tasks)) {
-            setTasks(parsed.tasks.filter((task: TaskItem) => !gone.has(task.clientId)));
-          }
-          if (Array.isArray(parsed.resources)) {
-            setResources(
-              parsed.resources.filter((resource: ResourceItem) => !resource.clientId || !gone.has(resource.clientId))
-            );
-          }
-          if (Array.isArray(parsed.messages)) {
-            const uid =
-              typeof parsed.currentUserId === "string" ? parsed.currentUserId : currentUserId;
-            setMessages(sanitizeOutboundMessages(parsed.messages, uid));
-          }
-          if (Array.isArray(parsed.chatChannels)) setChatChannels(parsed.chatChannels);
-          if (parsed.channelReads && typeof parsed.channelReads === "object") {
-            setChannelReads(parsed.channelReads);
-          }
-          if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
-          if (Array.isArray(parsed.auditLog)) setAuditLog(parsed.auditLog);
-          loadedFlavorRef.current = savedFlavor || ENV_CONFIG.activeFlavor;
-        }
-      } catch {
-        // Ignorar errores de lectura local
-      } finally {
-        setHydrated(true);
+    try {
+      if (typeof window !== "undefined" && "Notification" in window) {
+        setPushPermission(Notification.permission);
+      } else {
+        setPushPermission("unsupported");
       }
-    }, 0);
-    return () => clearTimeout(timer);
+      const savedFlavor = readCachedFlavor();
+      if (savedFlavor) {
+        setSelectedFlavorId(savedFlavor);
+        flavorIdRef.current = savedFlavor;
+      }
+      if (localStorage.getItem("companion_busy_mode_v1") === "1") {
+        setIsBusy(true);
+        isBusyRef.current = true;
+      }
+      if (typeof navigator !== "undefined") {
+        setIsOffline(!navigator.onLine);
+      }
+      if (remoteAuthoritative.current) return;
+      const raw = localStorage.getItem(storageKeyFor(savedFlavor || ENV_CONFIG.activeFlavor));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.members)) setMembers(parsed.members);
+        if ("currentUserId" in parsed) setCurrentUserId(parsed.currentUserId);
+        const gone = readDeletedClientIds();
+        if (Array.isArray(parsed.clients)) {
+          setClients(parsed.clients.filter((client: Client) => !gone.has(client.id)));
+        }
+        if (Array.isArray(parsed.tasks)) {
+          setTasks(parsed.tasks.filter((task: TaskItem) => !gone.has(task.clientId)));
+        }
+        if (Array.isArray(parsed.resources)) {
+          setResources(
+            parsed.resources.filter((resource: ResourceItem) => !resource.clientId || !gone.has(resource.clientId))
+          );
+        }
+        if (Array.isArray(parsed.messages)) {
+          const uid =
+            typeof parsed.currentUserId === "string" ? parsed.currentUserId : currentUserId;
+          setMessages(sanitizeOutboundMessages(parsed.messages, uid));
+        }
+        if (Array.isArray(parsed.chatChannels)) setChatChannels(parsed.chatChannels);
+        if (parsed.channelReads && typeof parsed.channelReads === "object") {
+          setChannelReads(parsed.channelReads);
+        }
+        if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
+        if (Array.isArray(parsed.auditLog)) setAuditLog(parsed.auditLog);
+        loadedFlavorRef.current = savedFlavor || ENV_CONFIG.activeFlavor;
+      }
+    } catch {
+      // Ignorar errores de lectura local
+    } finally {
+      setHydrated(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -780,8 +774,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         localSeed.clients.some((client) => isUserCreatedLocalId(client.id)) ||
         localSeed.tasks.some((task) => isUserCreatedLocalId(task.id)) ||
         localSeed.resources.some((resource) => isUserCreatedLocalId(resource.id)) ||
-        localSeed.messages.some(
-          (message) => isUserCreatedLocalId(message.id) && message.authorId === user.id
+        localSeed.messages.some((message) =>
+          message.authorId === user.id &&
+          (message.sendState === "sending" || (message.sendState === "failed" && message.pendingSync))
         );
       const serverIsEmpty = (current: WorkspaceData) =>
         (current.clients?.length ?? 0) === 0 &&
@@ -829,7 +824,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             clients: Array.isArray(blob.clients) ? blob.clients : [],
             tasks: Array.isArray(blob.tasks) ? blob.tasks : [],
             resources: Array.isArray(blob.resources) ? blob.resources : [],
-            messages: Array.isArray(blob.messages) ? blob.messages : [],
+            messages: [],
             notifications: [],
             auditLog: Array.isArray(blob.audit_log) ? blob.audit_log : [],
           });
@@ -971,7 +966,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (event === "SIGNED_OUT") setCurrentUserId(null);
         return;
       }
-      if (event === "SIGNED_IN") boot("full");
+      if (event === "SIGNED_IN" && !initialDone) boot("full");
     });
 
     const onVisible = () => {
