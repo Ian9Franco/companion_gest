@@ -2,11 +2,11 @@
 
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
-import { motion } from "framer-motion";
-import { Eye, UserCheck, UserPlus } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Check, ChevronDown, Eye, Search, UserCheck, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { type TasksMode, usePersistView } from "@/lib/viewCache";
-import { TASK_STATUS_META, TaskItem, TaskStatus } from "@/lib/types";
+import { type TasksMode, type TasksViewState, usePersistView } from "@/lib/viewCache";
+import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem, TaskStatus } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { STATUS_COLUMNS, TaskColumn } from "@/components/tasks/TaskColumn";
@@ -44,6 +44,22 @@ function isTaskForDate(task: TaskItem, date: Date, dateKey: string) {
   return task.planDay > 0 && daysFromStart >= 0 && daysFromStart < Math.max(1, task.durationDays || 1);
 }
 
+function restoreTasksClientIds(saved: TasksViewState | undefined): string[] {
+  if (Array.isArray(saved?.clientIds)) {
+    return saved.clientIds.filter((id) => typeof id === "string" && id.length > 0);
+  }
+  if (saved?.clientId && saved.clientId !== "all") return [saved.clientId];
+  return [];
+}
+
+function tasksClientPickerLabel(ids: string[], nameById: Map<string, string>) {
+  if (ids.length === 0) return "Todos los clientes";
+  if (ids.length === 1) return nameById.get(ids[0]) ?? "1 cliente";
+  const names = ids.map((id) => nameById.get(id)).filter(Boolean);
+  if (names.length <= 2) return names.join(", ");
+  return `${ids.length} clientes`;
+}
+
 export function TasksView() {
   const {
     tasks,
@@ -51,6 +67,7 @@ export function TasksView() {
     members,
     currentUserId,
     activeClientFilter,
+    touchRecentClient,
     searchQuery,
     updateTaskStatus,
     toggleSubtask,
@@ -64,15 +81,22 @@ export function TasksView() {
   const mobile = useSyncExternalStore(subscribeToViewport, readMobile, readServerMobile);
   const mode = preferredMode ?? (mobile ? "list" : "board");
   const [assigneeScope, setAssigneeScope] = useState<TaskAssigneeScope>("mine");
+  const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
   const viewSnapshot = useMemo(
-    () => ({ unreadFirst, mode: preferredMode, assigneeScope }),
-    [unreadFirst, preferredMode, assigneeScope]
+    () => ({
+      unreadFirst,
+      mode: preferredMode,
+      assigneeScope,
+      clientIds: selectedClientIds,
+    }),
+    [unreadFirst, preferredMode, assigneeScope, selectedClientIds]
   );
   usePersistView(selectedFlavorId, "tasks", viewSnapshot, (saved) => {
     if (typeof saved.tasks?.unreadFirst === "boolean") setUnreadFirst(saved.tasks.unreadFirst);
     setPreferredMode(TASK_MODES.find(({ id }) => id === saved.tasks?.mode)?.id);
     const scope = saved.tasks?.assigneeScope ?? (saved.tasks?.onlyMyTasks === false ? "team" : "mine");
     setAssigneeScope(scope);
+    setSelectedClientIds(restoreTasksClientIds(saved.tasks));
   });
   const searchParams = useSearchParams();
   const requestedTask = searchParams.get("task") || "";
@@ -88,6 +112,67 @@ export function TasksView() {
   const finalizedList = useRef<HTMLDivElement>(null);
   const finalizedEnd = useRef<HTMLButtonElement>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | "task" | "publication">("all");
+  const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
+  const [clientSearch, setClientSearch] = useState("");
+  const clientDropdownRef = useRef<HTMLDivElement>(null);
+
+  const activeClients = useMemo(
+    () => clients.filter((client) => !client.archivedAt),
+    [clients]
+  );
+  const activeClientIdSet = useMemo(() => new Set(activeClients.map((c) => c.id)), [activeClients]);
+  const selectedClientIdSet = useMemo(() => new Set(selectedClientIds), [selectedClientIds]);
+  const isAllTasksClients = selectedClientIds.length === 0;
+  const soleSelectedClient =
+    selectedClientIds.length === 1
+      ? activeClients.find((c) => c.id === selectedClientIds[0])
+      : undefined;
+  const clientNameById = useMemo(
+    () => new Map(activeClients.map((c) => [c.id, c.name])),
+    [activeClients]
+  );
+  const pickerButtonLabel = tasksClientPickerLabel(selectedClientIds, clientNameById);
+  const matchingTaskClients = useMemo(() => {
+    const q = clientSearch.trim().toLowerCase();
+    if (!q) return activeClients;
+    return activeClients.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.industryCategory.toLowerCase().includes(q)
+    );
+  }, [activeClients, clientSearch]);
+
+  useEffect(() => {
+    setSelectedClientIds((prev) => {
+      const pruned = prev.filter((id) => activeClientIdSet.has(id));
+      return pruned.length === prev.length ? prev : pruned;
+    });
+  }, [activeClientIdSet]);
+
+  useEffect(() => {
+    if (mode !== "client" || !clientDropdownOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (clientDropdownRef.current && !clientDropdownRef.current.contains(e.target as Node)) {
+        setClientDropdownOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setClientDropdownOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mode, clientDropdownOpen]);
+
+  useEffect(() => {
+    if (mode !== "client") {
+      setClientDropdownOpen(false);
+      setClientSearch("");
+    }
+  }, [mode]);
 
   useEffect(() => {
     const fromUrl = parseTaskAssigneeScope(searchParams.get(TASK_ASSIGNEE_QUERY));
@@ -152,8 +237,12 @@ export function TasksView() {
           : assigneeScope === "unassigned"
             ? isTaskUnassigned(task.assigneeIds)
             : Boolean(currentUserId && task.assigneeIds.includes(currentUserId));
+      const matchClient =
+        mode === "client"
+          ? selectedClientIdSet.size === 0 || selectedClientIdSet.has(task.clientId)
+          : activeClientFilter === "all" || task.clientId === activeClientFilter;
       return (typeFilter === "all" || itemKind === typeFilter)
-        && (activeClientFilter === "all" || task.clientId === activeClientFilter)
+        && matchClient
         && matchAssignee
         && (!onlyToday || isTaskForDate(task, date, localDateKey))
         && (!q || task.title.toLowerCase().includes(q));
@@ -161,7 +250,7 @@ export function TasksView() {
     if (!unreadFirst || !currentUserId) return base;
     const unread = (task: TaskItem) => Number(!(taskReads[task.id] ?? []).includes(currentUserId));
     return base.sort((a, b) => unread(b) - unread(a));
-  }, [tasks, activeClientFilter, assigneeScope, onlyToday, currentUserId, searchQuery,
+  }, [tasks, mode, activeClientFilter, selectedClientIdSet, assigneeScope, onlyToday, currentUserId, searchQuery,
     archivedClientIds, unreadFirst, taskReads, typeFilter, localDateKey, requestedTask]);
 
   const { columns, finalized } = useMemo(() => {
@@ -206,6 +295,19 @@ export function TasksView() {
       setFinalizedLimit(FINALIZED_BATCH);
     });
   }
+
+  const toggleTasksClient = useCallback(
+    (clientId: string) => {
+      changeFilter(() => {
+        setSelectedClientIds((prev) => {
+          if (prev.includes(clientId)) return prev.filter((id) => id !== clientId);
+          touchRecentClient(clientId);
+          return [...prev, clientId];
+        });
+      });
+    },
+    [touchRecentClient]
+  );
 
   const clientById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients]);
   const memberById = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
@@ -332,6 +434,119 @@ export function TasksView() {
               <span className="relative z-10">Sin asignar</span>
             </button>
           </div>
+
+          {mode === "client" && (
+            <div ref={clientDropdownRef} className="relative min-w-0 w-full sm:w-auto">
+              <button
+                type="button"
+                aria-expanded={clientDropdownOpen}
+                aria-haspopup="listbox"
+                onClick={() => setClientDropdownOpen((open) => !open)}
+                className="inline-flex min-h-10 w-full min-w-0 items-center gap-1.5 rounded-xl border border-[#E6E2D8] bg-white px-2 py-2 text-xs font-bold shadow-2xs cursor-pointer sm:w-auto sm:max-w-xs sm:gap-2.5 sm:px-3.5 hover:border-[#141413]"
+              >
+                <span
+                  className="h-3 w-3 shrink-0 rounded-sm"
+                  style={{
+                    backgroundColor: isAllTasksClients
+                      ? "#141413"
+                      : soleSelectedClient
+                        ? CLIENT_PALETTES[soleSelectedClient.palette].bg
+                        : "#5C5A55",
+                  }}
+                />
+                <span className="min-w-0 flex-1 truncate text-left sm:flex-none">
+                  {pickerButtonLabel}
+                </span>
+                {!isAllTasksClients && soleSelectedClient && (
+                  <span className="hidden text-[10px] font-semibold text-[#9A968E] lg:inline">
+                    ({soleSelectedClient.industryCategory})
+                  </span>
+                )}
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#5C5A55]" />
+              </button>
+              <AnimatePresence>
+                {clientDropdownOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 4 }}
+                    transition={MOTION_SPRINGS.snappy}
+                    role="listbox"
+                    aria-label="Filtrar por cliente"
+                    aria-multiselectable
+                    className="absolute left-0 right-0 z-40 mt-1.5 max-w-[calc(100vw-2rem)] space-y-2 rounded-2xl border border-[#E6E2D8] bg-white p-2.5 shadow-[var(--shadow-float)] sm:right-auto sm:w-72"
+                  >
+                    <div className="flex items-center gap-2 rounded-xl border border-[#E6E2D8] bg-[var(--bg-canvas)] px-2.5 py-1.5">
+                      <Search className="h-3.5 w-3.5 text-[#9A968E]" />
+                      <input
+                        type="search"
+                        autoFocus
+                        value={clientSearch}
+                        onChange={(e) => setClientSearch(e.target.value)}
+                        placeholder="Buscar cliente o rubro..."
+                        className="w-full bg-transparent text-xs focus:outline-none"
+                      />
+                    </div>
+                    <div className="max-h-56 space-y-1 overflow-y-auto">
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={isAllTasksClients}
+                        onClick={() => changeFilter(() => setSelectedClientIds([]))}
+                        className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold ${
+                          isAllTasksClients
+                            ? "bg-[#141413] text-white"
+                            : "text-[#141413] hover:bg-[var(--bg-canvas)]"
+                        }`}
+                      >
+                        <span>Todos los clientes</span>
+                        <span className="text-[10px] opacity-65">{activeClients.length}</span>
+                      </button>
+                      {matchingTaskClients.map((c) => {
+                        const pal = CLIENT_PALETTES[c.palette];
+                        const selected = selectedClientIdSet.has(c.id);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            onClick={() => toggleTasksClient(c.id)}
+                            className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold ${
+                              selected
+                                ? "bg-[#141413] text-white"
+                                : "text-[#141413] hover:bg-[var(--bg-canvas)]"
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-2 truncate">
+                              <span
+                                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                  selected ? "border-white/40 bg-white/15" : "border-[#D8D4CB] bg-white"
+                                }`}
+                              >
+                                {selected && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                              </span>
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                                style={{ backgroundColor: pal.bg }}
+                              />
+                              <span className="truncate">{c.name}</span>
+                            </span>
+                            <span className="shrink-0 text-[10px] opacity-65">{c.industryCategory}</span>
+                          </button>
+                        );
+                      })}
+                      {matchingTaskClients.length === 0 && (
+                        <p className="px-2 py-3 text-center text-[11px] text-[#9A968E]">
+                          Sin coincidencias
+                        </p>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
         </div>
       </div>
 
@@ -352,7 +567,7 @@ export function TasksView() {
       )}
 
       {mode !== "board" && liveTasks.length > 0 && (
-        <TaskList key={`${mode}:${assigneeScope}:${onlyToday}:${typeFilter}:${activeClientFilter}:${searchQuery}:${unreadFirst}`}
+        <TaskList key={`${mode}:${assigneeScope}:${onlyToday}:${typeFilter}:${selectedClientIds.join(",")}:${activeClientFilter}:${searchQuery}:${unreadFirst}`}
           tasks={liveTasks} groupByClient={mode === "client"} clientById={clientById} memberById={memberById}
           currentUserId={currentUserId} taskReads={taskReads} openTaskId={openTaskId} requestedTask={requestedTask}
           requestedComment={requestedComment} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />
