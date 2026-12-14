@@ -351,6 +351,41 @@ body {
   color: #FAFAFA;
 }
 
+/* Fanger night: keep dark ink on light pastel / keep-light surfaces (dashboard, chat, planner) */
+[data-flavor="fanger"][data-theme="night"] .pastel-surface {
+  color: var(--fanger-pastel-ink, #0D0D0F);
+}
+
+[data-flavor="fanger"][data-theme="night"] .keep-light,
+[data-flavor="fanger"][data-theme="night"] .keep-light *:not(.text-white):not([class*="text-white"]) {
+  --text-primary: var(--fanger-pastel-ink, #0D0D0F);
+  --text-secondary: var(--fanger-pastel-ink-muted, #3F3F46);
+  --text-muted: var(--fanger-pastel-ink-faint, #52525B);
+}
+
+[data-flavor="fanger"][data-theme="night"] .keep-light .text-\[\#141413\],
+[data-flavor="fanger"][data-theme="night"] .keep-light .text-\[\#4A4742\],
+[data-flavor="fanger"][data-theme="night"] .keep-light .text-\[\#3C3731\],
+[data-flavor="fanger"][data-theme="night"] .pastel-surface .text-\[\#141413\] {
+  color: var(--fanger-pastel-ink, #0D0D0F);
+}
+
+[data-flavor="fanger"][data-theme="night"] .keep-light .text-\[\#141413\]\/75,
+[data-flavor="fanger"][data-theme="night"] .pastel-surface .text-\[\#141413\]\/75,
+[data-flavor="fanger"][data-theme="night"] .keep-light .text-\[\#5C5A55\],
+[data-flavor="fanger"][data-theme="night"] .pastel-surface .text-\[\#5C5A55\] {
+  color: var(--fanger-pastel-ink-muted, #3F3F46);
+}
+
+[data-flavor="fanger"][data-theme="night"] .profile-avatar-mark {
+  color: var(--fanger-pastel-ink, #0D0D0F) !important;
+  border-color: color-mix(in srgb, var(--fanger-pastel-ink, #0D0D0F) 16%, #ffffff) !important;
+}
+
+[data-flavor="fanger"][data-theme="night"] .profile-avatar-mark svg {
+  color: inherit;
+}
+
 /* Contraste y estilo unificado para todos los <select> y <option> */
 [data-theme="morning"],
 [data-theme="afternoon"] {

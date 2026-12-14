@@ -293,6 +293,11 @@
 }
 
 [data-flavor="fanger"][data-theme="night"] {
+  /* Ink on intentional light pastels (dashboard rows, chat avatars, chips) */
+  --fanger-pastel-ink: #0D0D0F;
+  --fanger-pastel-ink-muted: #3F3F46;
+  --fanger-pastel-ink-faint: #52525B;
+
   --bg-canvas: #0A0A0C;
   --bg-canvas-alt: #131317;
   --bg-surface: #18181D;
