@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowLeftRight, Copy, GripVertical, Plus, StickyNote, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
@@ -19,6 +19,11 @@ import {
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import type { SimpleDate } from "./PlannerView";
+import {
+  filterPlannerMonthTasks,
+  filterPlannerScopedTasks,
+  type PlannerTaskScopeInput,
+} from "@/lib/plannerTaskScope";
 
 interface ClientAgendaPlannerProps {
   clientId: string;
@@ -26,7 +31,7 @@ interface ClientAgendaPlannerProps {
   year: number;
   today: SimpleDate | null;
   focusTodayTick: number;
-  tasks: TaskItem[];
+  plannerScope: PlannerTaskScopeInput;
   selectedId: string;
   onSelectTask: (id: string) => void;
 }
@@ -47,7 +52,7 @@ export function ClientAgendaPlanner({
   year,
   today,
   focusTodayTick,
-  tasks,
+  plannerScope,
   selectedId,
   onSelectTask,
 }: ClientAgendaPlannerProps) {
@@ -56,6 +61,7 @@ export function ClientAgendaPlanner({
     members,
     currentUser,
     activeFlavor,
+    tasks: storeTasks,
     updateTaskFields,
     updateTaskStatus,
     duplicateTask,
@@ -63,6 +69,11 @@ export function ClientAgendaPlanner({
     addTask,
     moveTaskToDayOfMonth,
   } = useAppStore();
+
+  const tasks = useMemo(
+    () => filterPlannerMonthTasks(filterPlannerScopedTasks(storeTasks, plannerScope), month, year),
+    [storeTasks, plannerScope, month, year]
+  );
 
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [overDay, setOverDay] = useState<number | null>(null);
@@ -120,7 +131,7 @@ export function ClientAgendaPlanner({
   const handleQuickAddOnDay = (day: number) => {
     const jsDay = new Date(year, month, day).getDay();
     const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
-    addTask({
+    const taskId = addTask({
       clientId,
       itemType: "publication",
       title: "Borrador sin título",
@@ -150,14 +161,16 @@ export function ClientAgendaPlanner({
       localPaths: [],
       subtasks: [],
     });
+    onSelectTask(taskId);
   };
 
   /** Crea una nota interna (instructivo/fix) que NO entra en el PDF y se puede tildar para tachar */
   const handleAddInternalNoteOnDay = (day: number) => {
     const jsDay = new Date(year, month, day).getDay();
     const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
-    addTask({
+    const taskId = addTask({
       clientId,
+      itemType: "publication",
       title: "Instructivo / fix interno...",
       description: "",
       status: "planificada",
@@ -185,6 +198,7 @@ export function ClientAgendaPlanner({
       localPaths: [],
       subtasks: [],
     });
+    onSelectTask(taskId);
   };
 
   return (

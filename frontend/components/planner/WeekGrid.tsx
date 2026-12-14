@@ -145,6 +145,7 @@ export function WeekGrid({
   const handleAddOnWeekCol = (col: WeekColumn) => {
     addTask({
       clientId,
+      itemType: "publication",
       title: "Borrador sin título",
       description: "",
       status: "borrador",
@@ -354,7 +355,7 @@ export function WeekGrid({
                       }}
                     >
                       <div className="flex items-center justify-between gap-1 mb-1">
-                        <span className="rounded-md bg-white/80 px-1.5 py-0.5 text-[9.5px] font-bold text-[#141413]">
+                        <span className="keep-light rounded-md bg-white/80 px-1.5 py-0.5 text-[9.5px] font-bold text-[#141413]">
                           {task.contentType}
                         </span>
                         <div className="hidden group-hover:flex items-center gap-1">

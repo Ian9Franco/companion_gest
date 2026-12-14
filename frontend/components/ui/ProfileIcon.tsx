@@ -121,7 +121,7 @@ export function ProfileAvatar({
   return (
     <span
       title={name}
-      className={`${dims.box} rounded-full border-2 border-white flex items-center justify-center text-[#141413] shadow-xs shrink-0`}
+      className={`profile-avatar-mark keep-light ${dims.box} rounded-full border-2 border-white flex items-center justify-center text-[#141413] shadow-xs shrink-0`}
       style={{ backgroundColor: color }}
     >
       <Icon className={`${dims.icon} stroke-[2.2]`} />
