@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, animate, motion, useMotionValue } from "framer-motion";
 import { Layers, Sparkles, UserCheck } from "lucide-react";
 import { useAppStore } from "@/lib/store";
@@ -21,36 +21,28 @@ import { TodayRightRail } from "./TodayRightRail";
 const HEART_LINE = "M2 20 C 20 6, 35 22, 52 10 C 68 2, 85 16, 118 6";
 
 function HeartTrace() {
-  const pathRef = useRef<SVGPathElement>(null);
   const progress = useMotionValue(0);
-  const x = useMotionValue(2);
-  const y = useMotionValue(20);
 
   useEffect(() => {
-    const place = () => {
-      const path = pathRef.current;
-      if (!path) return;
-      const point = path.getPointAtLength(path.getTotalLength() * progress.get());
-      x.set(point.x);
-      y.set(point.y);
-    };
-    place();
-    const unsub = progress.on("change", place);
     const controls = animate(progress, [0, 1, 0], {
       duration: 7.2,
       repeat: Infinity,
       ease: "easeInOut",
     });
-    return () => {
-      controls.stop();
-      unsub();
-    };
-  }, [progress, x, y]);
+    return () => controls.stop();
+  }, [progress]);
 
   return (
-    <svg viewBox="0 0 120 28" className="w-full h-7 overflow-visible">
+    <svg viewBox="0 0 120 28" className="w-full h-7 overflow-visible" aria-hidden>
+      <path
+        d={HEART_LINE}
+        fill="none"
+        stroke="#141413"
+        strokeWidth={2.4}
+        strokeLinecap="butt"
+        strokeOpacity={0.2}
+      />
       <motion.path
-        ref={pathRef}
         d={HEART_LINE}
         fill="none"
         stroke="#141413"
@@ -58,7 +50,6 @@ function HeartTrace() {
         strokeLinecap="round"
         style={{ pathLength: progress }}
       />
-      <motion.circle cx={x} cy={y} r={3.5} fill="#141413" />
     </svg>
   );
 }
