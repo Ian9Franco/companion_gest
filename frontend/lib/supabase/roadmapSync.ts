@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
+  ChannelReadMap,
   ClientDossierHistoryEntry,
   CommissionExtra,
   CommissionRates,
@@ -10,6 +11,8 @@ import { isUuid } from "./workspace";
 /**
  * Helpers de persistencia en Supabase para los módulos del roadmap:
  * - task_reads (tracking de lectura por asignado)
+ * - channel_reads (confirmaciones de lectura "Visto por" en chat)
+ * - last_seen_at / status en profiles (última vez en línea + modo ocupado)
  * - resource_comments (conversación en SOPs y recursos)
  * - client_dossier_history (diff histórico por solapa en Ficha 360°)
  * - commission_extras y commission_rates (exclusivo flavor Fanger)
@@ -17,6 +20,57 @@ import { isUuid } from "./workspace";
 
 function logErr(action: string, error: { message?: string } | null) {
   if (error) console.error(`[roadmapSync] ${action}: ${error.message ?? "error"}`);
+}
+
+export async function fetchChannelReads(
+  supabase: SupabaseClient
+): Promise<ChannelReadMap> {
+  const { data, error } = await supabase
+    .from("channel_reads")
+    .select("channel_id, user_id, last_read_at");
+  if (error) {
+    logErr("cargar lecturas de chat", error);
+    return {};
+  }
+  const map: ChannelReadMap = {};
+  for (const row of data ?? []) {
+    const ch = String(row.channel_id);
+    const uid = String(row.user_id);
+    if (!map[ch]) map[ch] = {};
+    map[ch][uid] = String(row.last_read_at || "");
+  }
+  return map;
+}
+
+export async function markChannelReadRemote(
+  supabase: SupabaseClient,
+  flavorId: string,
+  channelId: string,
+  userId: string
+): Promise<void> {
+  if (!channelId || !isUuid(userId)) return;
+  const { error } = await supabase.from("channel_reads").upsert(
+    {
+      channel_id: channelId,
+      user_id: userId,
+      flavor_id: flavorId,
+      last_read_at: new Date().toISOString(),
+    },
+    { onConflict: "channel_id,user_id" }
+  );
+  logErr("marcar canal leído", error);
+}
+
+export async function touchLastSeenRemote(
+  supabase: SupabaseClient,
+  userId: string,
+  status?: "online" | "meeting" | "focus"
+): Promise<void> {
+  if (!isUuid(userId)) return;
+  const patch: Record<string, string> = { last_seen_at: new Date().toISOString() };
+  if (status) patch.status = status;
+  const { error } = await supabase.from("profiles").update(patch).eq("id", userId);
+  logErr("actualizar última vez en línea", error);
 }
 
 export async function fetchTaskReads(

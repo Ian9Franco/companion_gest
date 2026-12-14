@@ -81,6 +81,8 @@ export interface TeamMember {
   /** Imagen de perfil comprimida (WebP 128x128) compartida en Supabase */
   avatarUrl?: string;
   status: "online" | "offline" | "focus" | "meeting";
+  /** Última vez activo en línea (ISO timestamp desde profiles.last_seen_at) */
+  lastSeenAt?: string;
   anydeskId?: string;
 }
 
@@ -425,9 +427,14 @@ export interface TeamMessage {
   sendState?: "sending" | "failed" | "sent";
   sendError?: string;
   linkedTaskId?: string;
+  /** Mensaje original citado al responder */
+  replyToId?: string;
   isMeetingInvite?: boolean;
   pendingSync?: boolean;
 }
+
+/** Mapa channelId -> { userId: lastReadAtIso } para confirmaciones de lectura en chat */
+export type ChannelReadMap = Record<string, Record<string, string>>;
 
 export interface ClientSavedNote {
   id: string;

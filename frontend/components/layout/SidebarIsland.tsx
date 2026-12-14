@@ -43,6 +43,7 @@ export function SidebarIsland() {
   const {
     activeFlavor,
     isOffline,
+    isBusy,
     pendingMutations,
     currentUser,
     resolvedTheme,
@@ -192,6 +193,8 @@ export function SidebarIsland() {
               className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                 isOffline
                   ? "bg-[#9A968E]"
+                  : isBusy
+                  ? "bg-[#EC4899]"
                   : pendingMutations > 0
                   ? "bg-[#F59E0B] animate-pulse"
                   : "bg-[#22C55E]"
@@ -201,13 +204,15 @@ export function SidebarIsland() {
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold text-[var(--text-sidebar)] truncate">
                   {isOffline
-                    ? "Modo offline"
+                    ? "Sin conexión"
+                    : isBusy
+                    ? "En llamada · Ocupado"
                     : pendingMutations > 0
                     ? "Sincronizando..."
                     : "Al día"}
                 </p>
                 <p className="text-[10px] text-[var(--text-sidebar-muted)] truncate tabular-nums">
-                  {pendingMutations} pendientes
+                  {isBusy ? "Avisos silenciados" : `${pendingMutations} pendientes`}
                 </p>
               </div>
             )}
@@ -263,8 +268,11 @@ export function SidebarIsland() {
             } pt-1 text-[10px] text-[var(--text-sidebar-muted)]`}
           >
             {expanded && (
-              <span className="font-mono tracking-tight">
-                {APP_VERSION} · {activeFlavor.baseProduct}
+              <span
+                title={`${APP_VERSION} · ${activeFlavor.baseProduct}`}
+                className="font-mono tracking-tight truncate min-w-0 pr-1"
+              >
+                {APP_VERSION}
               </span>
             )}
             <a

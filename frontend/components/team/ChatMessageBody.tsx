@@ -5,10 +5,11 @@ import React from "react";
 type Part =
   | { type: "text"; value: string }
   | { type: "url"; value: string }
-  | { type: "path"; value: string };
+  | { type: "path"; value: string }
+  | { type: "mention"; value: string };
 
 const TOKEN =
-  /https?:\/\/[^\s<>"']+|smb:\/\/[^\s<>"']+|file:\/\/[^\s<>"']+|\\\\[^\s<>"']+|[A-Za-z]:\\[^\s<>"']+|\/(?:[\w.@~+-]+\/)+[\w.@~+-]+/g;
+  /https?:\/\/[^\s<>"']+|smb:\/\/[^\s<>"']+|file:\/\/[^\s<>"']+|\\\\[^\s<>"']+|[A-Za-z]:\\[^\s<>"']+|\/(?:[\w.@~+-]+\/)+[\w.@~+-]+|(?:^|(?<=\s))@[A-Za-zÀ-ÿ0-9._-]+/g;
 
 export function splitMessage(text: string): Part[] {
   const parts: Part[] = [];
@@ -18,6 +19,7 @@ export function splitMessage(text: string): Part[] {
     if (index > last) parts.push({ type: "text", value: text.slice(last, index) });
     const value = match[0];
     if (/^https?:\/\//i.test(value)) parts.push({ type: "url", value });
+    else if (value.startsWith("@")) parts.push({ type: "mention", value });
     else parts.push({ type: "path", value });
     last = index + value.length;
   }
@@ -113,6 +115,16 @@ export function ChatMessageBody({
               />
               <span className="truncate">{domain}</span>
             </a>
+          );
+        }
+        if (part.type === "mention") {
+          return (
+            <span
+              key={`m-${part.value}-${index}`}
+              className="mx-0.5 inline rounded-md bg-[#F6C8E4]/65 px-1.5 py-0.5 text-[11px] font-bold text-[#4A1533]"
+            >
+              {part.value}
+            </span>
           );
         }
         if (part.type === "path") {

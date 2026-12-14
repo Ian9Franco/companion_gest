@@ -130,7 +130,11 @@ function mapMember(row: Record<string, unknown>): TeamMember {
     icon: (String(row.profile_icon || "sparkles") as ProfileIconId) || "sparkles",
     color: String(row.profile_color || "#D9A7A8"),
     avatarUrl: row.avatar_url ? String(row.avatar_url) : undefined,
-    status: "offline",
+    status:
+      row.status === "meeting" || row.status === "focus"
+        ? row.status
+        : "offline",
+    lastSeenAt: row.last_seen_at ? String(row.last_seen_at) : undefined,
     anydeskId: row.anydesk_id ? String(row.anydesk_id) : undefined,
   };
 }
@@ -244,6 +248,7 @@ function mapMessage(row: Record<string, unknown>): TeamMessage {
     timestamp: clockFromIso(String(row.created_at || "")),
     createdAt: row.created_at ? String(row.created_at) : undefined,
     linkedTaskId: row.linked_task_id ? String(row.linked_task_id) : undefined,
+    replyToId: row.reply_to_id ? String(row.reply_to_id) : undefined,
     isMeetingInvite: Boolean(row.is_meeting_invite),
     pendingSync: false,
   };
@@ -757,6 +762,7 @@ export async function saveMessage(
       author_id: userId,
       content: message.content,
       linked_task_id: isUuid(message.linkedTaskId) ? message.linkedTaskId : null,
+      reply_to_id: isUuid(message.replyToId) ? message.replyToId : null,
       is_meeting_invite: Boolean(message.isMeetingInvite),
     },
     { onConflict: "id" }
@@ -769,7 +775,7 @@ export async function saveMessage(
 }
 
 const MESSAGE_COLUMNS =
-  "id, channel_id, author_id, content, is_meeting_invite, created_at, linked_task_id";
+  "id, channel_id, author_id, content, is_meeting_invite, created_at, linked_task_id, reply_to_id";
 
 export async function fetchChannelPage(
   supabase: SupabaseClient,

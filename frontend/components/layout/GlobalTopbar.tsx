@@ -5,13 +5,14 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CloudOff,
+  Headphones,
   Moon,
+  PhoneCall,
   Plus,
   RefreshCw,
   Search,
   Sun,
   Sunset,
-  Wifi,
   X,
 } from "lucide-react";
 import { ThemePreference, useAppStore } from "@/lib/store";
@@ -21,7 +22,7 @@ import { ActivityHistoryDrawer } from "./ActivityHistoryDrawer";
 
 /**
  * Topbar global limpia: solo el buscador (sin barra de tabs extra)
- * + tema horario, modo offline, historial por sección, notificaciones y "+ Nueva tarea".
+ * + tema horario, modo ocupado/en llamada, historial por sección, notificaciones y "+ Nueva tarea".
  */
 export function GlobalTopbar() {
   const {
@@ -35,7 +36,8 @@ export function GlobalTopbar() {
     resolvedTheme,
     setThemePreference,
     isOffline,
-    toggleOffline,
+    isBusy,
+    toggleBusy,
     pendingMutations,
     syncNow,
     setNewModalOpen,
@@ -135,13 +137,24 @@ export function GlobalTopbar() {
     <header className="relative flex flex-wrap items-center justify-between gap-2 sm:gap-3 pb-4 border-b border-[var(--border-subtle)]">
       {isOffline && (
         <div className="w-full flex items-center justify-between gap-2 rounded-2xl bg-[#FAD4C0] px-3 py-2 text-xs font-semibold text-[#4A1E05]">
-          <span>Modo sin conexión: los mensajes no salen del teléfono.</span>
+          <span className="inline-flex items-center gap-2">
+            <CloudOff className="w-3.5 h-3.5 shrink-0" />
+            Sin conexión a internet: los cambios se sincronizarán cuando vuelva la red.
+          </span>
+        </div>
+      )}
+      {isBusy && !isOffline && (
+        <div className="w-full flex items-center justify-between gap-2 rounded-2xl bg-[#FCE7F3] border border-[#F6C8E4] px-3 py-2 text-xs font-semibold text-[#831843]">
+          <span className="inline-flex items-center gap-2">
+            <PhoneCall className="w-3.5 h-3.5 shrink-0 text-[#EC4899]" />
+            Modo Ocupado / En llamada activo · Avisos silenciados y estado visible al equipo.
+          </span>
           <button
             type="button"
-            onClick={toggleOffline}
-            className="min-h-10 shrink-0 rounded-full bg-[#141413] text-white px-3 cursor-pointer"
+            onClick={toggleBusy}
+            className="min-h-8 shrink-0 rounded-full bg-[#141413] text-white px-3 text-[11px] font-bold cursor-pointer"
           >
-            Conectar
+            Salir
           </button>
         </div>
       )}
@@ -232,21 +245,25 @@ export function GlobalTopbar() {
 
         <button
           type="button"
-          onClick={toggleOffline}
-          title="Alternar modo sin conexión"
+          onClick={toggleBusy}
+          title={
+            isBusy
+              ? "Salir de Modo Ocupado / En llamada"
+              : "Activar Modo Ocupado / En llamada (silencia avisos)"
+          }
           className={`inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
-            isOffline
-              ? "bg-[#FAD4C0] border-[#EBB498] text-[#4A1E05]"
+            isBusy
+              ? "bg-[#FCE7F3] border-[#F472B6] text-[#831843]"
               : "bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
           }`}
         >
-          {isOffline ? (
-            <CloudOff className="w-3.5 h-3.5" />
+          {isBusy ? (
+            <PhoneCall className="w-3.5 h-3.5 text-[#EC4899]" />
           ) : (
-            <Wifi className="w-3.5 h-3.5 text-[#22C55E]" />
+            <Headphones className="w-3.5 h-3.5 text-[#22C55E]" />
           )}
           <span className="hidden sm:inline">
-            {isOffline ? "Offline" : "En línea"}
+            {isBusy ? "En llamada" : "Disponible"}
           </span>
           {pendingMutations > 0 && (
             <span className="ml-0.5 rounded-md bg-[#141413] text-white px-1.5 py-0.2 text-[10px] tabular-nums">

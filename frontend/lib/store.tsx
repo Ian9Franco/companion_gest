@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from "r
 import {
   AppSection,
   AuditEntry,
+  ChannelReadMap,
   ChatChannel,
   Client,
   ClientDossier,
@@ -27,7 +28,7 @@ import {
 import { ProfileIconId } from "@/components/ui/ProfileIcon";
 import { ENV_CONFIG, isSupabaseConfigured } from "./supabase/config";
 import { getSupabaseClient } from "./supabase/client";
-import { ensureRealtimeAuth, openTeamRealtime, type TeamRealtime } from "./supabase/teamRealtime";
+import { ensureRealtimeAuth, openTeamRealtime, type PresenceMode, type TeamRealtime } from "./supabase/teamRealtime";
 import { registerDevicePush } from "./push/register";
 import {
   createClientChat as createClientChatRemote,
@@ -58,11 +59,14 @@ import {
   type WorkspaceData,
 } from "./supabase/workspace";
 import {
+  fetchChannelReads,
   fetchTaskReads,
   insertClientDossierHistory,
+  markChannelReadRemote,
   markTaskReadRemote,
   saveOwnCommissionRates,
   toggleClientNotePinnedRemote,
+  touchLastSeenRemote,
 } from "./supabase/roadmapSync";
 import { AgencyFlavor, getFlavorById } from "./flavors";
 
@@ -92,7 +96,7 @@ export type SearchScope = "all" | "clients" | "tasks" | "resources" | "messages"
 export type TimeTheme = "morning" | "afternoon" | "night";
 export type ThemePreference = "auto" | TimeTheme;
 
-export const APP_VERSION = "v0.2.0";
+export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "v0.3.0";
 
 function detectTimeTheme(): TimeTheme {
   const h = new Date().getHours();
@@ -120,6 +124,8 @@ interface AppState {
   themePreference: ThemePreference;
   resolvedTheme: TimeTheme;
   isOffline: boolean;
+  /** Modo ocupado / en llamada (silencia avisos y muestra estado al equipo) */
+  isBusy: boolean;
   pendingMutations: number;
   isNewModalOpen: boolean;
   pushPermission: NotificationPermission | "unsupported";
@@ -128,6 +134,8 @@ interface AppState {
   hydrated: boolean;
   /** Mapa taskId -> userIds que ya leyeron la tarea */
   taskReads: Record<string, string[]>;
+  /** Mapa channelId -> { userId: lastReadAtIso } */
+  channelReads: ChannelReadMap;
 }
 
 interface AppContextValue extends AppState {
@@ -158,7 +166,7 @@ interface AppContextValue extends AppState {
   setSearchQuery: (q: string) => void;
   setSearchScope: (scope: SearchScope) => void;
   setThemePreference: (pref: ThemePreference) => void;
-  toggleOffline: () => void;
+  toggleBusy: () => void;
   setNewModalOpen: (open: boolean) => void;
   toggleSubtask: (taskId: string, subtaskId: string) => void;
   updateTaskStatus: (taskId: string, status: TaskStatus) => void;
@@ -188,8 +196,9 @@ interface AppContextValue extends AppState {
   sendMessage: (
     channelId: string,
     content: string,
-    options?: { linkedTaskId?: string; isMeetingInvite?: boolean }
+    options?: { linkedTaskId?: string; isMeetingInvite?: boolean; replyToId?: string }
   ) => void;
+  markChannelRead: (channelId: string) => void;
   chatChannels: ChatChannel[];
   openDirectMessage: (otherId: string) => Promise<string | null>;
   createClientChat: (input: { clientId?: string; name?: string }) => Promise<string | null>;
@@ -360,11 +369,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [themePreference, setThemePreference] = useState<ThemePreference>("auto");
   const [resolvedTheme, setResolvedTheme] = useState<TimeTheme>("morning");
   const [isOffline, setIsOffline] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const isBusyRef = useRef(false);
   const [pendingMutations, setPendingMutations] = useState(0);
   const [isNewModalOpen, setNewModalOpen] = useState(false);
   const [pushPermission, setPushPermission] = useState<NotificationPermission | "unsupported">("default");
   const [syncError, setSyncError] = useState<string | null>(null);
   const [taskReads, setTaskReads] = useState<Record<string, string[]>>({});
+  const [channelReads, setChannelReads] = useState<ChannelReadMap>({});
   const [hydrated, setHydrated] = useState(false);
   const remoteAuthoritative = useRef(false);
   const flavorIdRef = useRef(ENV_CONFIG.activeFlavor);
@@ -379,7 +391,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const sawMessageDrop = useRef(false);
   const latestByChannel = useRef<Record<string, string>>({});
   const [clientNotes, setClientNotes] = useState<ClientSavedNote[]>([]);
-  const [onlineIds, setOnlineIds] = useState<string[]>([]);
+  const [presenceMap, setPresenceMap] = useState<Record<string, PresenceMode>>({});
   const deletedClientIds = useRef<Set<string>>(new Set());
   const chatChannelsRef = useRef<ChatChannel[]>([]);
 
@@ -416,6 +428,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (savedFlavor) {
           setSelectedFlavorId(savedFlavor);
           flavorIdRef.current = savedFlavor;
+        }
+        if (localStorage.getItem("companion_busy_mode_v1") === "1") {
+          setIsBusy(true);
+          isBusyRef.current = true;
+        }
+        if (typeof navigator !== "undefined") {
+          setIsOffline(!navigator.onLine);
         }
         if (remoteAuthoritative.current) {
           setHydrated(true);
@@ -619,6 +638,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void fetchTaskReads(supabase).then((reads) => {
         if (!cancelled) setTaskReads(reads);
       });
+      void fetchChannelReads(supabase).then((reads) => {
+        if (!cancelled) setChannelReads(reads);
+      });
+      void touchLastSeenRemote(supabase, user.id, isBusyRef.current ? "meeting" : "online");
       initialDone = true;
 
       if (subscribed) return;
@@ -628,14 +651,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (cancelled || token !== requestSeq) return;
 
       if (!teamRealtimeRef.current) {
-        teamRealtimeRef.current = openTeamRealtime(supabase, snap.flavorId, user.id, {
-          onMessage: (message) => {
-            setMessages((prev) =>
-              prev.some((item) => item.id === message.id) ? prev : [...prev, message]
-            );
+        teamRealtimeRef.current = openTeamRealtime(
+          supabase,
+          snap.flavorId,
+          user.id,
+          {
+            onMessage: (message) => {
+              setMessages((prev) =>
+                prev.some((item) => item.id === message.id) ? prev : [...prev, message]
+              );
+              if (message.channelId === openChannelRef.current) {
+                void markChannelReadRemote(supabase, snap.flavorId, message.channelId, user.id);
+              }
+            },
+            onPresence: setPresenceMap,
+            onTouchLastSeen: () => {
+              void touchLastSeenRemote(supabase, user.id, isBusyRef.current ? "meeting" : "online");
+            },
           },
-          onOnlineIds: setOnlineIds,
-        });
+          isBusyRef.current ? "meeting" : "online"
+        );
         for (const channel of snap.chatChannels ?? []) {
           if (channel.kind === "dm") teamRealtimeRef.current.watchDirect(channel.id);
         }
@@ -694,9 +729,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }
           )
           .subscribe();
+        const channelReadsSub = supabase
+          .channel(`db:${snap.flavorId}:channel_reads`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "channel_reads",
+              filter: `flavor_id=eq.${snap.flavorId}`,
+            },
+            () => {
+              void fetchChannelReads(supabase).then((reads) => {
+                if (!cancelled) setChannelReads(reads);
+              });
+            }
+          )
+          .subscribe();
+        const heartbeat = window.setInterval(() => {
+          if (document.visibilityState === "visible") {
+            void touchLastSeenRemote(supabase, user.id, isBusyRef.current ? "meeting" : "online");
+          }
+        }, 120_000);
         unsubscribeRealtime = () => {
+          window.clearInterval(heartbeat);
           stopRows();
           void supabase.removeChannel(readsChannel);
+          void supabase.removeChannel(channelReadsSub);
         };
       }
     };
@@ -715,7 +774,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (document.visibilityState !== "visible") return;
       void ensureRealtimeAuth(supabase).then(() => backfillRef.current(openChannelRef.current));
     };
+    const onNetOnline = () => setIsOffline(false);
+    const onNetOffline = () => setIsOffline(true);
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onNetOnline);
+    window.addEventListener("offline", onNetOffline);
 
     return () => {
       cancelled = true;
@@ -725,6 +788,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       teamRealtimeRef.current = null;
       sub.subscription.unsubscribe();
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onNetOnline);
+      window.removeEventListener("offline", onNetOffline);
     };
   }, [useMocks]);
 
@@ -791,6 +856,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const currentUser = members.find((m) => m.id === currentUserId) ?? null;
 
   const fireBrowserNotification = (title: string, body: string) => {
+    if (isBusyRef.current) return;
     if (
       typeof window !== "undefined" &&
       "Notification" in window &&
@@ -1109,16 +1175,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   };
 
-  const toggleOffline = () => {
-    setIsOffline((prev) => {
+  const toggleBusy = () => {
+    setIsBusy((prev) => {
       const next = !prev;
-      if (!next && pendingMutations > 0) {
-        setTimeout(() => {
-          setPendingMutations(0);
-          setMessages((msgs) =>
-            msgs.map((m) => (m.pendingSync ? { ...m, pendingSync: false } : m))
-          );
-        }, 700);
+      isBusyRef.current = next;
+      const mode: PresenceMode = next ? "meeting" : "online";
+      try {
+        localStorage.setItem("companion_busy_mode_v1", next ? "1" : "0");
+      } catch {
+        // Ignorar
+      }
+      teamRealtimeRef.current?.setStatus(mode);
+      const supabase = getSupabaseClient();
+      if (supabase && !useMocks && currentUserId) {
+        void touchLastSeenRemote(supabase, currentUserId, mode);
       }
       return next;
     });
@@ -1607,8 +1677,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     backfillRef.current = backfillChannel;
   });
 
+  const markChannelRead = (channelId: string) => {
+    if (!channelId || !currentUserId) return;
+    const nowIso = new Date().toISOString();
+    setChannelReads((prev) => ({
+      ...prev,
+      [channelId]: {
+        ...(prev[channelId] ?? {}),
+        [currentUserId]: nowIso,
+      },
+    }));
+    const supabase = remote();
+    if (supabase) {
+      void markChannelReadRemote(supabase, flavorKey(), channelId, currentUserId);
+    }
+  };
+
   const focusChannel = async (channelId: string) => {
     openChannelRef.current = channelId;
+    markChannelRead(channelId);
     const supabase = getSupabaseClient();
     if (!supabase || useMocks) return;
     await ensureRealtimeAuth(supabase);
@@ -1810,7 +1897,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const sendMessage = (
     channelId: string,
     content: string,
-    options?: { linkedTaskId?: string; isMeetingInvite?: boolean }
+    options?: { linkedTaskId?: string; isMeetingInvite?: boolean; replyToId?: string }
   ) => {
     if (!content.trim()) return;
     recordMutation();
@@ -1826,15 +1913,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       content: content.trim(),
       timestamp: `${hh}:${mm}`,
       linkedTaskId: options?.linkedTaskId,
+      replyToId: options?.replyToId,
       isMeetingInvite: options?.isMeetingInvite,
       pendingSync: isOffline,
       sendState: isOffline ? "failed" : "sending",
       sendError: isOffline
-        ? "Modo sin conexión activo. Tocá Conectar en el aviso amarillo para enviar."
+        ? "Sin conexión a internet. Reintentá cuando vuelva la red."
         : undefined,
       createdAt: now.toISOString(),
     };
     setMessages((prev) => [...prev, newMsg]);
+    markChannelRead(channelId);
     if (isOffline) {
       console.warn("[chat] envío cancelado: modo sin conexión");
     } else {
@@ -2002,11 +2091,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const visibleMembers = useMocks
-    ? members
-    : members.map((member) => ({
-        ...member,
-        status: onlineIds.includes(member.id) ? ("online" as const) : ("offline" as const),
-      }));
+    ? members.map((member) =>
+        member.id === currentUserId
+          ? { ...member, status: isBusy ? ("meeting" as const) : ("online" as const) }
+          : member
+      )
+    : members.map((member) => {
+        const liveStatus = presenceMap[member.id];
+        if (member.id === currentUserId) {
+          return {
+            ...member,
+            status: isBusy ? ("meeting" as const) : ("online" as const),
+          };
+        }
+        return {
+          ...member,
+          status: liveStatus ?? ("offline" as const),
+        };
+      });
   const visibleCurrentUser =
     visibleMembers.find((member) => member.id === currentUserId) ?? null;
 
@@ -2031,12 +2133,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         themePreference,
         resolvedTheme,
         isOffline,
+        isBusy,
         pendingMutations,
         isNewModalOpen,
         pushPermission,
         syncError,
         hydrated,
         taskReads,
+        channelReads,
         selectFlavor,
         clearFlavor,
         loginAs,
@@ -2052,7 +2156,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSearchQuery,
         setSearchScope,
         setThemePreference,
-        toggleOffline,
+        toggleBusy,
         setNewModalOpen,
         toggleSubtask,
         updateTaskStatus,
@@ -2078,6 +2182,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         markTaskRead,
         updateOwnCommissionRates,
         sendMessage,
+        markChannelRead,
         chatChannels,
         openDirectMessage,
         createClientChat,

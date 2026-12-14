@@ -1,0 +1,199 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { Mail, Monitor, PhoneCall, Video } from "lucide-react";
+import { TeamMember } from "@/lib/types";
+import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+
+const STATUS_BADGE: Record<string, { label: string; color: string }> = {
+  online: { label: "En línea", color: "#22C55E" },
+  offline: { label: "Desconectado", color: "#9A968E" },
+  focus: { label: "En foco", color: "#F59E0B" },
+  meeting: { label: "En llamada", color: "#EC4899" },
+};
+
+/**
+ * Formatea una marca ISO de última conexión en texto amigable en español.
+ * Recibe `nowMs` desde un efecto cliente para mantener compatibilidad con prerender.
+ */
+function formatLastSeen(iso: string | undefined, nowMs: number | null): string {
+  if (!iso) return "";
+  const seen = new Date(iso);
+  if (Number.isNaN(seen.getTime())) return "";
+
+  const timeStr = seen.toLocaleTimeString("es-AR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  if (nowMs === null) {
+    return `Última vez ${seen.toLocaleDateString("es-AR", {
+      day: "2-digit",
+      month: "2-digit",
+    })} ${timeStr}`;
+  }
+
+  const diffMin = Math.max(0, Math.floor((nowMs - seen.getTime()) / 60_000));
+  if (diffMin < 1) return "Última vez recién";
+  if (diffMin < 60) return `Última vez hace ${diffMin} min`;
+
+  const now = new Date(nowMs);
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startYesterday = startToday - 86_400_000;
+  const seenMs = seen.getTime();
+
+  if (seenMs >= startToday) return `Última vez hoy ${timeStr}`;
+  if (seenMs >= startYesterday) return `Última vez ayer ${timeStr}`;
+
+  const dateStr = seen.toLocaleDateString("es-AR", {
+    day: "2-digit",
+    month: "2-digit",
+  });
+  return `Última vez ${dateStr} ${timeStr}`;
+}
+
+interface TeamMembersPanelProps {
+  agencyName: string;
+  members: TeamMember[];
+  currentUser: TeamMember | null;
+  onSaveAnydesk: (anydeskId: string) => void;
+}
+
+/**
+ * Directorio del equipo con estado en tiempo real (En línea / En llamada / Desconectado),
+ * última vez en línea, accesos rápidos a Mail, Meet y AnyDesk ID.
+ */
+export function TeamMembersPanel({
+  agencyName,
+  members,
+  currentUser,
+  onSaveAnydesk,
+}: TeamMembersPanelProps) {
+  const [myAnydesk, setMyAnydesk] = useState(currentUser?.anydeskId ?? "");
+  const [nowMs, setNowMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    const initial = window.setTimeout(() => setNowMs(Date.now()), 0);
+    const interval = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  return (
+    <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3 shadow-[var(--shadow-card)]">
+      <div className="flex items-center justify-between">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E]">
+          Equipo {agencyName} · Meet, Mail & AnyDesk
+        </p>
+      </div>
+
+      {currentUser && (
+        <div className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2.5 flex items-center gap-2">
+          <Monitor className="w-3.5 h-3.5 text-[#5C5A55] shrink-0" />
+          <input
+            type="text"
+            value={myAnydesk}
+            onChange={(e) => setMyAnydesk(e.target.value)}
+            placeholder="Tu AnyDesk ID..."
+            className="flex-1 bg-transparent text-xs font-mono focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => onSaveAnydesk(myAnydesk)}
+            className="rounded-lg bg-[#141413] text-white px-2.5 py-1 text-[10px] font-bold cursor-pointer"
+          >
+            Guardar ID
+          </button>
+        </div>
+      )}
+
+      <div className="space-y-2.5">
+        {members.map((m) => {
+          const st = STATUS_BADGE[m.status] ?? STATUS_BADGE.offline;
+          const cleanAnydesk = (m.anydeskId ?? "").replace(/\s+/g, "");
+          const lastSeenLabel =
+            m.status === "offline" ? formatLastSeen(m.lastSeenAt, nowMs) : "";
+
+          return (
+            <div
+              key={m.id}
+              className="rounded-xl border border-[#E6E2D8] p-3 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ProfileAvatar
+                    icon={m.icon}
+                    color={m.color}
+                    avatarUrl={m.avatarUrl}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#141413] truncate inline-flex items-center gap-1.5">
+                      <span>{m.name}</span>
+                      {m.isAgent && (
+                        <span className="rounded bg-[#E5DEFF] text-[#4C1D95] px-1.5 py-0.2 text-[9px] font-extrabold uppercase">
+                          IA
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-[10px] text-[#5C5A55] truncate">{m.email}</p>
+                    {lastSeenLabel && (
+                      <p className="text-[10px] text-[#9A968E] truncate mt-0.5">
+                        {lastSeenLabel}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-semibold shrink-0 ${
+                    m.status === "meeting"
+                      ? "bg-[#FCE7F3] text-[#9D174D]"
+                      : "bg-[#FAF8F3] text-[#5C5A55]"
+                  }`}
+                >
+                  {m.status === "meeting" ? (
+                    <PhoneCall className="w-2.5 h-2.5 text-[#EC4899]" />
+                  ) : (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: st.color }}
+                    />
+                  )}
+                  {st.label}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <a
+                  href={`mailto:${m.email}`}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#FAF8F3] hover:bg-[#141413] hover:text-white px-2.5 py-1 text-[10px] font-bold transition-colors"
+                >
+                  <Mail className="w-3 h-3" /> Enviar mail
+                </a>
+                <a
+                  href="https://meet.google.com/new"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#DCFCE7] text-[#14532D] px-2.5 py-1 text-[10px] font-bold"
+                >
+                  <Video className="w-3 h-3" /> Meet
+                </a>
+                {cleanAnydesk && (
+                  <a
+                    href={`anydesk:${cleanAnydesk}`}
+                    title={`Conectar por AnyDesk (${m.anydeskId})`}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#FAD4C0] text-[#7C2D12] px-2.5 py-1 text-[10px] font-bold font-mono"
+                  >
+                    <Monitor className="w-3 h-3" /> {m.anydeskId}
+                  </a>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

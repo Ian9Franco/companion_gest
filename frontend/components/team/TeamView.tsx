@@ -1,29 +1,61 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { motion } from "framer-motion";
-import { Archive, ArchiveRestore, Hash, Mail, MessageCircle, Monitor, Plus, Send, Trash2, Video } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  Hash,
+  Mail,
+  MessageCircle,
+  Plus,
+  Trash2,
+  Video,
+} from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { CLIENT_PALETTES } from "@/lib/types";
-import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { CLIENT_PALETTES, TeamMember, TeamMessage } from "@/lib/types";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
-import { ChatMessageBody } from "@/components/team/ChatMessageBody";
+import { ChatMessageCard } from "@/components/team/ChatMessageCard";
+import { MentionComposer } from "@/components/team/MentionComposer";
+import { TeamMembersPanel } from "@/components/team/TeamMembersPanel";
 
-const STATUS_BADGE: Record<string, { label: string; color: string }> = {
-  online: { label: "En línea", color: "#22C55E" },
-  offline: { label: "Desconectado", color: "#9A968E" },
-  focus: { label: "En foco", color: "#F59E0B" },
-  meeting: { label: "En reunión", color: "#EC4899" },
-};
+/** Clave YYYY-MM-DD local de un mensaje para agrupar separadores de día. */
+function getDayKey(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Etiqueta amigable ("Hoy", "Ayer" o "13 dic") para separadores de fecha del chat. */
+function formatDaySeparator(iso: string, nowMs: number | null): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  if (nowMs !== null) {
+    const now = new Date(nowMs);
+    const todayKey = getDayKey(now.toISOString());
+    const yesterday = new Date(nowMs - 86_400_000);
+    const yesterdayKey = getDayKey(yesterday.toISOString());
+    const key = getDayKey(iso);
+    if (key === todayKey) return "Hoy";
+    if (key === yesterdayKey) return "Ayer";
+  }
+  return d.toLocaleDateString("es-AR", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
 
 export function TeamView() {
   const {
+    activeFlavor,
     clients,
     members,
     currentUser,
     messages,
     tasks,
+    channelReads,
     sendMessage,
     updateAnydeskId,
     notifyIncomingEmail,
@@ -39,6 +71,7 @@ export function TeamView() {
     retryMessage,
     saveMessageToClient,
   } = useAppStore();
+
   const searchParams = useSearchParams();
   const requestedChannel = searchParams.get("channel") || searchParams.get("canal") || "";
   const requestedMessage = searchParams.get("message") || "";
@@ -48,8 +81,9 @@ export function TeamView() {
     setSeenChannel(requestedChannel);
     setChannelId(requestedChannel);
   }
+
   const [draft, setDraft] = useState("");
-  const [myAnydesk, setMyAnydesk] = useState(currentUser?.anydeskId ?? "");
+  const [replyTo, setReplyTo] = useState<TeamMessage | null>(null);
   const [showNewChat, setShowNewChat] = useState(false);
   const [newChatClientId, setNewChatClientId] = useState("");
   const [newChatName, setNewChatName] = useState("");
@@ -58,12 +92,70 @@ export function TeamView() {
   const [confirmName, setConfirmName] = useState("");
   const [chatError, setChatError] = useState("");
   const [toast, setToast] = useState("");
-  const [savingNoteFor, setSavingNoteFor] = useState<string | null>(null);
-  const [noteClientId, setNoteClientId] = useState("");
+  const [nowMs, setNowMs] = useState<number | null>(null);
+
   const listRef = useRef<HTMLDivElement>(null);
   const loadingOlder = useRef(false);
+  const stickToBottom = useRef(true);
 
-  const channelMessages = messages.filter((m) => m.channelId === channelId);
+  useEffect(() => {
+    const t = window.setTimeout(() => setNowMs(Date.now()), 0);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(""), 3200);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  const channelMessages = useMemo(
+    () => messages.filter((m) => m.channelId === channelId),
+    [messages, channelId]
+  );
+
+  const messageMap = useMemo(() => {
+    const map = new Map<string, TeamMessage>();
+    for (const m of channelMessages) map.set(m.id, m);
+    return map;
+  }, [channelMessages]);
+
+  /**
+   * Marca de lectura ("Visto por...") en el último mensaje leído por cada compañero
+   * (excluyendo sus propios mensajes y al usuario actual) para no repetir el texto en toda la lista.
+   */
+  const seenByByMessageId = useMemo(() => {
+    const readsForChannel = channelReads[channelId];
+    const map = new Map<string, TeamMember[]>();
+    if (!readsForChannel || channelMessages.length === 0) return map;
+
+    for (const member of members) {
+      if (member.id === currentUser?.id) continue;
+      const lastReadIso = readsForChannel[member.id];
+      if (!lastReadIso) continue;
+      const lastReadMs = Date.parse(lastReadIso);
+      if (Number.isNaN(lastReadMs)) continue;
+
+      let latestSeenId: string | null = null;
+      for (let i = channelMessages.length - 1; i >= 0; i--) {
+        const msg = channelMessages[i];
+        if (msg.authorId === member.id) continue;
+        if (!msg.createdAt) continue;
+        const msgMs = Date.parse(msg.createdAt);
+        if (!Number.isNaN(msgMs) && msgMs <= lastReadMs) {
+          latestSeenId = msg.id;
+          break;
+        }
+      }
+      if (latestSeenId) {
+        const prev = map.get(latestSeenId) ?? [];
+        prev.push(member);
+        map.set(latestSeenId, prev);
+      }
+    }
+    return map;
+  }, [channelReads, channelId, channelMessages, members, currentUser?.id]);
+
   const hiddenClientIds = new Set(
     chatChannels
       .filter((channel) => channel.kind === "client" && (channel.archivedAt || channel.deletedAt))
@@ -116,7 +208,26 @@ export function TeamView() {
   const selectChannel = (id: string) => {
     setPendingDelete(false);
     setConfirmName("");
+    setReplyTo(null);
+    stickToBottom.current = true;
     setChannelId(id);
+  };
+
+  const flashMessage = (messageId: string) => {
+    const element = document.getElementById(`msg-${messageId}`);
+    if (!element) return false;
+    element.scrollIntoView({ behavior: "smooth", block: "center" });
+    element.classList.add("message-flash");
+    window.setTimeout(() => element.classList.remove("message-flash"), 1800);
+    return true;
+  };
+
+  const jumpToMessage = (messageId: string) => {
+    if (flashMessage(messageId)) return;
+    void revealMessage(channelId, messageId).then((found) => {
+      if (!found) return;
+      window.setTimeout(() => flashMessage(messageId), 80);
+    });
   };
 
   useEffect(() => {
@@ -126,27 +237,28 @@ export function TeamView() {
       if (cancelled) return;
       markNotificationsMatching(`message=${requestedMessage}`);
       if (!found) return;
-      window.setTimeout(() => {
-        const element = document.getElementById(`msg-${requestedMessage}`);
-        element?.scrollIntoView({ behavior: "smooth", block: "center" });
-        element?.classList.add("message-flash");
-        window.setTimeout(() => element?.classList.remove("message-flash"), 1800);
-      }, 60);
+      window.setTimeout(() => flashMessage(requestedMessage), 60);
     });
     return () => {
       cancelled = true;
     };
-    // revealMessage identity changes every render; the query is the input.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestedChannel, requestedMessage]);
 
   useEffect(() => {
     void focusChannel(channelId);
-    // focusChannel is recreated every render; channelId is the input.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channelId]);
 
-  const chatLabel = () => channelTitle().replace(/^# /, "");
+  // Auto-scroll al fondo al cambiar de canal o llegar un mensaje nuevo (si el usuario estaba abajo)
+  const lastMsgId = channelMessages[channelMessages.length - 1]?.id ?? "";
+  useEffect(() => {
+    if (requestedMessage || loadingOlder.current || !stickToBottom.current) return;
+    const node = listRef.current;
+    if (!node) return;
+    node.scrollTop = node.scrollHeight;
+  }, [channelId, lastMsgId, requestedMessage]);
+
   const deletedHere = chatChannels.some(
     (channel) => channel.id === channelId && channel.deletedAt
   );
@@ -165,16 +277,28 @@ export function TeamView() {
       "Canal"
     );
   };
+  const chatLabel = () => channelTitle().replace(/^# /, "");
+
+  const activeClients = clients.filter((c) => !c.archivedAt);
+  const defaultSaveClientId =
+    activeChannel?.clientId && activeClients.some((c) => c.id === activeChannel.clientId)
+      ? activeChannel.clientId
+      : activeClients.some((c) => c.id === channelId)
+        ? channelId
+        : (activeClients[0]?.id ?? "");
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft.trim() || deletedHere || openClientArchived) return;
-    sendMessage(channelId, draft);
+    stickToBottom.current = true;
+    sendMessage(channelId, draft, { replyToId: replyTo?.id });
     setDraft("");
+    setReplyTo(null);
   };
 
   const handleInstantMeet = () => {
     window.open("https://meet.google.com/new", "_blank", "noopener,noreferrer");
+    stickToBottom.current = true;
     sendMessage(
       channelId,
       "Abrí una sala de Google Meet instantánea para sincronizar.",
@@ -357,7 +481,9 @@ export function TeamView() {
                         )
                       : false;
                     if (taken) {
-                      setChatError("Ese cliente ya tiene un chat. Si está archivado, reabrilo desde Archivados.");
+                      setChatError(
+                        "Ese cliente ya tiene un chat. Si está archivado, reabrilo desde Archivados."
+                      );
                       return;
                     }
                     const id = await createClientChat({
@@ -380,22 +506,24 @@ export function TeamView() {
                     className="w-full rounded-xl border border-[#E6E2D8] bg-[#FAF8F3] px-3 py-2 text-xs"
                   >
                     <option value="">Sin cliente — solo un nombre</option>
-                    {clients.filter((client) => !client.archivedAt).map((client) => {
-                      const existing = chatChannels.find(
-                        (channel) =>
-                          channel.kind === "client" &&
-                          !channel.deletedAt &&
-                          (channel.clientId === client.id || channel.id === client.id)
-                      );
-                      const archived = Boolean(existing?.archivedAt);
-                      const taken = Boolean(existing);
-                      return (
-                        <option key={client.id} value={client.id} disabled={taken}>
-                          {client.name}
-                          {archived ? " (archivado)" : taken ? " (ya tiene chat)" : ""}
-                        </option>
-                      );
-                    })}
+                    {clients
+                      .filter((client) => !client.archivedAt)
+                      .map((client) => {
+                        const existing = chatChannels.find(
+                          (channel) =>
+                            channel.kind === "client" &&
+                            !channel.deletedAt &&
+                            (channel.clientId === client.id || channel.id === client.id)
+                        );
+                        const archived = Boolean(existing?.archivedAt);
+                        const taken = Boolean(existing);
+                        return (
+                          <option key={client.id} value={client.id} disabled={taken}>
+                            {client.name}
+                            {archived ? " (archivado)" : taken ? " (ya tiene chat)" : ""}
+                          </option>
+                        );
+                      })}
                   </select>
                   <p className="px-1 text-[10px] text-[#9A968E]">
                     Los que ya tienen chat no se pueden elegir. Un archivado se reabre desde Archivados.
@@ -450,103 +578,16 @@ export function TeamView() {
             {chatError && <p className="px-2 text-[11px] font-semibold text-[#EF4444]">{chatError}</p>}
           </div>
 
-          {/* Integrantes con Email, Meet y AnyDesk ID */}
-          <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3 shadow-[var(--shadow-card)]">
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E]">
-                Equipo Palo Alto · Meet, Mail & AnyDesk
-              </p>
-            </div>
-
-            {currentUser && (
-              <div className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2.5 flex items-center gap-2">
-                <Monitor className="w-3.5 h-3.5 text-[#5C5A55] shrink-0" />
-                <input
-                  type="text"
-                  value={myAnydesk}
-                  onChange={(e) => setMyAnydesk(e.target.value)}
-                  placeholder="Tu AnyDesk ID..."
-                  className="flex-1 bg-transparent text-xs font-mono focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => updateAnydeskId(myAnydesk)}
-                  className="rounded-lg bg-[#141413] text-white px-2.5 py-1 text-[10px] font-bold cursor-pointer"
-                >
-                  Guardar ID
-                </button>
-              </div>
-            )}
-
-            <div className="space-y-2.5">
-              {members.map((m) => {
-                const st = STATUS_BADGE[m.status];
-                const cleanAnydesk = (m.anydeskId ?? "").replace(/\s+/g, "");
-                return (
-                  <div
-                    key={m.id}
-                    className="rounded-xl border border-[#E6E2D8] p-3 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <ProfileAvatar icon={m.icon} color={m.color} avatarUrl={m.avatarUrl} size="sm" />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#141413] truncate inline-flex items-center gap-1.5">
-                            <span>{m.name}</span>
-                            {m.isAgent && (
-                              <span className="rounded bg-[#E5DEFF] text-[#4C1D95] px-1.5 py-0.2 text-[9px] font-extrabold uppercase">
-                                IA
-                              </span>
-                            )}
-                          </p>
-                          <p className="text-[10px] text-[#5C5A55] truncate">
-                            {m.email}
-                          </p>
-                        </div>
-                      </div>
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#FAF8F3] px-2 py-0.5 text-[10px] font-semibold text-[#5C5A55] shrink-0">
-                        <span
-                          className="w-1.5 h-1.5 rounded-full"
-                          style={{ backgroundColor: st.color }}
-                        />
-                        {st.label}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <a
-                        href={`mailto:${m.email}`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#FAF8F3] hover:bg-[#141413] hover:text-white px-2.5 py-1 text-[10px] font-bold transition-colors"
-                      >
-                        <Mail className="w-3 h-3" /> Enviar mail
-                      </a>
-                      <a
-                        href={`https://meet.google.com/new`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#DCFCE7] text-[#14532D] px-2.5 py-1 text-[10px] font-bold"
-                      >
-                        <Video className="w-3 h-3" /> Meet
-                      </a>
-                      {cleanAnydesk && (
-                        <a
-                          href={`anydesk:${cleanAnydesk}`}
-                          title={`Conectar por AnyDesk (${m.anydeskId})`}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#FAD4C0] text-[#7C2D12] px-2.5 py-1 text-[10px] font-bold font-mono"
-                        >
-                          <Monitor className="w-3 h-3" /> {m.anydeskId}
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <TeamMembersPanel
+            agencyName={activeFlavor.agencyName}
+            members={members}
+            currentUser={currentUser}
+            onSaveAnydesk={updateAnydeskId}
+          />
         </aside>
 
         {/* Hilo */}
-        <section className="order-2 lg:col-span-7 min-w-0 rounded-2xl bg-white border border-[#E6E2D8] p-4 sm:p-5 flex flex-col min-h-[420px] lg:min-h-[520px] justify-between shadow-[var(--shadow-card)]">
+        <section className="order-2 lg:col-span-7 min-w-0 rounded-2xl bg-white border border-[#E6E2D8] p-4 sm:p-5 flex flex-col min-h-[420px] lg:min-h-[540px] justify-between shadow-[var(--shadow-card)]">
           <div className="space-y-4">
             <div className="pb-3 border-b border-[#E6E2D8] flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-editorial text-lg font-bold text-[#141413]">
@@ -562,7 +603,11 @@ export function TeamView() {
                     }}
                     className="inline-flex items-center gap-1 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-2.5 py-1.5 text-[11px] font-bold cursor-pointer"
                   >
-                    {isArchived ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
+                    {isArchived ? (
+                      <ArchiveRestore className="w-3.5 h-3.5" />
+                    ) : (
+                      <Archive className="w-3.5 h-3.5" />
+                    )}
                     {isArchived ? "Desarchivar" : "Archivar"}
                   </button>
                 )}
@@ -586,6 +631,7 @@ export function TeamView() {
                 </button>
               </div>
             </div>
+
             {deletedHere && (
               <p className="rounded-xl bg-[#FAD4C0] px-3 py-2 text-xs font-semibold text-[#7C2D12]">
                 Este chat fue eliminado. Los mensajes ya no están disponibles.
@@ -648,179 +694,98 @@ export function TeamView() {
               ref={listRef}
               onScroll={() => {
                 const node = listRef.current;
-                if (!node || loadingOlder.current || node.scrollTop > 40) return;
+                if (!node) return;
+                stickToBottom.current =
+                  node.scrollHeight - node.scrollTop - node.clientHeight < 90;
+                if (loadingOlder.current || node.scrollTop > 40) return;
                 loadingOlder.current = true;
+                const prevHeight = node.scrollHeight;
                 void loadOlderMessages(channelId).finally(() => {
-                  loadingOlder.current = false;
+                  window.requestAnimationFrame(() => {
+                    if (listRef.current) {
+                      const delta = listRef.current.scrollHeight - prevHeight;
+                      if (delta > 0) listRef.current.scrollTop += delta;
+                    }
+                    loadingOlder.current = false;
+                  });
                 });
               }}
-              className="space-y-3 max-h-[380px] overflow-y-auto pr-1"
+              className="space-y-3 max-h-[420px] overflow-y-auto pr-1"
             >
-              {channelMessages.map((msg) => {
+              {channelMessages.length === 0 && !deletedHere && (
+                <p className="py-10 text-center text-xs text-[#9A968E]">
+                  Todavía no hay mensajes en este canal. Escribí el primero o mencioná a alguien con @.
+                </p>
+              )}
+              {channelMessages.map((msg, idx) => {
                 const author = members.find((m) => m.id === msg.authorId);
                 const linkedTask = msg.linkedTaskId
                   ? tasks.find((t) => t.id === msg.linkedTaskId)
                   : undefined;
+                const quoted = msg.replyToId ? messageMap.get(msg.replyToId) : undefined;
+                const quotedAuthor = quoted
+                  ? members.find((m) => m.id === quoted.authorId)
+                  : undefined;
+
+                const dayKey = getDayKey(msg.createdAt);
+                const prevDayKey = idx > 0 ? getDayKey(channelMessages[idx - 1].createdAt) : "";
+                const showDayDivider = Boolean(dayKey && dayKey !== prevDayKey);
 
                 return (
-                  <motion.div
-                    key={msg.id}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={MOTION_SPRINGS.snappy}
-                    id={`msg-${msg.id}`}
-                    className="flex items-start gap-3 rounded-2xl"
-                  >
-                    <ProfileAvatar
-                      icon={author?.icon ?? "sparkles"}
-                      color={author?.color ?? "#FCE694"}
-                      avatarUrl={author?.avatarUrl}
-                      size="sm"
-                    />
-                    <div className="flex-1 rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#141413]">
-                          {author?.name ?? "Equipo"}
+                  <React.Fragment key={msg.id}>
+                    {showDayDivider && msg.createdAt && (
+                      <div className="flex items-center gap-2 py-1">
+                        <span className="h-px flex-1 bg-[#E6E2D8]" />
+                        <span className="rounded-full bg-[#FAF8F3] border border-[#E6E2D8] px-2.5 py-0.5 text-[10px] font-bold text-[#9A968E]">
+                          {formatDaySeparator(msg.createdAt, nowMs)}
                         </span>
-                        <div className="flex items-center gap-2">
-                          {msg.sendState === "sending" && (
-                            <span className="text-[10px] font-bold text-[#9A968E]">Enviando</span>
-                          )}
-                          {msg.sendState === "failed" && (
-                            <button
-                              type="button"
-                              onClick={() => void retryMessage(msg.id)}
-                              title={msg.sendError || "No se pudo enviar"}
-                              className="min-h-10 rounded-md bg-[#FAD4C0] px-2 py-0.5 text-[10px] font-bold text-[#4A1E05] cursor-pointer"
-                            >
-                              No se envió · Reintentar
-                            </button>
-                          )}
-                          <span className="text-[10px] text-[#9A968E] tabular-nums">
-                            {msg.timestamp}
-                          </span>
-                        </div>
+                        <span className="h-px flex-1 bg-[#E6E2D8]" />
                       </div>
-                      <ChatMessageBody text={msg.content} onToast={setToast} />
-                      {msg.sendState === "failed" && msg.sendError && (
-                        <p className="mt-1 text-[10px] font-semibold text-[#7C2D12]">{msg.sendError}</p>
-                      )}
-                      <div className="mt-2">
-                        {savingNoteFor === msg.id ? (
-                          <form
-                            className="flex flex-wrap items-center gap-1.5"
-                            onSubmit={async (event) => {
-                              event.preventDefault();
-                              const activeList = clients.filter((client) => !client.archivedAt);
-                              const targetClientId = activeList.some((c) => c.id === noteClientId)
-                                ? noteClientId
-                                : (activeList[0]?.id ?? "");
-                              if (!targetClientId) {
-                                setToast("Primero creá un cliente activo para guardar esta nota.");
-                                setSavingNoteFor(null);
-                                return;
-                              }
-                              const ok = await saveMessageToClient(msg.id, targetClientId);
-                              setSavingNoteFor(null);
-                              setToast(ok ? "Guardado en la ficha del cliente" : "No se pudo guardar en la ficha");
-                            }}
-                          >
-                            <select
-                              value={noteClientId}
-                              onChange={(event) => setNoteClientId(event.target.value)}
-                              className="rounded-lg border border-[#E6E2D8] bg-white px-2 py-1 text-[11px]"
-                            >
-                              {clients.filter((client) => !client.archivedAt).length === 0 && (
-                                <option value="">Sin clientes activos</option>
-                              )}
-                              {clients.filter((client) => !client.archivedAt).map((client) => (
-                                <option key={client.id} value={client.id}>
-                                  {client.name}
-                                </option>
-                              ))}
-                            </select>
-                            <button
-                              type="submit"
-                              disabled={clients.filter((client) => !client.archivedAt).length === 0}
-                              className="rounded-lg bg-[#141413] text-white px-2 py-1 text-[10px] font-bold cursor-pointer disabled:opacity-40"
-                            >
-                              Guardar
-                            </button>
-                          </form>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const activeList = clients.filter((client) => !client.archivedAt);
-                              const linked =
-                                activeChannel?.clientId ||
-                                (activeList.some((client) => client.id === channelId) ? channelId : activeList[0]?.id) ||
-                                "";
-                              setNoteClientId(linked);
-                              setSavingNoteFor(msg.id);
-                            }}
-                            className="text-[10px] font-bold text-[#5C5A55] underline cursor-pointer"
-                          >
-                            Guardar en ficha de cliente
-                          </button>
-                        )}
-                      </div>
-
-                      {linkedTask && (
-                        <div className="mt-2 inline-flex items-center gap-2 rounded-lg bg-white border border-[#E6E2D8] px-3 py-1 text-[11px] font-semibold">
-                          <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
-                          <span>{linkedTask.title}</span>
-                        </div>
-                      )}
-
-                      {msg.isMeetingInvite && (
-                        <div className="mt-2">
-                          <a
-                            href="https://meet.google.com/new"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#141413] text-white px-3 py-1 text-[11px] font-semibold"
-                          >
-                            <Video className="w-3 h-3" /> Abrir Google Meet
-                          </a>
-                        </div>
-                      )}
-                    </div>
-                  </motion.div>
+                    )}
+                    <ChatMessageCard
+                      msg={msg}
+                      author={author}
+                      replyTo={quoted}
+                      replyAuthor={quotedAuthor}
+                      linkedTask={linkedTask}
+                      seenBy={seenByByMessageId.get(msg.id) ?? []}
+                      clients={clients}
+                      defaultClientId={defaultSaveClientId}
+                      onReply={setReplyTo}
+                      onJumpToMessage={jumpToMessage}
+                      onRetry={(id) => void retryMessage(id)}
+                      onSaveToClient={saveMessageToClient}
+                      onToast={setToast}
+                    />
+                  </React.Fragment>
                 );
               })}
             </div>
           </div>
 
           {toast && (
-            <p className="text-[11px] font-semibold text-[#14532D]">{toast}</p>
+            <p className="mt-2 text-[11px] font-semibold text-[#14532D]">{toast}</p>
           )}
-          <form
+
+          <MentionComposer
+            draft={draft}
+            onDraftChange={setDraft}
             onSubmit={handleSend}
-            className="chat-composer sticky z-20 bottom-[calc(5.5rem+env(safe-area-inset-bottom)+var(--keyboard-overlap,0px))] lg:bottom-0 bg-white pt-3 mt-3 border-t border-[#E6E2D8] flex gap-2"
-          >
-            <input
-              type="text"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              disabled={deletedHere || openClientArchived}
-              placeholder={
-                deletedHere
-                  ? "Este chat fue eliminado"
-                  : openClientArchived
-                    ? "Cliente archivado"
-                    : "Escribe un mensaje o @menciona a alguien..."
-              }
-              className="flex-1 min-w-0 min-h-11 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-4 py-2.5 text-base focus:outline-none focus:border-[#141413] disabled:opacity-60"
-            />
-            <button
-              type="submit"
-              className="min-h-11 shrink-0 rounded-xl bg-[#141413] text-white px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#2A2A28] cursor-pointer"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>Enviar</span>
-            </button>
-          </form>
+            disabled={deletedHere || openClientArchived}
+            placeholder={
+              deletedHere
+                ? "Este chat fue eliminado"
+                : openClientArchived
+                  ? "Cliente archivado"
+                  : "Escribe un mensaje o @menciona a alguien..."
+            }
+            members={members}
+            replyTo={replyTo}
+            replyAuthor={
+              replyTo ? members.find((m) => m.id === replyTo.authorId) : undefined
+            }
+            onCancelReply={() => setReplyTo(null)}
+          />
         </section>
       </div>
     </div>

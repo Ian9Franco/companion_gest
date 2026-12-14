@@ -9,16 +9,19 @@ export async function ensureRealtimeAuth(supabase: SupabaseClient): Promise<void
   if (token) await supabase.realtime.setAuth(token);
 }
 
+export type PresenceMode = "online" | "meeting";
+
 export interface TeamRealtime {
   publish: (message: TeamMessage, scope: "shared" | "direct") => void;
   watchDirect: (channelId: string) => void;
+  setStatus: (status: PresenceMode) => void;
   close: () => void;
 }
 
 /**
  * Live chat + presence for one flavor.
- * Broadcast carries the message immediately. Presence is online only while
- * this tab is open: hide starts a short grace, then untrack; unload untracks now.
+ * Broadcast carries the message immediately. Presence tracks availability
+ * ("online" or "meeting" when busy/in a call) while this tab is open.
  */
 export function openTeamRealtime(
   supabase: SupabaseClient,
@@ -26,13 +29,16 @@ export function openTeamRealtime(
   userId: string,
   handlers: {
     onMessage: (message: TeamMessage) => void;
-    onOnlineIds: (ids: string[]) => void;
-  }
+    onPresence: (statuses: Record<string, PresenceMode>) => void;
+    onTouchLastSeen?: () => void;
+  },
+  initialStatus: PresenceMode = "online"
 ): TeamRealtime {
   const channel: RealtimeChannel = supabase.channel(`team:${flavorId}`, {
     config: { broadcast: { self: true }, presence: { enabled: true } },
   });
   let joined = false;
+  let currentStatus: PresenceMode = initialStatus;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
   const directChannels = new Map<string, { channel: RealtimeChannel; joined: boolean; queue: TeamMessage[] }>();
 
@@ -60,14 +66,18 @@ export function openTeamRealtime(
   };
 
   const publishOnline = () => {
-    const state = channel.presenceState<{ user_id?: string }>();
-    const ids = new Set<string>();
+    const state = channel.presenceState<{ user_id?: string; status?: PresenceMode }>();
+    const map: Record<string, PresenceMode> = {};
     for (const entries of Object.values(state)) {
       for (const entry of entries) {
-        if (entry.user_id) ids.add(entry.user_id);
+        if (!entry.user_id) continue;
+        // If any tab reports "meeting", keep "meeting" priority
+        if (entry.status === "meeting" || !map[entry.user_id]) {
+          map[entry.user_id] = entry.status === "meeting" ? "meeting" : "online";
+        }
       }
     }
-    handlers.onOnlineIds([...ids]);
+    handlers.onPresence(map);
   };
 
   let trackTimer: ReturnType<typeof setTimeout> | null = null;
@@ -76,11 +86,12 @@ export function openTeamRealtime(
     trackTimer = setTimeout(() => {
       trackTimer = null;
       if (!joined) return;
-      void channel.track({ user_id: userId });
-    }, 400);
+      void channel.track({ user_id: userId, status: currentStatus });
+    }, 300);
   };
 
   const untrack = () => {
+    handlers.onTouchLastSeen?.();
     if (!joined) return;
     void channel.untrack();
   };
@@ -120,6 +131,7 @@ export function openTeamRealtime(
       clearTimeout(hideTimer);
       hideTimer = null;
     }
+    handlers.onTouchLastSeen?.();
     track();
   };
 
@@ -134,6 +146,12 @@ export function openTeamRealtime(
 
   return {
     watchDirect,
+    setStatus(next) {
+      currentStatus = next;
+      if (joined && document.visibilityState !== "hidden") {
+        void channel.track({ user_id: userId, status: currentStatus });
+      }
+    },
     publish(message, scope) {
       if (scope === "direct") {
         watchDirect(message.channelId);

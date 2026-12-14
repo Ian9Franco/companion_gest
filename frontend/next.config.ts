@@ -1,7 +1,33 @@
 import type { NextConfig } from "next";
+import { execSync } from "node:child_process";
+import pkg from "./package.json";
+
+/**
+ * Calcula la versión visible en la sidebar automáticamente en cada build / push a main:
+ * - Usa `package.json` (`0.3.0`) + SHA corto de `VERCEL_GIT_COMMIT_SHA` (en Vercel)
+ *   o `git rev-parse --short HEAD` (en local), ej: `v0.3.0+935c41c`.
+ */
+function resolveAppVersion(): string {
+  const base = `v${pkg.version}`;
+  const vercelSha = process.env.VERCEL_GIT_COMMIT_SHA?.trim().slice(0, 7);
+  if (vercelSha) return `${base}+${vercelSha}`;
+  try {
+    const localSha = execSync("git rev-parse --short=7 HEAD", {
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .toString()
+      .trim();
+    if (localSha) return `${base}+${localSha}`;
+  } catch {
+    // Sin git disponible en el entorno de build
+  }
+  return base;
+}
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  env: {
+    NEXT_PUBLIC_APP_VERSION: resolveAppVersion(),
+  },
   async headers() {
     return [
       {
