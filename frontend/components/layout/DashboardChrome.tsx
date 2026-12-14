@@ -11,6 +11,7 @@ import { GlobalTopbar } from "./GlobalTopbar";
 import { NewItemModal } from "./NewItemModal";
 import { FloatingMediaPlayer } from "./FloatingMediaPlayer";
 import { RouteBody } from "./RouteBody";
+import { RouterLocationReconciler } from "./RouterLocationReconciler";
 
 /**
  * Chrome del dashboard (sidebar, topbar, modales). El contenido de ruta (`children`)
@@ -84,6 +85,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      <RouterLocationReconciler />
       <div
         className={`h-dvh overflow-hidden w-full max-w-[100vw] bg-[var(--bg-canvas)] text-[var(--text-primary)] px-2.5 md:px-3.5 py-2.5 md:py-3.5 pb-[calc(7.25rem+env(safe-area-inset-bottom))] lg:pb-3.5 flex gap-3.5 md:gap-4 ${
           mobileChromeHidden ? "mobile-chrome-hidden" : ""

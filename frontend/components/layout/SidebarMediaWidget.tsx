@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Disc3, LogOut, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -31,6 +32,8 @@ interface MediaState {
  * - Como respaldo local en Windows, consulta /api/media-control.
  */
 export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [customClientId, setCustomClientId] = useState<string>(() =>
     typeof window !== "undefined"
       ? localStorage.getItem("companion_spotify_client_id") ?? ""
@@ -93,7 +96,7 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
         const code = params.get("code");
         if (code) {
           await exchangeSpotifyCode(spotifyClientId, code);
-          window.history.replaceState({}, "", window.location.pathname);
+          router.replace(pathname);
         }
       }
       await syncMedia();
@@ -105,8 +108,7 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
       clearTimeout(t);
       clearInterval(interval);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spotifyClientId]);
+  }, [spotifyClientId, pathname, router]);
 
   const sendAction = async (action: "playpause" | "next" | "prev") => {
     if (spotifyClientId && getStoredSpotifyTokens()) {
