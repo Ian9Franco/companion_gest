@@ -187,6 +187,7 @@ export interface WebChangelogEntry {
   date: string;
   version: string;
   summary: string;
+  previousSummary?: string;
   author: string;
   updatedAt?: string;
   updatedBy?: string;

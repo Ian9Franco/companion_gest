@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { ClientDossierHistoryPanel } from "./ClientDossierHistoryPanel";
 import { ClientDigitalLinksPanel } from "./ClientDigitalLinksPanel";
-import { DossierTextEditor } from "./DossierTextEditor";
+import { computeLineDiff, DossierTextEditor } from "./DossierTextEditor";
 import { useAppStore } from "@/lib/store";
 import { patchLastView, usePersistView } from "@/lib/viewCache";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -361,7 +361,9 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
   };
 
   const handleSaveEditedChangelog = (logId: string) => {
-    if (!editLogSummary.trim()) return;
+    const cleaned = editLogSummary.replace(/\s+$/, "");
+    if (!cleaned.trim()) return;
+    const prevEntry = dossier.webChangelog.find((entry) => entry.id === logId);
     const modStamp = new Date().toLocaleString("es-AR", {
       day: "2-digit",
       month: "2-digit",
@@ -369,21 +371,31 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
       hour: "2-digit",
       minute: "2-digit",
     });
+    const nextVersion = editLogVersion.trim() || prevEntry?.version || "v1.x";
     updateClientDossier(client.id, {
       ...dossier,
       webChangelog: dossier.webChangelog.map((entry) =>
         entry.id === logId
           ? {
               ...entry,
-              // Preserva fecha y autor originales; agrega fecha/autor de modificación
-              version: editLogVersion.trim() || entry.version,
-              summary: editLogSummary.replace(/\s+$/, ""),
+              // Preserva fecha y autor originales; guarda diff y fecha/autor de modificación
+              version: nextVersion,
+              previousSummary: entry.summary,
+              summary: cleaned,
               updatedAt: modStamp,
               updatedBy: currentUser?.name ?? "Equipo",
             }
           : entry
       ),
     });
+    if (prevEntry && prevEntry.summary !== cleaned) {
+      recordDossierHistory(
+        client.id,
+        `Changelog Web (${nextVersion})`,
+        prevEntry.summary,
+        cleaned
+      );
+    }
     setEditingLogId(null);
   };
 
@@ -1407,6 +1419,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                       <DossierTextEditor
                         label={`Editar reporte ${entry.channel} (${entry.period})`}
                         value={editAdNotes}
+                        originalValue={entry.notes}
                         onChange={setEditAdNotes}
                         minRows={3}
                         authorName={currentUser?.name ?? "Equipo"}
@@ -1593,6 +1606,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                       <DossierTextEditor
                         label={`Editar ${log.version} (${log.date})`}
                         value={editLogSummary}
+                        originalValue={log.summary}
                         onChange={setEditLogSummary}
                         minRows={6}
                         defaultMonospace
@@ -1608,13 +1622,46 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleSaveEditedChangelog(log.id)}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleSaveEditedChangelog(log.id);
+                          }}
                           disabled={!editLogSummary.trim()}
                           className="rounded-full bg-[#141413] text-white px-4 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-40"
                         >
                           Guardar cambios
                         </button>
                       </div>
+                    </div>
+                  ) : log.previousSummary && log.previousSummary !== log.summary ? (
+                    <div
+                      style={{ tabSize: 2 }}
+                      className="font-mono text-[12.5px] leading-relaxed text-[var(--text-primary)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-xl p-3 overflow-x-auto space-y-0.5"
+                    >
+                      {computeLineDiff(log.previousSummary, log.summary).map((line, idx) => (
+                        <div
+                          key={`${log.id}-diff-${idx}`}
+                          className={`whitespace-pre-wrap break-words rounded px-2 py-0.5 ${
+                            line.kind === "added"
+                              ? "bg-[#22C55E]/12 border-l-2 border-[#22C55E]"
+                              : line.kind === "removed"
+                                ? "bg-[#EF4444]/12 border-l-2 border-[#EF4444] opacity-80"
+                                : ""
+                          }`}
+                        >
+                          {line.kind !== "same" && (
+                            <span
+                              className={`select-none font-extrabold mr-1.5 ${
+                                line.kind === "added" ? "text-[#16A34A]" : "text-[#EF4444]"
+                              }`}
+                            >
+                              {line.kind === "added" ? "+" : "−"}
+                            </span>
+                          )}
+                          {line.text || " "}
+                        </div>
+                      ))}
                     </div>
                   ) : (
                     <pre

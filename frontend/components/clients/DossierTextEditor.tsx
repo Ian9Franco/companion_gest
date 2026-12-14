@@ -17,6 +17,8 @@ interface DossierTextEditorProps {
   /** Título opcional de la sección (se muestra en el modo expandido) */
   label?: string;
   value: string;
+  /** Valor original antes de editar; si difiere de `value`, muestra diff en rojo/verde tenue */
+  originalValue?: string;
   onChange: (next: string) => void;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -36,9 +38,71 @@ interface DossierTextEditorProps {
  * - Soporta tecla Tab (2 espacios) y Shift+Tab (quitar sangría).
  * - Barra rápida para fecha, subtítulo, lista, checklist, modo monoespaciado, copiar y pantalla amplia.
  */
+export interface DiffLine {
+  kind: "same" | "added" | "removed";
+  text: string;
+}
+
+/** Calcula diff línea por línea (LCS simple) para resaltar agregados en verde y borrados en rojo. */
+export function computeLineDiff(beforeText: string, afterText: string): DiffLine[] {
+  const a = beforeText.split("\n");
+  const b = afterText.split("\n");
+  const m = a.length;
+  const n = b.length;
+
+  // Fallback rápido si el texto es muy grande (>400 líneas)
+  if (m * n > 160_000) {
+    const out: DiffLine[] = [];
+    const maxLen = Math.max(m, n);
+    for (let i = 0; i < maxLen; i += 1) {
+      if (i < m && i < n && a[i] === b[i]) {
+        out.push({ kind: "same", text: a[i] });
+      } else {
+        if (i < m) out.push({ kind: "removed", text: a[i] });
+        if (i < n) out.push({ kind: "added", text: b[i] });
+      }
+    }
+    return out;
+  }
+
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i -= 1) {
+    for (let j = n - 1; j >= 0; j -= 1) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+
+  const result: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      result.push({ kind: "same", text: a[i] });
+      i += 1;
+      j += 1;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      result.push({ kind: "removed", text: a[i] });
+      i += 1;
+    } else {
+      result.push({ kind: "added", text: b[j] });
+      j += 1;
+    }
+  }
+  while (i < m) {
+    result.push({ kind: "removed", text: a[i] });
+    i += 1;
+  }
+  while (j < n) {
+    result.push({ kind: "added", text: b[j] });
+    j += 1;
+  }
+  return result;
+}
+
 export function DossierTextEditor({
   label,
   value,
+  originalValue,
   onChange,
   onFocus,
   onBlur,
@@ -126,6 +190,13 @@ export function DossierTextEditor({
   };
 
   const lineCount = value ? value.split("\n").length : 0;
+  const hasDiff = originalValue !== undefined && value !== originalValue;
+  const diffLines = React.useMemo(
+    () => (hasDiff ? computeLineDiff(originalValue ?? "", value) : []),
+    [hasDiff, originalValue, value]
+  );
+  const addedCount = diffLines.filter((d) => d.kind === "added").length;
+  const removedCount = diffLines.filter((d) => d.kind === "removed").length;
 
   const isPastel = variant === "pastel";
   const shellClass = isPastel
@@ -256,10 +327,57 @@ export function DossierTextEditor({
         }`}
       >
         <span>Tab = sangría · Formato y saltos preservados</span>
-        <span className="font-mono tabular-nums">
-          {lineCount} {lineCount === 1 ? "línea" : "líneas"}
+        <span className="flex items-center gap-2 font-mono tabular-nums">
+          {hasDiff && (
+            <>
+              {addedCount > 0 && (
+                <span className="rounded bg-[#22C55E]/15 px-1.5 py-0.2 font-bold text-[#16A34A]">
+                  +{addedCount}
+                </span>
+              )}
+              {removedCount > 0 && (
+                <span className="rounded bg-[#EF4444]/15 px-1.5 py-0.2 font-bold text-[#EF4444]">
+                  -{removedCount}
+                </span>
+              )}
+            </>
+          )}
+          <span>
+            {lineCount} {lineCount === 1 ? "línea" : "líneas"}
+          </span>
         </span>
       </div>
+
+      {hasDiff && (
+        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 p-2.5 space-y-1 max-h-48 overflow-y-auto">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+            Cambios detectados (verde = agregado · rojo = borrado)
+          </p>
+          <div className="font-mono text-[11.5px] leading-relaxed space-y-0.5" style={{ tabSize: 2 }}>
+            {diffLines
+              .filter((d) => d.kind !== "same")
+              .map((line, idx) => (
+                <div
+                  key={`${line.kind}-${idx}`}
+                  className={`whitespace-pre-wrap break-words rounded px-2 py-0.5 border-l-2 ${
+                    line.kind === "added"
+                      ? "bg-[#22C55E]/12 border-[#22C55E] text-[var(--text-primary)]"
+                      : "bg-[#EF4444]/12 border-[#EF4444] text-[var(--text-primary)]"
+                  }`}
+                >
+                  <span
+                    className={`select-none font-extrabold mr-1.5 ${
+                      line.kind === "added" ? "text-[#16A34A]" : "text-[#EF4444]"
+                    }`}
+                  >
+                    {line.kind === "added" ? "+" : "−"}
+                  </span>
+                  {line.text || " "}
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 

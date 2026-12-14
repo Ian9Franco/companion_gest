@@ -18,6 +18,50 @@ function resolveSection(pathname: string): { id: AppSection; label: string } {
   return { id: "general", label: "Dashboard" };
 }
 
+function getActionTone(action: string): "deleted" | "added" | "updated" {
+  const normalized = action.toLowerCase();
+  if (
+    normalized.includes("elimin") ||
+    normalized.includes("borr") ||
+    normalized.includes("archiv") ||
+    normalized.includes("descart") ||
+    normalized.includes("quit")
+  ) {
+    return "deleted";
+  }
+  if (
+    normalized.includes("cre") ||
+    normalized.includes("agreg") ||
+    normalized.includes("duplic") ||
+    normalized.includes("subi") ||
+    normalized.includes("registr") ||
+    normalized.includes("uni") ||
+    normalized.includes("reactiv") ||
+    normalized.includes("complet")
+  ) {
+    return "added";
+  }
+  return "updated";
+}
+
+const TONE_STYLES = {
+  deleted: {
+    card: "bg-[#EF4444]/10 border-[#EF4444]/30 border-l-[#EF4444]",
+    dot: "bg-[#EF4444]",
+    badge: "bg-[#EF4444]/15 text-[#EF4444]",
+  },
+  added: {
+    card: "bg-[#22C55E]/10 border-[#22C55E]/30 border-l-[#22C55E]",
+    dot: "bg-[#22C55E]",
+    badge: "bg-[#22C55E]/15 text-[#16A34A]",
+  },
+  updated: {
+    card: "bg-[var(--bg-surface)] border-[var(--border-subtle)] border-l-[#3B82F6]",
+    dot: "bg-[#3B82F6]",
+    badge: "bg-[#3B82F6]/15 text-[#3B82F6]",
+  },
+} as const;
+
 /**
  * Panel lateral tipo historial Git filtrado POR SECCIÓN activa.
  */
@@ -88,31 +132,36 @@ export function ActivityHistoryDrawer() {
                     Sin cambios registrados aún en {section.label}.
                   </p>
                 ) : (
-                  sectionLogs.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="relative pl-5 border-l-2 border-[#E6E2D8] space-y-0.5"
-                    >
-                      <span className="absolute -left-[5px] top-1.5 w-2 h-2 rounded-full bg-[#141413]" />
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold">
-                          {entry.actorName}{" "}
-                          <span className="font-medium text-[#5C5A55]">
-                            {entry.action}
+                  sectionLogs.map((entry) => {
+                    const tone = TONE_STYLES[getActionTone(entry.action)];
+                    return (
+                      <div
+                        key={entry.id}
+                        className={`relative rounded-xl border border-l-[3px] px-3 py-2.5 space-y-1 transition-colors ${tone.card}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)] min-w-0">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${tone.dot}`} />
+                            <span className="truncate">{entry.actorName}</span>
+                            <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold shrink-0 ${tone.badge}`}>
+                              {entry.action}
+                            </span>
                           </span>
-                        </span>
-                        <span className="text-[10px] font-mono text-[#9A968E] tabular-nums">
-                          {entry.timestamp}
-                        </span>
+                          <span className="text-[10px] font-mono text-[var(--text-muted)] tabular-nums shrink-0">
+                            {entry.timestamp}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold text-[var(--text-primary)] break-words">
+                          {entry.target}
+                        </p>
+                        {entry.detail && (
+                          <p className="text-[11px] text-[var(--text-secondary)] break-words">
+                            {entry.detail}
+                          </p>
+                        )}
                       </div>
-                      <p className="text-xs font-bold text-[#141413]">
-                        {entry.target}
-                      </p>
-                      <p className="text-[11px] text-[#5C5A55]">
-                        {entry.detail}
-                      </p>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </motion.aside>
