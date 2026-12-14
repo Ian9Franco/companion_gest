@@ -82,7 +82,7 @@ export function TeamMembersPanel({
   }, []);
 
   return (
-    <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3 shadow-[var(--shadow-card)]">
+    <div className="rounded-2xl ui-panel p-4 space-y-3">
       <div className="flex items-center justify-between">
         <p className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E]">
           Equipo {agencyName} · Meet, Mail & AnyDesk

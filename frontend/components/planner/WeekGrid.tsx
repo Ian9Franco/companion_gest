@@ -224,7 +224,7 @@ export function WeekGrid({
               transition={{ duration: 0.16, delay: idx * 0.018, ease: [0.22, 1, 0.36, 1] }}
               className={`rounded-xl py-2 px-2 flex items-center justify-between transition-colors ${
                 col.isToday
-                  ? "bg-[#EC4899] text-white shadow-xs"
+                  ? "ui-action shadow-xs"
                   : "bg-[#FAF8F3] text-[#5C5A55]"
               }`}
             >
@@ -251,7 +251,7 @@ export function WeekGrid({
                 title={`Agregar el ${col.label} ${col.dateStr}`}
                 className={`w-6 h-6 rounded-md flex items-center justify-center cursor-pointer ${
                   col.isToday
-                    ? "bg-white/20 hover:bg-white/35 text-white"
+                    ? "bg-current/10 hover:bg-current/20"
                     : "bg-white border border-[#E6E2D8] hover:border-[#141413] text-[#141413]"
                 }`}
               >

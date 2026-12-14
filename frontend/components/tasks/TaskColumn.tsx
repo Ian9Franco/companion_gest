@@ -172,6 +172,7 @@ function useColumnWindow(itemCount: number, idKey: string, scrollToId: string) {
   const sectionRef = useRef<HTMLElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const heightsRef = useRef<number[]>([]);
+  const frame = useRef<number | null>(null);
   const [windowed, setWindowed] = useState({
     start: 0,
     end: Math.min(itemCount, INITIAL_WINDOW),
@@ -213,27 +214,41 @@ function useColumnWindow(itemCount: number, idKey: string, scrollToId: string) {
     });
   }, [itemCount]);
 
-  const scrolledToRef = useRef("");
+  const schedule = useCallback(() => {
+    if (frame.current !== null) return;
+    frame.current = window.requestAnimationFrame(() => {
+      frame.current = null;
+      recompute();
+    });
+  }, [recompute]);
 
   useLayoutEffect(() => {
     heightsRef.current = [];
-    const el = scrollerRef.current;
-    if (el && scrollToId && scrolledToRef.current !== scrollToId) {
-      const index = idKey.split("\0").indexOf(scrollToId);
-      if (index >= 0) {
-        el.scrollTop = index * ESTIMATE_PX;
-        scrolledToRef.current = scrollToId;
-      }
-    }
     recompute();
-  }, [idKey, itemCount, recompute, scrollToId]);
+  }, [idKey, recompute]);
+
+  const scrolledToRef = useRef("");
+  useLayoutEffect(() => {
+    const list = scrollerRef.current;
+    if (!scrollToId) scrolledToRef.current = "";
+    if (!list || !scrollToId || scrolledToRef.current === scrollToId || windowed.total === 0) return;
+    const index = idKey.split("\0").indexOf(scrollToId);
+    if (index < 0) return;
+    const frameId = window.requestAnimationFrame(() => {
+      if (list.scrollHeight < windowed.total) return;
+      list.scrollTop = index * ESTIMATE_PX;
+      scrolledToRef.current = scrollToId;
+      recompute();
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [idKey, recompute, scrollToId, windowed.total]);
 
   useEffect(() => {
     const section = sectionRef.current;
     const list = scrollerRef.current;
     if (!section || !list) return;
 
-    const onScroll = () => recompute();
+    const onScroll = schedule;
     const onWheel = (event: WheelEvent) => {
       if (event.deltaY === 0) return;
       const max = list.scrollHeight - list.clientHeight;
@@ -249,14 +264,16 @@ function useColumnWindow(itemCount: number, idKey: string, scrollToId: string) {
 
     list.addEventListener("scroll", onScroll, { passive: true });
     section.addEventListener("wheel", onWheel, { passive: false });
-    const observer = new ResizeObserver(() => recompute());
+    const observer = new ResizeObserver(schedule);
     observer.observe(list);
     return () => {
       list.removeEventListener("scroll", onScroll);
       section.removeEventListener("wheel", onWheel);
       observer.disconnect();
+      if (frame.current !== null) window.cancelAnimationFrame(frame.current);
+      frame.current = null;
     };
-  }, [recompute]);
+  }, [schedule]);
 
   const onHeight = useCallback(
     (index: number, height: number) => {
@@ -264,9 +281,9 @@ function useColumnWindow(itemCount: number, idKey: string, scrollToId: string) {
       const prev = heightsRef.current[index];
       if (prev != null && Math.abs(prev - height) <= 1) return;
       heightsRef.current[index] = height;
-      recompute();
+      schedule();
     },
-    [recompute]
+    [schedule]
   );
 
   return { sectionRef, scrollerRef, windowed, onHeight };
@@ -300,7 +317,7 @@ function MeasuredRow({
   );
 }
 
-const TaskCard = React.memo(function TaskCard({
+export const TaskCard = React.memo(function TaskCard({
   task,
   client,
   taskMembers,
@@ -309,6 +326,7 @@ const TaskCard = React.memo(function TaskCard({
   open,
   highlightComment,
   enterIndex,
+  compact = false,
   onToggleOpen,
   onStatus,
   onToggleSubtask,
@@ -321,6 +339,7 @@ const TaskCard = React.memo(function TaskCard({
   open: boolean;
   highlightComment: string;
   enterIndex: number | null;
+  compact?: boolean;
   onToggleOpen: (taskId: string) => void;
   onStatus: (taskId: string, status: TaskStatus) => void;
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
@@ -338,14 +357,14 @@ const TaskCard = React.memo(function TaskCard({
   return (
     <motion.div
       id={`task-${task.id}`}
-      initial={enterIndex != null ? { opacity: 0, y: 22 } : false}
+      initial={enterIndex != null ? { opacity: 0.65, y: 2 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={
         enterIndex != null
-          ? { duration: 0.45, delay: enterIndex * 0.07, ease: MOTION_EASING.editorial }
+          ? { duration: 0.2, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
           : { duration: 0 }
       }
-      className="rounded-[18px] bg-white border border-[#E6E2D8] p-3.5 shadow-xs space-y-2.5 transition-shadow hover:shadow-md"
+      className={`ui-panel ui-card-interaction min-w-0 rounded-[18px] ${compact ? "p-3 space-y-1.5" : "p-3.5 space-y-2.5"}`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -370,7 +389,7 @@ const TaskCard = React.memo(function TaskCard({
 
       <div>
         <span className="text-[10px] font-bold text-[#9A968E] uppercase">{task.category}</span>
-        <h3 className="text-sm font-bold text-[#141413] leading-snug">{task.title}</h3>
+        <h3 className="text-sm font-bold text-[#141413] leading-snug break-words">{task.title}</h3>
       </div>
 
       {task.subtasks.length > 0 && (
@@ -401,8 +420,9 @@ const TaskCard = React.memo(function TaskCard({
         <AvatarStack members={taskMembers} max={3} size="xs" />
         <select
           value={task.status}
+          aria-label={`Estado de ${task.title}`}
           onChange={(event) => onStatus(task.id, event.target.value as TaskStatus)}
-          className="rounded-full bg-[#FAF8F3] border border-[#E6E2D8] px-2 py-1 text-[10px] font-bold text-[#141413] focus:outline-none cursor-pointer"
+          className="ui-field rounded-full px-2 py-1 text-[10px] font-bold text-[#141413] focus:outline-none cursor-pointer max-w-[60%]"
         >
           {[...STATUS_COLUMNS, "finalizada" as TaskStatus].map((status) => (
             <option key={status} value={status}>
@@ -496,15 +516,14 @@ export function TaskColumn({
     <motion.section
       ref={sectionRef}
       variants={{
-        hidden: { opacity: 0, y: 36, scale: 0.94 },
+        hidden: { opacity: 0.62, y: 4 },
         visible: {
           opacity: 1,
           y: 0,
-          scale: 1,
-          transition: { duration: 0.55, ease: MOTION_EASING.editorial },
+          transition: { duration: 0.22, ease: MOTION_EASING.editorial },
         },
       }}
-      className="flex h-full min-h-0 w-[min(86vw,300px)] shrink-0 snap-start flex-col overflow-hidden rounded-[22px] border border-[#E6E2D8] bg-[#F2EFE9]/75 sm:w-[min(70vw,280px)] md:w-[300px] lg:w-[250px] 2xl:w-auto 2xl:min-w-[210px] 2xl:flex-1"
+      className="flex h-full min-h-0 w-full shrink-0 snap-start lg:w-[250px] flex-col overflow-hidden rounded-[22px] border border-[#E6E2D8] bg-[#F2EFE9]/75 2xl:w-auto 2xl:min-w-[210px] 2xl:flex-1"
     >
       <header className="shrink-0 flex items-center justify-between gap-2 px-3 pt-3 pb-2.5">
         <div className="flex items-center gap-2 min-w-0">

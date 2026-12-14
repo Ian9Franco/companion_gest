@@ -26,6 +26,7 @@ interface MentionComposerProps {
   onSubmit: (e: React.FormEvent) => void;
   disabled: boolean;
   flavorId: string;
+  channelId: string;
   placeholder: string;
   members: TeamMember[];
   replyTo: TeamMessage | null;
@@ -49,6 +50,7 @@ export function MentionComposer({
   onSubmit,
   disabled,
   flavorId,
+  channelId,
   placeholder,
   members,
   replyTo,
@@ -129,13 +131,9 @@ export function MentionComposer({
     try {
       const added: ChatMediaAttachment[] = [];
       for (const file of list.slice(0, remainingSlots)) {
-        const url = await uploadChatImage(file, flavorId);
-        added.push({
-          kind: file.type === "image/gif" ? "gif" : "image",
-          url,
-        });
+        added.push(await uploadChatImage(file, flavorId, channelId));
       }
-      if (added.length > 0) {
+      if (added.length > 0 && composerRef.current) {
         onAttachmentsChange((prev) => [...prev, ...added]);
       }
     } catch (error) {
@@ -187,7 +185,7 @@ export function MentionComposer({
   return (
     <div
       ref={composerRef}
-      className="chat-composer sticky z-20 bottom-[calc(5.5rem+env(safe-area-inset-bottom)+var(--keyboard-overlap,0px))] lg:bottom-0 bg-white pt-3 mt-3 border-t border-[#E6E2D8] space-y-2 relative"
+      className="relative z-20 bg-white pt-2 mt-2 border-t border-[#E6E2D8] space-y-2 lg:pt-3 lg:mt-3"
     >
       {/* Menú de @menciones */}
       <AnimatePresence>
@@ -327,7 +325,7 @@ export function MentionComposer({
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={att.url}
+                  src={att.previewUrl ?? att.url}
                   alt="Adjunto listo para enviar"
                   className="w-full h-full object-cover"
                 />

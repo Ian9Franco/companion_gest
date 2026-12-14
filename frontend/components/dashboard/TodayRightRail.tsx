@@ -304,7 +304,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
     : `${selectedDate.day} de ${MONTH_NAMES[selectedDate.month]} ${selectedDate.year}`;
 
   return (
-    <aside className="rounded-[24px] bg-white border border-[#E6E2D8] p-4 space-y-5 shadow-[var(--shadow-card)]">
+    <aside className="rounded-[24px] ui-panel min-w-0 w-full p-3 sm:p-4 space-y-5">
       {/* Mini-Calendario real */}
       <div>
         <div className="flex items-center justify-between gap-1 mb-3">
@@ -433,7 +433,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           </div>
           <Link
             href="/planner"
-            className="rounded-full bg-[#141413] text-white px-3 py-1 text-[11px] font-semibold shrink-0 hover:opacity-90 transition-opacity"
+            className="ui-action rounded-full px-3 py-1.5 text-[11px] font-semibold shrink-0"
           >
             Planificador
           </Link>
@@ -486,7 +486,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           </button>
         </form>
 
-        <div className="relative space-y-2.5 max-h-[360px] overflow-y-auto pr-0.5">
+        <div className="relative min-w-0 space-y-2.5 max-h-[420px] overflow-y-auto overflow-x-hidden p-1">
           {isSelectedToday && clockLabel && (
             <div className="flex items-center gap-2 my-1">
               <span className="keep-light inline-flex items-center gap-1.5 rounded-full bg-[#F6C8E4] px-2.5 py-0.5 text-[10px] font-bold text-[#141413] tabular-nums">
@@ -523,42 +523,32 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                 return (
                   <motion.div
                     key={task.id}
-                    layout
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.96 }}
-                    transition={MOTION_SPRINGS.snappy}
-                    className="flex items-start gap-2"
+                    initial={{ opacity: 0.75 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.16 }}
+                    className="min-w-0"
                   >
-                    <span className="w-9 text-[10px] font-semibold text-[#9A968E] tabular-nums pt-2.5 shrink-0">
-                      {task.startTime || "--:--"}
-                    </span>
                     <div
-                      onClick={() => onSelectTask?.(task.id)}
-                      className={`pastel-surface flex-1 rounded-2xl p-2.5 border border-black/5 hover:brightness-[0.98] transition cursor-pointer ${
-                        isDone ? "opacity-65" : ""
-                      }`}
+                      className="pastel-surface relative min-w-0 rounded-2xl p-3 border border-black/10"
                       style={{ backgroundColor: palette.bg }}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <p
-                          className={`text-xs font-bold text-[#141413] leading-snug ${
-                            isDone ? "line-through" : ""
-                          }`}
-                        >
+                      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                        <button type="button" onClick={() => onSelectTask?.(task.id)}
+                          className={`min-w-0 rounded text-left text-sm font-bold leading-snug [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-2xl ${isDone ? "line-through" : ""}`}>
                           {task.title}
-                        </p>
+                        </button>
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
+                          onClick={() => {
                             updateTaskStatus(
                               task.id,
                               isDone ? "en_progreso" : "completada"
                             );
                           }}
+                          aria-label={isDone ? `Reabrir ${task.title}` : `Completar ${task.title}`}
                           title={isDone ? "Reabrir tarea" : "Marcar completada"}
-                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                          className={`relative z-10 size-7 rounded-full border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                             isDone
                               ? "bg-[#141413] border-[#141413] text-white"
                               : "bg-white/80 border-[#141413]/30 text-transparent hover:border-[#141413]"
@@ -567,12 +557,12 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                           <Check className="w-3 h-3 stroke-[3]" />
                         </button>
                       </div>
-                      <p className="text-[10.5px] text-[#4A4742] mt-0.5 truncate">
-                        {client?.name ?? "Interna"} · {statusMeta.label}
+                      <p className="text-[11px] text-[#3C3731] mt-1 [overflow-wrap:anywhere]">
+                        {task.startTime ? `${task.startTime} · ` : ""}{client?.name ?? "Interna"} · {statusMeta.label}
                       </p>
-                      <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
                         <AvatarStack members={taskMembers} max={3} size="sm" />
-                        <span className="text-[10px] font-bold text-[#141413]/70 truncate">
+                        <span className="min-w-0 text-[10px] font-bold text-[#3C3731] [overflow-wrap:anywhere]">
                           {task.category}
                         </span>
                       </div>

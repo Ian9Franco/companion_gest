@@ -24,7 +24,7 @@ export function NotificationCenter() {
   const [open, setOpen] = useState(false);
   const [notifTab, setNotifTab] = useState<"all" | "mentions">("all");
   const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
-  const [mounted, setMounted] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
 
   // Las notificaciones leídas se ocultan automáticamente para mantener el centro limpio
   const myNotifs = notifications.filter(
@@ -45,10 +45,6 @@ export function NotificationCenter() {
   const [pushError, setPushError] = useState("");
   const bellRef = React.useRef<HTMLButtonElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const syncPanelPosition = () => {
     const rect = bellRef.current?.getBoundingClientRect();
@@ -147,7 +143,7 @@ export function NotificationCenter() {
           exit={{ opacity: 0, y: 6, scale: 0.97 }}
           transition={MOTION_SPRINGS.snappy}
           style={panelStyle}
-          className="overflow-y-auto rounded-[22px] bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-float)] space-y-3"
+          className="notification-surface overflow-y-auto rounded-[22px] bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-float)] space-y-3"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-[#141413]">
@@ -289,20 +285,23 @@ export function NotificationCenter() {
         type="button"
         onClick={() => {
           syncPanelPosition();
+          setHasOpened(true);
           setOpen((o) => !o);
         }}
         title="Centro de notificaciones"
+        aria-label={unread ? `Notificaciones sin leer: ${unread}` : "Centro de notificaciones"}
+        aria-expanded={open}
         className="relative min-w-11 min-h-11 w-11 h-11 max-lg:touch-manipulation rounded-full bg-white border border-[#E6E2D8] flex items-center justify-center text-[#141413] hover:border-[#141413] transition-colors cursor-pointer"
       >
         <Bell className="w-4 h-4" />
         {unread > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#EC4899] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
-            {unread}
+          <span aria-hidden="true" className="absolute top-0 right-0 min-w-4 h-4 rounded-full bg-[#BE185D] px-0.5 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+            {unread > 99 ? "99+" : unread}
           </span>
         )}
       </button>
 
-      {mounted && typeof document !== "undefined" ? createPortal(panel, document.body) : null}
+      {hasOpened ? createPortal(panel, document.body) : null}
     </div>
   );
 }

@@ -10,7 +10,6 @@ import {
   BENTO_CONTAINER_VARIANTS,
   BENTO_ITEM_VARIANTS,
   MOTION_EASING,
-  MOTION_SPRINGS,
 } from "@/lib/motion/presets";
 import { BentoCard } from "@/components/ui/BentoCard";
 import { PillFilter } from "@/components/ui/PillFilter";
@@ -266,14 +265,14 @@ export function DashboardView() {
         hidden: {},
         visible: { transition: { staggerChildren: 0.08 } },
       }}
-      className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
+      className="grid min-w-0 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,27rem)] gap-5 items-start"
     >
       <motion.div
         variants={{
           hidden: {},
           visible: { transition: { staggerChildren: 0.07 } },
         }}
-        className="lg:col-span-8 xl:col-span-9 space-y-5"
+        className="min-w-0 space-y-5"
       >
         {/* Saludo Editorial Dinámico + Prompt Asistente */}
         <motion.div
@@ -306,37 +305,17 @@ export function DashboardView() {
             <button
               type="button"
               onClick={() => setOnlyMyTasks(false)}
-              className={`relative rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
-                !onlyMyTasks
-                  ? "text-white"
-                  : "text-[#5C5A55] hover:text-[#141413]"
-              }`}
+              aria-pressed={!onlyMyTasks}
+              className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer"
             >
-              {!onlyMyTasks && (
-                <motion.span
-                  layoutId="dashboard-scope-pill"
-                  transition={MOTION_SPRINGS.snappy}
-                  className="absolute inset-0 rounded-lg bg-[#141413]"
-                />
-              )}
               <span className="relative z-10">Todo el equipo ({activeTasks.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setOnlyMyTasks(true)}
-              className={`relative inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
-                onlyMyTasks
-                  ? "text-white"
-                  : "text-[#5C5A55] hover:text-[#141413]"
-              }`}
+              aria-pressed={onlyMyTasks}
+              className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer"
             >
-              {onlyMyTasks && (
-                <motion.span
-                  layoutId="dashboard-scope-pill"
-                  transition={MOTION_SPRINGS.snappy}
-                  className="absolute inset-0 rounded-lg bg-[#141413]"
-                />
-              )}
               <UserCheck className="w-3 h-3 relative z-10" />
               <span className="relative z-10">
                 Mis tareas (
@@ -418,21 +397,17 @@ export function DashboardView() {
                 key={m.id}
                 type="button"
                 variants={BENTO_ITEM_VARIANTS}
-                whileTap={{ scale: 0.97 }}
                 onClick={() =>
                   setMemberFilter((prev) => (prev === m.id ? "all" : m.id))
                 }
-                className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-semibold border transition-colors cursor-pointer ${
-                  active
-                    ? "bg-[#141413] text-white border-[#141413]"
-                    : "bg-white border-[#E6E2D8] text-[#141413] hover:border-[#141413]"
-                }`}
+                aria-pressed={active}
+                className="ui-option inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-semibold border border-[var(--border-subtle)] cursor-pointer"
               >
                 <ProfileAvatar icon={m.icon} color={m.color} avatarUrl={m.avatarUrl} size="xs" />
                 <span>{m.name}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
-                    active ? "bg-white/20 text-white" : "bg-[#F2EFE9] text-[#5C5A55]"
+                    active ? "bg-current/10" : "bg-[var(--bg-canvas-alt)]"
                   }`}
                 >
                   {count}
@@ -445,7 +420,7 @@ export function DashboardView() {
         {/* Bento Grid KPIs */}
         <motion.section
           variants={BENTO_CONTAINER_VARIANTS}
-          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5"
+          className="grid grid-cols-1 sm:grid-cols-2 min-[1650px]:grid-cols-4 gap-3.5"
         >
           <BentoCard
             palette="amber"
@@ -600,7 +575,7 @@ export function DashboardView() {
       </motion.div>
 
       {/* Right Rail */}
-      <motion.div variants={BENTO_ITEM_VARIANTS} className="lg:col-span-4 xl:col-span-3">
+      <motion.div variants={BENTO_ITEM_VARIANTS} className="min-w-0">
         <TodayRightRail tasks={filteredTasks} onSelectTask={setSelectedTaskId} />
       </motion.div>
     </motion.div>

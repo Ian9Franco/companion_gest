@@ -1,25 +1,50 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { Eye, UserCheck } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { usePersistView } from "@/lib/viewCache";
-import { TaskItem, TaskStatus } from "@/lib/types";
+import { type TasksMode, usePersistView } from "@/lib/viewCache";
+import { TASK_STATUS_META, TaskItem, TaskStatus } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { STATUS_COLUMNS, TaskColumn } from "@/components/tasks/TaskColumn";
+import { TaskList } from "./TaskList";
+
+const FINALIZED_BATCH = 20;
+const TASK_MODES = [
+  { id: "board", label: "Tablero" },
+  { id: "list", label: "Lista" },
+  { id: "client", label: "Por cliente" },
+] as const;
+const MOBILE_QUERY = "(max-width: 1023px)";
+
+function subscribeToViewport(change: () => void) {
+  const media = window.matchMedia(MOBILE_QUERY);
+  media.addEventListener("change", change);
+  return () => media.removeEventListener("change", change);
+}
+
+const readMobile = () => window.matchMedia(MOBILE_QUERY).matches;
+const readServerMobile = () => false;
+
+function isTaskForDate(task: TaskItem, date: Date, dateKey: string) {
+  if (task.dueDate?.slice(0, 10) === dateKey) return true;
+  const daysFromStart = Math.round(
+    (Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) -
+      Date.UTC(task.planYear, task.planMonth, task.planDay)) / 86_400_000
+  );
+  return task.planDay > 0 && daysFromStart >= 0 && daysFromStart < Math.max(1, task.durationDays || 1);
+}
 
 export function TasksView() {
   const {
     tasks,
     clients,
     members,
-    currentUser,
+    currentUserId,
     activeClientFilter,
-    onlyMyTasks,
-    setOnlyMyTasks,
     searchQuery,
     updateTaskStatus,
     toggleSubtask,
@@ -29,20 +54,29 @@ export function TasksView() {
     selectedFlavorId,
   } = useAppStore();
   const [unreadFirst, setUnreadFirst] = useState(false);
-  const unreadSnapshot = useMemo(() => ({ unreadFirst }), [unreadFirst]);
-  usePersistView(selectedFlavorId, "tasks", unreadSnapshot, (saved) => {
+  const [preferredMode, setPreferredMode] = useState<TasksMode>();
+  const mobile = useSyncExternalStore(subscribeToViewport, readMobile, readServerMobile);
+  const mode = preferredMode ?? (mobile ? "list" : "board");
+  const viewSnapshot = useMemo(() => ({ unreadFirst, mode: preferredMode }), [unreadFirst, preferredMode]);
+  usePersistView(selectedFlavorId, "tasks", viewSnapshot, (saved) => {
     if (typeof saved.tasks?.unreadFirst === "boolean") setUnreadFirst(saved.tasks.unreadFirst);
+    setPreferredMode(TASK_MODES.find(({ id }) => id === saved.tasks?.mode)?.id);
   });
   const searchParams = useSearchParams();
   const requestedTask = searchParams.get("task") || "";
   const requestedComment = searchParams.get("comment") || "";
-  const [openTaskId, setOpenTaskId] = useState(requestedTask);
-  const [typeFilter, setTypeFilter] = useState<"all" | "task" | "publication">("all");
-  useEffect(() => {
-    if (!requestedTask) return;
-    setOpenTaskId(requestedTask);
+  const [selection, setSelection] = useState({ request: requestedTask, id: requestedTask });
+  const openTaskId = selection.request === requestedTask ? selection.id : requestedTask;
+  const setOpenTaskId = useCallback((id: string) => {
+    setSelection({ request: requestedTask, id });
   }, [requestedTask]);
-
+  const [boardSelection, setBoardSelection] = useState<{ request: string; status: TaskStatus }>();
+  const [onlyMyTasks, setOnlyMyTasks] = useState(true);
+  const [onlyToday, setOnlyToday] = useState(true);
+  const [finalizedLimit, setFinalizedLimit] = useState(FINALIZED_BATCH);
+  const finalizedList = useRef<HTMLDivElement>(null);
+  const finalizedEnd = useRef<HTMLButtonElement>(null);
+  const [typeFilter, setTypeFilter] = useState<"all" | "task" | "publication">("all");
   useEffect(() => {
     if (!openTaskId) return;
     const onPointerDown = (e: MouseEvent) => {
@@ -60,7 +94,7 @@ export function TasksView() {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [openTaskId]);
+  }, [openTaskId, setOpenTaskId]);
 
   useEffect(() => {
     if (!requestedTask) return;
@@ -80,28 +114,27 @@ export function TasksView() {
     [clients]
   );
 
+  const today = new Date();
+  const localDateKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   const filtered = useMemo(() => {
-    const base = tasks.filter((t) => {
-      if (t.clientId && archivedClientIds.has(t.clientId)) return false;
-      const itemKind = t.itemType === "task" ? "task" : "publication";
-      if (typeFilter !== "all" && itemKind !== typeFilter) return false;
-      const matchClient =
-        activeClientFilter === "all" || t.clientId === activeClientFilter;
-      const matchUser =
-        !onlyMyTasks ||
-        !currentUser ||
-        t.assigneeIds.includes(currentUser.id);
-      const q = searchQuery.trim().toLowerCase();
-      const matchQ = !q || t.title.toLowerCase().includes(q);
-      return matchClient && matchUser && matchQ;
+    const [year, month, day] = localDateKey.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
+    const q = searchQuery.trim().toLowerCase();
+    const base = tasks.filter((task) => {
+      if (task.clientId && archivedClientIds.has(task.clientId)) return false;
+      if (task.id === requestedTask) return true;
+      const itemKind = task.itemType === "task" ? "task" : "publication";
+      return (typeFilter === "all" || itemKind === typeFilter)
+        && (activeClientFilter === "all" || task.clientId === activeClientFilter)
+        && (!onlyMyTasks || Boolean(currentUserId && task.assigneeIds.includes(currentUserId)))
+        && (!onlyToday || isTaskForDate(task, date, localDateKey))
+        && (!q || task.title.toLowerCase().includes(q));
     });
-    if (!unreadFirst || !currentUser) return base;
-    return [...base].sort((a, b) => {
-      const aUnread = !(taskReads[a.id] ?? []).includes(currentUser.id) ? 1 : 0;
-      const bUnread = !(taskReads[b.id] ?? []).includes(currentUser.id) ? 1 : 0;
-      return bUnread - aUnread;
-    });
-  }, [tasks, activeClientFilter, onlyMyTasks, currentUser, searchQuery, archivedClientIds, unreadFirst, taskReads, typeFilter]);
+    if (!unreadFirst || !currentUserId) return base;
+    const unread = (task: TaskItem) => Number(!(taskReads[task.id] ?? []).includes(currentUserId));
+    return base.sort((a, b) => unread(b) - unread(a));
+  }, [tasks, activeClientFilter, onlyMyTasks, onlyToday, currentUserId, searchQuery,
+    archivedClientIds, unreadFirst, taskReads, typeFilter, localDateKey, requestedTask]);
 
   const { columns, finalized } = useMemo(() => {
     const grouped = Object.fromEntries(
@@ -109,24 +142,56 @@ export function TasksView() {
     ) as Record<TaskStatus, TaskItem[]>;
     const done: TaskItem[] = [];
     for (const task of filtered) {
-      if (task.status === "finalizada") done.push(task);
+      if (task.status === "finalizada") {
+        if (task.id === requestedTask) done.unshift(task);
+        else done.push(task);
+      }
       else if (grouped[task.status]) grouped[task.status].push(task);
     }
     return { columns: grouped, finalized: done };
-  }, [filtered]);
+  }, [filtered, requestedTask]);
+
+  const occupiedStatuses = STATUS_COLUMNS.filter((status) => columns[status].length > 0);
+  const boardStatuses = finalized.length ? [...occupiedStatuses, "finalizada" as const] : occupiedStatuses;
+  const requestedStatus = filtered.find((task) => task.id === requestedTask)?.status;
+  const selectedStatus = boardSelection?.request === requestedTask ? boardSelection.status : requestedStatus;
+  const mobileStatus = selectedStatus && boardStatuses.includes(selectedStatus) ? selectedStatus : boardStatuses[0];
+  const liveTasks = useMemo(() => filtered.filter((task) => task.status !== "finalizada"), [filtered]);
+  const showFinalized = finalized.length > 0 &&
+    (mode !== "board" || !mobile || mobileStatus === "finalizada");
+  const hasMoreFinalized = showFinalized && finalized.length > finalizedLimit;
+  useEffect(() => {
+    const button = finalizedEnd.current;
+    if (!hasMoreFinalized || !button || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      startTransition(() => setFinalizedLimit((limit) => limit + FINALIZED_BATCH));
+    }, { root: finalizedList.current, rootMargin: "80px" });
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [hasMoreFinalized, finalizedLimit, mode, mobile]);
+
+  function changeFilter(change: () => void) {
+    startTransition(() => {
+      change();
+      setFinalizedLimit(FINALIZED_BATCH);
+    });
+  }
 
   const clientById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients]);
   const memberById = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
 
   const onToggleOpen = useCallback(
     (taskId: string) => {
-      setOpenTaskId((current) => {
-        const opening = current !== taskId;
-        if (opening) markTaskRead(taskId);
-        return opening ? taskId : "";
-      });
+      if (openTaskId === taskId) {
+        setOpenTaskId("");
+      } else {
+        setOpenTaskId(taskId);
+        markTaskRead(taskId);
+      }
     },
-    [markTaskRead]
+    [openTaskId, markTaskRead, setOpenTaskId]
   );
   const onStatus = useCallback(
     (taskId: string, status: TaskStatus) => updateTaskStatus(taskId, status),
@@ -139,18 +204,41 @@ export function TasksView() {
 
   return (
     <RevealStack
-      className="flex h-full min-h-0 w-full min-w-0 flex-col gap-3 sm:gap-4"
+      className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 lg:gap-4"
       itemClassName={(index) =>
         index === 1 ? "flex min-h-0 min-w-0 flex-1 flex-col" : "shrink-0"
       }
     >
-      <div className="flex flex-col gap-3 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:items-center min-[900px]:justify-between">
-        <h1 className="font-editorial text-xl sm:text-2xl md:text-3xl font-bold text-[#141413]">
-          Tareas & Publicaciones
-        </h1>
-
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 min-[900px]:w-auto">
-          {/* Filtro Todas / Tareas operativas / Publicaciones */}
+      <div className="space-y-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <h1 className="font-editorial text-xl md:text-3xl font-bold text-[#141413]">
+            Tareas & Publicaciones
+          </h1>
+          <div role="group" aria-label="Vista de tareas"
+            className="grid w-full grid-cols-3 rounded-xl border border-[#E6E2D8] bg-white p-1 sm:inline-grid sm:w-auto">
+            {TASK_MODES.map((option) => (
+              <button key={option.id} type="button" aria-pressed={mode === option.id}
+                onClick={() => changeFilter(() => setPreferredMode(option.id))}
+                className="ui-option min-h-8 rounded-lg px-2.5 text-xs font-bold cursor-pointer">
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5 lg:gap-2">
+          <div className="inline-flex min-h-10 items-center rounded-xl border border-[#E6E2D8] bg-white p-1" aria-label="Fecha">
+            {[true, false].map((todayOnly) => (
+              <button
+                key={String(todayOnly)}
+                type="button"
+                aria-pressed={onlyToday === todayOnly}
+                onClick={() => changeFilter(() => setOnlyToday(todayOnly))}
+                className="ui-option rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer"
+              >
+                {todayOnly ? "Hoy" : "Todas las fechas"}
+              </button>
+            ))}
+          </div>
           <div className="inline-flex min-h-10 items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
             {(
               [
@@ -162,20 +250,10 @@ export function TasksView() {
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setTypeFilter(opt.id)}
-                className={`relative rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer ${
-                  typeFilter === opt.id
-                    ? "text-white"
-                    : "text-[#5C5A55] hover:text-[#141413]"
-                }`}
+                onClick={() => changeFilter(() => setTypeFilter(opt.id))}
+                aria-pressed={typeFilter === opt.id}
+                className="ui-option rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer"
               >
-                {typeFilter === opt.id && (
-                  <motion.span
-                    layoutId="tasks-type-pill"
-                    transition={MOTION_SPRINGS.snappy}
-                    className="absolute inset-0 rounded-lg bg-[#141413]"
-                  />
-                )}
                 <span className="relative z-10">{opt.label}</span>
               </button>
             ))}
@@ -183,24 +261,10 @@ export function TasksView() {
 
           <motion.button
             type="button"
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.96 }}
-            transition={MOTION_SPRINGS.snappy}
-            onClick={() => setUnreadFirst((value) => !value)}
-            className={`relative inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold cursor-pointer ${
-              unreadFirst ? "text-white" : "text-[#141413]"
-            }`}
+            aria-pressed={unreadFirst}
+            onClick={() => changeFilter(() => setUnreadFirst((value) => !value))}
+            className="ui-option inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs font-bold cursor-pointer"
           >
-            {unreadFirst && (
-              <motion.span
-                layoutId="tasks-unread-pill"
-                transition={MOTION_SPRINGS.snappy}
-                className="absolute inset-0 rounded-lg bg-[#EC4899]"
-              />
-            )}
-            {!unreadFirst && (
-              <span className="absolute inset-0 rounded-lg border border-[#E6E2D8] bg-white" />
-            )}
             <Eye className="relative z-10 w-3.5 h-3.5" />
             <span className="relative z-10 sm:hidden">No leídos</span>
             <span className="relative z-10 hidden sm:inline">No leídos primero</span>
@@ -209,35 +273,19 @@ export function TasksView() {
           <div className="inline-flex min-h-10 items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
             <button
               type="button"
-              onClick={() => setOnlyMyTasks(false)}
-              className={`relative rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                !onlyMyTasks ? "text-white" : "text-[#5C5A55] hover:text-[#141413]"
-              }`}
+              aria-pressed={!onlyMyTasks}
+              onClick={() => changeFilter(() => setOnlyMyTasks(false))}
+              className="ui-option inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer"
             >
-              {!onlyMyTasks && (
-                <motion.span
-                  layoutId="tasks-scope-pill"
-                  transition={MOTION_SPRINGS.snappy}
-                  className="absolute inset-0 rounded-lg bg-[#141413]"
-                />
-              )}
               <span className="relative z-10 sm:hidden">Equipo</span>
               <span className="relative z-10 hidden sm:inline">Todo el equipo</span>
             </button>
             <button
               type="button"
-              onClick={() => setOnlyMyTasks(true)}
-              className={`relative inline-flex items-center gap-1 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                onlyMyTasks ? "text-white" : "text-[#5C5A55] hover:text-[#141413]"
-              }`}
+              aria-pressed={onlyMyTasks}
+              onClick={() => changeFilter(() => setOnlyMyTasks(true))}
+              className="ui-option inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer"
             >
-              {onlyMyTasks && (
-                <motion.span
-                  layoutId="tasks-scope-pill"
-                  transition={MOTION_SPRINGS.snappy}
-                  className="absolute inset-0 rounded-lg bg-[#141413]"
-                />
-              )}
               <UserCheck className="relative z-10 w-3 h-3" />
               <span className="relative z-10">Mis tareas</span>
             </button>
@@ -245,23 +293,44 @@ export function TasksView() {
         </div>
       </div>
 
+      <div className="flex min-h-0 flex-1 flex-col gap-2">
+      {filtered.length === 0 && (
+        <p className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-sm text-[var(--text-secondary)]">
+          No hay tareas con estos filtros.
+        </p>
+      )}
+      {mode === "board" && mobile && boardStatuses.length > 0 && (
+        <select aria-label="Estado del tablero" value={mobileStatus}
+          onChange={(event) => setBoardSelection({ request: requestedTask, status: event.target.value as TaskStatus })}
+          className="min-h-10 w-full shrink-0 rounded-xl border border-[#E6E2D8] bg-white px-2.5 text-xs font-bold">
+          {boardStatuses.map((status) => (
+            <option key={status} value={status}>{TASK_STATUS_META[status].label} ({status === "finalizada" ? finalized.length : columns[status].length})</option>
+          ))}
+        </select>
+      )}
+
+      {mode !== "board" && liveTasks.length > 0 && (
+        <TaskList key={`${mode}:${onlyMyTasks}:${onlyToday}:${typeFilter}:${activeClientFilter}:${searchQuery}:${unreadFirst}`}
+          tasks={liveTasks} groupByClient={mode === "client"} clientById={clientById} memberById={memberById}
+          currentUserId={currentUserId} taskReads={taskReads} openTaskId={openTaskId} requestedTask={requestedTask}
+          requestedComment={requestedComment} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />
+      )}
+
+      {mode === "board" && occupiedStatuses.length > 0 && (!mobile || (mobileStatus && mobileStatus !== "finalizada")) && (
       <motion.div
-        variants={{
-          hidden: {},
-          visible: { transition: { staggerChildren: 0.11, delayChildren: 0.12 } },
-        }}
+        variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.07 } } }}
         initial="hidden"
         animate="visible"
-        className="flex h-0 min-h-0 w-full min-w-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-mandatory lg:snap-proximity"
+        className="flex min-h-0 w-full min-w-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x lg:snap-proximity"
       >
-        {STATUS_COLUMNS.map((statusKey) => (
+        {occupiedStatuses.filter((status) => !mobile || status === mobileStatus).map((statusKey) => (
           <TaskColumn
             key={statusKey}
             statusKey={statusKey}
             tasks={columns[statusKey]}
             clientById={clientById}
             memberById={memberById}
-            currentUserId={currentUser?.id ?? null}
+            currentUserId={currentUserId}
             taskReads={taskReads}
             openTaskId={openTaskId}
             highlightTaskId={requestedTask}
@@ -272,25 +341,23 @@ export function TasksView() {
           />
         ))}
       </motion.div>
+      )}
 
-      {finalized.length > 0 && (
+      {showFinalized && (
         <motion.section
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ ...MOTION_SPRINGS.gentle, delay: 0.12 }}
-          className="flex max-h-40 shrink-0 flex-col overflow-hidden rounded-[24px] border border-[#E6E2D8] bg-white"
+          className={`flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[#E6E2D8] bg-white ${(mode === "board" && mobile) || liveTasks.length === 0 ? "flex-1" : "max-h-36 shrink-0 sm:max-h-40"}`}
         >
           <h2 className="shrink-0 px-4 pt-3 pb-2 text-sm font-bold text-[#141413]">
             Archivadas / Finalizadas
           </h2>
-          <div className="min-h-0 space-y-2 overflow-y-auto overscroll-y-contain px-4 pb-3">
-            {finalized.map((task, index) => (
-              <motion.div
+          <div ref={finalizedList} tabIndex={0} aria-label="Tareas finalizadas" className="min-h-0 space-y-2 overflow-y-auto overscroll-y-contain px-4 pb-3">
+            {finalized.slice(0, finalizedLimit).map((task) => (
+              <div
                 id={`task-${task.id}`}
                 key={task.id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.22, delay: Math.min(index, 6) * 0.03 }}
                 className="flex items-center justify-between gap-3 rounded-2xl bg-[#FAF8F3] px-3 py-2"
               >
                 <div className="min-w-0">
@@ -306,11 +373,22 @@ export function TasksView() {
                 >
                   Restaurar
                 </button>
-              </motion.div>
+              </div>
             ))}
+            {hasMoreFinalized && (
+              <button
+                ref={finalizedEnd}
+                type="button"
+                onClick={() => setFinalizedLimit((limit) => limit + FINALIZED_BATCH)}
+                className="w-full rounded-lg px-3 py-2 text-xs font-bold text-[#141413] hover:bg-[#F2EFE9]"
+              >
+                Cargar más finalizadas ({finalized.length - finalizedLimit})
+              </button>
+            )}
           </div>
         </motion.section>
       )}
+      </div>
     </RevealStack>
   );
 }

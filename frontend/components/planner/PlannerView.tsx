@@ -38,10 +38,10 @@ const MONTHS = [
 
 const YEARS = [2025, 2026, 2027];
 
-const MODES: { id: PlannerMode; label: string }[] = [
-  { id: "agenda", label: "Agenda Visual" },
-  { id: "week", label: "Semana (Drag & Drop)" },
-  { id: "month", label: "Mes (Drag & Drop)" },
+const MODES: { id: PlannerMode; label: string; short: string }[] = [
+  { id: "agenda", label: "Agenda Visual", short: "Agenda" },
+  { id: "week", label: "Semana (Drag & Drop)", short: "Semana" },
+  { id: "month", label: "Mes (Drag & Drop)", short: "Mes" },
 ];
 
 /**
@@ -352,23 +352,23 @@ export function PlannerView() {
       className="min-w-0 space-y-4"
       itemClassName={(index) =>
         index === 0
-          ? "section-sticky-header sticky -top-4 max-lg:top-0 z-30 -mx-1 max-lg:mx-0 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          ? "section-sticky-header lg:sticky lg:-top-4 lg:z-30 lg:-mx-1 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
           : undefined
       }
     >
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
+        <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 lg:flex lg:gap-3">
+          <h1 className="font-editorial text-xl md:text-3xl font-bold text-[#141413]">
             Planificador
           </h1>
 
           {/* Selector de Cliente Escalable (Dropdown con búsqueda interna y cierre al clickear afuera) */}
-          <div ref={dropdownRef} className="relative">
+          <div ref={dropdownRef} className="relative min-w-0">
             <button
               type="button"
               onClick={() => setClientDropdownOpen((o) => !o)}
-              className="inline-flex items-center gap-2.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-3.5 py-2 text-xs font-bold shadow-2xs cursor-pointer"
+              className="inline-flex min-h-10 w-full min-w-0 items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-2 py-2 text-xs font-bold shadow-2xs cursor-pointer lg:w-auto lg:gap-2.5 lg:px-3.5"
             >
               <span
                 className="w-3 h-3 rounded-sm shrink-0"
@@ -380,9 +380,9 @@ export function PlannerView() {
                       : "#E6E2D8",
                 }}
               />
-              <span>{isAllClients ? "Todos los clientes" : (selectedClient?.name ?? "Elegir cliente")}</span>
+              <span className="min-w-0 flex-1 truncate text-left">{isAllClients ? "Todos los clientes" : (selectedClient?.name ?? "Elegir cliente")}</span>
               {!isAllClients && selectedClient && (
-                <span className="text-[10px] font-semibold text-[#9A968E]">
+                <span className="hidden text-[10px] font-semibold text-[#9A968E] lg:inline">
                   ({selectedClient.industryCategory})
                 </span>
               )}
@@ -396,7 +396,7 @@ export function PlannerView() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 4 }}
                   transition={MOTION_SPRINGS.snappy}
-                  className="absolute left-0 mt-1.5 w-72 rounded-2xl bg-white border border-[#E6E2D8] p-2.5 shadow-[var(--shadow-float)] z-40 space-y-2"
+                  className="absolute right-0 mt-1.5 w-72 max-w-[calc(100vw-2rem)] lg:left-0 lg:right-auto rounded-2xl bg-white border border-[#E6E2D8] p-2.5 shadow-[var(--shadow-float)] z-40 space-y-2"
                 >
                   <div className="flex items-center gap-2 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5">
                     <Search className="w-3.5 h-3.5 text-[#9A968E]" />
@@ -477,6 +477,7 @@ export function PlannerView() {
               <ChevronLeft className="w-4 h-4" />
             </button>
             <select
+              aria-label="Mes del planificador"
               value={month}
               onChange={(e) => jumpToMonthYear(year, Number(e.target.value))}
               className="bg-transparent text-xs font-bold px-1 focus:outline-none cursor-pointer"
@@ -488,6 +489,7 @@ export function PlannerView() {
               ))}
             </select>
             <select
+              aria-label="Año del planificador"
               value={year}
               onChange={(e) => jumpToMonthYear(Number(e.target.value), month)}
               className="bg-transparent text-xs font-bold font-mono px-1 focus:outline-none cursor-pointer"
@@ -524,7 +526,7 @@ export function PlannerView() {
             }`}
           >
             <Undo2 className="w-3.5 h-3.5" />
-            <span>Deshacer</span>
+            <span className="max-lg:sr-only">Deshacer</span>
             {undoTaskCount > 0 && (
               <span className="rounded-md bg-[var(--bg-canvas-alt)] px-1.5 py-0.2 text-[10px] font-mono tabular-nums">
                 {undoTaskCount}
@@ -548,7 +550,7 @@ export function PlannerView() {
             className="keep-light inline-flex items-center gap-1.5 rounded-xl bg-[#FCE694] hover:bg-[#EED06B] text-[#452E04] px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors"
           >
             <FileDown className="w-3.5 h-3.5" />
-            <span>Informe PDF</span>
+            <span className="hidden lg:inline">Informe PDF</span><span className="lg:hidden">PDF</span>
           </button>
         </div>
       </div>
@@ -570,7 +572,7 @@ export function PlannerView() {
 
       {/* Contadores + Selector de Vista */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-[11px] font-bold lg:gap-2 lg:text-xs">
           <span className="keep-light rounded-lg bg-[#DBEAFE] text-[#1E3A8A] border border-[#BFDBFE] px-3 py-1.5 tabular-nums">
             PUB: {pubCount}
           </span>
@@ -585,7 +587,7 @@ export function PlannerView() {
           </span>
         </div>
 
-        <div className="inline-flex items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
+        <div className="grid w-full grid-cols-3 items-center rounded-xl bg-white border border-[#E6E2D8] p-1 lg:inline-flex lg:w-auto">
           {MODES.map((m) => {
             const active = mode === m.id;
             return (
@@ -593,18 +595,12 @@ export function PlannerView() {
                 key={m.id}
                 type="button"
                 onClick={() => setMode(m.id)}
-                className={`relative rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                  active ? "text-white" : "text-[#5C5A55] hover:text-[#141413]"
-                }`}
+                aria-pressed={active}
+                className="ui-option min-h-9 rounded-lg px-2.5 text-xs font-bold cursor-pointer sm:px-3.5"
               >
-                {active && (
-                  <motion.span
-                    layoutId="planner-mode-tab"
-                    transition={MOTION_SPRINGS.snappy}
-                    className="absolute inset-0 rounded-lg bg-[#141413]"
-                  />
-                )}
-                <span className="relative z-10">{m.label}</span>
+
+                <span className="relative z-10 hidden lg:inline">{m.label}</span>
+                <span className="relative z-10 lg:hidden">{m.short}</span>
               </button>
             );
           })}
@@ -614,7 +610,7 @@ export function PlannerView() {
 
       <AnimatePresence mode="popLayout">
         {selectionPending ? null : !isAllClients && !selectedClient ? (
-          <div className="rounded-2xl bg-white border border-[#E6E2D8] p-8 text-center space-y-2 shadow-[var(--shadow-card)]">
+          <div className="rounded-2xl ui-panel p-8 text-center space-y-2">
             {activeClients.length === 0 ? (
               <>
                 <p className="font-editorial text-lg font-bold text-[#141413]">

@@ -367,7 +367,7 @@ export async function ensureOwnProfile(
   supabase: SupabaseClient,
   user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> },
   flavorId: string
-): Promise<void> {
+): Promise<boolean> {
   const { data, error } = await supabase
     .from("profiles")
     .select("id")
@@ -375,7 +375,7 @@ export async function ensureOwnProfile(
     .maybeSingle();
   if (error) {
     logError("leer perfil propio", error);
-    return;
+    return false;
   }
   const meta = user.user_metadata ?? {};
   if (!data) {
@@ -391,7 +391,13 @@ export async function ensureOwnProfile(
       anydesk_id: String(meta.anydesk_id || ""),
     });
     logError("crear perfil", insertError);
+    if (insertError) {
+      const { data: existing } = await supabase.from("profiles").select("id").eq("id", user.id).maybeSingle();
+      return Boolean(existing);
+    }
+    return true;
   }
+  return true;
 }
 
 async function fetchAllFlavorTasks(

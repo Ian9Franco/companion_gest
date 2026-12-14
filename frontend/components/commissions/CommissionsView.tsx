@@ -6,7 +6,7 @@ import { Coins, Plus, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import { CommissionExtra } from "@/lib/types";
-import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { MOTION_EASING } from "@/lib/motion/presets";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
@@ -157,7 +157,7 @@ export function CommissionsView() {
 
   if (!activeFlavor.features.commissions) {
     return (
-      <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-8 text-center space-y-2 shadow-[var(--shadow-card)]">
+      <div className="rounded-[24px] ui-panel p-8 text-center space-y-2">
         <Coins className="w-8 h-8 mx-auto text-[#9A968E]" />
         <h1 className="font-editorial text-xl font-bold text-[#141413]">
           Comisiones exclusivo para flavor Fanger
@@ -215,7 +215,7 @@ export function CommissionsView() {
       className="space-y-5"
       itemClassName={(index) =>
         index === 0
-          ? "section-sticky-header sticky -top-4 max-lg:top-0 z-30 -mx-1 max-lg:mx-0 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          ? "section-sticky-header lg:sticky lg:-top-4 lg:z-30 lg:-mx-1 px-1 lg:pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
           : undefined
       }
     >
@@ -233,6 +233,7 @@ export function CommissionsView() {
         <div className="flex flex-wrap items-center gap-2">
           {isAdmin && (
             <select
+              aria-label="Integrante"
               value={targetMember?.id ?? ""}
               onChange={(e) => setSelectedMemberId(e.target.value)}
               className="rounded-xl bg-white border border-[#E6E2D8] px-3 py-2 text-xs font-bold"
@@ -245,6 +246,7 @@ export function CommissionsView() {
             </select>
           )}
           <select
+            aria-label="Mes"
             value={month}
             onChange={(e) => setMonth(Number(e.target.value))}
             className="rounded-xl bg-white border border-[#E6E2D8] px-3 py-2 text-xs font-bold"
@@ -256,6 +258,7 @@ export function CommissionsView() {
             ))}
           </select>
           <select
+            aria-label="Año"
             value={year}
             onChange={(e) => setYear(Number(e.target.value))}
             className="rounded-xl bg-white border border-[#E6E2D8] px-3 py-2 text-xs font-bold font-mono"
@@ -270,7 +273,7 @@ export function CommissionsView() {
       </div>
 
       {/* Sub-tabs */}
-      <div className="inline-flex rounded-xl bg-white border border-[#E6E2D8] p-1">
+      <div role="group" aria-label="Vista de comisiones" className="grid grid-cols-3 rounded-xl bg-white border border-[#E6E2D8] p-1 sm:inline-grid">
         {(
           [
             { id: "summary", label: "Resumen" },
@@ -284,19 +287,10 @@ export function CommissionsView() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`relative rounded-lg px-4 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
-                active
-                  ? "text-white"
-                  : "text-[#5C5A55] hover:text-[#141413]"
-              }`}
+              aria-pressed={active}
+                className="ui-option min-h-9 min-w-0 rounded-lg px-2 text-xs font-bold cursor-pointer sm:px-4"
             >
-              {active && (
-                <motion.span
-                  layoutId="commissions-active-tab"
-                  transition={MOTION_SPRINGS.snappy}
-                  className="absolute inset-0 rounded-lg bg-[#141413]"
-                />
-              )}
+
               <span className="relative z-10">{item.label}</span>
             </button>
           );
@@ -308,13 +302,13 @@ export function CommissionsView() {
         {tab === "summary" && (
           <motion.div
             key="commissions-summary"
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0.65, y: 3 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
+            exit={{ opacity: 0.65 }}
             transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
             className="grid grid-cols-1 lg:grid-cols-12 gap-5"
           >
-          <div className="lg:col-span-7 rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-4 shadow-[var(--shadow-card)]">
+          <div className="lg:col-span-7 rounded-[24px] ui-panel p-5 space-y-4">
             <h2 className="font-editorial text-lg font-bold text-[#141413]">
               Resumen de Honorarios · {MONTHS[month]} {year}
             </h2>
@@ -354,7 +348,7 @@ export function CommissionsView() {
 
           <form
             onSubmit={handleSaveRates}
-            className="lg:col-span-5 rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-3 shadow-[var(--shadow-card)]"
+            className="lg:col-span-5 rounded-[24px] ui-panel p-5 space-y-3"
           >
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
               Valor unitario de comisión
@@ -397,26 +391,26 @@ export function CommissionsView() {
       {tab === "matrix" && (
         <motion.div
           key="commissions-matrix"
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0.65, y: 3 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
+          exit={{ opacity: 0.65 }}
           transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
-          className="rounded-[24px] bg-white border border-[#E6E2D8] overflow-x-auto shadow-[var(--shadow-card)]"
+          className="rounded-[24px] ui-panel overflow-x-auto" tabIndex={0} role="region" aria-label="Tabla de comisiones por cliente"
         >
-          <table className="w-full text-xs text-left">
+          <table className="commission-matrix w-full min-w-[440px] border-separate border-spacing-0 text-xs text-left">
             <thead className="bg-[#FAF8F3] border-b border-[#E6E2D8] text-[10px] uppercase text-[#5C5A55]">
               <tr>
-                <th className="px-4 py-3 font-extrabold">Cliente</th>
-                <th className="px-4 py-3 font-extrabold text-right">PUB</th>
-                <th className="px-4 py-3 font-extrabold text-right">DIS</th>
-                <th className="px-4 py-3 font-extrabold text-right">VID</th>
-                <th className="px-4 py-3 font-extrabold text-right">Subtotal</th>
+                <th scope="col" className="px-3 py-3 font-extrabold">Cliente</th>
+                <th scope="col" className="px-3 py-3 font-extrabold text-right">PUB</th>
+                <th scope="col" className="px-3 py-3 font-extrabold text-right">DIS</th>
+                <th scope="col" className="px-3 py-3 font-extrabold text-right">VID</th>
+                <th scope="col" className="px-3 py-3 font-extrabold text-right">Subtotal</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E6E2D8]">
               {matrix.map((row) => (
                 <tr key={row.client.id} className="hover:bg-[#FAF8F3]/60">
-                  <td className="px-4 py-2.5 font-bold text-[#141413]">{row.client.name}</td>
+                  <th scope="row" className="max-w-36 px-3 py-2.5 font-bold text-[var(--text-primary)] break-words">{row.client.name}</th>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.pub}</td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.dis}</td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.vid}</td>
@@ -428,7 +422,7 @@ export function CommissionsView() {
             </tbody>
             <tfoot className="bg-[#FAF8F3] border-t border-[#E6E2D8] font-extrabold text-[#141413]">
               <tr>
-                <td className="px-4 py-3">Total</td>
+                <th scope="row" className="px-3 py-3">Total</th>
                 <td className="px-4 py-3 text-right font-mono">{totals.pub}</td>
                 <td className="px-4 py-3 text-right font-mono">{totals.dis}</td>
                 <td className="px-4 py-3 text-right font-mono">{totals.vid}</td>
@@ -442,9 +436,9 @@ export function CommissionsView() {
       {tab === "extras" && (
         <motion.div
           key="commissions-extras"
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0.65, y: 3 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
+          exit={{ opacity: 0.65 }}
           transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
           className="space-y-4"
         >

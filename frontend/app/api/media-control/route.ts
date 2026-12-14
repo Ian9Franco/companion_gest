@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { canAccessNativeTools } from "@/lib/nativeAccess";
 
 const execFileAsync = promisify(execFile);
 
@@ -48,7 +49,8 @@ public class MediaKeys {
 `;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (!await canAccessNativeTools(req)) return NextResponse.json({ active: false }, { status: 403 });
   if (process.platform !== "win32") {
     return NextResponse.json({ active: false });
   }
@@ -66,6 +68,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!await canAccessNativeTools(req)) return NextResponse.json({ ok: false }, { status: 403 });
   if (process.platform !== "win32") {
     return NextResponse.json({ ok: false });
   }
@@ -78,7 +81,7 @@ export async function POST(req: NextRequest) {
       next: "0xB0",
       prev: "0xB1",
     } as const;
-    const vk = body.action ? vkMap[body.action] : undefined;
+    const vk = body.action && Object.hasOwn(vkMap, body.action) ? vkMap[body.action] : undefined;
     if (!vk) {
       return NextResponse.json({ ok: false }, { status: 400 });
     }

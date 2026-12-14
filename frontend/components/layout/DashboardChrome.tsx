@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, ChevronUp } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { EXPAND_PANEL_VARIANTS } from "@/lib/motion/presets";
 import { SidebarIsland } from "./SidebarIsland";
@@ -16,65 +15,15 @@ import {
   useMobileScrollChrome,
 } from "./MobileScrollChromeContext";
 
-function MobileChromeOverlays({
-  manualHidden,
-  onToggleManual,
-}: {
-  manualHidden: boolean;
-  onToggleManual: () => void;
-}) {
+function ResponsiveTopbar() {
   const { scrollHeaderHidden } = useMobileScrollChrome();
-  const autoHidden = scrollHeaderHidden && !manualHidden;
-  const topbarHidden = manualHidden || autoHidden;
-  const toggleHidden = autoHidden;
-
   return (
-    <div
-      className="lg:hidden mobile-chrome-stack pointer-events-none fixed inset-x-0 top-0 z-30"
-      style={{ paddingTop: "env(safe-area-inset-top)" }}
-    >
-      <div
-        className={`mobile-header-chrome pointer-events-none px-2.5 md:px-3.5 ${
-          topbarHidden ? "mobile-header-scroll-hidden" : ""
-        }`}
-        aria-hidden={topbarHidden}
-      >
-        <div className="pointer-events-auto bg-transparent">
-          {!manualHidden && <GlobalTopbar />}
+    <div className="responsive-topbar relative z-40 shrink-0" data-hidden={scrollHeaderHidden}>
+      <div className="min-h-0 min-w-0" inert={scrollHeaderHidden}>
+        <div className="responsive-topbar-inner">
+          <GlobalTopbar />
         </div>
       </div>
-
-      <div
-        className={`mobile-header-toggle flex justify-center pt-1 pb-0.5 px-2.5 ${
-          toggleHidden ? "mobile-header-scroll-hidden" : ""
-        } ${manualHidden ? "mobile-header-toggle-pinned" : ""}`}
-      >
-        <button
-          type="button"
-          onClick={onToggleManual}
-          className="pointer-events-auto inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--bg-surface)]/90 backdrop-blur-md border border-[var(--border-subtle)] px-4 py-2 text-[11px] font-bold text-[var(--text-secondary)] shadow-2xs cursor-pointer touch-manipulation"
-        >
-          {manualHidden ? (
-            <>
-              <ChevronDown className="w-3.5 h-3.5" />
-              <span>Mostrar cabecera y filtros</span>
-            </>
-          ) : (
-            <>
-              <ChevronUp className="w-3.5 h-3.5" />
-              <span>Ocultar cabecera</span>
-            </>
-          )}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function DesktopTopbar() {
-  return (
-    <div className="hidden lg:block shrink-0">
-      <GlobalTopbar />
     </div>
   );
 }
@@ -88,8 +37,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
     useAppStore();
   const router = useRouter();
   const pathname = usePathname();
-  const tasksBoard = pathname === "/tasks" || pathname === "/team";
-  const [mobileChromeHidden, setMobileChromeHidden] = useState(false);
+  const fillsViewport = pathname === "/tasks" || pathname === "/team";
 
   useEffect(() => {
     window.dispatchEvent(new Event("companion-mobile-scroll-rebind"));
@@ -161,22 +109,16 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   return (
     <MobileScrollChromeProvider enabled>
       <div
-        className={`app-shell-root h-dvh w-full max-w-[100vw] bg-[var(--bg-canvas)] text-[var(--text-primary)] flex gap-3.5 md:gap-4 px-2.5 md:px-3.5 py-2.5 md:py-3.5 max-lg:px-0 max-lg:py-0 max-lg:gap-0 ${
-          mobileChromeHidden ? "mobile-chrome-hidden" : ""
-        }`}
+        className="app-shell-root flex h-dvh w-full max-w-[100vw] gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:p-3.5"
       >
         <SidebarIsland />
         <div
           id="app-scroll-capture-root"
           className="app-main-column relative flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden"
         >
-          <DesktopTopbar />
-          <MobileChromeOverlays
-            manualHidden={mobileChromeHidden}
-            onToggleManual={() => setMobileChromeHidden((v) => !v)}
-          />
+          <ResponsiveTopbar />
 
-          <div className="max-lg:absolute max-lg:inset-0 flex flex-col min-h-0 lg:flex-1 lg:min-w-0">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <AnimatePresence>
               {syncError && (
                 <motion.div
@@ -200,24 +142,10 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
             </AnimatePresence>
             <main
               id="main-scroll-container"
-              className={`main-scroll-surface lg:flex-1 lg:min-h-0 lg:min-w-0 lg:pt-4 lg:pr-1.5 ${
-                tasksBoard
-                  ? "max-lg:overflow-hidden lg:overflow-hidden"
-                  : "max-lg:overflow-y-auto lg:overflow-y-auto"
-              }`}
+              className={`main-scroll-surface min-h-0 min-w-0 flex-1 lg:pt-4 lg:pr-1.5 ${fillsViewport ? "overflow-hidden" : "overflow-y-auto"}`}
             >
-              <div
-                className={`mobile-scroll-pad min-w-0 w-full lg:p-0 ${
-                  tasksBoard ? "flex h-full min-h-0 min-w-0 w-full flex-col max-lg:min-h-[100%]" : ""
-                }`}
-              >
-                <RouteBody
-                  className={
-                    tasksBoard
-                      ? "flex h-full min-h-0 min-w-0 w-full flex-col"
-                      : "min-w-0 w-full"
-                  }
-                >
+              <div className={`mobile-scroll-pad min-w-0 w-full ${fillsViewport ? "mobile-viewport-panel flex h-full min-h-0 flex-col" : ""}`}>
+                <RouteBody className={fillsViewport ? "flex min-h-0 min-w-0 flex-1 flex-col" : "min-w-0 w-full"}>
                   {children}
                 </RouteBody>
               </div>

@@ -41,13 +41,12 @@ export const BENTO_CONTAINER_VARIANTS = {
 };
 
 export const BENTO_ITEM_VARIANTS = {
-  hidden: { opacity: 0, y: 8, scale: 0.99 },
+  hidden: { opacity: 0.72, y: 4 },
   visible: {
     opacity: 1,
     y: 0,
-    scale: 1,
     transition: {
-      duration: 0.18,
+      duration: 0.2,
       ease: MOTION_EASING.editorial,
     },
   },
@@ -58,7 +57,7 @@ export const PAGE_STACK_VARIANTS = {
   hidden: {},
   visible: {
     transition: {
-      staggerChildren: 0.025,
+      staggerChildren: 0.018,
       delayChildren: 0,
     },
   },
@@ -77,13 +76,12 @@ export const LIST_CONTAINER_VARIANTS = {
 };
 
 export const LIST_ITEM_VARIANTS = {
-  hidden: { opacity: 0, y: 8, scale: 0.985 },
+  hidden: { opacity: 0.72, y: 3 },
   visible: {
     opacity: 1,
     y: 0,
-    scale: 1,
     transition: {
-      duration: 0.22,
+      duration: 0.19,
       ease: MOTION_EASING.editorial,
     },
   },
@@ -91,7 +89,7 @@ export const LIST_ITEM_VARIANTS = {
 
 /** Popovers, selectores de emoji/GIF y menús flotantes */
 export const POPOVER_VARIANTS = {
-  hidden: { opacity: 0, y: 6, scale: 0.96 },
+  hidden: { opacity: 0, y: 4, scale: 0.985 },
   visible: {
     opacity: 1,
     y: 0,
@@ -101,7 +99,7 @@ export const POPOVER_VARIANTS = {
   exit: {
     opacity: 0,
     y: 4,
-    scale: 0.96,
+    scale: 0.985,
     transition: { duration: 0.14, ease: MOTION_EASING.editorial },
   },
 };

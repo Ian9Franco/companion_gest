@@ -1,163 +1,123 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 export type VerticalScrollDirection = "up" | "down";
+const initialChrome = { direction: "up" as VerticalScrollDirection, atTop: true, compactChrome: false };
 
-const SCROLL_DOWN_THRESHOLD = 12;
-const SCROLL_UP_THRESHOLD = 10;
-const TOP_EPSILON = 4;
-
-function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function isScrollable(el: HTMLElement): boolean {
-  const oy = window.getComputedStyle(el).overflowY;
-  if (oy !== "auto" && oy !== "scroll" && oy !== "overlay") return false;
-  return el.scrollHeight > el.clientHeight + 1;
-}
-
-function collectScrollTargets(mainScrollId: string): HTMLElement[] {
-  const main = document.getElementById(mainScrollId);
-  if (!main) return [];
-
-  const targets: HTMLElement[] = [];
-  if (isScrollable(main) || main.scrollHeight > main.clientHeight + 1) {
-    targets.push(main);
+function nearestScrollSurface(target: EventTarget | null, main: HTMLElement) {
+  let node = target instanceof HTMLElement ? target : target instanceof Element ? target.parentElement : null;
+  while (node && node !== main) {
+    const overflow = getComputedStyle(node).overflowY;
+    if ((overflow === "auto" || overflow === "scroll") && node.scrollHeight > node.clientHeight + 1) return node;
+    node = node.parentElement;
   }
-
-  main.querySelectorAll<HTMLElement>("*").forEach((el) => {
-    if (isScrollable(el)) targets.push(el);
-  });
-
-  return [...new Set(targets)];
+  return main;
 }
 
-/**
- * Tracks vertical scroll direction on real scroll surfaces inside the app shell.
- * rAF-throttled passive listeners; compact chrome uses hysteresis to avoid flicker.
- */
-export function useScrollDirection(options?: {
-  enabled?: boolean;
-  mainScrollId?: string;
-}) {
+/** Listen in capture phase so views mounted later participate without scanning their DOM. */
+export function useScrollDirection(options?: { enabled?: boolean; mainScrollId?: string }) {
   const enabled = options?.enabled ?? true;
   const mainScrollId = options?.mainScrollId ?? "main-scroll-container";
-
-  const [direction, setDirection] = useState<VerticalScrollDirection>("up");
-  const [atTop, setAtTop] = useState(true);
-  const [compactChrome, setCompactChrome] = useState(false);
-
-  const metricsRef = useRef({
-    lastY: 0,
-    ticking: false,
-    direction: "up" as VerticalScrollDirection,
-    atTop: true,
-    compact: false,
-  });
+  const [chrome, setChrome] = useState(initialChrome);
 
   useEffect(() => {
-    if (!enabled || typeof window === "undefined") return;
+    const main = document.getElementById(mainScrollId);
+    if (!enabled || !main) return;
+    const mobile = window.matchMedia("(max-width: 1023px)");
+    let surface: HTMLElement | null = null;
+    let lastY = 0;
+    let mainY = main.scrollTop;
+    const nestedOffsets = new WeakMap<HTMLElement, number>();
+    let lastIntent = -Infinity;
+    let chromeChangedAt = -Infinity;
+    let compact = false;
+    let frame = 0;
+    let touchY: number | undefined;
 
-    const metrics = metricsRef.current;
-
-    const publish = (
-      nextDir: VerticalScrollDirection,
-      nextAtTop: boolean,
-      nextCompact: boolean
-    ) => {
-      const dirChanged = metrics.direction !== nextDir || metrics.atTop !== nextAtTop;
-      const compactChanged = metrics.compact !== nextCompact;
-
-      metrics.direction = nextDir;
-      metrics.atTop = nextAtTop;
-      metrics.compact = nextCompact;
-
-      if (dirChanged) {
-        setDirection(nextDir);
-        setAtTop(nextAtTop);
+    const recordIntent = (event: Event) => {
+      if (!mobile.matches) return;
+      if (event instanceof KeyboardEvent && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) return;
+      if (event instanceof KeyboardEvent && event.target instanceof Element &&
+        event.target.closest("input, textarea, select, [contenteditable], button")) return;
+      const nextSurface = nearestScrollSurface(event.target, main);
+      if (nextSurface !== surface || performance.now() - lastIntent > 800) {
+        lastY = nextSurface === main ? mainY : nestedOffsets.get(nextSurface) ?? 0;
       }
-      if (compactChanged) {
-        const reduced = prefersReducedMotion();
-        setCompactChrome(reduced ? false : nextCompact);
+      surface = nextSurface;
+      lastIntent = performance.now();
+      const y = typeof TouchEvent !== "undefined" && event instanceof TouchEvent
+        ? event.touches[0]?.clientY : undefined;
+      const movingUp = (event instanceof WheelEvent && event.deltaY < 0)
+        || (event instanceof KeyboardEvent && ["ArrowUp", "PageUp", "Home"].includes(event.key))
+        || (event.type === "touchmove" && y !== undefined && touchY !== undefined && y - touchY > 8);
+      if (event.type === "touchstart" || event.type === "touchmove") touchY = y;
+      if (compact && movingUp && nextSurface.scrollTop <= 4) {
+        compact = false;
+        chromeChangedAt = lastIntent;
+        setChrome(initialChrome);
       }
     };
 
-    const readScrollTop = (el: HTMLElement) => Math.max(0, el.scrollTop);
-
     const onScroll = (event: Event) => {
-      const scroller = event.currentTarget as HTMLElement;
-      if (!scroller) return;
-
-      if (metrics.ticking) return;
-      metrics.ticking = true;
-
-      requestAnimationFrame(() => {
-        metrics.ticking = false;
-        const y = readScrollTop(scroller);
-        const nextAtTop = y <= TOP_EPSILON;
-        const delta = y - metrics.lastY;
-        let nextDir = metrics.direction;
-
-        if (!nextAtTop) {
-          if (delta >= SCROLL_DOWN_THRESHOLD) nextDir = "down";
-          else if (delta <= -SCROLL_UP_THRESHOLD) nextDir = "up";
-        } else {
-          nextDir = "up";
+      const target = event.target;
+      const now = performance.now();
+      if (!mobile.matches || !(target instanceof HTMLElement)) return;
+      if (target !== main) nestedOffsets.set(target, Math.max(0, target.scrollTop));
+      if (target !== main && now - lastIntent > 1000) return;
+      if (target !== surface) {
+        // When a nested scroller reaches an edge, the remaining scroll may chain to main.
+        if (target !== main) return;
+        surface = target;
+        lastY = mainY;
+      }
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (target !== surface) return;
+        const y = Math.max(0, target.scrollTop);
+        if (target === main) mainY = y;
+        const delta = y - lastY;
+        if (Math.abs(delta) < 10 && y > 4) return;
+        lastY = y;
+        const atTop = y <= 4;
+        const direction = delta < 0 || atTop ? "up" : "down";
+        const compactChrome = direction === "down";
+        // Collapsing the header can clamp scrollTop at the bottom without a new gesture.
+        if (compactChrome !== compact) {
+          if (now - chromeChangedAt < 350 && lastIntent <= chromeChangedAt) return;
+          compact = compactChrome;
+          chromeChangedAt = now;
         }
-
-        let nextCompact = metrics.compact;
-        if (prefersReducedMotion()) {
-          nextCompact = false;
-        } else if (nextAtTop) {
-          nextCompact = false;
-        } else if (delta >= SCROLL_DOWN_THRESHOLD) {
-          nextCompact = true;
-        } else if (delta <= -SCROLL_UP_THRESHOLD) {
-          nextCompact = false;
-        }
-
-        metrics.lastY = y;
-        publish(nextDir, nextAtTop, nextCompact);
+        setChrome((previous) => previous.direction === direction && previous.atTop === atTop
+          ? previous : { direction, atTop, compactChrome });
       });
     };
 
-    const bindTargets = () => {
-      const targets = collectScrollTargets(mainScrollId);
-      const primary = targets[0] ?? document.getElementById(mainScrollId);
-      if (primary instanceof HTMLElement) {
-        metrics.lastY = readScrollTop(primary);
-        const top = metrics.lastY <= TOP_EPSILON;
-        publish("up", top, false);
-      }
-      return targets;
+    const reset = () => {
+      window.cancelAnimationFrame(frame);
+      frame = 0;
+      surface = null;
+      mainY = main.scrollTop;
+      lastIntent = -Infinity;
+      chromeChangedAt = -Infinity;
+      compact = false;
+      setChrome(initialChrome);
     };
-
-    let targets: HTMLElement[] = [];
-    const refreshBindings = () => {
-      targets.forEach((t) => t.removeEventListener("scroll", onScroll));
-      targets = bindTargets();
-      targets.forEach((t) => t.addEventListener("scroll", onScroll, { passive: true }));
-    };
-
-    const bootstrapTimer = window.setTimeout(refreshBindings, 0);
-    const settleTimer = window.setTimeout(refreshBindings, 350);
-
-    const onResize = () => refreshBindings();
-    const onRebind = () => refreshBindings();
-    window.addEventListener("resize", onResize, { passive: true });
-    window.addEventListener("companion-mobile-scroll-rebind", onRebind);
+    const inputs = ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"];
+    for (const input of inputs) main.addEventListener(input, recordIntent, { passive: true, capture: true });
+    main.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    mobile.addEventListener("change", reset);
+    window.addEventListener("companion-mobile-scroll-rebind", reset);
 
     return () => {
-      window.clearTimeout(bootstrapTimer);
-      window.clearTimeout(settleTimer);
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("companion-mobile-scroll-rebind", onRebind);
-      targets.forEach((t) => t.removeEventListener("scroll", onScroll));
+      for (const input of inputs) main.removeEventListener(input, recordIntent, true);
+      main.removeEventListener("scroll", onScroll, true);
+      mobile.removeEventListener("change", reset);
+      window.removeEventListener("companion-mobile-scroll-rebind", reset);
+      window.cancelAnimationFrame(frame);
     };
   }, [enabled, mainScrollId]);
 
-  return { direction, atTop, compactChrome };
+  return chrome;
 }

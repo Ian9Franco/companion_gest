@@ -10,6 +10,7 @@ import {
   Mail,
   MessageCircle,
   Plus,
+  Search,
   Trash2,
   Video,
 } from "lucide-react";
@@ -85,17 +86,9 @@ function TeamChannelButton({
     <button
       type="button"
       onClick={onClick}
-      className={`relative w-full cursor-pointer rounded-xl text-xs font-bold ${
-        active ? "text-white" : "text-[#141413] hover:bg-[#FAF8F3]"
-      }`}
+      aria-pressed={active}
+      className="ui-row-control relative w-full cursor-pointer rounded-xl text-xs font-bold"
     >
-      {active && (
-        <motion.span
-          layoutId="team-active-channel"
-          transition={MOTION_SPRINGS.snappy}
-          className="absolute inset-0 rounded-xl bg-[#141413]"
-        />
-      )}
       <span className="relative z-10 flex w-full min-w-0 items-center gap-2.5 px-3 py-2">
         {children}
       </span>
@@ -147,11 +140,17 @@ export function TeamView() {
     },
     requestedChannel
   );
-  useEffect(() => {
-    if (!requestedChannel) return;
-    setChannelId(requestedChannel);
-  }, [requestedChannel]);
+  const [mobilePanel, setMobilePanel] = useState<"chat" | "directory">("chat");
+  const [previousRequestedChannel, setPreviousRequestedChannel] = useState(requestedChannel);
+  if (requestedChannel !== previousRequestedChannel) {
+    setPreviousRequestedChannel(requestedChannel);
+    if (requestedChannel) {
+      setChannelId(requestedChannel);
+      setMobilePanel("chat");
+    }
+  }
 
+  const [channelSearch, setChannelSearch] = useState("");
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<ChatMediaAttachment[]>([]);
   const [replyTo, setReplyTo] = useState<TeamMessage | null>(null);
@@ -276,6 +275,18 @@ export function TeamView() {
       (member) => channel.participantIds.includes(member.id) && member.id !== currentUser?.id
     );
 
+  const channelQuery = channelSearch.trim().toLocaleLowerCase("es-AR");
+  const matchesChannel = (label: string) => label.toLocaleLowerCase("es-AR").includes(channelQuery);
+  const clientChannels = clients.filter((client) =>
+    !client.archivedAt && !hiddenClientIds.has(client.id) && !linkedClientIds.has(client.id)
+  );
+  const linkedClientById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients]);
+  const visibleClientChannels = clientChannels.filter((client) => matchesChannel(client.name));
+  const visibleLinkedChannels = linkedChats.filter((channel) =>
+    matchesChannel(linkedClientById.get(channel.clientId ?? "")?.name || channel.name)
+  );
+  const visibleNamedChannels = namedChats.filter((channel) => matchesChannel(channel.name));
+
   const selectChannel = (id: string) => {
     setPendingDelete(false);
     setConfirmName("");
@@ -283,6 +294,7 @@ export function TeamView() {
     setAttachments([]);
     stickToBottom.current = true;
     setChannelId(id);
+    setMobilePanel("chat");
   };
 
   const flashMessage = (messageId: string) => {
@@ -329,7 +341,7 @@ export function TeamView() {
     const node = listRef.current;
     if (!node) return;
     node.scrollTop = node.scrollHeight;
-  }, [channelId, lastMsgId, requestedMessage]);
+  }, [channelId, lastMsgId, requestedMessage, mobilePanel]);
 
   const deletedHere = chatChannels.some(
     (channel) => channel.id === channelId && channel.deletedAt
@@ -392,10 +404,11 @@ export function TeamView() {
 
   return (
     <RevealStack
-      className="flex h-full min-h-0 w-full min-w-0 flex-col gap-4"
+      className="flex min-h-0 min-w-0 w-full flex-1 flex-col gap-2 lg:gap-4"
       itemClassName={(index) => (index === 1 ? "flex min-h-0 min-w-0 flex-1 flex-col" : "shrink-0")}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
         <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
           Equipo
         </h1>
@@ -410,14 +423,25 @@ export function TeamView() {
           className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-3.5 py-2 text-xs font-bold cursor-pointer"
         >
           <Mail className="w-3.5 h-3.5 text-[#EC4899]" />
-          <span>Probar aviso de mail entrante</span>
+          <span className="hidden sm:inline">Probar aviso de mail entrante</span>
+          <span className="sm:hidden">Probar mail</span>
         </button>
+        </div>
+        <div className="grid grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1 lg:hidden" role="group" aria-label="Vista de equipo">
+          {([["chat", "Chat"], ["directory", "Canales y equipo"]] as const).map(([panel, label]) => (
+            <button key={panel} type="button" aria-pressed={mobilePanel === panel}
+              onClick={() => setMobilePanel(panel)}
+              className="ui-option min-h-9 rounded-lg px-2 text-xs font-bold">
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="grid h-full min-h-0 grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch">
-        <aside className="order-1 min-h-0 min-w-0 space-y-4 overflow-y-auto overscroll-y-contain pr-1 max-lg:max-h-[46dvh] lg:col-span-5 lg:h-full">
+      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 lg:grid-cols-12">
+        <aside className={`order-1 min-h-0 min-w-0 space-y-4 overflow-y-auto pr-1 lg:block lg:overscroll-y-contain lg:col-span-5 ${mobilePanel === "directory" ? "block" : "hidden"}`}>
           {/* Canales */}
-          <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3 shadow-[var(--shadow-card)]">
+          <div className="rounded-2xl ui-panel p-4 space-y-3">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E] px-2 mb-1">
                 Canales
@@ -430,14 +454,18 @@ export function TeamView() {
                 <span>General del equipo</span>
               </TeamChannelButton>
 
-              {clients
-                .filter(
-                  (client) =>
-                    !client.archivedAt &&
-                    !hiddenClientIds.has(client.id) &&
-                    !linkedClientIds.has(client.id)
-                )
-                .map((client) => {
+              {(channelSearch || clientChannels.length + linkedChats.length + namedChats.length > 8) && (
+                <label className="ui-field my-2 flex items-center gap-2 rounded-xl px-3 py-1.5">
+                  <Search aria-hidden="true" className="size-4 shrink-0 text-[var(--text-muted)]" />
+                  <input type="search" aria-label="Buscar canales de clientes" placeholder="Buscar canal…"
+                    value={channelSearch} onChange={(event) => setChannelSearch(event.target.value)}
+                    className="min-h-7 min-w-0 w-full bg-transparent text-sm" />
+                </label>
+              )}
+              {channelQuery && !visibleClientChannels.length && !visibleLinkedChannels.length && !visibleNamedChannels.length && (
+                <p className="px-2 py-3 text-sm text-[var(--text-secondary)]">No encontramos canales con ese nombre.</p>
+              )}
+              {visibleClientChannels.map((client) => {
                   const palette = CLIENT_PALETTES[client.palette];
                   const active = channelId === client.id;
                   return (
@@ -454,8 +482,8 @@ export function TeamView() {
                     </TeamChannelButton>
                   );
                 })}
-              {linkedChats.map((channel) => {
-                const client = clients.find((item) => item.id === channel.clientId);
+              {visibleLinkedChannels.map((channel) => {
+                const client = linkedClientById.get(channel.clientId ?? "");
                 const palette = client ? CLIENT_PALETTES[client.palette] : null;
                 const active = channelId === channel.id;
                 return (
@@ -472,7 +500,7 @@ export function TeamView() {
                   </TeamChannelButton>
                 );
               })}
-              {namedChats.map((channel) => {
+              {visibleNamedChannels.map((channel) => {
                 const active = channelId === channel.id;
                 return (
                   <TeamChannelButton
@@ -675,7 +703,7 @@ export function TeamView() {
         </aside>
 
         {/* Hilo */}
-        <section className="order-2 flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-[#E6E2D8] bg-white p-4 shadow-[var(--shadow-card)] max-lg:h-[58dvh] sm:p-5 lg:col-span-7 lg:h-full">
+        <section className={`order-2 min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl ui-panel p-3 sm:p-5 lg:col-span-7 lg:flex ${mobilePanel === "chat" ? "flex" : "hidden"}`}>
           <div className="flex min-h-0 flex-1 flex-col gap-3">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E2D8] pb-3">
               <h2 className="font-editorial text-lg font-bold text-[#141413]">
@@ -798,15 +826,13 @@ export function TeamView() {
                   });
                 });
               }}
-              className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-1"
+              className="min-h-0 flex-1 overflow-y-auto pr-1 lg:overscroll-y-contain"
             >
-              <AnimatePresence mode="wait">
               <motion.div
                 key={channelId}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0.65 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.16 }}
               >
               {channelMessages.length === 0 && !deletedHere && (
                 <p className="py-10 text-center text-xs text-[#9A968E]">
@@ -871,7 +897,6 @@ export function TeamView() {
                 );
               })}
               </motion.div>
-              </AnimatePresence>
             </div>
           </div>
 
@@ -881,6 +906,7 @@ export function TeamView() {
           )}
 
           <MentionComposer
+            key={channelId}
             draft={draft}
             onDraftChange={setDraft}
             attachments={attachments}
@@ -889,6 +915,7 @@ export function TeamView() {
             onSubmit={handleSend}
             disabled={deletedHere || openClientArchived}
             flavorId={activeFlavor.id}
+            channelId={channelId}
             placeholder={
               deletedHere
                 ? "Este chat fue eliminado"

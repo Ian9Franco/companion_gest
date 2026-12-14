@@ -362,7 +362,7 @@ export function SidebarIsland() {
               onSectionClick={handleNavClick}
               aria-label={label}
               title={label}
-              className="mobile-nav-item touch-manipulation active:opacity-90 text-[var(--text-sidebar-muted)]"
+              className="mobile-nav-item touch-manipulation active:opacity-90 text-[var(--text-sidebar)]"
               activeClassName="mobile-nav-item--active"
             >
               {({ active }) => (

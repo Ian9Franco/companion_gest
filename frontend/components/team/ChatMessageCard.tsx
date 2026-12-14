@@ -1,11 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { motion } from "framer-motion";
 import { BookmarkPlus, CheckCheck, Reply, Video } from "lucide-react";
 import { Client, TaskItem, TeamMember, TeamMessage } from "@/lib/types";
 import { formatMessagePreview, isEmojiOnly, parseChatMedia } from "@/lib/chatMedia";
-import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { ChatMessageBody } from "./ChatMessageBody";
 
@@ -94,7 +92,7 @@ export function ChatMessageCard({
 
   const actionControls = (
     <div
-      className={`flex items-center gap-1 shrink-0 transition-opacity ${
+      className={`chat-message-actions flex flex-wrap items-center gap-1 shrink-0 transition-opacity ${
         savingOpen
           ? "opacity-100"
           : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
@@ -104,6 +102,7 @@ export function ChatMessageCard({
         type="button"
         onClick={() => onReply(msg)}
         title="Responder mensaje"
+        aria-label="Responder mensaje"
         className="w-7 h-7 rounded-full bg-white border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer shadow-2xs transition-colors"
       >
         <Reply className="w-3.5 h-3.5" />
@@ -118,6 +117,8 @@ export function ChatMessageCard({
           setSavingOpen((o) => !o);
         }}
         title="Guardar en ficha de cliente"
+        aria-label="Guardar en ficha de cliente"
+        aria-expanded={savingOpen}
         className="w-7 h-7 rounded-full bg-white border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer shadow-2xs transition-colors"
       >
         <BookmarkPlus className="w-3.5 h-3.5" />
@@ -126,10 +127,7 @@ export function ChatMessageCard({
   );
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 5 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={MOTION_SPRINGS.snappy}
+    <div
       id={`msg-${msg.id}`}
       className={`group flex flex-col ${isGroupedWithPrev ? "mt-1" : "mt-3"} ${
         isOwn ? "items-end" : "items-start"
@@ -173,7 +171,7 @@ export function ChatMessageCard({
 
         {/* Burbuja principal */}
         <div
-          className={`relative w-fit max-w-[82%] sm:max-w-[72%] min-w-[72px] transition-colors ${bubbleRadius} ${
+          className={`relative w-fit max-w-[82%] sm:max-w-[72%] min-w-0 transition-colors ${bubbleRadius} ${
             isFramelessEmoji
               ? "px-1 py-0.5 bg-transparent"
               : hasOnlyMedia && !replyTo && !msg.replyToId && !linkedTask && !msg.isMeetingInvite
@@ -193,7 +191,7 @@ export function ChatMessageCard({
               <span className="font-bold block text-[10px]">
                 {replyAuthor?.name ?? "Equipo"}
               </span>
-              <span className="opacity-80 line-clamp-1">
+              <span className="line-clamp-1">
                 {formatMessagePreview(replyTo.content, 90)}
               </span>
             </button>
@@ -344,6 +342,6 @@ export function ChatMessageCard({
           </span>
         </div>
       )}
-    </motion.div>
+    </div>
   );
 }

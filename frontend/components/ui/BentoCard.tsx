@@ -19,7 +19,7 @@ interface BentoCardProps {
 
 /**
  * Tarjeta Bento pastel con motivo geométrico animado,
- * elevación táctil al hover y contraste garantizado en todos los temas.
+ * sombra sutil al pasar el puntero.
  */
 export function BentoCard({
   palette,
@@ -35,16 +35,10 @@ export function BentoCard({
   return (
     <motion.div
       variants={BENTO_ITEM_VARIANTS}
-      whileHover={{
-        boxShadow: "0 16px 30px -18px rgba(20,20,19,0.4)",
-        transition: { duration: 0.22, ease: MOTION_EASING.editorial },
-      }}
-      whileTap={{ scale: 0.985 }}
-      className="pastel-surface relative overflow-hidden rounded-[22px] p-4 border border-black/5 flex flex-col justify-between min-h-[148px] cursor-default"
+      className="dashboard-stat-card pastel-surface relative overflow-hidden rounded-[22px] p-4 border border-black/5 flex flex-col justify-between min-h-[148px] cursor-default"
       style={{
         backgroundColor: colors.bg,
         color: colors.textOnPastel,
-        boxShadow: "var(--shadow-card)",
       }}
     >
       <motion.div
@@ -54,18 +48,9 @@ export function BentoCard({
         className="pointer-events-none absolute -right-4 -bottom-4"
         style={{ color: colors.motif }}
       >
-        <motion.div
-          animate={{ rotate: [0, 2.4, 0, -2.4, 0], scale: [1, 1.035, 1, 1.02, 1] }}
-          transition={{
-            duration: 11,
-            repeat: Infinity,
-            ease: "easeInOut",
-            delay: 0.7,
-          }}
-          className="opacity-55"
-        >
+        <div className="opacity-50" aria-hidden="true">
           <MotifShape type={motif} />
-        </motion.div>
+        </div>
       </motion.div>
 
       <div className="relative z-10 flex items-start justify-between gap-2">

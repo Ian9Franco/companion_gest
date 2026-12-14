@@ -3,13 +3,14 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { ExternalLink, FolderOpen, Layers, Plus, Settings2, X } from "lucide-react";
+import { Cpu, DraftingCompass, ExternalLink, FolderOpen, HeartPulse, House, Layers, Plus, Settings2, Shapes, Shirt, ShoppingBag, Utensils, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import {
   CLIENT_PALETTES,
   getIndustryPaletteTokens,
   getPaletteForIndustry,
+  INDUSTRY_CATEGORIES,
   IndustryCategory,
   PaletteKey,
 } from "@/lib/types";
@@ -20,6 +21,22 @@ import {
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { ProgressRing } from "@/components/ui/ProgressRing";
+
+const INDUSTRY_MOTIFS = {
+  "Gastronomía": Utensils,
+  "Indumentaria": Shirt,
+  "Salud": HeartPulse,
+  "Propiedades": House,
+  "Arquitectura & Diseño": DraftingCompass,
+  "E-Commerce": ShoppingBag,
+  "Tecnología & Fintech": Cpu,
+  "Otros": Shapes,
+} satisfies Record<(typeof INDUSTRY_CATEGORIES)[number], typeof Shapes>;
+
+function industryMotif(category: string) {
+  const match = INDUSTRY_CATEGORIES.find((industry) => industry === category);
+  return match ? INDUSTRY_MOTIFS[match] : Shapes;
+}
 
 /**
  * Directorio de Clientes con enlace directo a la página completa 360° (/clients/[id]).
@@ -140,25 +157,24 @@ export function ClientsView() {
 
   return (
     <RevealStack
-      className="space-y-5"
+      className="space-y-3 lg:space-y-5"
       itemClassName={(index) =>
         index === 0
-          ? "section-sticky-header sticky -top-4 max-lg:top-0 z-30 -mx-1 max-lg:mx-0 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          ? "section-sticky-header lg:sticky lg:-top-4 lg:z-30 lg:-mx-1 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
           : undefined
       }
     >
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:flex lg:flex-wrap lg:justify-between">
+        <h1 className="font-editorial text-xl md:text-3xl font-bold text-[#141413]">
           {listMode === "archived" ? "Archivados" : "Clientes"} ({filteredClients.length})
         </h1>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-1.5 lg:gap-2">
           <motion.button
             type="button"
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.96 }}
             transition={MOTION_SPRINGS.snappy}
+            aria-pressed={showCategoryDivision}
             onClick={() => setManualGroupByCategory((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
               showCategoryDivision
@@ -172,8 +188,6 @@ export function ClientsView() {
 
           <motion.button
             type="button"
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.96 }}
             transition={MOTION_SPRINGS.snappy}
             onClick={() => setManageRubros((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
@@ -188,9 +202,8 @@ export function ClientsView() {
 
           <motion.button
             type="button"
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.96 }}
             transition={MOTION_SPRINGS.snappy}
+            aria-pressed={listMode === "active"}
             onClick={() => setListMode("active")}
             className={`inline-flex items-center rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
               listMode === "active" ? "bg-[#141413] text-white border-[#141413]" : "bg-white text-[#5C5A55] border-[#E6E2D8]"
@@ -200,9 +213,8 @@ export function ClientsView() {
           </motion.button>
           <motion.button
             type="button"
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.96 }}
             transition={MOTION_SPRINGS.snappy}
+            aria-pressed={listMode === "archived"}
             onClick={() => setListMode("archived")}
             className={`inline-flex items-center rounded-full px-3.5 py-2 text-xs font-bold border cursor-pointer transition-colors ${
               listMode === "archived" ? "bg-[#141413] text-white border-[#141413]" : "bg-white text-[#5C5A55] border-[#E6E2D8]"
@@ -210,10 +222,10 @@ export function ClientsView() {
           >
             Archivados
           </motion.button>
+
+        </div>
           <motion.button
             type="button"
-            whileHover={{ scale: 1.02, y: -1 }}
-            whileTap={{ scale: 0.96 }}
             transition={MOTION_SPRINGS.snappy}
             onClick={() => {
               setShowForm((open) => {
@@ -221,12 +233,11 @@ export function ClientsView() {
                 return !open;
               });
             }}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-4 py-2 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
+            className="col-start-2 row-start-1 inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-[#141413] text-white px-2.5 py-2 sm:px-4 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Nuevo cliente</span>
           </motion.button>
-        </div>
       </div>
 
       {/* Filtros por Rubro + alta/baja de rubros */}
@@ -240,7 +251,13 @@ export function ClientsView() {
             exit="exit"
             className="space-y-2"
           >
-          <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Filtrar clientes por rubro" value={selectedCategory}
+            onChange={(event) => setSelectedCategory(event.target.value)}
+            className="min-h-10 w-full min-w-0 rounded-xl border border-[#E6E2D8] bg-white px-2 text-xs font-bold lg:hidden">
+            <option value="all">Todos los rubros</option>
+            {categoriesPresent.map((category) => <option key={category} value={category}>{category}</option>)}
+          </select>
+          <div className={`flex-wrap items-center gap-2 ${manageRubros ? "flex" : "hidden lg:flex"}`}>
             <button
               type="button"
               onClick={() => setSelectedCategory("all")}
@@ -322,7 +339,7 @@ export function ClientsView() {
                   value={newRubroName}
                   onChange={(e) => setNewRubroName(e.target.value)}
                   placeholder="Nuevo rubro (ej. Estética, Automotriz)..."
-                  className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1.5 text-xs focus:outline-none focus:border-[#141413] w-64"
+                  className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1.5 text-xs focus:outline-none focus:border-[#141413] w-full max-w-64"
                 />
                 <button
                   type="submit"
@@ -465,7 +482,8 @@ export function ClientsView() {
       </AnimatePresence>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 p-3 -m-3">
-        {filteredClients.map((client, index) => {
+        {filteredClients.map((client) => {
+          const Motif = industryMotif(client.industryCategory);
           const palette = getIndustryPaletteTokens(client.industryCategory);
           const clientTasks = tasks.filter((t) => t.clientId === client.id);
           const done = clientTasks.filter((t) => t.status === "completada").length;
@@ -483,14 +501,10 @@ export function ClientsView() {
           return (
             <motion.article
               key={client.id}
-              initial={{ opacity: 0, y: 10, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={MOTION_SPRINGS.snappy}
-              whileHover={{
-                boxShadow: "0 14px 28px -18px rgba(20,20,19,0.45)",
-                transition: MOTION_SPRINGS.snappy,
-              }}
-              className="rounded-[24px] bg-white border border-[#E6E2D8] p-3.5 flex flex-col justify-between shadow-[var(--shadow-card)]"
+              initial={{ opacity: 0.75 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.2 }}
+              className="rounded-[24px] ui-panel ui-card-interaction client-industry-card p-3.5 flex flex-col justify-between min-w-0"
             >
               <div>
                 <div
@@ -499,18 +513,9 @@ export function ClientsView() {
                     background: `linear-gradient(135deg, ${palette.bg} 0%, ${palette.motif} 100%)`,
                   }}
                 >
-                  <motion.span
-                    aria-hidden
-                    className="pointer-events-none absolute -right-8 -bottom-10 h-28 w-28 rounded-full"
-                    style={{ backgroundColor: palette.accent }}
-                    animate={{ x: [0, -10, 0], y: [0, -8, 0], scale: [1, 1.08, 1], opacity: [0.16, 0.28, 0.16] }}
-                    transition={{
-                      duration: 8,
-                      delay: index * 0.35,
-                      repeat: Infinity,
-                      ease: "easeInOut",
-                    }}
-                  />
+                  <Motif aria-hidden="true" strokeWidth={1.4}
+                    className="client-industry-motif pointer-events-none absolute -bottom-4 right-0 size-28"
+                    style={{ color: palette.textOnPastel }} />
                   <div className="relative z-10 flex items-center justify-between">
                     <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#141413]">
                       {client.nextMilestone}

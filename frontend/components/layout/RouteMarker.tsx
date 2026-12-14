@@ -4,12 +4,14 @@ import React from "react";
 export function RouteMarker({
   route,
   children,
+  className = "",
 }: {
   route: string;
   children: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div data-route={route} className="route-root min-w-0 w-full">
+    <div data-route={route} className={`route-root min-w-0 w-full ${className}`}>
       {children}
     </div>
   );

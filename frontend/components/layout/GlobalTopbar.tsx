@@ -168,8 +168,6 @@ export function GlobalTopbar() {
             </span>
             <motion.button
               type="button"
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.95 }}
               transition={MOTION_SPRINGS.snappy}
               onClick={toggleBusy}
               className="min-h-8 shrink-0 rounded-full bg-[#141413] text-white px-3 text-[11px] font-bold cursor-pointer"
@@ -181,7 +179,7 @@ export function GlobalTopbar() {
       </AnimatePresence>
       {/* Solo buscador arriba */}
       <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[220px] sm:max-w-xl">
-        <div className="flex items-center gap-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl px-3 py-1.5 shadow-[var(--shadow-card)] focus-within:border-[var(--border-strong)] transition-colors">
+        <div className="ui-field flex min-h-10 items-center gap-2 rounded-2xl px-3 py-1.5 focus-within:border-[var(--ui-focus)] transition-colors">
           <span className="w-7 h-7 rounded-lg bg-[#F6C8E4] text-[#141413] flex items-center justify-center shrink-0">
             <Search className="w-3.5 h-3.5" />
           </span>
@@ -241,10 +239,9 @@ export function GlobalTopbar() {
       </div>
 
       {/* Controles derechos */}
-      <div className="flex w-full sm:w-auto items-center justify-end gap-1.5 sm:gap-2">
+      <div className="flex w-full min-w-0 sm:w-auto items-center justify-end gap-1.5 sm:gap-2">
         <motion.button
           type="button"
-          whileTap={{ scale: 0.97 }}
           transition={MOTION_SPRINGS.snappy}
           onClick={cycleTheme}
           title={`Tema: ${themePreference === "auto" ? `Automático (${resolvedTheme})` : themePreference}`}
@@ -279,7 +276,6 @@ export function GlobalTopbar() {
 
         <motion.button
           type="button"
-          whileTap={{ scale: 0.97 }}
           transition={MOTION_SPRINGS.snappy}
           onClick={logout}
           title="Cerrar sesión"
@@ -291,7 +287,6 @@ export function GlobalTopbar() {
 
         <motion.button
           type="button"
-          whileTap={{ scale: 0.97 }}
           transition={MOTION_SPRINGS.snappy}
           onClick={toggleBusy}
           title={
@@ -334,8 +329,6 @@ export function GlobalTopbar() {
         {pendingMutations > 0 && (
           <motion.button
             type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.92, rotate: 180 }}
             transition={MOTION_SPRINGS.snappy}
             onClick={syncNow}
             title="Sincronizar ahora"
@@ -353,13 +346,12 @@ export function GlobalTopbar() {
 
         <motion.button
           type="button"
-          whileTap={{ scale: 0.97 }}
           transition={MOTION_SPRINGS.snappy}
           onClick={() => setNewModalOpen(true)}
-          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#141413] text-[#FAF8F3] border border-white/15 px-3 py-2 text-xs font-semibold shadow-sm hover:bg-[#2A2A28] transition-colors cursor-pointer"
+          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 ui-action rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Nueva tarea</span>
+          <span className="max-[370px]:sr-only">Nueva tarea</span>
         </motion.button>
       </div>
     </header>

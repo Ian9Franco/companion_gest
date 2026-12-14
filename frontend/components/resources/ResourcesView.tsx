@@ -141,21 +141,21 @@ export function ResourcesView() {
 
   return (
     <RevealStack
-      className="space-y-5"
+      className="space-y-3 lg:space-y-5"
       itemClassName={(index) =>
         index === 0
-          ? "section-sticky-header sticky -top-4 max-lg:top-0 z-30 -mx-1 max-lg:mx-0 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          ? "section-sticky-header lg:sticky lg:-top-4 lg:z-30 lg:-mx-1 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
           : undefined
       }
     >
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:flex lg:flex-wrap lg:justify-between">
+        <h1 className="font-editorial text-xl md:text-3xl font-bold text-[#141413]">
           Recursos & Links
         </h1>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl bg-white border border-[#E6E2D8] p-1">
+        <div className="col-span-2 row-start-2 min-w-0">
+          <div className="inline-flex max-w-full rounded-xl bg-white border border-[#E6E2D8] p-1">
             {(
               [
                 { id: "all", label: "Todos" },
@@ -166,34 +166,45 @@ export function ResourcesView() {
               <button
                 key={tab.id}
                 type="button"
+                aria-pressed={entryFilter === tab.id}
                 onClick={() => setEntryFilter(tab.id)}
-                className={`rounded-lg px-3 py-1 text-xs font-bold cursor-pointer ${
-                  entryFilter === tab.id
-                    ? "bg-[#141413] text-white"
-                    : "text-[#5C5A55] hover:text-[#141413]"
-                }`}
+                className="ui-option rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer"
               >
                 {tab.label}
               </button>
             ))}
           </div>
 
+
+        </div>
           <motion.button
             type="button"
-            whileTap={{ scale: 0.97 }}
             transition={MOTION_SPRINGS.snappy}
             onClick={() => setShowAdd((s) => !s)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
+            className="col-start-2 row-start-1 inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#141413] text-white px-2.5 py-2 sm:px-4 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Nueva entrada / SOP</span>
+            <span>Nueva entrada<span className="hidden sm:inline"> / SOP</span></span>
           </motion.button>
-        </div>
       </div>
 
       {/* Filtros por categoría de Knowledge Base + alta/baja de categorías */}
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-2 lg:hidden">
+          <select aria-label="Filtrar recursos por categoría" value={catFilter}
+            onChange={(event) => setCatFilter(event.target.value)}
+            className="min-h-10 min-w-0 flex-1 rounded-xl border border-[#E6E2D8] bg-white px-2 text-xs font-bold">
+            <option value="all">Todas las categorías</option>
+            {resourceCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+          </select>
+          <button type="button" onClick={() => setManageCats((previous) => !previous)}
+            aria-label={manageCats ? "Cerrar gestión de categorías" : "Gestionar categorías"}
+            aria-expanded={manageCats}
+            className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#E6E2D8] bg-white">
+            <Settings2 className="size-4" />
+          </button>
+        </div>
+        <div className={`flex-wrap items-center gap-1.5 ${manageCats ? "flex" : "hidden lg:flex"}`}>
           <button
             type="button"
             onClick={() => setCatFilter("all")}
@@ -240,7 +251,7 @@ export function ResourcesView() {
           <button
             type="button"
             onClick={() => setManageCats((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold border cursor-pointer transition-colors ${
+            className={`hidden lg:inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold border cursor-pointer transition-colors ${
               manageCats
                 ? "bg-[#FCE694] text-[#452E04] border-[#EED06B]"
                 : "bg-[#FAF8F3] text-[#5C5A55] border-[#E6E2D8] hover:border-[#141413]"
@@ -306,25 +317,21 @@ export function ResourcesView() {
               key={folder.id}
               type="button"
               variants={LIST_ITEM_VARIANTS}
-              whileHover={{
-                boxShadow: "0 12px 24px -16px rgba(20,20,19,0.42)",
-                transition: MOTION_SPRINGS.snappy,
-              }}
-              whileTap={{ scale: 0.97 }}
               onClick={() =>
                 setKindFilter((prev) =>
                   prev === folder.id ? "all" : folder.id
                 )
               }
-              className={`rounded-2xl p-4 text-left border transition-all cursor-pointer ${
+              aria-pressed={active}
+              className={`ui-option rounded-2xl p-3.5 text-left border cursor-pointer ${
                 active
-                  ? "bg-[#141413] text-white border-[#141413] shadow-md"
-                  : "bg-white border-[#E6E2D8] text-[#141413] hover:border-[#141413]"
+                  ? "shadow-[var(--ui-shadow-hover)]"
+                  : "ui-panel ui-card-interaction"
               }`}
             >
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between gap-2 mb-3">
                 <span
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-[#141413]"
+                  className="keep-light size-9 shrink-0 rounded-xl flex items-center justify-center text-[#141413]"
                   style={{ backgroundColor: folder.accent }}
                 >
                   {folder.id === "video" ? (
@@ -505,14 +512,10 @@ export function ResourcesView() {
           return (
             <motion.div
               key={res.id}
-              initial={{ opacity: 0, y: 10, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={MOTION_SPRINGS.snappy}
-              whileHover={{
-                boxShadow: "0 12px 24px -16px rgba(20,20,19,0.42)",
-                transition: MOTION_SPRINGS.snappy,
-              }}
-              className="rounded-2xl bg-white border border-[#E6E2D8] p-4 flex flex-col justify-between shadow-[var(--shadow-card)]"
+              initial={{ opacity: 0.75 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.2 }}
+              className="rounded-2xl ui-panel ui-card-interaction p-4 flex flex-col justify-between min-w-0"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -528,7 +531,7 @@ export function ResourcesView() {
                       type="button"
                       onClick={() => updateResource(res.id, { pinned: !res.pinned })}
                       title={res.pinned ? "Desfijar" : "Fijar arriba"}
-                      className={`w-6 h-6 rounded-md flex items-center justify-center cursor-pointer ${
+                      className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center cursor-pointer ${
                         res.pinned
                           ? "bg-[#FCE694] text-[#452E04]"
                           : "text-[#9A968E] hover:text-[#141413]"
@@ -563,7 +566,7 @@ export function ResourcesView() {
                         type="button"
                         onClick={() => setConfirmDeleteId(res.id)}
                         title="Eliminar recurso"
-                        className="w-6 h-6 rounded-md flex items-center justify-center text-[#9A968E] hover:bg-[#FAD4C0] hover:text-[#7C2D12] cursor-pointer transition-colors"
+                        className="w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-[#9A968E] hover:bg-[#FAD4C0] hover:text-[#7C2D12] cursor-pointer transition-colors"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>

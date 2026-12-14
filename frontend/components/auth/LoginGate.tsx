@@ -43,7 +43,6 @@ export function LoginGate() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberCreds, setRememberCreds] = useState(true);
   const [anydeskId, setAnydeskId] = useState("");
   const [role, setRole] = useState("Marketing & Contenido");
   const [icon, setIcon] = useState<ProfileIconId>("sparkles");
@@ -55,27 +54,12 @@ export function LoginGate() {
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const credsStorageKey = `companion_saved_login_${selectedFlavorId ?? "default"}`;
-
-  // Restaura email y contraseña recordados para ingreso rápido + asigna ícono aleatorio de registro
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const timer = window.setTimeout(() => {
-      setIcon(pickRandomProfileIcon(members.map((m) => m.icon)));
-      try {
-        const raw = window.localStorage.getItem(credsStorageKey);
-        if (!raw) return;
-        const parsed = JSON.parse(raw) as { email?: string; password?: string };
-        if (parsed.email) setEmail(parsed.email);
-        if (parsed.password) setPassword(parsed.password);
-        setRememberCreds(true);
-      } catch {
-        // ignorar storage inválido
-      }
+      setIcon(pickRandomProfileIcon(members.map((member) => member.icon)));
     }, 0);
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [credsStorageKey]);
+  }, [members]);
 
   // Esperar hidratación de caché local/cookie para no mostrar el selector si ya hay flavor guardado
   if (!hydrated) {
@@ -178,18 +162,6 @@ export function LoginGate() {
       setError(res.error);
       return;
     }
-    try {
-      if (rememberCreds) {
-        window.localStorage.setItem(
-          credsStorageKey,
-          JSON.stringify({ email: email.trim(), password })
-        );
-      } else {
-        window.localStorage.removeItem(credsStorageKey);
-      }
-    } catch {
-      // ignorar cuota
-    }
   };
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -213,16 +185,6 @@ export function LoginGate() {
     if (!res.ok && res.error) {
       setError(res.error);
     } else {
-      try {
-        if (rememberCreds && password) {
-          window.localStorage.setItem(
-            credsStorageKey,
-            JSON.stringify({ email: email.trim(), password })
-          );
-        }
-      } catch {
-        // ignorar cuota
-      }
       if (res.notice) setNotice(res.notice);
     }
   };
@@ -370,25 +332,6 @@ export function LoginGate() {
                   </button>
                 </div>
               </div>
-
-              <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-[#5C5A55] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberCreds}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setRememberCreds(checked);
-                    if (!checked) {
-                      try {
-                        window.localStorage.removeItem(credsStorageKey);
-                      } catch {
-                        // ignorar
-                      }
-                    }
-                  }}
-                />
-                <span>Recordar credenciales en este navegador (ingreso rápido)</span>
-              </label>
 
               {error && (
                 <p className="text-xs font-semibold text-[#EF4444]">{error}</p>

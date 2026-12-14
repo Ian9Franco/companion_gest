@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchNativeTool } from "@/lib/nativeFetch";
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Check, Copy, FolderOpen, Plus, StickyNote, Trash2, X } from "lucide-react";
@@ -178,7 +179,7 @@ export function UpcomingInspector({
   const handleOpenLocalPath = async (targetPath: string) => {
     setPathNotice("");
     try {
-      const res = await fetch("/api/open-path", {
+      const res = await fetchNativeTool("/api/open-path", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ targetPath }),

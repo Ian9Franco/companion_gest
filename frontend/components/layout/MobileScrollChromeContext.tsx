@@ -10,7 +10,7 @@ type MobileScrollChromeValue = {
   direction: VerticalScrollDirection;
   atTop: boolean;
   compactChrome: boolean;
-  /** Mobile: header should hide when scrolling down (unless manual override). */
+  /** Hide the mobile top bar while scrolling down. */
   scrollHeaderHidden: boolean;
 };
 

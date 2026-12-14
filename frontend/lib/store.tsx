@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   AppSection,
   AuditEntry,
@@ -43,9 +43,7 @@ import {
   deleteClientChat as deleteClientChatRemote,
   deleteClientNote,
   ensureOwnProfile,
-  isSeedEntityId,
   isUserCreatedLocalId,
-  isUuid,
   loadWorkspace,
   markAllNotificationsReadRemote,
   markNotificationReadRemote,
@@ -357,6 +355,21 @@ interface AppContextValue extends AppState {
 
 const STORAGE_KEY_PREFIX = "companion_gest_state_v3_";
 const storageKeyFor = (flavorId: string) => `${STORAGE_KEY_PREFIX}${flavorId || "palo-alto"}`;
+const AUTH_STORAGE_KEY_PREFIX = "companion_workspace_v4_";
+const accountStorageKey = (userId: string, flavorId: string) =>
+  `${AUTH_STORAGE_KEY_PREFIX}${userId}_${flavorId}`;
+
+function removeLocalEntries(prefixes: string[]) {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && prefixes.some((prefix) => key.startsWith(prefix))) localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage is unavailable in some browser modes.
+  }
+}
+
 const FLAVOR_STORAGE_KEY = "companion_selected_flavor_v1";
 const FLAVOR_COOKIE_NAME = "companion_flavor";
 const DELETED_CLIENTS_KEY = "companion_deleted_client_ids";
@@ -526,6 +539,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [flavorEpoch, setFlavorEpoch] = useState(0);
   const [hydrated, setHydrated] = useState(false);
   const remoteAuthoritative = useRef(false);
+  const cacheIdentity = useRef<{ userId: string; flavorId: string } | null>(null);
+  const signingOut = useRef(false);
+  const signingIn = useRef(false);
   const flavorIdRef = useRef(ENV_CONFIG.activeFlavor);
   const loadedFlavorRef = useRef<string | null>(null);
   const lastVisibleSyncRef = useRef<number>(0);
@@ -566,85 +582,92 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    try {
-      if (typeof window !== "undefined" && "Notification" in window) {
-        setPushPermission(Notification.permission);
-      } else {
-        setPushPermission("unsupported");
-      }
-      const savedFlavor = readCachedFlavor();
-      if (savedFlavor) {
-        setSelectedFlavorId(savedFlavor);
-        flavorIdRef.current = savedFlavor;
-      }
-      if (localStorage.getItem("companion_busy_mode_v1") === "1") {
-        setIsBusy(true);
-        isBusyRef.current = true;
-      }
-      if (typeof navigator !== "undefined") {
-        setIsOffline(!navigator.onLine);
-      }
-      if (remoteAuthoritative.current) return;
-      const raw = localStorage.getItem(storageKeyFor(savedFlavor || ENV_CONFIG.activeFlavor));
-      const skipStaleDemoCache =
-        isSupabaseConfigured() &&
-        !shouldUseMockData() &&
-        raw != null &&
-        (() => {
-          try {
-            const probe = JSON.parse(raw);
-            const uid = probe.currentUserId;
-            if (uid === "m1" || (typeof uid === "string" && isSeedEntityId(uid))) return true;
-            if (Array.isArray(probe.clients)) {
-              return probe.clients.some(
-                (client: Client) => typeof client?.id === "string" && isSeedEntityId(client.id)
-              );
-            }
-            if (typeof uid === "string" && uid && !isUuid(uid)) return true;
-            return false;
-          } catch {
-            return false;
+    const timer = window.setTimeout(() => {
+      try {
+        if (typeof window !== "undefined" && "Notification" in window) {
+          setPushPermission(Notification.permission);
+        } else {
+          setPushPermission("unsupported");
+        }
+        const savedFlavor = readCachedFlavor();
+        if (savedFlavor) {
+          setSelectedFlavorId(savedFlavor);
+          flavorIdRef.current = savedFlavor;
+        }
+        if (localStorage.getItem("companion_busy_mode_v1") === "1") {
+          setIsBusy(true);
+          isBusyRef.current = true;
+        }
+        if (typeof navigator !== "undefined") {
+          setIsOffline(!navigator.onLine);
+        }
+        removeLocalEntries(["companion_saved_login_"]);
+        if (isSupabaseConfigured() || remoteAuthoritative.current) return;
+        const raw = localStorage.getItem(storageKeyFor(savedFlavor || ENV_CONFIG.activeFlavor));
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.members)) setMembers(parsed.members);
+          if ("currentUserId" in parsed) setCurrentUserId(parsed.currentUserId);
+          const gone = readDeletedClientIds();
+          if (Array.isArray(parsed.clients)) {
+            setClients(parsed.clients.filter((client: Client) => !gone.has(client.id)));
           }
-        })();
-      if (raw && !skipStaleDemoCache) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.members)) setMembers(parsed.members);
-        if ("currentUserId" in parsed) setCurrentUserId(parsed.currentUserId);
-        const gone = readDeletedClientIds();
-        if (Array.isArray(parsed.clients)) {
-          setClients(parsed.clients.filter((client: Client) => !gone.has(client.id)));
+          if (Array.isArray(parsed.tasks)) {
+            setTasks(parsed.tasks.filter((task: TaskItem) => !gone.has(task.clientId)));
+          }
+          if (Array.isArray(parsed.resources)) {
+            setResources(
+              parsed.resources.filter((resource: ResourceItem) => !resource.clientId || !gone.has(resource.clientId))
+            );
+          }
+          if (Array.isArray(parsed.messages)) {
+            const uid = typeof parsed.currentUserId === "string"
+              ? parsed.currentUserId : useMocks ? "m1" : null;
+            setMessages(sanitizeOutboundMessages(parsed.messages, uid));
+          }
+          if (Array.isArray(parsed.chatChannels)) setChatChannels(parsed.chatChannels);
+          if (parsed.channelReads && typeof parsed.channelReads === "object") {
+            setChannelReads(parsed.channelReads);
+          }
+          if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
+          if (Array.isArray(parsed.auditLog)) setAuditLog(parsed.auditLog);
+          loadedFlavorRef.current = savedFlavor || ENV_CONFIG.activeFlavor;
         }
-        if (Array.isArray(parsed.tasks)) {
-          setTasks(parsed.tasks.filter((task: TaskItem) => !gone.has(task.clientId)));
-        }
-        if (Array.isArray(parsed.resources)) {
-          setResources(
-            parsed.resources.filter((resource: ResourceItem) => !resource.clientId || !gone.has(resource.clientId))
-          );
-        }
-        if (Array.isArray(parsed.messages)) {
-          const uid =
-            typeof parsed.currentUserId === "string" ? parsed.currentUserId : currentUserId;
-          setMessages(sanitizeOutboundMessages(parsed.messages, uid));
-        }
-        if (Array.isArray(parsed.chatChannels)) setChatChannels(parsed.chatChannels);
-        if (parsed.channelReads && typeof parsed.channelReads === "object") {
-          setChannelReads(parsed.channelReads);
-        }
-        if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
-        if (Array.isArray(parsed.auditLog)) setAuditLog(parsed.auditLog);
-        loadedFlavorRef.current = savedFlavor || ENV_CONFIG.activeFlavor;
+      } catch {
+        // Ignorar errores de lectura local
+      } finally {
+        setHydrated(true);
       }
-    } catch {
-      // Ignorar errores de lectura local
-    } finally {
-      setHydrated(true);
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [useMocks]);
+
+  const clearAuthenticatedWorkspace = useCallback(() => {
+    cacheIdentity.current = null;
+    remoteAuthoritative.current = false;
+    loadedFlavorRef.current = null;
+    setCurrentUserId(null);
+    setAllowedFlavorIds([]);
+    setMembers([]);
+    setClients([]);
+    setTasks([]);
+    setResources([]);
+    setMessages([]);
+    setChatChannels([]);
+    setNotifications([]);
+    setAuditLog([]);
+    setClientNotes([]);
+    setChannelReads({});
+    setTaskReads({});
+    setTaskUndoStack([]);
+    channelPages.current = {};
+    latestByChannel.current = {};
+    removeLocalEntries([AUTH_STORAGE_KEY_PREFIX, STORAGE_KEY_PREFIX]);
   }, []);
 
   useEffect(() => {
     const supabase = getSupabaseClient();
-    if (!supabase || useMocks) return;
+    if (!supabase || useMocks || signingOut.current) return;
     let cancelled = false;
     let unsubscribeRealtime = () => {};
     let requestSeq = 0;
@@ -675,7 +698,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (snap.chatChannels) setChatChannels(snap.chatChannels);
     };
 
-    const readLocalSeed = (flavorId: string): {
+    const readLocalSeed = (userId: string, flavorId: string): {
       clients: Client[];
       tasks: TaskItem[];
       resources: ResourceItem[];
@@ -692,9 +715,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         auditLog: [] as AuditEntry[],
       };
       try {
-        const raw = localStorage.getItem(storageKeyFor(flavorId));
+        const raw = localStorage.getItem(accountStorageKey(userId, flavorId))
+          ?? localStorage.getItem(storageKeyFor(flavorId));
         if (!raw) return empty;
         const parsed = JSON.parse(raw);
+        if (parsed.currentUserId !== userId) return empty;
         return {
           clients: Array.isArray(parsed.clients) ? parsed.clients : [],
           tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
@@ -711,22 +736,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const boot = async (mode: "full" | "refresh") => {
       if (mode === "refresh" && !initialDone) return;
       const token = ++requestSeq;
-      const { data: sessionData } = await supabase.auth.getSession();
-      const user = sessionData.session?.user;
-      if (cancelled || token !== requestSeq) return;
+      const { data: authData } = await supabase.auth.getUser();
+      const user = authData.user;
+      if (cancelled || token !== requestSeq || signingOut.current) return;
       if (!user) {
         setCurrentUserId(null);
         setAllowedFlavorIds([]);
         initialDone = true;
         return;
       }
-      setCurrentUserId(user.id);
 
       const desiredFlavor =
         readCachedFlavor() ?? flavorIdRef.current ?? ENV_CONFIG.activeFlavor;
 
       if (mode === "full") {
-        await ensureOwnProfile(supabase, user, desiredFlavor);
+        if (!await ensureOwnProfile(supabase, user, desiredFlavor)) {
+          if (!cancelled && token === requestSeq) setCurrentUserId(null);
+          return;
+        }
         if (cancelled || token !== requestSeq) return;
 
         // Intentar activar el flavor elegido por el usuario (validado en Postgres contra user_flavors)
@@ -745,7 +772,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             .eq("id", user.id)
             .maybeSingle();
           if (profileError) console.warn("[Supabase profiles]", profileError.message);
-          activeFlavorId = String(self?.active_flavor_id || self?.flavor_id || desiredFlavor);
+          const authorizedFlavor = self?.active_flavor_id || self?.flavor_id;
+          if (!authorizedFlavor) return;
+          activeFlavorId = authorizedFlavor;
         }
 
         // Cargar agencias autorizadas para mostrar selector solo si pertenece a más de una
@@ -753,9 +782,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           .from("user_flavors")
           .select("flavor_id")
           .eq("user_id", user.id);
-        if (!cancelled && Array.isArray(memberships)) {
-          setAllowedFlavorIds(memberships.map((row) => String(row.flavor_id)));
-        }
+        if (cancelled || token !== requestSeq || signingOut.current) return;
+        const authorizedFlavors = (memberships ?? []).map((row) => String(row.flavor_id));
+        if (!authorizedFlavors.includes(activeFlavorId)) return;
+        setAllowedFlavorIds(authorizedFlavors);
+        cacheIdentity.current = { userId: user.id, flavorId: activeFlavorId };
 
         flavorIdRef.current = activeFlavorId;
         setSelectedFlavorId(activeFlavorId);
@@ -793,7 +824,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         deletedClientIds.current.add(String(row.id));
       }
 
-      const localSeed = readLocalSeed(flavorIdRef.current);
+      const localSeed = readLocalSeed(user.id, flavorIdRef.current);
 
       let snap = await loadWorkspace(supabase, flavorIdRef.current);
       if (!snap || cancelled || token !== requestSeq) return;
@@ -861,7 +892,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      if (cancelled || token !== requestSeq || signingOut.current) return;
+      const drafts = sanitizeOutboundMessages(
+        localSeed.messages.filter((message) => message.authorId === user.id &&
+          (message.sendState === "sending" || message.sendState === "failed")),
+        user.id
+      );
+      if (drafts.length) {
+        setMessages((previous) => mergeServerMessages(previous, drafts));
+      }
       applyRemote(snap);
+      setCurrentUserId(user.id);
       void fetchTaskReads(supabase).then((reads) => {
         if (!cancelled) setTaskReads(reads);
       });
@@ -990,11 +1031,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     boot("full");
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_OUT" || !session?.user) {
-        if (event === "SIGNED_OUT") setCurrentUserId(null);
+      if (event === "SIGNED_OUT") {
+        requestSeq++;
+        unsubscribeRealtime();
+        messageUnsubRef.current();
+        teamRealtimeRef.current?.close();
+        teamRealtimeRef.current = null;
+        clearAuthenticatedWorkspace();
         return;
       }
-      if (event === "SIGNED_IN" && !initialDone) boot("full");
+      if (event === "SIGNED_IN" && session?.user && !initialDone && !signingIn.current) {
+        // Auth callbacks run under the Supabase client's session lock.
+        window.setTimeout(() => {
+          if (!cancelled && !initialDone && !signingOut.current) void boot("full");
+        }, 0);
+      }
     });
 
     const onVisible = () => {
@@ -1022,14 +1073,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("online", onNetOnline);
       window.removeEventListener("offline", onNetOffline);
     };
-  }, [useMocks, flavorEpoch]);
+  }, [useMocks, flavorEpoch, clearAuthenticatedWorkspace]);
 
   useEffect(() => {
     if (!hydrated || !selectedFlavorId) return;
+    const authenticated = isSupabaseConfigured();
+    const identity = cacheIdentity.current;
+    if (authenticated && (!identity || !currentUserId || identity.userId !== currentUserId ||
+      identity.flavorId !== selectedFlavorId)) return;
+    const cacheKey = identity
+      ? accountStorageKey(identity.userId, identity.flavorId)
+      : storageKeyFor(selectedFlavorId);
     const timer = window.setTimeout(() => {
+      if (authenticated && cacheIdentity.current !== identity) return;
       try {
         localStorage.setItem(
-          storageKeyFor(selectedFlavorId),
+          cacheKey,
           JSON.stringify({
             members,
             currentUserId,
@@ -1384,7 +1443,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const loginAs = (memberId: string) => {
-    setCurrentUserId(memberId);
+    if (!isSupabaseConfigured()) setCurrentUserId(memberId);
   };
 
   const loginWithEmail = async (email: string, password: string) => {
@@ -1392,10 +1451,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) {
       return { ok: false, error: "Supabase no está configurado." };
     }
+    signingIn.current = true;
     const { data, error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
-    });
+    }).finally(() => { signingIn.current = false; });
     if (error || !data.user) {
       return {
         ok: false,
@@ -1405,7 +1465,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const desiredFlavor = selectedFlavorId ?? readCachedFlavor() ?? ENV_CONFIG.activeFlavor;
     // Asegurar que exista su fila en public.profiles sin pisar edición previa ni flavor_id inmutable
-    await ensureOwnProfile(supabase, data.user, desiredFlavor);
+    if (!await ensureOwnProfile(supabase, data.user, desiredFlavor)) {
+      await supabase.auth.signOut();
+      return { ok: false, error: "Tu cuenta necesita una invitación para ingresar a esta agencia." };
+    }
 
     // Validar que esta cuenta pertenezca a la agencia elegida (aislamiento estricto)
     const { error: switchError } = await supabase.rpc("switch_active_flavor", {
@@ -1419,19 +1482,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
+    signingOut.current = false;
     flavorIdRef.current = desiredFlavor;
     writeCachedFlavor(desiredFlavor);
-    setCurrentUserId(data.user.id);
     setFlavorEpoch((n) => n + 1);
     return { ok: true };
   };
 
   const logout = () => {
     const supabase = getSupabaseClient();
-    if (supabase) {
-      supabase.auth.signOut().catch(() => {});
+    if (!supabase) {
+      setCurrentUserId(null);
+      return;
     }
-    setCurrentUserId(null);
+    signingOut.current = true;
+    clearAuthenticatedWorkspace();
+    void supabase.auth.signOut({ scope: "local" }).then(({ error }) => {
+      signingOut.current = Boolean(error);
+    }).catch(() => {
+      // Keep the workspace locked if remote sign-out could not complete.
+    }).finally(() => setFlavorEpoch((epoch) => epoch + 1));
   };
 
   const registerMember = async (input: {
@@ -1453,6 +1523,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           error: "La contraseña debe tener al menos 6 caracteres.",
         };
       }
+      signingIn.current = true;
       const { data, error } = await supabase.auth.signUp({
         email: input.email.trim(),
         password: input.password,
@@ -1469,7 +1540,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             flavor_id: flavorKey,
           },
         },
-      });
+      }).finally(() => { signingIn.current = false; });
 
       if (error || !data.user) {
         return {
@@ -1478,46 +1549,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      if (data.session) {
-        await supabase.from("profiles").upsert({
-          id: data.user.id,
-          flavor_id: flavorKey,
-          display_name: input.name.trim(),
-          email: input.email.trim(),
-          role: input.role.trim() || "Colaborador",
-          profile_icon: input.icon,
-          profile_color: input.color,
-          avatar_url: input.avatarUrl || "",
-          anydesk_id: input.anydeskId?.trim() || "",
-          status: "online",
-        });
+      if (data.session && !await ensureOwnProfile(supabase, data.user, flavorKey)) {
+        await supabase.auth.signOut();
+        return { ok: false, error: "Tu cuenta necesita una invitación para ingresar a esta agencia." };
       }
-
-      const newMember: TeamMember = {
-        id: data.user.id,
-        name: input.name.trim(),
-        email: input.email.trim(),
-        role: input.role.trim() || "Colaborador",
-        icon: input.icon,
-        color: input.color,
-        avatarUrl: input.avatarUrl,
-        status: "online",
-        anydeskId: input.anydeskId?.trim(),
-      };
-      setMembers((prev) =>
-        prev.some((m) => m.id === newMember.id) ? prev : [...prev, newMember]
-      );
 
       if (!data.session) {
         return {
           ok: true,
           notice:
-            "Usuario creado en Supabase Auth. Revisa tu email para confirmar e iniciar sesión.",
+            "Confirmá tu email. Después, la agencia debe autorizar tu cuenta para que puedas entrar.",
         };
       }
 
-      setCurrentUserId(data.user.id);
-      pushAudit("team", "se unió", newMember.name, `Email: ${newMember.email}`);
+      signingOut.current = false;
+      setFlavorEpoch((epoch) => epoch + 1);
       return { ok: true };
     }
 

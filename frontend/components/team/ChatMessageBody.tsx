@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, FolderOpen, X } from "lucide-react";
-import { isEmojiOnly, parseChatMedia } from "@/lib/chatMedia";
+import { type ChatMediaAttachment, isEmojiOnly, isChatStorageReference, parseChatMedia, resolveChatMediaUrl } from "@/lib/chatMedia";
 
 type Part =
   | { type: "text"; value: string }
@@ -51,6 +51,38 @@ function toOpenableUrl(path: string): string | null {
   return null;
 }
 
+function MessageAttachment({ item, open }: { item: ChatMediaAttachment; open: (url: string) => void }) {
+  const privateObject = isChatStorageReference(item.url);
+  const [signed, setSigned] = useState<{ source: string; url: string | null }>();
+  const url = privateObject ? (signed?.source === item.url ? signed.url : undefined) : item.url;
+
+  useEffect(() => {
+    if (!privateObject) return;
+    let cancelled = false;
+    void resolveChatMediaUrl(item.url).then((result) => {
+      if (!cancelled) setSigned({ source: item.url, url: result });
+    }).catch(() => {
+      if (!cancelled) setSigned({ source: item.url, url: null });
+    });
+    return () => { cancelled = true; };
+  }, [item.url, privateObject]);
+
+  if (!url) {
+    return <span className="rounded-xl bg-black/5 p-2 text-xs">{url === null ? "Adjunto no disponible" : "Cargando adjunto…"}</span>;
+  }
+  return (
+    <button type="button" onClick={() => open(url)}
+      className="group/media relative block overflow-hidden rounded-2xl bg-black/10 cursor-pointer text-left">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt={item.kind === "gif" ? "GIF compartido" : "Imagen adjunta"}
+        loading="lazy" className="max-h-[260px] max-w-[260px] sm:max-w-[300px] w-full object-cover rounded-2xl transition-transform group-hover/media:scale-[1.02]" />
+      {item.kind === "gif" && (
+        <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-white uppercase">GIF</span>
+      )}
+    </button>
+  );
+}
+
 export function ChatMessageBody({
   text,
   isOwn = false,
@@ -96,25 +128,7 @@ export function ChatMessageBody({
       {media.length > 0 && (
         <div className={`grid gap-1.5 ${media.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
           {media.map((item, idx) => (
-            <button
-              key={`${item.url.slice(0, 48)}-${idx}`}
-              type="button"
-              onClick={() => setLightboxUrl(item.url)}
-              className="group/media relative block overflow-hidden rounded-2xl bg-black/10 cursor-pointer text-left"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={item.url}
-                alt={item.kind === "gif" ? "GIF compartido" : "Imagen adjunta"}
-                loading="lazy"
-                className="max-h-[260px] max-w-[260px] sm:max-w-[300px] w-full object-cover rounded-2xl transition-transform group-hover/media:scale-[1.02]"
-              />
-              {item.kind === "gif" && (
-                <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-white uppercase">
-                  GIF
-                </span>
-              )}
-            </button>
+            <MessageAttachment key={`${item.url.slice(0, 48)}-${idx}`} item={item} open={setLightboxUrl} />
           ))}
         </div>
       )}

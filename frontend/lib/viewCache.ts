@@ -18,7 +18,10 @@ export interface PlannerViewState {
   taskId?: string;
 }
 
+export type TasksMode = "board" | "list" | "client";
+
 export interface TasksViewState {
+  mode?: TasksMode;
   clientId?: string | "all";
   onlyMyTasks?: boolean;
   unreadFirst?: boolean;

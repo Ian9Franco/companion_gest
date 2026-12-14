@@ -140,7 +140,7 @@ export function MonthGrid({
                 <div className="flex items-center gap-1">
                   <span
                     className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums ${
-                      isToday ? "bg-[#EC4899] text-white" : "text-[#141413]"
+                      isToday ? "ui-action" : "text-[#141413]"
                     }`}
                   >
                     {day}
@@ -162,7 +162,7 @@ export function MonthGrid({
                     handleAddOnDay(day);
                   }}
                   title={`Agregar borrador el día ${day}`}
-                  className="opacity-0 group-hover:opacity-100 w-5 h-5 rounded-md bg-white border border-[#E6E2D8] hover:bg-[#141413] hover:text-white flex items-center justify-center transition-opacity cursor-pointer"
+                  className="opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 w-6 h-6 rounded-md bg-white border border-[#E6E2D8] hover:bg-[#141413] hover:text-white flex items-center justify-center transition-opacity cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                 </button>

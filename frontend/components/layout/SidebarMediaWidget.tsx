@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchNativeTool } from "@/lib/nativeFetch";
 import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -79,7 +80,7 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
     }
 
     try {
-      const res = await fetch("/api/media-control");
+      const res = await fetchNativeTool("/api/media-control");
       if (res.ok) {
         const data = (await res.json()) as MediaState;
         setMedia({ ...data, connectedSpotify: false });
@@ -139,7 +140,7 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
       setMedia((m) => ({ ...m, playing: !m.playing }));
     }
     try {
-      await fetch("/api/media-control", {
+      await fetchNativeTool("/api/media-control", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),

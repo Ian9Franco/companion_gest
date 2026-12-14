@@ -1,8 +1,29 @@
+import { ENV_CONFIG } from "@/lib/supabase/config";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
 export interface ChatMediaAttachment {
   kind: "image" | "gif";
   url: string;
+  previewUrl?: string;
+}
+
+const STORAGE_REFERENCE = "chat-media:";
+const PRIVATE_BUCKET = "chat-media-private";
+const LEGACY_STORAGE_PREFIX = `${ENV_CONFIG.supabaseUrl}/storage/v1/object/public/chat-media/`;
+
+export function isChatStorageReference(url: string): boolean {
+  return url.startsWith(STORAGE_REFERENCE) || url.startsWith(LEGACY_STORAGE_PREFIX);
+}
+
+export async function resolveChatMediaUrl(url: string): Promise<string | null> {
+  if (!isChatStorageReference(url)) return url;
+  const supabase = getSupabaseClient();
+  if (!supabase) return null;
+  const legacy = url.startsWith(LEGACY_STORAGE_PREFIX);
+  const path = url.slice((legacy ? LEGACY_STORAGE_PREFIX : STORAGE_REFERENCE).length);
+  const bucket = legacy ? "chat-media" : PRIVATE_BUCKET;
+  const { data } = await supabase.storage.from(bucket).createSignedUrl(path, 15 * 60);
+  return data?.signedUrl ?? null;
 }
 
 const MARKDOWN_MEDIA_RE = /!\[(img|gif)\]\(([^)\s]+)\)/gi;
@@ -73,7 +94,7 @@ export function formatMessagePreview(raw: string, maxLength = 120): string {
 /** Limpia URLs data:base64 largas al guardar una nota en la ficha de cliente. */
 export function formatMessageForClientNote(raw: string): string {
   return raw
-    .replace(/!\[img\]\(data:image\/[^)\s]+\)/gi, "[Imagen adjunta en chat]")
+    .replace(/!\[(?:img|gif)\]\((?:data:image\/|chat-media:)[^)\s]+\)/gi, "[Imagen adjunta en chat]")
     .replace(/!\[gif\]\(([^)\s]+)\)/gi, "GIF: $1")
     .replace(/!\[img\]\((https?:\/\/[^)\s]+)\)/gi, "Imagen: $1")
     .trim();
@@ -243,10 +264,11 @@ export async function orientedImageDataUrl(file: File): Promise<string> {
 }
 
 /**
- * Sube la imagen comprimida al bucket `chat-media` de Supabase Storage si está disponible;
- * si el bucket aún no existe o falla Storage, hace fallback limpio a data URL WebP comprimido.
+ * Persists the object reference and uses a temporary URL only for the local preview.
  */
-export async function uploadChatImage(file: File, flavorId: string): Promise<string> {
+export async function uploadChatImage(
+  file: File, flavorId: string, channelId: string
+): Promise<ChatMediaAttachment> {
   if (!file.type.startsWith("image/")) {
     throw new Error("Solo se admiten archivos de imagen.");
   }
@@ -258,21 +280,19 @@ export async function uploadChatImage(file: File, flavorId: string): Promise<str
   const prepared = await compressImageFile(file);
 
   const supabase = getSupabaseClient();
+  const kind = prepared.contentType === "image/gif" ? "gif" : "image";
   if (supabase) {
-    try {
-      const path = `${flavorId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${prepared.ext}`;
-      const { error } = await supabase.storage.from("chat-media").upload(path, prepared.blob, {
-        contentType: prepared.contentType,
-        upsert: false,
-        cacheControl: "31536000",
-      });
-      if (!error) {
-        const { data } = supabase.storage.from("chat-media").getPublicUrl(path);
-        if (data?.publicUrl) return data.publicUrl;
-      }
-    } catch {
-      // Fallback silencioso a data URL comprimido
-    }
+    const { data } = await supabase.auth.getSession();
+    const userId = data.session?.user.id;
+    if (!userId) throw new Error("Iniciá sesión para subir adjuntos.");
+    const path = `${flavorId}/${channelId}/${userId}/${crypto.randomUUID()}.${prepared.ext}`;
+    const { error } = await supabase.storage.from(PRIVATE_BUCKET).upload(path, prepared.blob, {
+      contentType: prepared.contentType,
+      upsert: false,
+    });
+    if (error) throw new Error("No se pudo subir el adjunto a este canal.");
+    const url = STORAGE_REFERENCE + path;
+    return { kind, url, previewUrl: await resolveChatMediaUrl(url) ?? undefined };
   }
 
   if (prepared.contentType === "image/gif" && prepared.blob.size > 350_000) {
@@ -281,7 +301,7 @@ export async function uploadChatImage(file: File, flavorId: string): Promise<str
 
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onload = () => resolve({ kind, url: String(reader.result || "") });
     reader.onerror = () => reject(new Error("No se pudo preparar la imagen."));
     reader.readAsDataURL(prepared.blob);
   });
