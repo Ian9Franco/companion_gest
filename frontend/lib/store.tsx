@@ -29,7 +29,7 @@ import {
 } from "./seedData";
 import { ProfileIconId } from "@/components/ui/ProfileIcon";
 import { formatMessageForClientNote, formatMessagePreview } from "./chatMedia";
-import { ENV_CONFIG, isSupabaseConfigured } from "./supabase/config";
+import { ENV_CONFIG, isSupabaseConfigured, shouldUseMockData } from "./supabase/config";
 import { getSupabaseClient } from "./supabase/client";
 import { ensureRealtimeAuth, openTeamRealtime, type PresenceMode, type TeamRealtime } from "./supabase/teamRealtime";
 import { registerDevicePush } from "./push/register";
@@ -43,7 +43,9 @@ import {
   deleteClientChat as deleteClientChatRemote,
   deleteClientNote,
   ensureOwnProfile,
+  isSeedEntityId,
   isUserCreatedLocalId,
+  isUuid,
   loadWorkspace,
   markAllNotificationsReadRemote,
   markNotificationReadRemote,
@@ -436,7 +438,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   // Seed data is only for a local demo without Supabase. A configured project
   // always shares the flavor workspace, even if the mock flag was left on.
-  const useMocks = ENV_CONFIG.enableMockData && !isSupabaseConfigured();
+  const useMocks = shouldUseMockData();
   const [taskUndoStack, setTaskUndoStack] = useState<TaskUndoEntry[]>([]);
 
   const [selectedFlavorId, setSelectedFlavorId] = useState<string | null>(
@@ -584,7 +586,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       if (remoteAuthoritative.current) return;
       const raw = localStorage.getItem(storageKeyFor(savedFlavor || ENV_CONFIG.activeFlavor));
-      if (raw) {
+      const skipStaleDemoCache =
+        isSupabaseConfigured() &&
+        !shouldUseMockData() &&
+        raw != null &&
+        (() => {
+          try {
+            const probe = JSON.parse(raw);
+            const uid = probe.currentUserId;
+            if (uid === "m1" || (typeof uid === "string" && isSeedEntityId(uid))) return true;
+            if (Array.isArray(probe.clients)) {
+              return probe.clients.some(
+                (client: Client) => typeof client?.id === "string" && isSeedEntityId(client.id)
+              );
+            }
+            if (typeof uid === "string" && uid && !isUuid(uid)) return true;
+            return false;
+          } catch {
+            return false;
+          }
+        })();
+      if (raw && !skipStaleDemoCache) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed.members)) setMembers(parsed.members);
         if ("currentUserId" in parsed) setCurrentUserId(parsed.currentUserId);

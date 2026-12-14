@@ -63,8 +63,12 @@ export function createId(): string {
   });
 }
 
+export function isSeedEntityId(id: string): boolean {
+  return SEED_ID_RE.test(id);
+}
+
 export function isUserCreatedLocalId(id: string): boolean {
-  return Boolean(id) && !SEED_ID_RE.test(id);
+  return Boolean(id) && !isSeedEntityId(id);
 }
 
 /** Solo mensajes propios que el usuario intentó enviar y aún no están en el servidor. */

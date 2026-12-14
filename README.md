@@ -93,7 +93,13 @@ cd frontend
 npm install
 ```
 
-Configurar `frontend/.env.local`:
+Copiar plantilla y configurar credenciales:
+
+```bash
+cp frontend/.env.example frontend/.env.local
+```
+
+Editar `frontend/.env.local` con la URL y la anon key de tu proyecto Supabase. Con esas variables, `npm run dev` **carga el workspace real** (misma fuente que producción): auth, Postgres, Realtime y Storage.
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
@@ -101,13 +107,16 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-anon-key
 GIPHY_API_KEY=tu-giphy-key-opcional
 ```
 
-Iniciar servidor de desarrollo:
+**Modo demo sin Supabase** (datos estáticos de muestra en `frontend/lib/seedData.ts`): agregá `MOCK_DATA=true` o `NEXT_PUBLIC_ENABLE_MOCK_DATA=true` en `.env.local`. Sin credenciales ni flag de mock, la app arranca vacía y pide login contra Supabase.
+
+Iniciar servidor de desarrollo (desde `frontend/`):
 
 ```bash
+cd frontend
 npm run dev
 ```
 
-Abrir [http://localhost:3000](http://localhost:3000).
+Abrir [http://localhost:3000](http://localhost:3000). Si antes usaste mocks y ahora conectás Supabase, borrá el caché del flavor en DevTools → Application → Local Storage (`companion_ws_*`) o usá una ventana privada para evitar datos demo obsoletos.
 
 ### Scripts útiles
 
