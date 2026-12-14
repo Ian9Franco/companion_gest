@@ -67,6 +67,7 @@ export interface LastViews {
 }
 
 const STORAGE_PREFIX = "companion_last_view_v1_";
+const memoryCache = new Map<string, LastViews>();
 
 function storageKey(flavorId: string) {
   return `${STORAGE_PREFIX}${flavorId}`;
@@ -74,11 +75,18 @@ function storageKey(flavorId: string) {
 
 export function readLastViews(flavorId: string): LastViews {
   if (typeof window === "undefined" || !flavorId) return {};
+  const cached = memoryCache.get(flavorId);
+  if (cached) return cached;
   try {
     const raw = localStorage.getItem(storageKey(flavorId));
-    if (!raw) return {};
+    if (!raw) {
+      memoryCache.set(flavorId, {});
+      return {};
+    }
     const parsed = JSON.parse(raw) as LastViews;
-    return parsed && typeof parsed === "object" ? parsed : {};
+    const result = parsed && typeof parsed === "object" ? parsed : {};
+    memoryCache.set(flavorId, result);
+    return result;
   } catch {
     return {};
   }
@@ -90,10 +98,11 @@ export function patchLastView<K extends keyof LastViews>(
   value: Partial<LastViews[K]>
 ) {
   if (typeof window === "undefined" || !flavorId || !value) return;
-  const all = readLastViews(flavorId);
+  const all = { ...readLastViews(flavorId) };
   const prev = all[section];
   const base = prev && typeof prev === "object" ? prev : {};
   all[section] = { ...base, ...value } as LastViews[K];
+  memoryCache.set(flavorId, all);
   try {
     localStorage.setItem(storageKey(flavorId), JSON.stringify(all));
   } catch {
@@ -102,7 +111,8 @@ export function patchLastView<K extends keyof LastViews>(
 }
 
 /**
- * Restaura la sección al cambiar de agencia y, a partir del siguiente cambio, la vuelve a guardar.
+ * Restaura la sección al cambiar de agencia desde caché en memoria (0ms) y,
+ * a partir del siguiente cambio, la vuelve a guardar.
  * `scope` vuelve a leer la caché (por ejemplo, otro cliente en el dossier).
  */
 export function usePersistView<K extends keyof LastViews>(
@@ -126,11 +136,15 @@ export function usePersistView<K extends keyof LastViews>(
   useEffect(() => {
     if (!flavorId) return;
     skipWrite.current = true;
-    const timer = window.setTimeout(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
       restoreRef.current(readLastViews(flavorId));
       setRestored(true);
-    }, 0);
-    return () => window.clearTimeout(timer);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [flavorId, scope]);
 
   useEffect(() => {

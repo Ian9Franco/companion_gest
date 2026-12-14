@@ -41,6 +41,12 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    staleTimes: {
+      dynamic: 180,
+      static: 600,
+    },
+  },
   turbopack: {
     rules: {
       "*.css": {

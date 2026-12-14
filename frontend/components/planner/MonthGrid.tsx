@@ -111,9 +111,9 @@ export function MonthGrid({
           return (
             <motion.div
               key={day}
-              initial={{ opacity: 0, y: 16, scale: 0.94 }}
+              initial={{ opacity: 0, y: 8, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 0.4, delay: Math.min(idx, 27) * 0.018, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.16, delay: Math.min(idx, 12) * 0.008, ease: [0.22, 1, 0.36, 1] }}
               onClick={() => onSelectDay(day)}
               onDragOver={(e) => {
                 e.preventDefault();

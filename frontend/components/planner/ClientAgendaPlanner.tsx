@@ -254,9 +254,9 @@ export function ClientAgendaPlanner({
             <motion.div
               key={day}
               id={`agenda-day-${day}`}
-              initial={{ opacity: 0, y: 24 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.48, delay: Math.min(index, 16) * 0.055, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.16, delay: Math.min(index, 8) * 0.014, ease: [0.22, 1, 0.36, 1] }}
               onDragOver={(e) => {
                 e.preventDefault();
                 setOverDay(day);
