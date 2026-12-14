@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
@@ -21,7 +21,6 @@ import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
-import { useMobileScrollChrome } from "./MobileScrollChromeContext";
 import { SectionNavLink } from "./SectionNavLink";
 
 const NAV_ITEMS = [
@@ -39,7 +38,7 @@ const NAV_ITEMS = [
  */
 export function SidebarIsland() {
   const pathname = usePathname();
-  const { compactChrome } = useMobileScrollChrome();
+  const mobileNavRef = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState(true);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const {
@@ -83,6 +82,13 @@ export function SidebarIsland() {
   const navItems = activeFlavor.features.commissions
     ? [...NAV_ITEMS, { href: "/commissions", label: "Comisiones", Icon: Coins }]
     : NAV_ITEMS;
+
+  useEffect(() => {
+    const nav = mobileNavRef.current;
+    if (!nav) return;
+    const active = nav.querySelector<HTMLElement>(".mobile-nav-item--active");
+    active?.scrollIntoView({ inline: "center", block: "nearest", behavior: "instant" });
+  }, [pathname, navItems.length]);
 
   // La colorimetría por flavor y horario vive en `styles/tokens.css`
   // ([data-flavor="palo-alto" | "fanger"][data-theme="morning" | "afternoon" | "night"])
@@ -329,11 +335,11 @@ export function SidebarIsland() {
 
       {/* Móvil: barra inferior flotante (vidrio + escala al hacer scroll) */}
       <nav
+        ref={mobileNavRef}
         aria-label="Secciones"
-        data-compact={compactChrome ? "true" : "false"}
         className="mobile-bottom-nav lg:hidden fixed z-40 flex text-[var(--text-primary)] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] pointer-events-none"
       >
-        <div className="mobile-bottom-nav-inner flex w-full items-center justify-between gap-0.5 pointer-events-auto">
+        <div className="mobile-bottom-nav-inner pointer-events-auto">
           {navItems.map(({ href, label, Icon }) => (
             <SectionNavLink
               key={href}
