@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight, Check, MessageSquare, UserPlus } from "lucide-react";
+import { ArrowUpRight, Check, Lock, MessageSquare, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -23,8 +23,15 @@ export function MasterDetailList({
   selectedId,
   onSelect,
 }: MasterDetailListProps) {
-  const { clients, members, resources, toggleSubtask, assignTaskTo } =
-    useAppStore();
+  const {
+    clients,
+    members,
+    resources,
+    currentUser,
+    toggleSubtask,
+    assignTaskTo,
+    updateTaskStatus,
+  } = useAppStore();
 
   const selectedTask = tasks.find((t) => t.id === selectedId) ?? tasks[0];
   const selectedClient = clients.find((c) => c.id === selectedTask?.clientId);
@@ -190,20 +197,45 @@ export function MasterDetailList({
                 {/* Asignar / Reasignar rápido entre integrantes */}
                 <div className="mt-4">
                   <p className="text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1.5 inline-flex items-center gap-1">
-                    <UserPlus className="w-3 h-3" /> Asignado a (clic para asignar/quitar)
+                    <UserPlus className="w-3 h-3" />
+                    {currentUser && selectedTask.createdBy === currentUser.id
+                      ? "Asignado a (clic para asignar/quitar)"
+                      : "Asignado a (podés sumar o quitar a quienes agregaste)"}
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {members.map((m) => {
                       const assigned = selectedTask.assigneeIds.includes(m.id);
+                      const isCreator = Boolean(
+                        currentUser && selectedTask.createdBy === currentUser.id
+                      );
+                      const addedByMe = Boolean(
+                        currentUser && selectedTask.assignedBy?.[m.id] === currentUser.id
+                      );
+                      const canRemove = isCreator || addedByMe;
+                      const locked = assigned && !canRemove;
+
                       return (
                         <button
                           key={m.id}
                           type="button"
-                          onClick={() => assignTaskTo(selectedTask.id, m.id)}
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold border transition-colors cursor-pointer ${
-                            assigned
-                              ? "bg-[#141413] text-white border-[#141413]"
-                              : "bg-white/70 text-[#141413] border-black/10 hover:bg-white"
+                          disabled={locked}
+                          onClick={() => {
+                            if (locked) return;
+                            assignTaskTo(selectedTask.id, m.id);
+                          }}
+                          title={
+                            locked
+                              ? "Solo el creador de la tarea o quien agregó a este integrante puede quitarlo"
+                              : assigned
+                              ? `Quitar a ${m.name} de la tarea`
+                              : `Agregar a ${m.name} a la tarea`
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold border transition-colors ${
+                            locked
+                              ? "bg-[#141413]/90 text-white border-[#141413]/80 cursor-not-allowed"
+                              : assigned
+                              ? "bg-[#141413] text-white border-[#141413] cursor-pointer hover:bg-[#2A2A28]"
+                              : "bg-white/70 text-[#141413] border-black/10 hover:bg-white cursor-pointer"
                           }`}
                         >
                           <ProfileAvatar
@@ -213,6 +245,7 @@ export function MasterDetailList({
                             size="xs"
                           />
                           <span>{m.name}</span>
+                          {locked && <Lock className="w-2.5 h-2.5 opacity-65 shrink-0" />}
                         </button>
                       );
                     })}
@@ -280,13 +313,34 @@ export function MasterDetailList({
                   </div>
                 </div>
 
-                <Link
-                  href="/team"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-3 py-1.5 text-[11px] font-semibold hover:bg-[#2A2A28] transition-colors"
-                >
-                  <MessageSquare className="w-3 h-3" />
-                  <span>Hilo equipo</span>
-                </Link>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateTaskStatus(
+                        selectedTask.id,
+                        selectedTask.status === "completada" ? "en_progreso" : "completada"
+                      )
+                    }
+                    className={`keep-light inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold border transition-colors cursor-pointer ${
+                      selectedTask.status === "completada"
+                        ? "bg-[#DCFCE7] border-[#86EFAC] text-[#14532D]"
+                        : "bg-white/90 border-black/10 text-[#141413] hover:bg-white"
+                    }`}
+                  >
+                    <Check className="w-3 h-3 stroke-[2.8]" />
+                    <span>
+                      {selectedTask.status === "completada" ? "Completada" : "Dar por terminada"}
+                    </span>
+                  </button>
+                  <Link
+                    href="/team"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-3 py-1.5 text-[11px] font-semibold hover:bg-[#2A2A28] transition-colors"
+                  >
+                    <MessageSquare className="w-3 h-3" />
+                    <span>Hilo equipo</span>
+                  </Link>
+                </div>
               </div>
             </motion.div>
           </AnimatePresence>

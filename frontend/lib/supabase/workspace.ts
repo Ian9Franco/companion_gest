@@ -196,6 +196,15 @@ function mapTask(row: Record<string, unknown>): TaskItem {
     endTime: String(row.end_time || "11:30"),
     dueDate: row.due_date ? String(row.due_date).slice(0, 10) : "",
     assigneeIds,
+    assignedBy:
+      row.assigned_by && typeof row.assigned_by === "object"
+        ? Object.fromEntries(
+            Object.entries(row.assigned_by as Record<string, unknown>).map(([k, v]) => [
+              String(k),
+              String(v),
+            ])
+          )
+        : {},
     createdBy: String(row.created_by || ""),
     subtasks: Array.isArray(row.subtasks) ? (row.subtasks as TaskItem["subtasks"]) : [],
     tags: Array.isArray(row.tags) ? row.tags.map((tag) => String(tag)) : [],
@@ -315,6 +324,7 @@ function taskPayload(flavorId: string, task: TaskItem, actorId?: string) {
     due_date: task.dueDate || null,
     assigned_to: assignees[0] ?? null,
     assignee_ids: assignees,
+    assigned_by: task.assignedBy ?? {},
     created_by: isUuid(task.createdBy) ? task.createdBy : null,
     updated_by: actorId && isUuid(actorId) ? actorId : null,
     subtasks: task.subtasks,

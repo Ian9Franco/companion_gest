@@ -401,6 +401,8 @@ export interface TaskItem {
   endTime: string;
   dueDate: string;
   assigneeIds: string[];
+  /** Mapa memberId -> userId de quien agregó a ese participante a la tarea */
+  assignedBy?: Record<string, string>;
   createdBy: string;
   subtasks: Subtask[];
   tags: string[];

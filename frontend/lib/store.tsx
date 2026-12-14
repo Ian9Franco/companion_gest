@@ -1659,15 +1659,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const assignTaskTo = (taskId: string, memberId: string) => {
-    recordMutation();
     const targetTask = tasks.find((t) => t.id === taskId);
     if (!targetTask) return;
+    const actorId = currentUser?.id;
     const actorName = currentUser?.name ?? "Equipo";
     const exists = targetTask.assigneeIds.includes(memberId);
+
+    // Regla de permisos:
+    // - Cualquier integrante puede AGREGAR participantes a la tarea.
+    // - Solo el creador de la tarea o quien agregó a ese participante específico puede QUITARLO.
+    if (exists) {
+      const isCreator = Boolean(actorId && targetTask.createdBy === actorId);
+      const addedByMe = Boolean(actorId && targetTask.assignedBy?.[memberId] === actorId);
+      if (!isCreator && !addedByMe) return;
+    }
+
+    recordMutation();
     const assigneeIds = exists
       ? targetTask.assigneeIds.filter((id) => id !== memberId)
       : [...targetTask.assigneeIds, memberId];
-    const next = { ...targetTask, assigneeIds };
+    const nextAssignedBy = { ...(targetTask.assignedBy ?? {}) };
+    if (exists) {
+      delete nextAssignedBy[memberId];
+    } else if (actorId) {
+      nextAssignedBy[memberId] = actorId;
+    }
+    const next = { ...targetTask, assigneeIds, assignedBy: nextAssignedBy };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next);
 
