@@ -637,15 +637,28 @@ select {
 }
 
 .ui-option:not([aria-pressed="true"]):hover,
-.ui-row-control:hover {
+.ui-row-control:hover,
+.ui-selectable-surface:hover {
   background-color: var(--ui-hover);
   color: var(--text-primary);
 }
 
-.ui-row-control[aria-pressed="true"] {
+.ui-row-control[aria-pressed="true"],
+.ui-selectable-surface[aria-pressed="true"] {
   background-color: var(--ui-hover);
   color: var(--text-primary);
   font-weight: 800;
+}
+
+.ui-selectable-surface {
+  transition: color 170ms var(--ui-ease), background-color 170ms var(--ui-ease),
+    border-color 170ms var(--ui-ease);
+}
+
+.ui-selectable-surface[data-open="true"] {
+  background-color: var(--ui-hover);
+  border-color: var(--ui-control-border);
+  color: var(--text-primary);
 }
 
 .task-detail-card {

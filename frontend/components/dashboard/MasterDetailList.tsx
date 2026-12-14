@@ -6,14 +6,14 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight, CalendarDays, Check, Lock, MessageSquare, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem } from "@/lib/types";
-import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { ResourceChip } from "@/components/ui/ResourceChip";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { isTaskUnassigned } from "@/lib/taskAssignees";
-import { TaskTypeBadge, taskTypeStripeStyle } from "@/components/tasks/TaskTypeBadge";
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { TaskTypeBadge } from "@/components/tasks/TaskTypeBadge";
 
 interface MasterDetailListProps {
   tasks: TaskItem[];
@@ -85,21 +85,11 @@ export function ActiveTasksListPanel({
             <button
               key={task.id}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => onSelect(task.id)}
-              className={`relative w-full text-left rounded-full px-3.5 py-2.5 border border-[#E6E2D8] border-l-[3px] bg-white flex items-center gap-3 cursor-pointer transition-shadow hover:shadow-xs overflow-hidden ${
-                isSelected ? "keep-light" : ""
-              }`}
-              style={taskTypeStripeStyle(task)}
+              onPointerMove={trackButtonEdge}
+              className="ui-edge-light ui-row-control ui-selectable-surface relative w-full text-left rounded-full px-3.5 py-2.5 border border-[#E6E2D8] bg-white flex items-center gap-3 cursor-pointer overflow-hidden"
             >
-              {isSelected && (
-                <motion.span
-                  layoutId="master-detail-highlight"
-                  transition={MOTION_SPRINGS.snappy}
-                  className="absolute inset-0 rounded-full"
-                  style={{ backgroundColor: palette.bg }}
-                />
-              )}
-
               <span
                 className="relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
                 style={{
