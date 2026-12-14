@@ -1,6 +1,6 @@
 import type { PointerEvent } from "react";
 
-export function trackButtonEdge(event: PointerEvent<HTMLButtonElement>) {
+export function trackButtonEdge(event: PointerEvent<HTMLElement>) {
   if (event.pointerType !== "mouse") return;
   const button = event.currentTarget;
   const bounds = button.getBoundingClientRect();

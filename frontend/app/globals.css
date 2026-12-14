@@ -613,6 +613,11 @@ select {
   font-weight: 800;
 }
 
+.task-detail-card[data-open="true"] {
+  border-color: var(--ui-control-border);
+  background-color: var(--ui-hover);
+}
+
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .ui-edge-light::after {
     content: "";
@@ -732,5 +737,36 @@ select {
 
   .client-industry-card:is(:hover, :focus-within) .client-industry-motif {
     transform: rotate(-12deg) translate(5%, 8%);
+  }
+}
+
+@keyframes dashboard-motif-drift {
+  from { transform: translate(0, 0) rotate(0); }
+  to { transform: translate(var(--motif-x), var(--motif-y)) rotate(var(--motif-angle)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-stat-motif {
+    --motif-x: -5px;
+    --motif-y: -6px;
+    --motif-angle: 5deg;
+    animation: dashboard-motif-drift 5s ease-in-out infinite alternate;
+  }
+
+  .dashboard-stat-motif[data-motif="heart"] {
+    --motif-x: -3px;
+    --motif-angle: -6deg;
+    animation-duration: 4s;
+  }
+
+  .dashboard-stat-motif[data-motif="triangle"] {
+    --motif-x: -8px;
+    --motif-y: -3px;
+    animation-duration: 6s;
+  }
+
+  .dashboard-stat-motif[data-motif="star"] {
+    --motif-angle: 10deg;
+    animation-duration: 5.5s;
   }
 }

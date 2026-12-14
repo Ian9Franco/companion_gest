@@ -48,7 +48,7 @@ export function BentoCard({
         className="pointer-events-none absolute -right-4 -bottom-4"
         style={{ color: colors.motif }}
       >
-        <div className="opacity-50" aria-hidden="true">
+        <div className="dashboard-stat-motif opacity-50" data-motif={motif} aria-hidden="true">
           <MotifShape type={motif} />
         </div>
       </motion.div>

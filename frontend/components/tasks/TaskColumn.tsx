@@ -1,5 +1,6 @@
 "use client";
 
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Eye } from "lucide-react";
@@ -357,6 +358,8 @@ export const TaskCard = React.memo(function TaskCard({
   return (
     <motion.div
       id={`task-${task.id}`}
+      data-open={open}
+      onPointerMove={open ? trackButtonEdge : undefined}
       initial={enterIndex != null ? { opacity: 0.65, y: 2 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={
@@ -364,7 +367,7 @@ export const TaskCard = React.memo(function TaskCard({
           ? { duration: 0.2, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
           : { duration: 0 }
       }
-      className={`ui-panel ui-card-interaction min-w-0 rounded-[18px] ${compact ? "p-3 space-y-1.5" : "p-3.5 space-y-2.5"}`}
+      className={`relative ui-panel ui-card-interaction task-detail-card min-w-0 rounded-[18px] ${open ? "ui-edge-light" : ""} ${compact ? "p-3 space-y-1.5" : "p-3.5 space-y-2.5"}`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -433,6 +436,7 @@ export const TaskCard = React.memo(function TaskCard({
       </div>
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => onToggleOpen(task.id)}
         className="min-h-10 text-left text-[11px] font-bold text-[#5C5A55] cursor-pointer flex items-center justify-between w-full"
       >
