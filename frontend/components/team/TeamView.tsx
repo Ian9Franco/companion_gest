@@ -147,11 +147,10 @@ export function TeamView() {
     },
     requestedChannel
   );
-  const [seenChannel, setSeenChannel] = useState(requestedChannel);
-  if (requestedChannel && requestedChannel !== seenChannel) {
-    setSeenChannel(requestedChannel);
+  useEffect(() => {
+    if (!requestedChannel) return;
     setChannelId(requestedChannel);
-  }
+  }, [requestedChannel]);
 
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<ChatMediaAttachment[]>([]);
@@ -449,7 +448,7 @@ export function TeamView() {
                     >
                       <span
                         className="w-3 h-3 rounded-sm shrink-0"
-                        style={{ backgroundColor: palette.bg }}
+                        style={{ backgroundColor: palette?.bg ?? "#E6E2D8" }}
                       />
                       <span className="truncate">{client.name}</span>
                     </TeamChannelButton>

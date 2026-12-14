@@ -5,7 +5,7 @@ import {
   JetBrains_Mono,
 } from "next/font/google";
 import "./globals.css";
-import { AppShell } from "@/components/layout/AppShell";
+import { AppProviders } from "@/components/layout/AppProviders";
 
 const bricolage = Bricolage_Grotesque({
   variable: "--font-display-custom",
@@ -61,7 +61,7 @@ export default function RootLayout({
       className={`${bricolage.variable} ${dmSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-        <AppShell>{children}</AppShell>
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

@@ -1,62 +1,38 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { AppProvider, useAppStore } from "@/lib/store";
-import { EXPAND_PANEL_VARIANTS, PAGE_TRANSITION_VARIANTS } from "@/lib/motion/presets";
+import { useAppStore } from "@/lib/store";
+import { EXPAND_PANEL_VARIANTS } from "@/lib/motion/presets";
 import { SidebarIsland } from "./SidebarIsland";
 import { GlobalTopbar } from "./GlobalTopbar";
 import { NewItemModal } from "./NewItemModal";
 import { FloatingMediaPlayer } from "./FloatingMediaPlayer";
-import { LoginGate } from "@/components/auth/LoginGate";
+import { RouteBody } from "./RouteBody";
 
 /**
- * Contenedor `<main>` + transición de página aislados en Suspense
- * para ser compatibles con Next.js 16 Cache Components (`usePathname`).
+ * Chrome del dashboard (sidebar, topbar, modales). El contenido de ruta (`children`)
+ * llega desde un layout servidor como hermano serializado, no desde un único AppShell raíz.
  */
-function ShellMain({ children }: { children: React.ReactNode }) {
+export function DashboardChrome({ children }: { children: React.ReactNode }) {
+  const { currentUser, syncError, clearSyncError, selectedFlavorId, activeFlavor } =
+    useAppStore();
+  const router = useRouter();
   const pathname = usePathname();
   const tasksBoard = pathname === "/tasks" || pathname === "/team";
-  return (
-    <main
-      id="main-scroll-container"
-      className={`flex-1 min-h-0 min-w-0 pt-4 lg:pr-1.5 ${tasksBoard ? "overflow-hidden" : "overflow-y-auto"}`}
-    >
-      <motion.div
-        key={pathname}
-        className={
-          tasksBoard
-            ? "flex h-full min-h-0 min-w-0 w-full flex-col"
-            : "min-w-0 w-full"
-        }
-        variants={PAGE_TRANSITION_VARIANTS}
-        initial="hidden"
-        animate="visible"
-      >
-        {children}
-      </motion.div>
-    </main>
-  );
-}
-
-function ShellContent({ children }: { children: React.ReactNode }) {
-  const { currentUser, syncError, clearSyncError, selectedFlavorId, activeFlavor } = useAppStore();
-  const router = useRouter();
   const [mobileChromeHidden, setMobileChromeHidden] = useState(false);
 
-  // Sincroniza el favicon de la pestaña:
-  // - En login (!currentUser) o en Companion Base: `/favicon.ico` de Companion
-  // - Dentro de otro flavor (Fanger, Palo Alto): su `.ico` dedicado
   useEffect(() => {
     if (typeof document === "undefined") return;
-    const isFlavorSession = Boolean(currentUser && selectedFlavorId && selectedFlavorId !== "companion");
+    const isFlavorSession = Boolean(
+      currentUser && selectedFlavorId && selectedFlavorId !== "companion"
+    );
     const baseHref = isFlavorSession ? activeFlavor.favicon : "/favicon.ico";
     const cacheTag = isFlavorSession ? selectedFlavorId : "companion";
     const href = `${baseHref}?v=${cacheTag}`;
 
-    // Reemplaza todos los <link rel*="icon"> existentes para forzar al navegador a refrescar el favicon
     document
       .querySelectorAll<HTMLLinkElement>("link[rel='icon'], link[rel='shortcut icon']")
       .forEach((el) => el.remove());
@@ -80,9 +56,11 @@ function ShellContent({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.register("/sw.js?v=4", { scope: "/" }).catch(() => {
-      // Ignorar si no está disponible en entorno dev restringido
-    });
+    const register = () => {
+      navigator.serviceWorker.register("/sw.js?v=5", { scope: "/" }).catch(() => {});
+    };
+    if (document.readyState === "complete") register();
+    else window.addEventListener("load", register, { once: true });
     const onMessage = (event: MessageEvent) => {
       const url = event.data?.url;
       if (event.data?.type !== "navigate" || typeof url !== "string") return;
@@ -108,10 +86,6 @@ function ShellContent({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  if (!currentUser) {
-    return <LoginGate />;
-  }
-
   return (
     <>
       <div
@@ -119,14 +93,11 @@ function ShellContent({ children }: { children: React.ReactNode }) {
           mobileChromeHidden ? "mobile-chrome-hidden" : ""
         }`}
       >
-        <Suspense fallback={<div className="hidden lg:block w-[220px] shrink-0" />}>
-          <SidebarIsland />
-        </Suspense>
+        <SidebarIsland />
         <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
           <div className={mobileChromeHidden ? "hidden lg:block" : ""}>
             <GlobalTopbar />
           </div>
-          {/* Control móvil para ocultar/mostrar barra superior y encabezado fijo */}
           <div className="lg:hidden flex justify-center pt-1 pb-0.5 shrink-0">
             <button
               type="button"
@@ -167,32 +138,26 @@ function ShellContent({ children }: { children: React.ReactNode }) {
               </motion.div>
             )}
           </AnimatePresence>
-          <Suspense
-            fallback={
-              <main
-                id="main-scroll-container"
-                className="flex-1 min-h-0 min-w-0 pt-4 lg:pr-1.5 overflow-y-auto"
-              >
-                {children}
-              </main>
-            }
+          <main
+            id="main-scroll-container"
+            className={`flex-1 min-h-0 min-w-0 pt-4 lg:pr-1.5 ${
+              tasksBoard ? "overflow-hidden" : "overflow-y-auto"
+            }`}
           >
-            <ShellMain>{children}</ShellMain>
-          </Suspense>
+            <RouteBody
+              className={
+                tasksBoard
+                  ? "flex h-full min-h-0 min-w-0 w-full flex-col"
+                  : "min-w-0 w-full"
+              }
+            >
+              {children}
+            </RouteBody>
+          </main>
         </div>
       </div>
       <NewItemModal />
       <FloatingMediaPlayer />
     </>
-  );
-}
-
-export function AppShell({ children }: { children: React.ReactNode }) {
-  return (
-    <MotionConfig reducedMotion="user">
-      <AppProvider>
-        <ShellContent>{children}</ShellContent>
-      </AppProvider>
-    </MotionConfig>
   );
 }

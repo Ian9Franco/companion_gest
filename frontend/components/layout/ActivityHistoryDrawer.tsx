@@ -75,11 +75,23 @@ export function ActivityHistoryDrawer() {
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest("[data-activity-history-drawer]")) return;
+      queueMicrotask(() => setOpen(false));
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener("click", onClick);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("click", onClick);
+      document.removeEventListener("keydown", onKey, true);
+    };
   }, [open]);
 
   return (
@@ -99,16 +111,19 @@ export function ActivityHistoryDrawer() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] flex justify-end"
-            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-50 flex justify-end pointer-events-none"
           >
+            <div
+              className="absolute inset-0 bg-black/30 backdrop-blur-[1px] pointer-events-none"
+              aria-hidden
+            />
             <motion.aside
+              data-activity-history-drawer
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={MOTION_SPRINGS.gentle}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm h-full bg-[var(--bg-canvas)] border-l border-[#E6E2D8] p-5 shadow-2xl flex flex-col"
+              className="relative z-10 pointer-events-auto w-full max-w-sm h-full bg-[var(--bg-canvas)] border-l border-[#E6E2D8] p-5 shadow-2xl flex flex-col"
             >
               <div className="flex items-center justify-between pb-4 border-b border-[#E6E2D8]">
                 <div className="flex items-center gap-2">

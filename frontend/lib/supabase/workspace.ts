@@ -67,6 +67,13 @@ export function isUserCreatedLocalId(id: string): boolean {
   return Boolean(id) && !SEED_ID_RE.test(id);
 }
 
+/** Solo mensajes propios que el usuario intentó enviar y aún no están en el servidor. */
+export function isOutboundTeamMessage(message: TeamMessage, userId: string): boolean {
+  if (!message?.authorId || message.authorId !== userId) return false;
+  if (message.sendState === "sending") return true;
+  return message.sendState === "failed" && Boolean(message.pendingSync);
+}
+
 function clockFromIso(iso: string | null | undefined): string {
   if (!iso) return "";
   const date = new Date(iso);
@@ -500,9 +507,7 @@ export async function reconcileLocalWorkspace(
   const localClients = local.clients.filter((client) => isUserCreatedLocalId(client.id));
   const localTasks = local.tasks.filter((task) => isUserCreatedLocalId(task.id));
   const localResources = local.resources.filter((resource) => isUserCreatedLocalId(resource.id));
-  const localMessages = local.messages.filter(
-    (message) => isUserCreatedLocalId(message.id) && message.authorId === userId
-  );
+  const localMessages = local.messages.filter((message) => isOutboundTeamMessage(message, userId));
   const localNotifications = local.notifications.filter((item) => isUserCreatedLocalId(item.id));
   const localAudit = local.auditLog.filter((entry) => isUserCreatedLocalId(entry.id));
 
@@ -644,6 +649,9 @@ export async function reconcileLocalWorkspace(
     }
   }
 
+  const serverMessageAuthors = new Map(
+    (serverMessagesRes.data ?? []).map((row) => [String(row.id), String(row.author_id)])
+  );
   const messageKeys = new Set(
     (serverMessagesRes.data ?? []).map(
       (row) => `${row.author_id}|${row.channel_id}|${String(row.content || "").trim()}`
@@ -651,6 +659,12 @@ export async function reconcileLocalWorkspace(
   );
   const messagesToInsert = [];
   for (const message of localMessages) {
+    if (!isUuid(message.id)) continue;
+    const existingAuthor = serverMessageAuthors.get(message.id);
+    if (existingAuthor) {
+      if (existingAuthor !== userId) continue;
+      continue;
+    }
     const channelId =
       message.channelId === "general"
         ? "general"
@@ -815,13 +829,33 @@ export async function removeResource(
   return null;
 }
 
+export type SaveMessageResult = {
+  error: string | null;
+  /** No reintentar (RLS, permisos, etc.) */
+  permanent?: boolean;
+};
+
+function isPermanentMessageError(error: { code?: string; message?: string }): boolean {
+  if (error.code === "42501" || error.code === "23503" || error.code === "23505") return true;
+  const msg = String(error.message || "").toLowerCase();
+  return msg.includes("row-level security") || msg.includes("permission denied");
+}
+
 export async function saveMessage(
   supabase: SupabaseClient,
   flavorId: string,
   message: TeamMessage,
   userId: string
-): Promise<string | null> {
-  if (!isUuid(message.id)) return "El mensaje no tiene un id válido.";
+): Promise<SaveMessageResult> {
+  if (message.authorId !== userId) {
+    return { error: "No podés enviar un mensaje de otro autor.", permanent: true };
+  }
+  if (!isOutboundTeamMessage(message, userId) && message.sendState !== "sending") {
+    return { error: "Mensaje ya sincronizado (solo lectura local).", permanent: true };
+  }
+  if (!isUuid(message.id)) {
+    return { error: "El mensaje no tiene un id válido.", permanent: true };
+  }
   const { error } = await supabase.from("team_messages").upsert(
     {
       id: message.id,
@@ -837,9 +871,12 @@ export async function saveMessage(
   );
   if (error) {
     logError("enviar mensaje", error);
-    return error.message || "No se pudo guardar el mensaje.";
+    return {
+      error: error.message || "No se pudo guardar el mensaje.",
+      permanent: isPermanentMessageError(error),
+    };
   }
-  return null;
+  return { error: null };
 }
 
 const MESSAGE_COLUMNS =

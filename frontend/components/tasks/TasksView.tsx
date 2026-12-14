@@ -37,12 +37,11 @@ export function TasksView() {
   const requestedTask = searchParams.get("task") || "";
   const requestedComment = searchParams.get("comment") || "";
   const [openTaskId, setOpenTaskId] = useState(requestedTask);
-  const [seenTask, setSeenTask] = useState(requestedTask);
   const [typeFilter, setTypeFilter] = useState<"all" | "task" | "publication">("all");
-  if (requestedTask && requestedTask !== seenTask) {
-    setSeenTask(requestedTask);
+  useEffect(() => {
+    if (!requestedTask) return;
     setOpenTaskId(requestedTask);
-  }
+  }, [requestedTask]);
 
   useEffect(() => {
     if (!openTaskId) return;

@@ -136,7 +136,7 @@ export function GlobalTopbar() {
   }, [searchQuery, clients, tasks, resources, messages]);
 
   return (
-    <header className="relative flex flex-wrap items-center justify-between gap-2 sm:gap-3 pb-4 border-b border-[var(--border-subtle)]">
+    <header className="relative z-50 flex flex-wrap items-center justify-between gap-2 sm:gap-3 pb-4 border-b border-[var(--border-subtle)]">
       <AnimatePresence>
         {isOffline && (
           <motion.div
