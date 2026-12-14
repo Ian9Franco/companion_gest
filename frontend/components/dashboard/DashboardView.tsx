@@ -13,8 +13,8 @@ import {
 } from "@/lib/motion/presets";
 import { BentoCard } from "@/components/ui/BentoCard";
 import { PillFilter } from "@/components/ui/PillFilter";
-import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { DashboardAnalytics } from "./DashboardAnalytics";
+import { TeamMemberFacepile } from "./TeamMemberFacepile";
 import { MasterDetailList } from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
 
@@ -147,6 +147,18 @@ export function DashboardView() {
     }
     return base;
   }, [orderedVisibleClients, showAllClientPills, clientFilter]);
+
+  const openTaskCountByMemberId = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const m of members) counts[m.id] = 0;
+    for (const t of tasks) {
+      if (t.status === "completada" || t.status === "descartada") continue;
+      for (const id of t.assigneeIds) {
+        if (id in counts) counts[id] += 1;
+      }
+    }
+    return counts;
+  }, [members, tasks]);
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
@@ -367,45 +379,24 @@ export function DashboardView() {
         {/* Pulso del Equipo Hoy (carga y filtro rápido por integrante) */}
         <motion.div
           variants={BENTO_CONTAINER_VARIANTS}
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-center gap-3"
         >
           <motion.span
             variants={BENTO_ITEM_VARIANTS}
-            className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E] mr-1"
+            className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E] shrink-0"
           >
             Equipo hoy:
           </motion.span>
-          {members.map((m) => {
-            const count = tasks.filter(
-              (t) =>
-                t.assigneeIds.includes(m.id) &&
-                t.status !== "completada" &&
-                t.status !== "descartada"
-            ).length;
-            const active = memberFilter === m.id;
-            return (
-              <motion.button
-                key={m.id}
-                type="button"
-                variants={BENTO_ITEM_VARIANTS}
-                onClick={() =>
-                  setMemberFilter((prev) => (prev === m.id ? "all" : m.id))
-                }
-                aria-pressed={active}
-                className="ui-option inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-semibold border border-[var(--border-subtle)] cursor-pointer"
-              >
-                <ProfileAvatar icon={m.icon} color={m.color} avatarUrl={m.avatarUrl} size="xs" />
-                <span>{m.name}</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
-                    active ? "bg-current/10" : "bg-[var(--bg-canvas-alt)]"
-                  }`}
-                >
-                  {count}
-                </span>
-              </motion.button>
-            );
-          })}
+          <motion.div variants={BENTO_ITEM_VARIANTS} className="min-w-0">
+            <TeamMemberFacepile
+              members={members}
+              taskCountByMemberId={openTaskCountByMemberId}
+              activeMemberId={memberFilter}
+              onToggleMember={(id) =>
+                setMemberFilter((prev) => (prev === id ? "all" : id))
+              }
+            />
+          </motion.div>
         </motion.div>
 
         {/* Bento Grid KPIs */}
