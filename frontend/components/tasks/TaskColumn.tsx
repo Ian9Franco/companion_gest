@@ -463,7 +463,7 @@ export const TaskCard = React.memo(function TaskCard({
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="space-y-2 overflow-hidden rounded-2xl"
+            className="space-y-2"
           >
             {readIds.length > 0 && (
               <p className="text-[10px] text-[#9A968E]">

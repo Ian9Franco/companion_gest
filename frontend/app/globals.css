@@ -670,6 +670,10 @@ select {
   background-color: var(--ui-hover);
 }
 
+.task-detail-card.ui-edge-light {
+  overflow: visible;
+}
+
 .ui-edge-light {
   position: relative;
   isolation: isolate;
