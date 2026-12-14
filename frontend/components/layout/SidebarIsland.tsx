@@ -22,6 +22,7 @@ import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
+import { SectionNavLink } from "./SectionNavLink";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", Icon: LayoutDashboard },
@@ -350,36 +351,36 @@ export function SidebarIsland() {
         className="mobile-bottom-nav lg:hidden fixed z-40 bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-2xl px-1.5 py-1.5 flex items-center justify-between gap-0.5 overflow-x-auto shadow-[0_12px_30px_rgba(0,0,0,0.28)] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))]"
       >
         {navItems.map(({ href, label, Icon }) => {
-          const active =
+          const pathActive =
             href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
-            <Link
+            <SectionNavLink
               key={href}
-              href={resolveNavHref(href)}
-              prefetch={false}
-              onClick={() => handleNavClick(href)}
+              href={href}
+              resolveHref={resolveNavHref}
+              onSectionClick={handleNavClick}
               aria-label={label}
               title={label}
               className={`relative flex min-h-11 touch-manipulation items-center justify-center rounded-xl py-2 text-[11px] font-semibold transition-colors ${
-                active
+                pathActive
                   ? "flex-none shrink-0 gap-1.5 px-3 text-[var(--text-sidebar-active)]"
                   : "flex-1 min-w-0 px-1 text-[var(--text-sidebar-muted)]"
               }`}
             >
-              {active && (
-                <motion.span
-                  layoutId="mobile-nav-pill"
-                  transition={MOTION_SPRINGS.snappy}
-                  className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
-                />
+              {({ active }) => (
+                <>
+                  {active && (
+                    <span className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]" />
+                  )}
+                  <Icon className="w-4 h-4 relative z-10 shrink-0" />
+                  {active && (
+                    <span className="relative z-10 whitespace-nowrap leading-none">
+                      {label}
+                    </span>
+                  )}
+                </>
               )}
-              <Icon className="w-4 h-4 relative z-10 shrink-0" />
-              {active && (
-                <span className="relative z-10 whitespace-nowrap leading-none">
-                  {label}
-                </span>
-              )}
-            </Link>
+            </SectionNavLink>
           );
         })}
       </nav>

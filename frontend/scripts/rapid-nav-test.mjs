@@ -137,8 +137,9 @@ async function runOnce(browser, mode, idx) {
 
 const browser = await chromium.launch({ headless: true });
 const all = [];
+const MODES = process.env.MODES ? process.env.MODES.split(",") : ["desktop", "mobile"];
 for (let r = 0; r < RUNS; r++) {
-  for (const mode of ["desktop", "mobile"]) {
+  for (const mode of MODES) {
     all.push(await runOnce(browser, mode, r + 1));
   }
 }
