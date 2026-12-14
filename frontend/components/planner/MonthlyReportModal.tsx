@@ -154,8 +154,8 @@ export function MonthlyReportModal({
     return allMonthTasks
       .filter((t) => {
         if (t.status === "descartada") return false;
-        // Las notas internas (instructivos/fixes) nunca se incluyen en el PDF del cliente
-        if (t.tags?.includes("nota_interna")) return false;
+        // Las tareas operativas y las notas internas (instructivos/fixes) nunca se incluyen en el PDF del cliente
+        if (t.itemType === "task" || t.tags?.includes("nota_interna")) return false;
         if (activeClient) return t.clientId === activeClient.id;
         return true;
       })
@@ -166,25 +166,9 @@ export function MonthlyReportModal({
 
   const theme = getFlavorReportTheme(activeFlavor.id);
 
-  const videosCount = scopedTasks.reduce(
-    (sum, t) => sum + (t.vidCount ?? (t.contentType === "Video" ? 1 : 0)),
-    0
-  );
-  const designCount = scopedTasks.reduce(
-    (sum, t) =>
-      sum +
-      (t.disCount ??
-        (t.contentType === "Flyer" ||
-        t.contentType === "Diseño" ||
-        t.contentType === "Carrusel"
-          ? 1
-          : 0)),
-    0
-  );
-  const pubCount = scopedTasks.reduce(
-    (sum, t) => sum + (t.pubCount ?? (t.platforms.length > 0 ? 1 : 0)),
-    0
-  );
+  const videosCount = scopedTasks.reduce((sum, t) => sum + (t.vidCount ?? 0), 0);
+  const designCount = scopedTasks.reduce((sum, t) => sum + (t.disCount ?? 0), 0);
+  const pubCount = scopedTasks.reduce((sum, t) => sum + (t.pubCount ?? 0), 0);
   const completedCount = scopedTasks.filter((t) => t.status === "completada").length;
   const completionPct =
     scopedTasks.length > 0

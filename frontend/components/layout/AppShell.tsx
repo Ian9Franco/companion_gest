@@ -1,8 +1,9 @@
 "use client";
 
-import React, { Suspense, useEffect } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { AppProvider, useAppStore } from "@/lib/store";
 import { EXPAND_PANEL_VARIANTS, PAGE_TRANSITION_VARIANTS } from "@/lib/motion/presets";
 import { SidebarIsland } from "./SidebarIsland";
@@ -43,6 +44,7 @@ function ShellMain({ children }: { children: React.ReactNode }) {
 function ShellContent({ children }: { children: React.ReactNode }) {
   const { currentUser, syncError, clearSyncError } = useAppStore();
   const router = useRouter();
+  const [mobileChromeHidden, setMobileChromeHidden] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
@@ -80,12 +82,38 @@ function ShellContent({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <div className="h-dvh overflow-hidden w-full max-w-[100vw] bg-[var(--bg-canvas)] text-[var(--text-primary)] px-2.5 md:px-3.5 py-2.5 md:py-3.5 pb-[calc(7.25rem+env(safe-area-inset-bottom))] lg:pb-3.5 flex gap-3.5 md:gap-4">
+      <div
+        className={`h-dvh overflow-hidden w-full max-w-[100vw] bg-[var(--bg-canvas)] text-[var(--text-primary)] px-2.5 md:px-3.5 py-2.5 md:py-3.5 pb-[calc(7.25rem+env(safe-area-inset-bottom))] lg:pb-3.5 flex gap-3.5 md:gap-4 ${
+          mobileChromeHidden ? "mobile-chrome-hidden" : ""
+        }`}
+      >
         <Suspense fallback={<div className="hidden lg:block w-[220px] shrink-0" />}>
           <SidebarIsland />
         </Suspense>
         <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-          <GlobalTopbar />
+          <div className={mobileChromeHidden ? "hidden lg:block" : ""}>
+            <GlobalTopbar />
+          </div>
+          {/* Control móvil para ocultar/mostrar barra superior y encabezado fijo */}
+          <div className="lg:hidden flex justify-center pt-1 pb-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileChromeHidden((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] shadow-2xs cursor-pointer transition-colors"
+            >
+              {mobileChromeHidden ? (
+                <>
+                  <ChevronDown className="w-3 h-3" />
+                  <span>Mostrar cabecera y filtros</span>
+                </>
+              ) : (
+                <>
+                  <ChevronUp className="w-3 h-3" />
+                  <span>Ocultar cabecera</span>
+                </>
+              )}
+            </button>
+          </div>
           <AnimatePresence>
             {syncError && (
               <motion.div

@@ -190,11 +190,12 @@ export function PlannerView() {
     );
   }, [activeClients, clientSearch]);
 
-  // Tareas del cliente activo (sin filtrar por mes, útil para Semana cuando cruza cambio de mes)
+  // Publicaciones y notas internas del cliente activo (excluye tareas operativas que no van al Planificador)
   const clientScopedTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tasks.filter((t) => {
       if (t.status === "finalizada") return false;
+      if (t.itemType === "task" && !t.tags?.includes("nota_interna")) return false;
       if (t.clientId && archivedClientIds.has(t.clientId)) return false;
       const matchClient = !selectedClientId
         ? false
@@ -209,12 +210,13 @@ export function PlannerView() {
     });
   }, [tasks, isAllClients, selectedClient, selectedClientId, archivedClientIds, searchQuery]);
 
-  // Todas las tareas activas del mes/año (para el selector interno del Informe PDF)
+  // Todas las publicaciones activas del mes/año (para el selector interno del Informe PDF)
   const allMonthTasks = useMemo(
     () =>
       tasks.filter(
         (t) =>
           t.status !== "finalizada" &&
+          t.itemType !== "task" &&
           (!t.clientId || !archivedClientIds.has(t.clientId)) &&
           t.planMonth === month &&
           t.planYear === year
@@ -275,26 +277,22 @@ export function PlannerView() {
     if (nextAnchor.year !== year) setYear(nextAnchor.year);
   };
 
-  const pubCount = clientMonthTasks.reduce(
-    (sum, t) => sum + (t.pubCount ?? (t.platforms.length > 0 ? 1 : 0)),
+  const billableMonthTasks = clientMonthTasks.filter(
+    (t) => !t.tags?.includes("nota_interna")
+  );
+  const pubCount = billableMonthTasks.reduce(
+    (sum, t) => sum + (t.pubCount ?? 0),
     0
   );
-  const designCount = clientMonthTasks.reduce(
-    (sum, t) =>
-      sum +
-      (t.disCount ??
-        (t.contentType === "Flyer" ||
-        t.contentType === "Diseño" ||
-        t.contentType === "Carrusel"
-          ? 1
-          : 0)),
+  const designCount = billableMonthTasks.reduce(
+    (sum, t) => sum + (t.disCount ?? 0),
     0
   );
-  const videoCount = clientMonthTasks.reduce(
-    (sum, t) => sum + (t.vidCount ?? (t.contentType === "Video" ? 1 : 0)),
+  const videoCount = billableMonthTasks.reduce(
+    (sum, t) => sum + (t.vidCount ?? 0),
     0
   );
-  const doneCount = clientMonthTasks.filter(
+  const doneCount = billableMonthTasks.filter(
     (t) => t.status === "completada"
   ).length;
 
@@ -307,7 +305,7 @@ export function PlannerView() {
       className="min-w-0 space-y-4"
       itemClassName={(index) =>
         index === 0
-          ? "sticky -top-4 z-30 -mx-1 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          ? "section-sticky-header sticky -top-4 z-30 -mx-1 px-1 pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
           : undefined
       }
     >

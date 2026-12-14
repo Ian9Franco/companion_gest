@@ -119,6 +119,7 @@ export function ClientAgendaPlanner({
     const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
     addTask({
       clientId,
+      itemType: "publication",
       title: "Borrador sin título",
       description: "",
       status: "borrador",
@@ -127,8 +128,8 @@ export function ClientAgendaPlanner({
       contentType: "Flyer",
       platforms: ["IG"],
       platformStatuses: { IG: "pendiente" },
-      pubCount: 1,
-      disCount: 1,
+      pubCount: 0,
+      disCount: 0,
       vidCount: 0,
       progress: 0,
       notes: "",
@@ -447,6 +448,11 @@ export function ClientAgendaPlanner({
                       );
                     }
 
+                    const allCountsZero =
+                      (task.pubCount ?? 0) === 0 &&
+                      (task.disCount ?? 0) === 0 &&
+                      (task.vidCount ?? 0) === 0;
+
                     return (
                       <div
                         key={task.id}
@@ -457,8 +463,17 @@ export function ClientAgendaPlanner({
                           setOverDay(null);
                         }}
                         onClick={() => onSelectTask(task.id)}
-                        className={`rounded-xl px-2.5 py-2 sm:py-1.5 flex flex-wrap items-center gap-2 border max-w-full ${
-                          isDraft
+                        title={
+                          allCountsZero
+                            ? "Atención: Publicaciones, Diseños y Videos están todos en 0"
+                            : undefined
+                        }
+                        className={`rounded-xl px-2.5 py-2 sm:py-1.5 flex flex-wrap items-center gap-2 border max-w-full transition-colors ${
+                          allCountsZero
+                            ? isDraft
+                              ? "border-dashed border-[#EF4444]/65 bg-[#EF4444]/10"
+                              : "border-[#EF4444]/55 bg-[#EF4444]/10"
+                            : isDraft
                             ? "border-dashed border-[#0EA5E9] bg-[#E0F2FE]/45"
                             : "border-[#E6E2D8] bg-[var(--bg-canvas)]"
                         }`}

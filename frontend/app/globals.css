@@ -15,6 +15,10 @@
   select {
     font-size: 16px;
   }
+
+  .mobile-chrome-hidden .section-sticky-header {
+    display: none !important;
+  }
 }
 
 html.keyboard-open .mobile-bottom-nav {

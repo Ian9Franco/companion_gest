@@ -83,11 +83,11 @@ export function FloatingMediaPlayer() {
     [scaleX, scaleY]
   );
 
-  /** Devuelve los límites seguros del viewport para el tamaño actual del reproductor */
+  /** Devuelve los límites seguros del viewport usando dimensiones sin transformar (offsetWidth/Height) */
   const getBounds = useCallback(() => {
-    const rect = playerRef.current?.getBoundingClientRect();
-    const w = rect?.width || currentWidth;
-    const h = rect?.height || (minimized ? 48 : Math.round((currentWidth * 9) / 16) + 42);
+    const el = playerRef.current;
+    const w = el?.offsetWidth || currentWidth;
+    const h = el?.offsetHeight || (minimized ? 48 : Math.round((currentWidth * 9) / 16) + 42);
     const maxX = Math.max(EDGE_PAD, window.innerWidth - w - EDGE_PAD);
     const maxY = Math.max(EDGE_PAD, window.innerHeight - h - EDGE_PAD);
     return { minX: EDGE_PAD, maxX, minY: EDGE_PAD, maxY };
@@ -234,10 +234,12 @@ export function FloatingMediaPlayer() {
     const dx = e.clientX - dragOriginRef.current.lastX;
     const dy = e.clientY - dragOriginRef.current.lastY;
 
-    // Velocidad suavizada en px/frame (~16ms)
+    // Velocidad suavizada y acotada en px/frame (~16ms) para evitar picos extremos
+    const rawVx = Math.max(-36, Math.min(36, (dx / dt) * 16));
+    const rawVy = Math.max(-36, Math.min(36, (dy / dt) * 16));
     velocityRef.current = {
-      vx: velocityRef.current.vx * 0.45 + (dx / dt) * 16 * 0.55,
-      vy: velocityRef.current.vy * 0.45 + (dy / dt) * 16 * 0.55,
+      vx: Math.max(-36, Math.min(36, velocityRef.current.vx * 0.45 + rawVx * 0.55)),
+      vy: Math.max(-36, Math.min(36, velocityRef.current.vy * 0.45 + rawVy * 0.55)),
     };
     dragOriginRef.current.lastX = e.clientX;
     dragOriginRef.current.lastY = e.clientY;
@@ -317,14 +319,14 @@ export function FloatingMediaPlayer() {
           }}
           className="fixed top-0 left-0 z-[85] max-w-[calc(100vw-28px)] rounded-[20px] overflow-hidden bg-[#141413] text-[#FAF8F3] border border-white/15 shadow-[0_22px_50px_-14px_rgba(0,0,0,0.62)] select-none print:hidden"
         >
-          {/* Barra superior arrastrable */}
+          {/* Barra superior arrastrable (`touch-none` evita pull-to-refresh o gestos del navegador al lanzar) */}
           <div
             onPointerDown={handleDragPointerDown}
             onPointerMove={handleDragPointerMove}
             onPointerUp={handleDragPointerUp}
             onPointerCancel={handleDragPointerUp}
             title="Arrastrá para mover (soltá con impulso para rebotar)"
-            className={`flex items-center justify-between gap-2 px-3 py-2 bg-[#1B1B1E] border-b border-white/10 ${
+            className={`touch-none flex items-center justify-between gap-2 px-3 py-2 bg-[#1B1B1E] border-b border-white/10 ${
               dragging ? "cursor-grabbing" : "cursor-grab"
             }`}
           >

@@ -168,6 +168,7 @@ function mapTask(row: Record<string, unknown>): TaskItem {
   return {
     id: String(row.id),
     clientId: String(row.client_id || ""),
+    itemType: row.item_type === "task" ? "task" : "publication",
     title: String(row.title || ""),
     description: String(row.description || ""),
     status: (row.status as TaskItem["status"]) || "a_planificar",
@@ -312,6 +313,7 @@ function taskPayload(flavorId: string, task: TaskItem, actorId?: string) {
     id: task.id,
     flavor_id: flavorId,
     client_id: isUuid(task.clientId) ? task.clientId : null,
+    item_type: task.itemType === "task" ? "task" : "publication",
     title: task.title,
     description: task.description,
     status: task.status,

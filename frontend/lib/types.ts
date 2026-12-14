@@ -382,10 +382,14 @@ export const PLATFORM_STATUS_META: Record<
   },
 };
 
+export type WorkItemType = "task" | "publication";
+
 export interface TaskItem {
   id: string;
   /** Vacío ("") cuando es tarea interna/personal sin cliente asignado */
   clientId: string;
+  /** 'task' = tarea operativa (no va al Planificador ni PDF); 'publication' = entregable/publicación del Planificador */
+  itemType?: WorkItemType;
   title: string;
   description: string;
   status: TaskStatus;

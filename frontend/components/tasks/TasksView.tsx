@@ -38,6 +38,7 @@ export function TasksView() {
   const requestedComment = searchParams.get("comment") || "";
   const [openTaskId, setOpenTaskId] = useState(requestedTask);
   const [seenTask, setSeenTask] = useState(requestedTask);
+  const [typeFilter, setTypeFilter] = useState<"all" | "task" | "publication">("all");
   if (requestedTask && requestedTask !== seenTask) {
     setSeenTask(requestedTask);
     setOpenTaskId(requestedTask);
@@ -83,6 +84,8 @@ export function TasksView() {
   const filtered = useMemo(() => {
     const base = tasks.filter((t) => {
       if (t.clientId && archivedClientIds.has(t.clientId)) return false;
+      const itemKind = t.itemType === "task" ? "task" : "publication";
+      if (typeFilter !== "all" && itemKind !== typeFilter) return false;
       const matchClient =
         activeClientFilter === "all" || t.clientId === activeClientFilter;
       const matchUser =
@@ -99,7 +102,7 @@ export function TasksView() {
       const bUnread = !(taskReads[b.id] ?? []).includes(currentUser.id) ? 1 : 0;
       return bUnread - aUnread;
     });
-  }, [tasks, activeClientFilter, onlyMyTasks, currentUser, searchQuery, archivedClientIds, unreadFirst, taskReads]);
+  }, [tasks, activeClientFilter, onlyMyTasks, currentUser, searchQuery, archivedClientIds, unreadFirst, taskReads, typeFilter]);
 
   const { columns, finalized } = useMemo(() => {
     const grouped = Object.fromEntries(
@@ -148,6 +151,37 @@ export function TasksView() {
         </h1>
 
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2 min-[900px]:w-auto">
+          {/* Filtro Todas / Tareas operativas / Publicaciones */}
+          <div className="inline-flex min-h-10 items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
+            {(
+              [
+                { id: "all", label: "Todas" },
+                { id: "task", label: "Tareas" },
+                { id: "publication", label: "Publicaciones" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setTypeFilter(opt.id)}
+                className={`relative rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer ${
+                  typeFilter === opt.id
+                    ? "text-white"
+                    : "text-[#5C5A55] hover:text-[#141413]"
+                }`}
+              >
+                {typeFilter === opt.id && (
+                  <motion.span
+                    layoutId="tasks-type-pill"
+                    transition={MOTION_SPRINGS.snappy}
+                    className="absolute inset-0 rounded-lg bg-[#141413]"
+                  />
+                )}
+                <span className="relative z-10">{opt.label}</span>
+              </button>
+            ))}
+          </div>
+
           <motion.button
             type="button"
             whileHover={{ y: -1 }}

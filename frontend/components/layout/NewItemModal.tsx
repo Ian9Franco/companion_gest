@@ -35,6 +35,7 @@ export function NewItemModal() {
   } = useAppStore();
   const activeClients = clients.filter((c) => !c.archivedAt);
   const [title, setTitle] = useState("");
+  const [itemType, setItemType] = useState<"task" | "publication">("task");
   const [clientId, setClientId] = useState<string>("__internal__");
   const [category, setCategory] = useState("");
   const [contentType, setContentType] = useState<ContentType>("Diseño");
@@ -98,23 +99,20 @@ export function NewItemModal() {
     const dueDate = formatDateInput(planYear, planMonth, planDay);
     const chosen = new Set(assigneeIds);
     if (currentUser?.id) chosen.add(currentUser.id);
-    const defaultDis =
-      contentType === "Flyer" || contentType === "Diseño" || contentType === "Carrusel" ? 1 : 0;
-    const defaultVid = contentType === "Video" ? 1 : 0;
-    const defaultPub = effectiveClientId ? 1 : 0;
     addTask({
       clientId: effectiveClientId,
+      itemType,
       title: title.trim(),
       description: "",
       status,
       priority,
       category: effectiveCategory,
       contentType,
-      platforms: effectiveClientId ? ["IG"] : [],
-      platformStatuses: effectiveClientId ? { IG: "pendiente" } : {},
-      pubCount: defaultPub,
-      disCount: defaultDis,
-      vidCount: defaultVid,
+      platforms: itemType === "publication" && effectiveClientId ? ["IG"] : [],
+      platformStatuses: itemType === "publication" && effectiveClientId ? { IG: "pendiente" } : {},
+      pubCount: 0,
+      disCount: 0,
+      vidCount: 0,
       progress,
       notes: "",
       internalNotes: "",
@@ -180,9 +178,42 @@ export function NewItemModal() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-3.5">
+              {/* Selector Tarea operativa vs Publicación (Planificador) */}
+              <div className="space-y-1">
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-white border border-[#E6E2D8] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setItemType("task")}
+                    className={`rounded-lg py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                      itemType === "task"
+                        ? "bg-[#141413] text-white"
+                        : "text-[#5C5A55] hover:text-[#141413]"
+                    }`}
+                  >
+                    Tarea operativa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setItemType("publication")}
+                    className={`rounded-lg py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                      itemType === "publication"
+                        ? "bg-[#141413] text-white"
+                        : "text-[#5C5A55] hover:text-[#141413]"
+                    }`}
+                  >
+                    Publicación (Planificador)
+                  </button>
+                </div>
+                <p className="text-[10.5px] text-[#5C5A55] px-1">
+                  {itemType === "task"
+                    ? "Solo aparece en Dashboard y Tareas (no entra en el Planificador ni en el PDF del cliente)."
+                    : "Se suma al Planificador mensual, al PDF del cliente y a Comisiones (inicia con P/D/V en 0)."}
+                </p>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-[#5C5A55] mb-1">
-                  Título de la tarea o publicación
+                  {itemType === "task" ? "Título de la tarea" : "Título de la publicación"}
                 </label>
                 <input
                   type="text"
