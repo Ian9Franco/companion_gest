@@ -2058,9 +2058,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const source = tasks.find((t) => t.id === taskId);
     if (!source) return;
     recordMutation();
+    const creatorId = currentUser?.id ?? source.createdBy;
     const copy: TaskItem = {
       ...source,
       id: createId(),
+      createdBy: creatorId,
+      assigneeIds: [],
+      assignedBy: {},
       title: `${source.title} (copia)`,
       subtasks: source.subtasks.map((s) => ({
         ...s,

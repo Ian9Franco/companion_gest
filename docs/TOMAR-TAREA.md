@@ -2,7 +2,9 @@
 
 ## Cuándo aparece
 
-El botón **Tomar** se muestra si iniciaste sesión y la tarea **no tiene responsables** o **vos no figuras** entre ellos.
+El botón **Tomar** se muestra solo si iniciaste sesión y la tarea **no tiene ningún responsable asignado** (`assignee_ids` vacío).
+
+Si la tarea ya tiene otros integrantes asignados, **Tomar** no aparece: en ese caso usá la asignación manual (chips en el dashboard o asignación explícita al crear).
 
 ## Dónde está
 
@@ -11,8 +13,14 @@ El botón **Tomar** se muestra si iniciaste sesión y la tarea **no tiene respon
 
 ## Qué hace
 
-Un clic te agrega como responsable usando la misma lógica que asignar integrantes (`assignTaskTo` → persistencia en Supabase vía `publishTask`). No quitás a otros responsables ya asignados.
+Un clic te agrega como responsable usando la misma lógica que asignar integrantes (`assignTaskTo` → persistencia en Supabase vía `publishTask`).
+
+## Creación de tareas
+
+Al crear una tarea (modal nuevo ítem, borradores del planificador, notas internas, “Hoy”, etc.) el **creador** queda en `created_by` como metadato, pero **no** se agrega automáticamente a `assignee_ids`. La pieza queda libre para que alguien la tome o se asigne explícitamente en el formulario de creación.
+
+En el modal **Nuevo ítem**, los checkboxes de *Asignar a* parten desmarcados; solo se asignan las personas que elijas ahí.
 
 ## Permisos
 
-Cualquier integrante del espacio puede **tomar** o **sumarse** a una tarea. Quitar a otro responsable sigue las reglas existentes (solo el creador de la tarea o quien lo agregó).
+Cualquier integrante del espacio puede **tomar** una tarea sin responsable. Quitar a otro responsable sigue las reglas existentes (solo el creador de la tarea o quien lo agregó).

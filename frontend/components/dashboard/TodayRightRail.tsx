@@ -285,7 +285,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
       startTime: "10:00",
       endTime: "11:00",
       dueDate: `${selectedDate.year}-${String(selectedDate.month + 1).padStart(2, "0")}-${String(selectedDate.day).padStart(2, "0")}`,
-      assigneeIds: currentUser?.id ? [currentUser.id] : [],
+      assigneeIds: [],
       tags: [],
       localPaths: [],
       subtasks: [],
