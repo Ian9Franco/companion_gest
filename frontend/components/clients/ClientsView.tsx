@@ -160,11 +160,11 @@ export function ClientsView() {
 
   return (
     <RevealStack
-      className="space-y-3 lg:space-y-5"
+      className="min-w-0 w-full max-w-full overflow-x-clip space-y-3 lg:space-y-5"
       itemClassName={(index) =>
         index === 0
-          ? "section-sticky-header lg:sticky lg:-top-4 lg:z-30 lg:-mx-1 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
-          : undefined
+          ? "section-sticky-header min-w-0 lg:sticky lg:-top-4 lg:z-30 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          : "min-w-0"
       }
     >
       <div className="space-y-3">
@@ -260,7 +260,9 @@ export function ClientsView() {
             <option value="all">Todos los rubros</option>
             {categoriesPresent.map((category) => <option key={category} value={category}>{category}</option>)}
           </select>
-          <div className={`flex-wrap items-center gap-2 ${manageRubros ? "flex" : "hidden lg:flex"}`}>
+          <div
+            className={`min-w-0 w-full flex-wrap items-center gap-2 ${manageRubros ? "flex" : "hidden lg:flex"}`}
+          >
             <button
               type="button"
               onClick={() => setSelectedCategory("all")}
@@ -510,7 +512,7 @@ export function ClientsView() {
         )}
       </AnimatePresence>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 p-3 -m-3">
+      <div className="grid min-w-0 grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {filteredClients.map((client) => {
           const Motif = industryMotif(client.industryCategory);
           const palette = getIndustryPaletteTokens(client.industryCategory);
