@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { iosPushHint } from "@/lib/push/register";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
@@ -22,6 +23,8 @@ export function NotificationCenter() {
   } = useAppStore();
   const [open, setOpen] = useState(false);
   const [notifTab, setNotifTab] = useState<"all" | "mentions">("all");
+  const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
+  const [mounted, setMounted] = useState(false);
 
   // Las notificaciones leídas se ocultan automáticamente para mantener el centro limpio
   const myNotifs = notifications.filter(
@@ -41,22 +44,69 @@ export function NotificationCenter() {
   const [hasSubscription, setHasSubscription] = useState(false);
   const [pushError, setPushError] = useState("");
   const bellRef = React.useRef<HTMLButtonElement>(null);
-  const containerRef = React.useRef<HTMLDivElement>(null);
+  const panelRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const syncPanelPosition = () => {
+    const rect = bellRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const isLg = typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches;
+    if (isLg) {
+      const width = 384;
+      const left = Math.min(
+        Math.max(12, rect.right - width),
+        window.innerWidth - width - 12
+      );
+      setPanelStyle({
+        position: "fixed",
+        top: rect.bottom + 8,
+        left,
+        width,
+        maxHeight: `min(70vh, 32rem)`,
+        zIndex: 200,
+      });
+    } else {
+      setPanelStyle({
+        position: "fixed",
+        top: rect.bottom + 8,
+        left: "max(0.75rem, env(safe-area-inset-left))",
+        right: "max(0.75rem, env(safe-area-inset-right))",
+        maxHeight: "min(70dvh, 32rem)",
+        zIndex: 200,
+      });
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+    syncPanelPosition();
+    const onLayout = () => syncPanelPosition();
+    window.addEventListener("resize", onLayout);
+    window.addEventListener("scroll", onLayout, true);
+    return () => {
+      window.removeEventListener("resize", onLayout);
+      window.removeEventListener("scroll", onLayout, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (bellRef.current?.contains(target)) return;
+      if (panelRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
-    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
@@ -84,16 +134,158 @@ export function NotificationCenter() {
     else void nav.clearAppBadge?.();
   }, [unread]);
 
+  const panel = (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          ref={panelRef}
+          initial={{ opacity: 0, y: 8, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 6, scale: 0.97 }}
+          transition={MOTION_SPRINGS.snappy}
+          style={panelStyle}
+          className="overflow-y-auto rounded-[22px] bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-float)] space-y-3"
+        >
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-[#141413]">
+              Notificaciones ({unread})
+            </h3>
+            {unread > 0 && (
+              <button
+                type="button"
+                onClick={markAllNotificationsRead}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+              >
+                <CheckCheck className="w-3.5 h-3.5" /> Marcar leídas
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-1">
+            <button
+              type="button"
+              onClick={() => setNotifTab("all")}
+              className={`rounded-lg py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
+                notifTab === "all"
+                  ? "bg-[#141413] text-white"
+                  : "text-[#5C5A55] hover:text-[#141413]"
+              }`}
+            >
+              Todas ({unread})
+            </button>
+            <button
+              type="button"
+              onClick={() => setNotifTab("mentions")}
+              className={`rounded-lg py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
+                notifTab === "mentions"
+                  ? "bg-[#141413] text-white"
+                  : "text-[#5C5A55] hover:text-[#141413]"
+              }`}
+            >
+              @ Menciones ({unreadMentions})
+            </button>
+          </div>
+
+          {pushPermission === "granted" && hasSubscription && (
+            <p className="rounded-2xl bg-[#DCFCE7] px-3 py-2.5 text-xs font-semibold text-[#14532D]">
+              Avisos del sistema activos en este dispositivo.
+            </p>
+          )}
+          {pushPermission === "denied" && (
+            <p className="rounded-2xl bg-[#FAD4C0] px-3 py-2.5 text-xs font-semibold text-[#7C2D12]">
+              Las notificaciones están bloqueadas. En el iPhone: Ajustes, Notificaciones, Palo Alto.
+            </p>
+          )}
+          {pushPermission !== "unsupported" && pushPermission !== "denied" && !(pushPermission === "granted" && hasSubscription) && (
+            <button
+              type="button"
+              onClick={() => {
+                setPushError("");
+                void requestPushPermission().then(async (error) => {
+                  if (error) {
+                    setPushError(error);
+                    return;
+                  }
+                  if (!("serviceWorker" in navigator)) return;
+                  const registration = await navigator.serviceWorker.ready;
+                  const subscription = await registration.pushManager.getSubscription();
+                  setHasSubscription(Boolean(subscription));
+                });
+              }}
+              className="w-full min-h-11 flex items-center justify-between gap-2 rounded-2xl bg-[#FCE694] px-3 py-2.5 text-left text-sm font-bold text-[#452E04] hover:opacity-90 cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <BellRing className="w-4 h-4" />
+                Activar notificaciones
+              </span>
+            </button>
+          )}
+          {pushError && <p className="text-[11px] font-semibold text-[#7C2D12]">{pushError}</p>}
+          {hint && pushPermission !== "unsupported" && pushPermission !== "granted" && (
+            <p className="text-[11px] text-[#5C5A55]">{hint}</p>
+          )}
+
+          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+            <AnimatePresence mode="popLayout">
+              {visibleNotifs.length === 0 ? (
+                <motion.p
+                  key="empty-notifs"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="text-xs text-[#9A968E] py-4 text-center"
+                >
+                  {notifTab === "mentions"
+                    ? "No tenés menciones ni comentarios pendientes."
+                    : "Todo al día · Sin notificaciones pendientes."}
+                </motion.p>
+              ) : (
+                visibleNotifs.map((n) => (
+                  <motion.div
+                    key={n.id}
+                    layout
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, x: 24, scale: 0.95 }}
+                    transition={MOTION_SPRINGS.snappy}
+                  >
+                    <Link
+                      href={n.href}
+                      onClick={() => {
+                        markNotificationRead(n.id);
+                        setOpen(false);
+                      }}
+                      className="block rounded-2xl p-3 border transition-colors bg-[#F6C8E4]/25 border-[#E5A7CD] hover:bg-[#F6C8E4]/40"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#141413]">
+                          {n.title}
+                        </span>
+                        <span className="text-[10px] text-[#9A968E]">
+                          {n.createdAt}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#5C5A55] mt-0.5 line-clamp-2">
+                        {n.body}
+                      </p>
+                    </Link>
+                  </motion.div>
+                ))
+              )}
+            </AnimatePresence>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
   return (
-    <div ref={containerRef} className="relative">
+    <div className="relative shrink-0">
       <button
         ref={bellRef}
         type="button"
         onClick={() => {
-          const rect = bellRef.current?.getBoundingClientRect();
-          if (rect) {
-            document.documentElement.style.setProperty("--notif-top", `${Math.round(rect.bottom + 8)}px`);
-          }
+          syncPanelPosition();
           setOpen((o) => !o);
         }}
         title="Centro de notificaciones"
@@ -107,146 +299,7 @@ export function NotificationCenter() {
         )}
       </button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: 8, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.97 }}
-            transition={MOTION_SPRINGS.snappy}
-            className="z-[70] overflow-y-auto rounded-[22px] bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-float)] space-y-3 max-lg:fixed max-lg:left-[max(0.75rem,env(safe-area-inset-left))] max-lg:right-[max(0.75rem,env(safe-area-inset-right))] max-lg:top-[var(--notif-top,8.5rem)] max-lg:max-h-[min(70dvh,32rem)] lg:absolute lg:right-0 lg:mt-2 lg:w-96 lg:max-h-[min(70vh,32rem)]"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#141413]">
-                Notificaciones ({unread})
-              </h3>
-              {unread > 0 && (
-                <button
-                  type="button"
-                  onClick={markAllNotificationsRead}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
-                >
-                  <CheckCheck className="w-3.5 h-3.5" /> Marcar leídas
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-1">
-              <button
-                type="button"
-                onClick={() => setNotifTab("all")}
-                className={`rounded-lg py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
-                  notifTab === "all"
-                    ? "bg-[#141413] text-white"
-                    : "text-[#5C5A55] hover:text-[#141413]"
-                }`}
-              >
-                Todas ({unread})
-              </button>
-              <button
-                type="button"
-                onClick={() => setNotifTab("mentions")}
-                className={`rounded-lg py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
-                  notifTab === "mentions"
-                    ? "bg-[#141413] text-white"
-                    : "text-[#5C5A55] hover:text-[#141413]"
-                }`}
-              >
-                @ Menciones ({unreadMentions})
-              </button>
-            </div>
-
-            {pushPermission === "granted" && hasSubscription && (
-              <p className="rounded-2xl bg-[#DCFCE7] px-3 py-2.5 text-xs font-semibold text-[#14532D]">
-                Avisos del sistema activos en este dispositivo.
-              </p>
-            )}
-            {pushPermission === "denied" && (
-              <p className="rounded-2xl bg-[#FAD4C0] px-3 py-2.5 text-xs font-semibold text-[#7C2D12]">
-                Las notificaciones están bloqueadas. En el iPhone: Ajustes, Notificaciones, Palo Alto.
-              </p>
-            )}
-            {pushPermission !== "unsupported" && pushPermission !== "denied" && !(pushPermission === "granted" && hasSubscription) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPushError("");
-                  void requestPushPermission().then(async (error) => {
-                    if (error) {
-                      setPushError(error);
-                      return;
-                    }
-                    if (!("serviceWorker" in navigator)) return;
-                    const registration = await navigator.serviceWorker.ready;
-                    const subscription = await registration.pushManager.getSubscription();
-                    setHasSubscription(Boolean(subscription));
-                  });
-                }}
-                className="w-full min-h-11 flex items-center justify-between gap-2 rounded-2xl bg-[#FCE694] px-3 py-2.5 text-left text-sm font-bold text-[#452E04] hover:opacity-90 cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <BellRing className="w-4 h-4" />
-                  Activar notificaciones
-                </span>
-              </button>
-            )}
-            {pushError && <p className="text-[11px] font-semibold text-[#7C2D12]">{pushError}</p>}
-            {hint && pushPermission !== "unsupported" && pushPermission !== "granted" && (
-              <p className="text-[11px] text-[#5C5A55]">{hint}</p>
-            )}
-
-            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-              <AnimatePresence mode="popLayout">
-                {visibleNotifs.length === 0 ? (
-                  <motion.p
-                    key="empty-notifs"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="text-xs text-[#9A968E] py-4 text-center"
-                  >
-                    {notifTab === "mentions"
-                      ? "No tenés menciones ni comentarios pendientes."
-                      : "Todo al día · Sin notificaciones pendientes."}
-                  </motion.p>
-                ) : (
-                  visibleNotifs.map((n) => (
-                    <motion.div
-                      key={n.id}
-                      layout
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, x: 24, scale: 0.95 }}
-                      transition={MOTION_SPRINGS.snappy}
-                    >
-                      <Link
-                        href={n.href}
-                        onClick={() => {
-                          markNotificationRead(n.id);
-                          setOpen(false);
-                        }}
-                        className="block rounded-2xl p-3 border transition-colors bg-[#F6C8E4]/25 border-[#E5A7CD] hover:bg-[#F6C8E4]/40"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-[#141413]">
-                            {n.title}
-                          </span>
-                          <span className="text-[10px] text-[#9A968E]">
-                            {n.createdAt}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#5C5A55] mt-0.5 line-clamp-2">
-                          {n.body}
-                        </p>
-                      </Link>
-                    </motion.div>
-                  ))
-                )}
-              </AnimatePresence>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {mounted && typeof document !== "undefined" ? createPortal(panel, document.body) : null}
     </div>
   );
 }

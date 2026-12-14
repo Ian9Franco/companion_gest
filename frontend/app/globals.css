@@ -25,6 +25,11 @@ html.keyboard-open .mobile-bottom-nav {
   transform: translateY(140%);
 }
 
+.mobile-bottom-nav a {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 html.keyboard-open .chat-composer {
   bottom: calc(0.5rem + var(--keyboard-overlap, 0px));
 }

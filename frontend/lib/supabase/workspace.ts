@@ -815,13 +815,27 @@ export async function removeResource(
   return null;
 }
 
+export type SaveMessageResult = {
+  error: string | null;
+  /** No reintentar (RLS, permisos, etc.) */
+  permanent?: boolean;
+};
+
+function isPermanentMessageError(error: { code?: string; message?: string }): boolean {
+  if (error.code === "42501" || error.code === "23503" || error.code === "23505") return true;
+  const msg = String(error.message || "").toLowerCase();
+  return msg.includes("row-level security") || msg.includes("permission denied");
+}
+
 export async function saveMessage(
   supabase: SupabaseClient,
   flavorId: string,
   message: TeamMessage,
   userId: string
-): Promise<string | null> {
-  if (!isUuid(message.id)) return "El mensaje no tiene un id válido.";
+): Promise<SaveMessageResult> {
+  if (!isUuid(message.id)) {
+    return { error: "El mensaje no tiene un id válido.", permanent: true };
+  }
   const { error } = await supabase.from("team_messages").upsert(
     {
       id: message.id,
@@ -837,9 +851,12 @@ export async function saveMessage(
   );
   if (error) {
     logError("enviar mensaje", error);
-    return error.message || "No se pudo guardar el mensaje.";
+    return {
+      error: error.message || "No se pudo guardar el mensaje.",
+      permanent: isPermanentMessageError(error),
+    };
   }
-  return null;
+  return { error: null };
 }
 
 const MESSAGE_COLUMNS =

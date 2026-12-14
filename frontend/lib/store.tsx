@@ -143,6 +143,43 @@ function mergeServerMessages(prev: TeamMessage[], server: TeamMessage[]): TeamMe
   return [...server, ...pending];
 }
 
+function sanitizeOutboundMessages(messages: TeamMessage[], currentUserId: string | null): TeamMessage[] {
+  return messages.map((message) => {
+    const outbound =
+      message.sendState === "sending" || message.sendState === "failed" || message.pendingSync;
+    if (!outbound) return message;
+    if (!currentUserId || message.authorId !== currentUserId) {
+      const { sendState: _s, sendError: _e, pendingSync: _p, ...rest } = message;
+      return rest;
+    }
+    if (message.sendState === "sending") {
+      return {
+        ...message,
+        sendState: "failed" as const,
+        pendingSync: false,
+        sendError: message.sendError ?? "Envío interrumpido — tocá Reintentar si corresponde.",
+      };
+    }
+    if (message.sendState === "failed" && message.pendingSync) {
+      return { ...message, pendingSync: false };
+    }
+    return message;
+  });
+}
+
+function messagesForLocalPersistence(messages: TeamMessage[], currentUserId: string | null): TeamMessage[] {
+  return messages.slice(-200).map((message) => {
+    const outbound =
+      message.sendState === "sending" || message.sendState === "failed" || message.pendingSync;
+    if (!outbound) return message;
+    if (!currentUserId || message.authorId !== currentUserId) {
+      const { sendState: _s, sendError: _e, pendingSync: _p, ...rest } = message;
+      return rest;
+    }
+    return { ...message, pendingSync: false };
+  });
+}
+
 function applyRow<T extends { id: string }>(
   prev: T[],
   event: "INSERT" | "UPDATE" | "DELETE",
@@ -561,7 +598,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               parsed.resources.filter((resource: ResourceItem) => !resource.clientId || !gone.has(resource.clientId))
             );
           }
-          if (Array.isArray(parsed.messages)) setMessages(parsed.messages);
+          if (Array.isArray(parsed.messages)) {
+            const uid =
+              typeof parsed.currentUserId === "string" ? parsed.currentUserId : currentUserId;
+            setMessages(sanitizeOutboundMessages(parsed.messages, uid));
+          }
           if (Array.isArray(parsed.chatChannels)) setChatChannels(parsed.chatChannels);
           if (parsed.channelReads && typeof parsed.channelReads === "object") {
             setChannelReads(parsed.channelReads);
@@ -972,7 +1013,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             clients,
             tasks,
             resources,
-            messages: messages.slice(-200),
+            messages: messagesForLocalPersistence(messages, currentUserId),
             chatChannels,
             channelReads,
             notifications: notifications.slice(0, 80),
@@ -2410,16 +2451,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       return;
     }
-    const reason = await saveMessage(supabase, flavorKey(), message, currentUserId);
-    if (reason) console.error("[chat] no se envió:", reason);
+    if (message.authorId !== currentUserId) {
+      setMessages((prev) => prev.filter((item) => item.id !== message.id));
+      return;
+    }
+    const { error, permanent } = await saveMessage(supabase, flavorKey(), message, currentUserId);
+    if (error) console.error("[chat] no se envió:", error);
+    const retryable = Boolean(error) && !permanent;
     setMessages((prev) =>
       prev.map((item) =>
         item.id === message.id
           ? {
               ...item,
-              sendState: reason ? "failed" : "sent",
-              sendError: reason ?? undefined,
-              pendingSync: Boolean(reason),
+              sendState: error ? "failed" : "sent",
+              sendError: error ?? undefined,
+              pendingSync: retryable,
             }
           : item
       )
@@ -2436,15 +2482,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     wasOfflineRef.current = isOffline;
     if (!wasOffline || isOffline) return;
     for (const message of messagesRef.current) {
-      if (message.sendState === "failed" && message.pendingSync) {
+      if (
+        message.authorId === currentUserId &&
+        message.sendState === "failed" &&
+        message.pendingSync
+      ) {
         void deliverMessage(message);
       }
     }
-  }, [isOffline]);
+  }, [isOffline, currentUserId]);
 
   const retryMessage = async (messageId: string) => {
     const message = messages.find((item) => item.id === messageId);
-    if (!message) return;
+    if (!message || !currentUserId || message.authorId !== currentUserId) return;
     setMessages((prev) =>
       prev.map((item) => (item.id === messageId ? { ...item, sendState: "sending" } : item))
     );

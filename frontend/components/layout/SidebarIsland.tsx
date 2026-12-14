@@ -358,7 +358,7 @@ export function SidebarIsland() {
               onClick={() => handleNavClick(href)}
               aria-label={label}
               title={label}
-              className={`relative flex min-h-11 items-center justify-center rounded-xl py-2 text-[11px] font-semibold transition-colors ${
+              className={`relative flex min-h-11 touch-manipulation items-center justify-center rounded-xl py-2 text-[11px] font-semibold transition-colors ${
                 active
                   ? "flex-none shrink-0 gap-1.5 px-3 text-[var(--text-sidebar-active)]"
                   : "flex-1 min-w-0 px-1 text-[var(--text-sidebar-muted)]"
