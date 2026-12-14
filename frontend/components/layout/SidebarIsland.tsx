@@ -355,6 +355,7 @@ export function SidebarIsland() {
             <Link
               key={href}
               href={resolveNavHref(href)}
+              scroll={false}
               onClick={() => handleNavClick(href)}
               aria-label={label}
               title={label}

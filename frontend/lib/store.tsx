@@ -160,8 +160,14 @@ function sanitizeOutboundMessages(messages: TeamMessage[], currentUserId: string
         sendError: message.sendError ?? "Envío interrumpido — tocá Reintentar si corresponde.",
       };
     }
-    if (message.sendState === "failed" && message.pendingSync) {
-      return { ...message, pendingSync: false };
+    if (message.sendState === "failed") {
+      const { pendingSync: _p, sendError, ...rest } = message;
+      return {
+        ...rest,
+        sendState: "failed" as const,
+        pendingSync: false,
+        sendError: sendError ?? "Envío no completado — usá Reintentar si querés subirlo.",
+      };
     }
     return message;
   });
@@ -2471,29 +2477,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
-  const wasOfflineRef = useRef(isOffline);
-  useEffect(() => {
-    const wasOffline = wasOfflineRef.current;
-    wasOfflineRef.current = isOffline;
-    if (!wasOffline || isOffline) return;
-    for (const message of messagesRef.current) {
-      if (
-        message.authorId === currentUserId &&
-        message.sendState === "failed" &&
-        message.pendingSync
-      ) {
-        void deliverMessage(message);
-      }
-    }
-  }, [isOffline, currentUserId]);
-
   const retryMessage = async (messageId: string) => {
     const message = messages.find((item) => item.id === messageId);
     if (!message || !currentUserId || message.authorId !== currentUserId) return;
     setMessages((prev) =>
-      prev.map((item) => (item.id === messageId ? { ...item, sendState: "sending" } : item))
+      prev.map((item) =>
+        item.id === messageId ? { ...item, sendState: "sending", pendingSync: true } : item
+      )
     );
-    await deliverMessage(message);
+    await deliverMessage({ ...message, sendState: "sending", pendingSync: true });
   };
 
   const loadClientNotes = async (clientId: string) => {
