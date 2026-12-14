@@ -26,12 +26,3 @@ export function TaskTypeBadge({ task, className = "", size = "sm" }: TaskTypeBad
     </span>
   );
 }
-
-/** Left accent stripe color for kanban/list cards. */
-export function taskTypeStripeStyle(task: Pick<TaskItem, "contentType" | "itemType">): {
-  borderLeftColor: string;
-  borderLeftWidth: number;
-} {
-  const meta = getTaskTypeVisual(task);
-  return { borderLeftColor: meta.accent, borderLeftWidth: 3 };
-}

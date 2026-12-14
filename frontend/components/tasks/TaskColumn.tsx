@@ -19,7 +19,7 @@ import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
-import { TaskTypeBadge, taskTypeStripeStyle } from "@/components/tasks/TaskTypeBadge";
+import { TaskTypeBadge } from "@/components/tasks/TaskTypeBadge";
 
 export const STATUS_COLUMNS: TaskStatus[] = [
   "borrador",
@@ -361,7 +361,7 @@ export const TaskCard = React.memo(function TaskCard({
     <motion.div
       id={`task-${task.id}`}
       data-open={open}
-      onPointerMove={open ? trackButtonEdge : undefined}
+      onPointerMove={trackButtonEdge}
       initial={enterIndex != null ? { opacity: 0.65, y: 2 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={
@@ -369,8 +369,7 @@ export const TaskCard = React.memo(function TaskCard({
           ? { duration: 0.2, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
           : { duration: 0 }
       }
-      className={`relative ui-panel ui-card-interaction task-detail-card min-w-0 rounded-[18px] border-l-[3px] [--task-detail-radius:18px] ${open ? "ui-edge-light" : ""} ${compact ? "p-3 space-y-1.5" : "p-3.5 space-y-2.5"}`}
-      style={taskTypeStripeStyle(task)}
+      className={`relative ui-panel ui-edge-light ui-selectable-surface task-detail-card min-w-0 rounded-[18px] [--task-detail-radius:18px] ${compact ? "p-3 space-y-1.5" : "p-3.5 space-y-2.5"}`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
