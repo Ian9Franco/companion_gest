@@ -118,6 +118,8 @@ export interface AdsTrackingEntry {
   period: string;
   spend: string;
   notes: string;
+  updatedAt?: string;
+  updatedBy?: string;
 }
 
 export interface WebChangelogEntry {
@@ -126,6 +128,8 @@ export interface WebChangelogEntry {
   version: string;
   summary: string;
   author: string;
+  updatedAt?: string;
+  updatedBy?: string;
 }
 
 export interface CustomDossierTab {

@@ -17,6 +17,7 @@ import {
   MapPin,
   Megaphone,
   MessageCircle,
+  Pencil,
   Phone,
   Plus,
   Trash2,
@@ -162,6 +163,12 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
   const [webVersion, setWebVersion] = useState("");
   const [webSummary, setWebSummary] = useState("");
   const [copiedLogId, setCopiedLogId] = useState<string | null>(null);
+  const [editingLogId, setEditingLogId] = useState<string | null>(null);
+  const [editLogVersion, setEditLogVersion] = useState("");
+  const [editLogSummary, setEditLogSummary] = useState("");
+  const [editingAdId, setEditingAdId] = useState<string | null>(null);
+  const [editAdSpend, setEditAdSpend] = useState("");
+  const [editAdNotes, setEditAdNotes] = useState("");
 
   // Inversión mensual + Campañas activas + Historial numérico de cambios
   const [budgetDraft, setBudgetDraft] = useState<string | null>(null);
@@ -345,9 +352,71 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
   };
 
   const handleDeleteChangelog = (logId: string) => {
+    if (editingLogId === logId) setEditingLogId(null);
     updateClientDossier(client.id, {
       ...dossier,
       webChangelog: dossier.webChangelog.filter((entry) => entry.id !== logId),
+    });
+  };
+
+  const handleSaveEditedChangelog = (logId: string) => {
+    if (!editLogSummary.trim()) return;
+    const modStamp = new Date().toLocaleString("es-AR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    updateClientDossier(client.id, {
+      ...dossier,
+      webChangelog: dossier.webChangelog.map((entry) =>
+        entry.id === logId
+          ? {
+              ...entry,
+              // Preserva fecha y autor originales; agrega fecha/autor de modificación
+              version: editLogVersion.trim() || entry.version,
+              summary: editLogSummary.replace(/\s+$/, ""),
+              updatedAt: modStamp,
+              updatedBy: currentUser?.name ?? "Equipo",
+            }
+          : entry
+      ),
+    });
+    setEditingLogId(null);
+  };
+
+  const handleSaveEditedAdEntry = (entryId: string) => {
+    if (!editAdNotes.trim()) return;
+    const modStamp = new Date().toLocaleString("es-AR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    updateClientDossier(client.id, {
+      ...dossier,
+      adsTracking: dossier.adsTracking.map((entry) =>
+        entry.id === entryId
+          ? {
+              ...entry,
+              spend: editAdSpend.trim() || entry.spend,
+              notes: editAdNotes.replace(/\s+$/, ""),
+              updatedAt: modStamp,
+              updatedBy: currentUser?.name ?? "Equipo",
+            }
+          : entry
+      ),
+    });
+    setEditingAdId(null);
+  };
+
+  const handleDeleteAdEntry = (entryId: string) => {
+    if (editingAdId === entryId) setEditingAdId(null);
+    updateClientDossier(client.id, {
+      ...dossier,
+      adsTracking: dossier.adsTracking.filter((entry) => entry.id !== entryId),
     });
   };
 
@@ -1276,27 +1345,104 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           </form>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {dossier.adsTracking.map((entry) => (
-              <div
-                key={entry.id}
-                className="rounded-[20px] bg-white border border-[#E6E2D8] p-4 flex items-start justify-between gap-3"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-[#141413] text-white px-2.5 py-0.5 text-[10px] font-bold">
-                      {entry.channel}
-                    </span>
-                    <span className="text-xs font-bold text-[#5C5A55]">
-                      {entry.period}
-                    </span>
+            {dossier.adsTracking.map((entry) => {
+              const isEditing = editingAdId === entry.id;
+              return (
+                <div
+                  key={entry.id}
+                  className="rounded-[20px] bg-white border border-[#E6E2D8] p-4 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-[#141413] text-white px-2.5 py-0.5 text-[10px] font-bold">
+                        {entry.channel}
+                      </span>
+                      <span className="text-xs font-bold text-[#5C5A55]">
+                        {entry.period}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {!isEditing && (
+                        <span className="rounded-full bg-[#FAF8F3] px-2.5 py-0.5 text-xs font-extrabold tabular-nums">
+                          {entry.spend}
+                        </span>
+                      )}
+                      {!isEditing && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingAdId(entry.id);
+                            setEditAdSpend(entry.spend);
+                            setEditAdNotes(entry.notes);
+                          }}
+                          title="Editar reporte"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--text-primary)] px-2 py-1 text-[10px] font-bold text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>Editar</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAdEntry(entry.id)}
+                        title="Eliminar reporte"
+                        className="w-6 h-6 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:bg-[#EF4444]/15 text-[#EF4444] flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
                   </div>
-                  <p className="text-sm text-[#141413] mt-2">{entry.notes}</p>
+
+                  {isEditing ? (
+                    <div className="space-y-2.5 pt-1">
+                      <input
+                        type="text"
+                        value={editAdSpend}
+                        onChange={(e) => setEditAdSpend(e.target.value)}
+                        placeholder="Inversión (ej. $180.000)"
+                        className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-bold focus:outline-none focus:border-[var(--text-primary)]"
+                      />
+                      <DossierTextEditor
+                        label={`Editar reporte ${entry.channel} (${entry.period})`}
+                        value={editAdNotes}
+                        onChange={setEditAdNotes}
+                        minRows={3}
+                        authorName={currentUser?.name ?? "Equipo"}
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingAdId(null)}
+                          className="rounded-full border border-[var(--border-subtle)] px-3 py-1 text-xs font-bold text-[var(--text-secondary)] cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveEditedAdEntry(entry.id)}
+                          disabled={!editAdNotes.trim()}
+                          className="rounded-full bg-[#141413] text-white px-4 py-1 text-xs font-bold cursor-pointer disabled:opacity-40"
+                        >
+                          Guardar
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-sm text-[#141413] whitespace-pre-wrap break-words">
+                        {entry.notes}
+                      </p>
+                      {entry.updatedAt && (
+                        <p className="text-[10px] font-semibold text-[#9A968E] tabular-nums">
+                          Modificado {entry.updatedAt}
+                          {entry.updatedBy ? ` · por ${entry.updatedBy}` : ""}
+                        </p>
+                      )}
+                    </>
+                  )}
                 </div>
-                <span className="rounded-full bg-[#FAF8F3] px-3 py-1 text-xs font-extrabold tabular-nums shrink-0">
-                  {entry.spend}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -1345,70 +1491,140 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           </form>
 
           <div className="space-y-2.5">
-            {dossier.webChangelog.map((log) => (
-              <div
-                key={log.id}
-                className="rounded-[20px] bg-white border border-[#E6E2D8] p-4 space-y-2.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="keep-light rounded-full bg-[#E5DEFF] text-[#4C1D95] px-2.5 py-0.5 text-[10px] font-extrabold font-mono">
-                      {log.version}
-                    </span>
-                    <span className="text-xs font-semibold text-[#5C5A55]">
-                      por {log.author}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-[#9A968E] tabular-nums">
-                      {log.date}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(log.summary);
-                          setCopiedLogId(log.id);
-                          window.setTimeout(() => {
-                            setCopiedLogId((prev) => (prev === log.id ? null : prev));
-                          }, 1600);
-                        } catch {
-                          // Ignorar
-                        }
-                      }}
-                      title="Copiar changelog"
-                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--text-primary)] px-2 py-1 text-[10px] font-bold text-[var(--text-primary)] cursor-pointer"
-                    >
-                      {copiedLogId === log.id ? (
-                        <>
-                          <Check className="w-3 h-3 text-[#16A34A]" />
-                          <span>Copiado</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" />
-                          <span>Copiar</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteChangelog(log.id)}
-                      title="Eliminar registro"
-                      className="w-6 h-6 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:bg-[#EF4444]/15 text-[#EF4444] flex items-center justify-center cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-                <pre
-                  style={{ tabSize: 2 }}
-                  className="whitespace-pre-wrap break-words font-mono text-[12.5px] leading-relaxed text-[var(--text-primary)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-xl p-3.5 overflow-x-auto m-0"
+            {dossier.webChangelog.map((log) => {
+              const isEditing = editingLogId === log.id;
+              return (
+                <div
+                  key={log.id}
+                  className="rounded-[20px] bg-white border border-[#E6E2D8] p-4 space-y-2.5"
                 >
-                  {log.summary}
-                </pre>
-              </div>
-            ))}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={editLogVersion}
+                          onChange={(e) => setEditLogVersion(e.target.value)}
+                          placeholder="Versión"
+                          className="w-28 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] font-mono font-bold focus:outline-none focus:border-[var(--text-primary)]"
+                        />
+                      ) : (
+                        <span className="keep-light rounded-full bg-[#E5DEFF] text-[#4C1D95] px-2.5 py-0.5 text-[10px] font-extrabold font-mono">
+                          {log.version}
+                        </span>
+                      )}
+                      <span className="text-xs font-semibold text-[#5C5A55]">
+                        por {log.author}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#9A968E] tabular-nums">
+                        · {log.date}
+                      </span>
+                      {log.updatedAt && (
+                        <span
+                          title={`Última modificación por ${log.updatedBy ?? "Equipo"}`}
+                          className="rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] tabular-nums"
+                        >
+                          Modificado {log.updatedAt}
+                          {log.updatedBy ? ` · ${log.updatedBy}` : ""}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {!isEditing && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingLogId(log.id);
+                            setEditLogVersion(log.version);
+                            setEditLogSummary(log.summary);
+                          }}
+                          title="Editar registro (mantiene fecha original y guarda fecha de modificación)"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--text-primary)] px-2 py-1 text-[10px] font-bold text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>Editar</span>
+                        </button>
+                      )}
+                      {!isEditing && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(log.summary);
+                              setCopiedLogId(log.id);
+                              window.setTimeout(() => {
+                                setCopiedLogId((prev) => (prev === log.id ? null : prev));
+                              }, 1600);
+                            } catch {
+                              // Ignorar
+                            }
+                          }}
+                          title="Copiar changelog"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--text-primary)] px-2 py-1 text-[10px] font-bold text-[var(--text-primary)] cursor-pointer"
+                        >
+                          {copiedLogId === log.id ? (
+                            <>
+                              <Check className="w-3 h-3 text-[#16A34A]" />
+                              <span>Copiado</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Copiar</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteChangelog(log.id)}
+                        title="Eliminar registro"
+                        className="w-6 h-6 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:bg-[#EF4444]/15 text-[#EF4444] flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {isEditing ? (
+                    <div className="space-y-2.5 pt-1">
+                      <DossierTextEditor
+                        label={`Editar ${log.version} (${log.date})`}
+                        value={editLogSummary}
+                        onChange={setEditLogSummary}
+                        minRows={6}
+                        defaultMonospace
+                        authorName={currentUser?.name ?? "Equipo"}
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingLogId(null)}
+                          className="rounded-full border border-[var(--border-subtle)] px-3.5 py-1.5 text-xs font-bold text-[var(--text-secondary)] cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveEditedChangelog(log.id)}
+                          disabled={!editLogSummary.trim()}
+                          className="rounded-full bg-[#141413] text-white px-4 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-40"
+                        >
+                          Guardar cambios
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <pre
+                      style={{ tabSize: 2 }}
+                      className="whitespace-pre-wrap break-words font-mono text-[12.5px] leading-relaxed text-[var(--text-primary)] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-xl p-3.5 overflow-x-auto m-0"
+                    >
+                      {log.summary}
+                    </pre>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
