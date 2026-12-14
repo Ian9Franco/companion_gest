@@ -219,9 +219,9 @@ export function WeekGrid({
           {columns.map((col, idx) => (
             <motion.div
               key={`${col.year}-${col.month}-${col.day}`}
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 22 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16, delay: idx * 0.018, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.45, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
               className={`rounded-xl py-2 px-2 flex items-center justify-between transition-colors ${
                 col.isToday
                   ? "bg-[#EC4899] text-white shadow-xs"

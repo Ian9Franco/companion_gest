@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { APP_VERSION, useAppStore } from "@/lib/store";
-import { patchLastView, readLastViews } from "@/lib/viewCache";
+import { patchLastView } from "@/lib/viewCache";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";

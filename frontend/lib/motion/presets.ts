@@ -19,12 +19,12 @@ export const MOTION_EASING = {
 
 /** Transición global para cada cambio de ruta dentro del AppShell */
 export const PAGE_TRANSITION_VARIANTS = {
-  hidden: { opacity: 0, y: 6 },
+  hidden: { opacity: 0, y: 10 },
   visible: {
     opacity: 1,
     y: 0,
     transition: {
-      duration: 0.14,
+      duration: 0.24,
       ease: MOTION_EASING.editorial,
     },
   },
@@ -35,19 +35,19 @@ export const BENTO_CONTAINER_VARIANTS = {
   visible: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.02,
+      staggerChildren: 0.045,
     },
   },
 };
 
 export const BENTO_ITEM_VARIANTS = {
-  hidden: { opacity: 0, y: 8, scale: 0.99 },
+  hidden: { opacity: 0, y: 12, scale: 0.98 },
   visible: {
     opacity: 1,
     y: 0,
     scale: 1,
     transition: {
-      duration: 0.18,
+      duration: 0.32,
       ease: MOTION_EASING.editorial,
     },
   },
@@ -58,8 +58,8 @@ export const PAGE_STACK_VARIANTS = {
   hidden: {},
   visible: {
     transition: {
-      staggerChildren: 0.025,
-      delayChildren: 0,
+      staggerChildren: 0.07,
+      delayChildren: 0.02,
     },
   },
 };
