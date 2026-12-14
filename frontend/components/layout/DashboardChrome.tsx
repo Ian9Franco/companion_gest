@@ -44,7 +44,8 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   } = useAppStore();
   const router = useRouter();
   const pathname = usePathname();
-  const fillsViewport = pathname === "/tasks" || pathname === "/team";
+  const fillsViewport =
+    pathname === "/tasks" || pathname === "/team" || pathname === "/planner";
 
   useEffect(() => {
     window.dispatchEvent(new Event("companion-mobile-scroll-rebind"));

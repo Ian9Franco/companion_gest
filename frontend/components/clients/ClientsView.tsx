@@ -21,6 +21,9 @@ import {
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { ProgressRing } from "@/components/ui/ProgressRing";
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
+
+const CLIENTS_INDUSTRY_FILTER_LAYOUT = "clients-industry-filter";
 
 const INDUSTRY_MOTIFS = {
   "Gastronomía": Utensils,
@@ -261,13 +264,23 @@ export function ClientsView() {
             <button
               type="button"
               onClick={() => setSelectedCategory("all")}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold border cursor-pointer ${
+              aria-pressed={selectedCategory === "all"}
+              onPointerMove={selectedCategory === "all" ? trackButtonEdge : undefined}
+              data-open={selectedCategory === "all" ? "true" : undefined}
+              className={`relative overflow-hidden rounded-full border px-3.5 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
                 selectedCategory === "all"
-                  ? "bg-[#141413] text-white border-[#141413]"
-                  : "bg-white text-[#5C5A55] border-[#E6E2D8]"
+                  ? "ui-edge-light border-transparent text-white shadow-xs"
+                  : "border-[#E6E2D8] bg-white text-[#5C5A55] hover:border-[#141413]"
               }`}
             >
-              Todos los rubros
+              {selectedCategory === "all" && (
+                <motion.span
+                  layoutId={CLIENTS_INDUSTRY_FILTER_LAYOUT}
+                  transition={MOTION_SPRINGS.snappy}
+                  className="absolute inset-0 rounded-full bg-[#141413]"
+                />
+              )}
+              <span className="relative z-10">Todos los rubros</span>
             </button>
             {categoriesPresent.map((cat) => {
               const catTokens = getIndustryPaletteTokens(cat);
@@ -275,27 +288,43 @@ export function ClientsView() {
               return (
                 <span
                   key={cat}
-                  style={{
-                    backgroundColor: catTokens.bg,
-                    color: catTokens.textOnPastel,
-                    borderColor: isSelected ? catTokens.accent : catTokens.motif,
-                  }}
-                  className={`keep-light inline-flex items-center rounded-full text-xs font-extrabold border transition-all ${
-                    isSelected
-                      ? "ring-2 ring-offset-1 ring-[#141413] scale-[1.03] shadow-xs"
-                      : "opacity-85 hover:opacity-100"
-                  }`}
+                  className="keep-light inline-flex items-center rounded-full text-xs font-extrabold"
                 >
                   <button
                     type="button"
                     onClick={() => setSelectedCategory(cat)}
-                    className="pl-3 pr-2.5 py-1.5 inline-flex items-center gap-1.5 cursor-pointer"
+                    aria-pressed={isSelected}
+                    onPointerMove={isSelected ? trackButtonEdge : undefined}
+                    data-open={isSelected ? "true" : undefined}
+                    style={{
+                      color: catTokens.textOnPastel,
+                      borderColor: isSelected ? catTokens.accent : catTokens.motif,
+                    }}
+                    className={`relative overflow-hidden rounded-full border pl-3 pr-2.5 py-1.5 inline-flex items-center gap-1.5 cursor-pointer transition-opacity ${
+                      isSelected
+                        ? "ui-edge-light shadow-xs"
+                        : "opacity-85 hover:opacity-100"
+                    }`}
                   >
+                    {isSelected ? (
+                      <motion.span
+                        layoutId={CLIENTS_INDUSTRY_FILTER_LAYOUT}
+                        transition={MOTION_SPRINGS.snappy}
+                        className="absolute inset-0 rounded-full"
+                        style={{ backgroundColor: catTokens.bg }}
+                      />
+                    ) : (
+                      <span
+                        aria-hidden
+                        className="absolute inset-0 rounded-full"
+                        style={{ backgroundColor: catTokens.bg }}
+                      />
+                    )}
                     <span
-                      className="w-2 h-2 rounded-full shrink-0"
+                      className="relative z-10 w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: catTokens.accent }}
                     />
-                    <span>{cat}</span>
+                    <span className="relative z-10">{cat}</span>
                   </button>
                   {manageRubros && cat !== "Otros" && (
                     <button
