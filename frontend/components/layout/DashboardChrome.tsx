@@ -10,20 +10,14 @@ import { GlobalTopbar } from "./GlobalTopbar";
 import { NewItemModal } from "./NewItemModal";
 import { FloatingMediaPlayer } from "./FloatingMediaPlayer";
 import { RouteBody } from "./RouteBody";
-import {
-  MobileScrollChromeProvider,
-  useMobileScrollChrome,
-} from "./MobileScrollChromeContext";
+import { MobileScrollChromeProvider } from "./MobileScrollChromeContext";
 import { applyFlavorFavicon, flavorFaviconHref } from "@/lib/flavorFavicon";
 
 function ResponsiveTopbar() {
-  const { scrollHeaderHidden } = useMobileScrollChrome();
   return (
-    <div className="responsive-topbar relative z-40 shrink-0" data-hidden={scrollHeaderHidden}>
-      <div className="min-h-0 min-w-0" inert={scrollHeaderHidden}>
-        <div className="responsive-topbar-inner">
-          <GlobalTopbar />
-        </div>
+    <div className="responsive-topbar shrink-0 lg:relative lg:z-40">
+      <div className="responsive-topbar-inner">
+        <GlobalTopbar />
       </div>
     </div>
   );
