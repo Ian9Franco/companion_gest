@@ -28,7 +28,6 @@ export interface ClientsViewState {
   listMode?: "active" | "archived";
   category?: string;
   groupByCategory?: boolean;
-  activeClientId?: string | null;
 }
 
 export interface ResourcesViewState {
