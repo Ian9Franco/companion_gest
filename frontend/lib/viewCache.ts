@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 /**
  * Última vista de cada sección, por agencia.
- * La primera vez el planificador no muestra tareas; después se restaura lo último que miraste.
+ * Solo restaura estado de UI (filtros, tab, cliente del planificador) — sin tocar routing.
  */
 
 export type PlannerMode = "agenda" | "week" | "month";
@@ -111,9 +111,8 @@ export function patchLastView<K extends keyof LastViews>(
 }
 
 /**
- * Restaura la sección al cambiar de agencia desde caché en memoria (0ms) y,
- * a partir del siguiente cambio, la vuelve a guardar.
- * `scope` vuelve a leer la caché (por ejemplo, otro cliente en el dossier).
+ * Persiste filtros/tabs de la sección. La restauración corre en useEffect (post-paint) para no
+ * interferir con transiciones del App Router.
  */
 export function usePersistView<K extends keyof LastViews>(
   flavorId: string | null,
@@ -125,7 +124,6 @@ export function usePersistView<K extends keyof LastViews>(
   const restoreRef = useRef(restore);
   const snapshotRef = useRef(snapshot);
   const skipWrite = useRef(true);
-  const [restored, setRestored] = useState(true);
   const serialized = JSON.stringify(snapshot ?? null);
 
   useEffect(() => {
@@ -133,11 +131,10 @@ export function usePersistView<K extends keyof LastViews>(
     snapshotRef.current = snapshot;
   });
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!flavorId) return;
     skipWrite.current = true;
     restoreRef.current(readLastViews(flavorId));
-    setRestored(true);
   }, [flavorId, scope]);
 
   useEffect(() => {
@@ -149,5 +146,5 @@ export function usePersistView<K extends keyof LastViews>(
     patchLastView(flavorId, section, snapshotRef.current as Partial<LastViews[K]>);
   }, [flavorId, section, serialized]);
 
-  return restored;
+  return true;
 }

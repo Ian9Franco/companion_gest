@@ -1,6 +1,6 @@
 import React from "react";
 
-/** Marks the active page root so the client can detect a stale RSC children slot. */
+/** Marca la página activa para detectar slot RSC desactualizado sin tocar el historial. */
 export function RouteMarker({
   route,
   children,

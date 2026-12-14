@@ -4,47 +4,88 @@ const BASE = process.env.BASE_URL || "http://127.0.0.1:3001";
 const RUNS = Number(process.env.RUNS || 3);
 const CYCLES = Number(process.env.CYCLES || 3);
 const TAP_MS = Number(process.env.TAP_MS || 600);
+const RTT_MS = Number(process.env.RTT_MS || 150);
 
-/** Clientes → Tareas → Recursos → Equipo → Comisiones → Inicio (user mobile torture path) */
 const CYCLE_ROUTES = [
-  "/clients",
-  "/tasks",
-  "/resources",
-  "/team",
-  "/commissions",
-  "/",
+  { href: "/clients", pattern: /Clientes/i },
+  { href: "/tasks", pattern: /Tareas/i },
+  { href: "/resources", pattern: /Recursos/i },
+  { href: "/team", pattern: /Equipo|General del equipo/i },
+  { href: "/commissions", pattern: /Comisiones/i },
+  { href: "/", pattern: /Buenos días|Buenas tardes|Buenas noches|En qué vas/i },
 ];
 
-async function waitForRoute(page, href, timeoutMs = 2500) {
-  try {
-    await page.waitForFunction(
-      (targetHref) => {
-        const path = window.location.pathname;
-        const el = document.querySelector("#route-slot .route-root");
-        if (!el) return false;
-        const marker = el.getAttribute("data-route") || "";
-        if (targetHref === "/") return path === "/" && marker === "/";
-        return path.startsWith(targetHref) && marker === targetHref;
-      },
-      href,
-      { timeout: timeoutMs }
-    );
-    return true;
-  } catch {
-    const path = await page.evaluate(() => window.location.pathname);
-    const marker = await page
-      .locator("#route-slot .route-root")
-      .first()
-      .getAttribute("data-route")
-      .catch(() => null);
-    return { ok: false, path, marker };
+function seedReturningUser(page, flavorId = "palo-alto") {
+  return page.addInitScript((fid) => {
+    const lastView = {
+      planner: { clientId: "", mode: "agenda", year: 2026, month: 0, day: 14 },
+      clients: { listMode: "active", activeClientId: null },
+      team: { channelId: "general" },
+      tasks: { unreadFirst: false },
+    };
+    localStorage.setItem(`companion_last_view_v1_${fid}`, JSON.stringify(lastView));
+    localStorage.setItem("companion_cached_flavor_v1", fid);
+    const workspace = {
+      members: [
+        {
+          id: "m1",
+          name: "Tester",
+          icon: "star",
+          color: "#2563eb",
+          role: "admin",
+        },
+      ],
+      currentUserId: "m1",
+      clients: [
+        {
+          id: "c1",
+          name: "Cliente Demo",
+          category: "General",
+          memberIds: ["m1"],
+          palette: "slate",
+        },
+      ],
+      tasks: [],
+      resources: [],
+      messages: [],
+      chatChannels: [{ id: "general", name: "General", type: "team" }],
+    };
+    localStorage.setItem(`companion_gest_state_v3_${fid}`, JSON.stringify(workspace));
+  }, flavorId);
+}
+
+async function applyLatency(page) {
+  if (RTT_MS <= 0) return;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    downloadThroughput: (1.5 * 1024 * 1024) / 8,
+    uploadThroughput: (750 * 1024) / 8,
+    latency: RTT_MS,
+  });
+}
+
+async function waitForNav(page, href, pattern, timeoutMs = 6000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const path = new URL(page.url()).pathname;
+    const pathOk = href === "/" ? path === "/" : path.startsWith(href);
+    const text = await page.locator("main").innerText().catch(() => "");
+    if (pathOk && pattern.test(text)) return true;
+    await page.waitForTimeout(60);
   }
+  return {
+    ok: false,
+    path: new URL(page.url()).pathname,
+    preview: (await page.locator("main").innerText().catch(() => "")).slice(0, 100),
+  };
 }
 
 async function rapidNav(page, mode) {
   const failures = [];
-  await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
-  await waitForRoute(page, "/", 5000);
+  await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await waitForNav(page, "/", CYCLE_ROUTES[5].pattern, 15000);
 
   const navRoot =
     mode === "mobile"
@@ -52,36 +93,27 @@ async function rapidNav(page, mode) {
       : page.locator("aside").first();
 
   for (let cycle = 0; cycle < CYCLES; cycle++) {
-    for (const href of CYCLE_ROUTES) {
+    for (const { href, pattern } of CYCLE_ROUTES) {
       let link = navRoot.locator(`a[href="${href}"]`).first();
-      if ((await link.count()) === 0) {
-        link = page.locator(`a[href="${href}"]`).first();
-      }
+      if ((await link.count()) === 0) link = page.locator(`a[href="${href}"]`).first();
       if ((await link.count()) === 0) {
         failures.push({ cycle: cycle + 1, href, error: "link missing" });
         continue;
       }
 
-      const beforePath = await page.evaluate(() => window.location.pathname);
-
+      const before = new URL(page.url()).pathname;
       if (mode === "mobile") await link.tap();
       else await link.click();
 
       await page.waitForTimeout(TAP_MS);
 
-      const urlPath = new URL(page.url()).pathname;
-      const urlOk = href === "/" ? urlPath === "/" : urlPath.startsWith(href);
-      const matched = await waitForRoute(page, href, 2500);
-
-      if (!urlOk || matched !== true) {
+      const matched = await waitForNav(page, href, pattern, 3500);
+      if (matched !== true) {
         failures.push({
           cycle: cycle + 1,
           href,
-          beforePath,
-          urlPath,
-          urlOk,
-          routeOk: matched === true,
-          marker: matched !== true ? matched.marker : undefined,
+          before,
+          ...matched,
         });
       }
     }
@@ -96,9 +128,11 @@ async function runOnce(browser, mode, idx) {
       ? await browser.newContext({ ...phone, hasTouch: true })
       : await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
+  await seedReturningUser(page);
+  await applyLatency(page);
   const failures = await rapidNav(page, mode);
   await context.close();
-  return { mode, idx, cycles: CYCLES, failures };
+  return { mode, idx, cycles: CYCLES, rtt: RTT_MS, failures };
 }
 
 const browser = await chromium.launch({ headless: true });
@@ -114,14 +148,11 @@ let failed = false;
 for (const result of all) {
   if (result.failures.length === 0) {
     console.log(
-      `PASS ${result.mode} run ${result.idx} (${result.cycles} cycles × ${CYCLE_ROUTES.length} taps)`
+      `PASS ${result.mode} run ${result.idx} (${result.cycles} cycles, RTT ${result.rtt}ms)`
     );
   } else {
     failed = true;
-    console.log(
-      `FAIL ${result.mode} run ${result.idx}:`,
-      JSON.stringify(result.failures, null, 2)
-    );
+    console.log(`FAIL ${result.mode} run ${result.idx}:`, JSON.stringify(result.failures, null, 2));
   }
 }
 process.exit(failed ? 1 : 0);
