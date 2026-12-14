@@ -35,16 +35,16 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: `${ACTIVE_FLAVOR.agencyName} · ${ACTIVE_FLAVOR.baseProduct}_gest`,
+  title: `${ACTIVE_FLAVOR.baseProduct}_gest`,
   description: "Gestión integral de agencia: clientes, tareas, agenda y equipo.",
   icons: {
-    icon: ACTIVE_FLAVOR.logoDarkBg,
-    shortcut: ACTIVE_FLAVOR.logoDarkBg,
-    apple: ACTIVE_FLAVOR.logoDarkBg,
+    icon: "/favicon.ico",
+    shortcut: "/favicon.ico",
+    apple: "/companion.jpg",
   },
   appleWebApp: {
     capable: true,
-    title: ACTIVE_FLAVOR.agencyName,
+    title: "Companion Gest",
     statusBarStyle: "default",
   },
 };

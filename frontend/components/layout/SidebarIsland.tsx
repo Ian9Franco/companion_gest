@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   Coins,
   FolderOpen,
-  Info,
   LayoutDashboard,
   LogOut,
   MessageSquareHeart,
@@ -20,6 +19,7 @@ import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { APP_VERSION, useAppStore } from "@/lib/store";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
+import { CompanionLogo } from "@/components/ui/CompanionLogo";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
 
 const NAV_ITEMS = [
@@ -94,11 +94,18 @@ export function SidebarIsland() {
             } py-2 mb-4`}
           >
             <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
-              <img
-                src={activeFlavor.logoDarkBg}
-                alt={activeFlavor.agencyName}
-                className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
-              />
+              {activeFlavor.id === "companion" ? (
+                <CompanionLogo
+                  alt={activeFlavor.agencyName}
+                  className="w-9 h-9 rounded-xl shadow-xs"
+                />
+              ) : (
+                <img
+                  src={activeFlavor.logoDarkBg}
+                  alt={activeFlavor.agencyName}
+                  className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
+                />
+              )}
               {expanded && (
                 <motion.div
                   initial={{ opacity: 0 }}
@@ -298,10 +305,13 @@ export function SidebarIsland() {
               href="https://ian-pontorno-portfolio.vercel.app/"
               target="_blank"
               rel="noreferrer"
-              title="Acerca del autor — Ian Pontorno"
-              className="w-6 h-6 rounded-full bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] transition-colors"
+              title="Companion · Acerca del autor — Ian Pontorno"
+              className="w-6 h-6 rounded-lg overflow-hidden flex items-center justify-center ring-1 ring-black/10 hover:scale-105 transition-transform"
             >
-              <Info className="w-3.5 h-3.5" />
+              <CompanionLogo
+                alt="Companion · Ian Pontorno"
+                className="w-6 h-6 rounded-lg"
+              />
             </a>
           </div>
         </div>

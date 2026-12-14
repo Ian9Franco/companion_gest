@@ -14,6 +14,7 @@ import {
   ProfileIconId,
 } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
+import { CompanionLogo } from "@/components/ui/CompanionLogo";
 
 /**
  * Pantalla de acceso:
@@ -97,13 +98,20 @@ export function LoginGate() {
                 className="group text-left rounded-2xl border border-[var(--border-subtle)] hover:border-[var(--border-strong)] p-4 transition-all cursor-pointer bg-[var(--bg-canvas)] hover:bg-[var(--bg-canvas-alt)] space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <img
-                    src={fl.logoLightBg}
-                    alt={fl.agencyName}
-                    className={`h-10 w-auto rounded-xl object-contain ${
-                      fl.id === "fanger" ? "logo-invert-on-dark" : ""
-                    }`}
-                  />
+                  {fl.id === "companion" ? (
+                    <CompanionLogo
+                      alt={fl.agencyName}
+                      className="h-10 w-10 rounded-xl shadow-2xs"
+                    />
+                  ) : (
+                    <img
+                      src={fl.logoLightBg}
+                      alt={fl.agencyName}
+                      className={`h-10 w-auto rounded-xl object-contain ${
+                        fl.id === "fanger" ? "logo-invert-on-dark" : ""
+                      }`}
+                    />
+                  )}
                   <ArrowRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] group-hover:translate-x-0.5 transition-all shrink-0" />
                 </div>
                 <div>
@@ -187,13 +195,20 @@ export function LoginGate() {
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <img
-              src={activeFlavor.logoLightBg}
-              alt={activeFlavor.agencyName}
-              className={`h-11 w-auto max-w-[170px] rounded-xl object-contain ${
-                activeFlavor.id === "fanger" ? "logo-invert-on-dark" : ""
-              }`}
-            />
+            {activeFlavor.id === "companion" ? (
+              <CompanionLogo
+                alt={activeFlavor.agencyName}
+                className="h-11 w-11 rounded-xl shadow-xs"
+              />
+            ) : (
+              <img
+                src={activeFlavor.logoLightBg}
+                alt={activeFlavor.agencyName}
+                className={`h-11 w-auto max-w-[170px] rounded-xl object-contain ${
+                  activeFlavor.id === "fanger" ? "logo-invert-on-dark" : ""
+                }`}
+              />
+            )}
             <div>
               <span className="text-[10px] font-bold uppercase tracking-widest text-[#9A968E]">
                 {activeFlavor.baseProduct} · flavor

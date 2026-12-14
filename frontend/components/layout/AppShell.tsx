@@ -42,9 +42,29 @@ function ShellMain({ children }: { children: React.ReactNode }) {
 }
 
 function ShellContent({ children }: { children: React.ReactNode }) {
-  const { currentUser, syncError, clearSyncError } = useAppStore();
+  const { currentUser, syncError, clearSyncError, selectedFlavorId, activeFlavor } = useAppStore();
   const router = useRouter();
   const [mobileChromeHidden, setMobileChromeHidden] = useState(false);
+
+  // Sincroniza el favicon de la pestaña con el ícono del flavor activo (o `/favicon.ico` en Companion Base)
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const href =
+      selectedFlavorId && selectedFlavorId !== "companion"
+        ? activeFlavor.logoDarkBg
+        : "/favicon.ico";
+    let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "icon";
+      document.head.appendChild(link);
+    }
+    link.href = href;
+    document.title =
+      selectedFlavorId && selectedFlavorId !== "companion"
+        ? `${activeFlavor.agencyName} · companion_gest`
+        : "Companion Gest";
+  }, [selectedFlavorId, activeFlavor.agencyName, activeFlavor.logoDarkBg]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;

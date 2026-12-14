@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="./frontend/public/companion.jpg" alt="Companion Gest" width="72" height="72" style="border-radius: 16px;" />
+</p>
+
 # Companion Gest
 
 **Plataforma web y PWA de gestión operativa para agencias de marketing, diseño y desarrollo web**, construida sobre una arquitectura *multi-flavor* (marca blanca con aislamiento real de datos por agencia), sincronización en tiempo real con **Supabase** y caché *stale-while-revalidate* para una experiencia ágil en escritorio y móvil.
