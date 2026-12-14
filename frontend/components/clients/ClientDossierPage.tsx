@@ -56,6 +56,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     members,
     updateClientFields,
     updateClientDossier,
+    industryCategories,
     recordDossierHistory,
     currentUser,
     loadClientNotes,
@@ -497,12 +498,39 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
         style={{ backgroundColor: palette.bg, color: palette.textOnPastel }}
       >
         <div>
-          <Link
-            href="/clients"
-            className="inline-flex items-center gap-1.5 text-xs font-bold opacity-75 hover:opacity-100 mb-2"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Clientes / {client.industryCategory}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <Link
+              href="/clients"
+              className="inline-flex items-center gap-1.5 text-xs font-bold opacity-75 hover:opacity-100"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Clientes
+            </Link>
+            <span className="text-xs opacity-50">/</span>
+            <select
+              aria-label={`Cambiar rubro de ${client.name}`}
+              title="Cambiar rubro del cliente"
+              value={client.industryCategory}
+              onChange={(e) => {
+                const next = e.target.value;
+                updateClientFields(client.id, {
+                  industryCategory: next,
+                  industry: next,
+                });
+              }}
+              className="keep-light rounded-full bg-white/80 hover:bg-white border border-black/10 px-2.5 py-0.5 text-[11px] font-bold text-[#141413] focus:outline-none focus:border-[#141413] cursor-pointer transition-colors"
+            >
+              {!industryCategories.includes(client.industryCategory) && (
+                <option value={client.industryCategory}>
+                  {client.industryCategory}
+                </option>
+              )}
+              {industryCategories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </div>
           <h1 className="font-editorial text-2xl md:text-4xl font-bold leading-tight">
             {client.name}
           </h1>

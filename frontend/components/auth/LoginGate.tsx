@@ -69,21 +69,21 @@ export function LoginGate() {
   // Paso 1: Elegir Flavor solo en la primera visita (o si se pide cambio explícito)
   if (!selectedFlavorId) {
     return (
-      <div className="min-h-screen bg-[#EFE8D2] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[var(--bg-canvas)] flex items-center justify-center p-4">
         <motion.div
           initial={{ opacity: 0, y: 14, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={MOTION_SPRINGS.gentle}
-          className="w-full max-w-xl rounded-[28px] bg-white border border-[#E6E2D8] p-6 md:p-8 shadow-2xl space-y-6"
+          className="w-full max-w-xl rounded-[28px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-6 md:p-8 shadow-2xl space-y-6"
         >
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-[#9A968E]">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)]">
               companion · selección de espacio
             </span>
-            <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413] mt-1">
+            <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[var(--text-primary)] mt-1">
               ¿Con qué flavor vas a ingresar?
             </h1>
-            <p className="text-xs text-[#5C5A55] mt-1">
+            <p className="text-xs text-[var(--text-secondary)] mt-1">
               Tu elección queda guardada en este navegador para no volver a pedirla.
             </p>
           </div>
@@ -94,21 +94,25 @@ export function LoginGate() {
                 key={fl.id}
                 type="button"
                 onClick={() => selectFlavor(fl.id)}
-                className="group text-left rounded-2xl border border-[#E6E2D8] hover:border-[#4A1426] p-4 transition-all cursor-pointer bg-[#FAF8F3]/60 hover:bg-white space-y-3"
+                className="group text-left rounded-2xl border border-[var(--border-subtle)] hover:border-[var(--border-strong)] p-4 transition-all cursor-pointer bg-[var(--bg-canvas)] hover:bg-[var(--bg-canvas-alt)] space-y-3"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <img
                     src={fl.logoLightBg}
                     alt={fl.agencyName}
-                    className="h-10 w-auto rounded-xl object-contain"
+                    className={`h-10 w-auto rounded-xl object-contain ${
+                      fl.id === "fanger" ? "logo-invert-on-dark" : ""
+                    }`}
                   />
-                  <ArrowRight className="w-4 h-4 text-[#9A968E] group-hover:text-[#4A1426] transition-colors" />
+                  <ArrowRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] group-hover:translate-x-0.5 transition-all shrink-0" />
                 </div>
                 <div>
-                  <h2 className="font-editorial text-lg font-bold text-[#141413]">
+                  <h2 className="font-editorial text-lg font-bold text-[var(--text-primary)]">
                     {fl.agencyName}
                   </h2>
-                  <p className="text-[11px] text-[#5C5A55]">{fl.tagline}</p>
+                  <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">
+                    {fl.tagline}
+                  </p>
                 </div>
                 <div className="flex items-center gap-1.5 pt-1">
                   {[
@@ -121,7 +125,7 @@ export function LoginGate() {
                     <span
                       key={hex}
                       title={hex}
-                      className="w-4 h-4 rounded-full border border-black/10"
+                      className="w-4 h-4 rounded-full border border-white/20 shadow-2xs"
                       style={{ backgroundColor: hex }}
                     />
                   ))}

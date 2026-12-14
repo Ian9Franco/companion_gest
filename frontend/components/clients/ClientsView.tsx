@@ -33,6 +33,7 @@ export function ClientsView() {
     members,
     resources,
     addClient,
+    updateClientFields,
     currentUser,
     restoreClient,
     industryCategories,
@@ -506,9 +507,33 @@ export function ClientsView() {
                       showLabel
                     />
                   </div>
-                  <span className="relative z-10 text-[11px] font-bold uppercase tracking-wider text-[#141413]/75">
-                    {client.industryCategory}
-                  </span>
+                  <div className="relative z-10 flex items-center">
+                    <select
+                      aria-label={`Cambiar rubro de ${client.name}`}
+                      title="Cambiar rubro del cliente"
+                      value={client.industryCategory}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => {
+                        const next = e.target.value as IndustryCategory;
+                        updateClientFields(client.id, {
+                          industryCategory: next,
+                          industry: next,
+                        });
+                      }}
+                      className="keep-light max-w-full rounded-full bg-white/75 hover:bg-white border border-black/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#141413] focus:outline-none focus:border-[#141413] cursor-pointer transition-colors"
+                    >
+                      {!industryCategories.includes(client.industryCategory) && (
+                        <option value={client.industryCategory}>
+                          {client.industryCategory}
+                        </option>
+                      )}
+                      {industryCategories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div className="px-1.5 pt-3.5">
