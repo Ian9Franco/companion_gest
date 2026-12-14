@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
@@ -23,6 +23,7 @@ import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
 import { useMobileScrollChrome } from "./MobileScrollChromeContext";
+import { SectionNavLink } from "./SectionNavLink";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", Icon: LayoutDashboard },
@@ -55,18 +56,19 @@ export function SidebarIsland() {
     logout,
   } = useAppStore();
 
+  const rememberedDossierHref = useMemo(() => {
+    if (!selectedFlavorId) return null;
+    const rememberedId = readLastViews(selectedFlavorId).clients?.activeClientId;
+    if (!rememberedId) return null;
+    return clients.some((c) => c.id === rememberedId) ? `/clients/${rememberedId}` : null;
+  }, [selectedFlavorId, clients]);
+
   const resolveNavHref = (href: string) => {
     if (href !== "/clients") return href;
     // Si ya estamos dentro de una ficha 360°, "Clientes" vuelve al directorio en 1 clic
     if (pathname.startsWith("/clients/")) return "/clients";
     // Si venimos de otra sección y había una ficha 360° abierta, volvemos directo a esa ficha
-    if (selectedFlavorId) {
-      const rememberedId = readLastViews(selectedFlavorId).clients?.activeClientId;
-      if (rememberedId && clients.some((c) => c.id === rememberedId)) {
-        return `/clients/${rememberedId}`;
-      }
-    }
-    return "/clients";
+    return rememberedDossierHref ?? "/clients";
   };
 
   const handleNavClick = (href: string) => {
@@ -176,18 +178,19 @@ export function SidebarIsland() {
                 <Link
                   key={href}
                   href={resolveNavHref(href)}
+                  prefetch={false}
                   onClick={() => handleNavClick(href)}
                   className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13.5px] font-medium transition-colors ${
                     active
                       ? "text-[var(--text-sidebar-active)]"
-                      : "text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)]"
+                      : "text-[var(--text-sidebar-muted)] [@media(hover:hover)]:hover:text-[var(--text-sidebar)] [@media(hover:hover)]:hover:bg-[var(--bg-sidebar-hover)]"
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="sidebar-active-card"
                       transition={MOTION_SPRINGS.snappy}
-                      className="absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
+                      className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
                     />
                   )}
                   <motion.span
@@ -200,7 +203,7 @@ export function SidebarIsland() {
                       className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
                         active
                           ? "bg-[var(--text-sidebar-active)] text-[var(--bg-sidebar-active)]"
-                          : "bg-[var(--bg-sidebar-card)] text-[var(--text-sidebar-muted)] group-hover:text-[var(--text-sidebar)]"
+                          : "bg-[var(--bg-sidebar-card)] text-[var(--text-sidebar-muted)] [@media(hover:hover)]:group-hover:text-[var(--text-sidebar)]"
                       }`}
                     >
                       <Icon className="w-4 h-4" />
@@ -351,34 +354,32 @@ export function SidebarIsland() {
         className="mobile-bottom-nav lg:hidden fixed z-40 flex text-[var(--text-primary)] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] pointer-events-none"
       >
         <div className="mobile-bottom-nav-inner flex w-full items-center justify-between gap-0.5 pointer-events-auto">
-          {navItems.map(({ href, label, Icon }) => {
-            const active =
-              href === "/" ? pathname === "/" : pathname.startsWith(href);
-            return (
-              <Link
-                key={href}
-                href={resolveNavHref(href)}
-                onClick={() => handleNavClick(href)}
-                aria-label={label}
-                title={label}
-                className={`mobile-nav-item active:opacity-90 ${
-                  active
-                    ? "mobile-nav-item--active"
-                    : "text-[var(--text-sidebar-muted)]"
-                }`}
-              >
-                {active && <span className="mobile-nav-active-pill" aria-hidden />}
-                <span className="mobile-nav-item-inner">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  {active && (
-                    <span className="mobile-nav-active-label leading-none">
-                      <span>{label}</span>
-                    </span>
-                  )}
-                </span>
-              </Link>
-            );
-          })}
+          {navItems.map(({ href, label, Icon }) => (
+            <SectionNavLink
+              key={href}
+              href={href}
+              resolveHref={resolveNavHref}
+              onSectionClick={handleNavClick}
+              aria-label={label}
+              title={label}
+              className="mobile-nav-item touch-manipulation active:opacity-90 text-[var(--text-sidebar-muted)]"
+              activeClassName="mobile-nav-item--active"
+            >
+              {({ active }) => (
+                <>
+                  {active && <span className="mobile-nav-active-pill" aria-hidden />}
+                  <span className="mobile-nav-item-inner">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {active && (
+                      <span className="mobile-nav-active-label leading-none">
+                        <span>{label}</span>
+                      </span>
+                    )}
+                  </span>
+                </>
+              )}
+            </SectionNavLink>
+          ))}
         </div>
       </nav>
       <AvatarEditorModal

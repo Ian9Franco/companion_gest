@@ -143,6 +143,49 @@ function mergeServerMessages(prev: TeamMessage[], server: TeamMessage[]): TeamMe
   return [...server, ...pending];
 }
 
+function sanitizeOutboundMessages(messages: TeamMessage[], currentUserId: string | null): TeamMessage[] {
+  return messages.map((message) => {
+    const outbound =
+      message.sendState === "sending" || message.sendState === "failed" || message.pendingSync;
+    if (!outbound) return message;
+    if (!currentUserId || message.authorId !== currentUserId) {
+      const { sendState: _s, sendError: _e, pendingSync: _p, ...rest } = message;
+      return rest;
+    }
+    if (message.sendState === "sending") {
+      return {
+        ...message,
+        sendState: "failed" as const,
+        pendingSync: false,
+        sendError: message.sendError ?? "Envío interrumpido — tocá Reintentar si corresponde.",
+      };
+    }
+    if (message.sendState === "failed") {
+      const { pendingSync: _p, sendError, ...rest } = message;
+      return {
+        ...rest,
+        sendState: "failed" as const,
+        pendingSync: false,
+        sendError: sendError ?? "Envío no completado — usá Reintentar si querés subirlo.",
+      };
+    }
+    return message;
+  });
+}
+
+function messagesForLocalPersistence(messages: TeamMessage[], currentUserId: string | null): TeamMessage[] {
+  return messages.slice(-200).map((message) => {
+    const outbound =
+      message.sendState === "sending" || message.sendState === "failed" || message.pendingSync;
+    if (!outbound) return message;
+    if (!currentUserId || message.authorId !== currentUserId) {
+      const { sendState: _s, sendError: _e, pendingSync: _p, ...rest } = message;
+      return rest;
+    }
+    return { ...message, pendingSync: false };
+  });
+}
+
 function applyRow<T extends { id: string }>(
   prev: T[],
   event: "INSERT" | "UPDATE" | "DELETE",
@@ -521,62 +564,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      try {
-        if (typeof window !== "undefined" && "Notification" in window) {
-          setPushPermission(Notification.permission);
-        } else {
-          setPushPermission("unsupported");
-        }
-        const savedFlavor = readCachedFlavor();
-        if (savedFlavor) {
-          setSelectedFlavorId(savedFlavor);
-          flavorIdRef.current = savedFlavor;
-        }
-        if (localStorage.getItem("companion_busy_mode_v1") === "1") {
-          setIsBusy(true);
-          isBusyRef.current = true;
-        }
-        if (typeof navigator !== "undefined") {
-          setIsOffline(!navigator.onLine);
-        }
-        if (remoteAuthoritative.current) {
-          setHydrated(true);
-          return;
-        }
-        const raw = localStorage.getItem(storageKeyFor(savedFlavor || ENV_CONFIG.activeFlavor));
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed.members)) setMembers(parsed.members);
-          if ("currentUserId" in parsed) setCurrentUserId(parsed.currentUserId);
-          const gone = readDeletedClientIds();
-          if (Array.isArray(parsed.clients)) {
-            setClients(parsed.clients.filter((client: Client) => !gone.has(client.id)));
-          }
-          if (Array.isArray(parsed.tasks)) {
-            setTasks(parsed.tasks.filter((task: TaskItem) => !gone.has(task.clientId)));
-          }
-          if (Array.isArray(parsed.resources)) {
-            setResources(
-              parsed.resources.filter((resource: ResourceItem) => !resource.clientId || !gone.has(resource.clientId))
-            );
-          }
-          if (Array.isArray(parsed.messages)) setMessages(parsed.messages);
-          if (Array.isArray(parsed.chatChannels)) setChatChannels(parsed.chatChannels);
-          if (parsed.channelReads && typeof parsed.channelReads === "object") {
-            setChannelReads(parsed.channelReads);
-          }
-          if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
-          if (Array.isArray(parsed.auditLog)) setAuditLog(parsed.auditLog);
-          loadedFlavorRef.current = savedFlavor || ENV_CONFIG.activeFlavor;
-        }
-      } catch {
-        // Ignorar errores de lectura local
-      } finally {
-        setHydrated(true);
+    try {
+      if (typeof window !== "undefined" && "Notification" in window) {
+        setPushPermission(Notification.permission);
+      } else {
+        setPushPermission("unsupported");
       }
-    }, 0);
-    return () => clearTimeout(timer);
+      const savedFlavor = readCachedFlavor();
+      if (savedFlavor) {
+        setSelectedFlavorId(savedFlavor);
+        flavorIdRef.current = savedFlavor;
+      }
+      if (localStorage.getItem("companion_busy_mode_v1") === "1") {
+        setIsBusy(true);
+        isBusyRef.current = true;
+      }
+      if (typeof navigator !== "undefined") {
+        setIsOffline(!navigator.onLine);
+      }
+      if (remoteAuthoritative.current) return;
+      const raw = localStorage.getItem(storageKeyFor(savedFlavor || ENV_CONFIG.activeFlavor));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.members)) setMembers(parsed.members);
+        if ("currentUserId" in parsed) setCurrentUserId(parsed.currentUserId);
+        const gone = readDeletedClientIds();
+        if (Array.isArray(parsed.clients)) {
+          setClients(parsed.clients.filter((client: Client) => !gone.has(client.id)));
+        }
+        if (Array.isArray(parsed.tasks)) {
+          setTasks(parsed.tasks.filter((task: TaskItem) => !gone.has(task.clientId)));
+        }
+        if (Array.isArray(parsed.resources)) {
+          setResources(
+            parsed.resources.filter((resource: ResourceItem) => !resource.clientId || !gone.has(resource.clientId))
+          );
+        }
+        if (Array.isArray(parsed.messages)) {
+          const uid =
+            typeof parsed.currentUserId === "string" ? parsed.currentUserId : currentUserId;
+          setMessages(sanitizeOutboundMessages(parsed.messages, uid));
+        }
+        if (Array.isArray(parsed.chatChannels)) setChatChannels(parsed.chatChannels);
+        if (parsed.channelReads && typeof parsed.channelReads === "object") {
+          setChannelReads(parsed.channelReads);
+        }
+        if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
+        if (Array.isArray(parsed.auditLog)) setAuditLog(parsed.auditLog);
+        loadedFlavorRef.current = savedFlavor || ENV_CONFIG.activeFlavor;
+      }
+    } catch {
+      // Ignorar errores de lectura local
+    } finally {
+      setHydrated(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -739,8 +780,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         localSeed.clients.some((client) => isUserCreatedLocalId(client.id)) ||
         localSeed.tasks.some((task) => isUserCreatedLocalId(task.id)) ||
         localSeed.resources.some((resource) => isUserCreatedLocalId(resource.id)) ||
-        localSeed.messages.some(
-          (message) => isUserCreatedLocalId(message.id) && message.authorId === user.id
+        localSeed.messages.some((message) =>
+          message.authorId === user.id &&
+          (message.sendState === "sending" || (message.sendState === "failed" && message.pendingSync))
         );
       const serverIsEmpty = (current: WorkspaceData) =>
         (current.clients?.length ?? 0) === 0 &&
@@ -788,7 +830,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             clients: Array.isArray(blob.clients) ? blob.clients : [],
             tasks: Array.isArray(blob.tasks) ? blob.tasks : [],
             resources: Array.isArray(blob.resources) ? blob.resources : [],
-            messages: Array.isArray(blob.messages) ? blob.messages : [],
+            messages: [],
             notifications: [],
             auditLog: Array.isArray(blob.audit_log) ? blob.audit_log : [],
           });
@@ -930,7 +972,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (event === "SIGNED_OUT") setCurrentUserId(null);
         return;
       }
-      if (event === "SIGNED_IN") boot("full");
+      if (event === "SIGNED_IN" && !initialDone) boot("full");
     });
 
     const onVisible = () => {
@@ -972,7 +1014,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             clients,
             tasks,
             resources,
-            messages: messages.slice(-200),
+            messages: messagesForLocalPersistence(messages, currentUserId),
             chatChannels,
             channelReads,
             notifications: notifications.slice(0, 80),
@@ -2410,16 +2452,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       return;
     }
-    const reason = await saveMessage(supabase, flavorKey(), message, currentUserId);
-    if (reason) console.error("[chat] no se envió:", reason);
+    if (message.authorId !== currentUserId) {
+      setMessages((prev) => prev.filter((item) => item.id !== message.id));
+      return;
+    }
+    const { error, permanent } = await saveMessage(supabase, flavorKey(), message, currentUserId);
+    if (error) console.error("[chat] no se envió:", error);
+    const retryable = Boolean(error) && !permanent;
     setMessages((prev) =>
       prev.map((item) =>
         item.id === message.id
           ? {
               ...item,
-              sendState: reason ? "failed" : "sent",
-              sendError: reason ?? undefined,
-              pendingSync: Boolean(reason),
+              sendState: error ? "failed" : "sent",
+              sendError: error ?? undefined,
+              pendingSync: retryable,
             }
           : item
       )
@@ -2430,25 +2477,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
-  const wasOfflineRef = useRef(isOffline);
-  useEffect(() => {
-    const wasOffline = wasOfflineRef.current;
-    wasOfflineRef.current = isOffline;
-    if (!wasOffline || isOffline) return;
-    for (const message of messagesRef.current) {
-      if (message.sendState === "failed" && message.pendingSync) {
-        void deliverMessage(message);
-      }
-    }
-  }, [isOffline]);
-
   const retryMessage = async (messageId: string) => {
     const message = messages.find((item) => item.id === messageId);
-    if (!message) return;
+    if (!message || !currentUserId || message.authorId !== currentUserId) return;
     setMessages((prev) =>
-      prev.map((item) => (item.id === messageId ? { ...item, sendState: "sending" } : item))
+      prev.map((item) =>
+        item.id === messageId ? { ...item, sendState: "sending", pendingSync: true } : item
+      )
     );
-    await deliverMessage(message);
+    await deliverMessage({ ...message, sendState: "sending", pendingSync: true });
   };
 
   const loadClientNotes = async (clientId: string) => {

@@ -25,6 +25,9 @@ function resolveAppVersion(): string {
 }
 
 const nextConfig: NextConfig = {
+  // NO habilitar `cacheComponents` ni `partialPrefetching` aquí: con Next 16 el primer tap/click
+  // en `<Link>` puede quedar “en stall” (sin navegar) hasta un segundo intento. El prefetch
+  // por defecto del App Router y la viewCache en memoria (`lib/viewCache.ts`) son suficientes.
   env: {
     NEXT_PUBLIC_APP_VERSION: resolveAppVersion(),
   },

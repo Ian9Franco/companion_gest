@@ -1,5 +1,6 @@
+/* Push-only worker: no fetch handler, no skipWaiting on install (avoids mid-session SW takeover). */
 self.addEventListener("install", () => {
-  self.skipWaiting();
+  // Stay in "waiting" until tabs close; new version activates on next visit.
 });
 
 self.addEventListener("activate", (event) => {

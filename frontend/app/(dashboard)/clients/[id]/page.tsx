@@ -1,5 +1,6 @@
 import React, { Suspense } from "react";
 import { ClientDossierPage } from "@/components/clients/ClientDossierPage";
+import { RouteMarker } from "@/components/layout/RouteMarker";
 
 async function ClientDetailContent({
   params,
@@ -16,8 +17,10 @@ export default function ClientDetailRoute({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <Suspense fallback={<div className="p-6 text-xs text-[#9A968E]">Cargando ficha 360°...</div>}>
-      <ClientDetailContent params={params} />
-    </Suspense>
+    <RouteMarker route="/clients">
+      <Suspense fallback={<div className="p-6 text-xs text-[#9A968E]">Cargando ficha 360°...</div>}>
+        <ClientDetailContent params={params} />
+      </Suspense>
+    </RouteMarker>
   );
 }

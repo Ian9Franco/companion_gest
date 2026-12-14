@@ -130,7 +130,7 @@ export function PlannerView() {
     [selectedClientId, mode, year, month, weekAnchor.day, selectedId]
   );
 
-  const viewReady = usePersistView(selectedFlavorId, "planner", plannerSnapshot, (saved) => {
+  usePersistView(selectedFlavorId, "planner", plannerSnapshot, (saved) => {
     const now = new Date();
     const realToday: SimpleDate = {
       year: now.getFullYear(),
@@ -613,7 +613,7 @@ export function PlannerView() {
       </div>
 
       <AnimatePresence mode="popLayout">
-        {!viewReady || selectionPending ? null : !isAllClients && !selectedClient ? (
+        {selectionPending ? null : !isAllClients && !selectedClient ? (
           <div className="rounded-2xl bg-white border border-[#E6E2D8] p-8 text-center space-y-2 shadow-[var(--shadow-card)]">
             {activeClients.length === 0 ? (
               <>
