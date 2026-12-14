@@ -175,7 +175,6 @@ export function SidebarIsland() {
                 <Link
                   key={href}
                   href={resolveNavHref(href)}
-                  prefetch={false}
                   onClick={() => handleNavClick(href)}
                   className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13.5px] font-medium transition-colors ${
                     active
@@ -356,7 +355,6 @@ export function SidebarIsland() {
             <Link
               key={href}
               href={resolveNavHref(href)}
-              prefetch={false}
               onClick={() => handleNavClick(href)}
               aria-label={label}
               title={label}

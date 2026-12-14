@@ -2,14 +2,17 @@ import { chromium, devices } from "playwright";
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3001";
 const RUNS = Number(process.env.RUNS || 3);
+const CYCLES = Number(process.env.CYCLES || 3);
+const TAP_MS = Number(process.env.TAP_MS || 600);
 
-const ROUTES = [
-  { href: "/clients", heading: /Clientes/i },
-  { href: "/tasks", heading: /Tareas/i },
-  { href: "/resources", heading: /Recursos/i },
-  { href: "/team", heading: /Equipo|General|chat/i },
-  { href: "/commissions", heading: /Comisiones/i },
-  { href: "/", heading: /Buenos días|Buenas tardes|Buenas noches|En qué vas/i },
+/** Clientes → Tareas → Recursos → Equipo → Comisiones → Inicio (user mobile torture path) */
+const CYCLE_ROUTES = [
+  "/clients",
+  "/tasks",
+  "/resources",
+  "/team",
+  "/commissions",
+  "/",
 ];
 
 async function waitForRoute(page, href, timeoutMs = 2500) {
@@ -41,52 +44,61 @@ async function waitForRoute(page, href, timeoutMs = 2500) {
 async function rapidNav(page, mode) {
   const failures = [];
   await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 30000 });
-  await page.waitForTimeout(800);
+  await waitForRoute(page, "/", 5000);
 
   const navRoot =
     mode === "mobile"
       ? page.locator(".mobile-bottom-nav")
       : page.locator("aside").first();
 
-  for (const { href, heading } of ROUTES) {
-    let link = navRoot.locator(`a[href="${href}"]`).first();
-    if ((await link.count()) === 0 && href !== "/commissions") {
-      link = page.locator(`a[href="${href}"]`).first();
-    }
-    if ((await link.count()) === 0) {
-      console.warn(`skip ${href} — link not in ${mode} chrome`);
-      continue;
-    }
-    if (mode === "mobile") await link.tap({ force: true });
-    else await link.click({ force: true });
-    await page.waitForTimeout(600);
+  for (let cycle = 0; cycle < CYCLES; cycle++) {
+    for (const href of CYCLE_ROUTES) {
+      let link = navRoot.locator(`a[href="${href}"]`).first();
+      if ((await link.count()) === 0) {
+        link = page.locator(`a[href="${href}"]`).first();
+      }
+      if ((await link.count()) === 0) {
+        failures.push({ cycle: cycle + 1, href, error: "link missing" });
+        continue;
+      }
 
-    const urlPath = new URL(page.url()).pathname;
-    const urlOk = href === "/" ? urlPath === "/" : urlPath.startsWith(href);
-    const matched = await waitForRoute(page, href, 1000);
+      const beforePath = await page.evaluate(() => window.location.pathname);
 
-    if (!urlOk || matched !== true) {
-      failures.push({
-        href,
-        urlPath,
-        urlOk,
-        routeOk: matched === true,
-        marker: matched !== true ? matched.marker : undefined,
-      });
+      if (mode === "mobile") await link.tap();
+      else await link.click();
+
+      await page.waitForTimeout(TAP_MS);
+
+      const urlPath = new URL(page.url()).pathname;
+      const urlOk = href === "/" ? urlPath === "/" : urlPath.startsWith(href);
+      const matched = await waitForRoute(page, href, 2500);
+
+      if (!urlOk || matched !== true) {
+        failures.push({
+          cycle: cycle + 1,
+          href,
+          beforePath,
+          urlPath,
+          urlOk,
+          routeOk: matched === true,
+          marker: matched !== true ? matched.marker : undefined,
+        });
+      }
     }
   }
   return failures;
 }
 
 async function runOnce(browser, mode, idx) {
+  const phone = devices["iPhone 16 Pro"] ?? devices["iPhone 13"];
   const context =
     mode === "mobile"
-      ? await browser.newContext({ ...devices["iPhone 13"] })
+      ? await browser.newContext({ ...phone, hasTouch: true })
       : await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   const failures = await rapidNav(page, mode);
   await context.close();
-  return { mode, idx, failures };
+  return { mode, idx, cycles: CYCLES, failures };
 }
 
 const browser = await chromium.launch({ headless: true });
@@ -101,10 +113,15 @@ await browser.close();
 let failed = false;
 for (const result of all) {
   if (result.failures.length === 0) {
-    console.log(`PASS ${result.mode} run ${result.idx}`);
+    console.log(
+      `PASS ${result.mode} run ${result.idx} (${result.cycles} cycles × ${CYCLE_ROUTES.length} taps)`
+    );
   } else {
     failed = true;
-    console.log(`FAIL ${result.mode} run ${result.idx}:`, JSON.stringify(result.failures, null, 2));
+    console.log(
+      `FAIL ${result.mode} run ${result.idx}:`,
+      JSON.stringify(result.failures, null, 2)
+    );
   }
 }
 process.exit(failed ? 1 : 0);

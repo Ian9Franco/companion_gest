@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { RouteSectionSkeleton } from "./RouteSectionSkeleton";
 import { routeMatchesPath } from "./RouteMarker";
 
+let routeGuardGeneration = 0;
+
 function readActiveMarker(): string {
   if (typeof document === "undefined") return "";
   return (
@@ -14,55 +16,79 @@ function readActiveMarker(): string {
 }
 
 /**
- * Drops stale page trees when the URL moved but the layout slot did not, and nudges the router.
+ * Hides a stale layout slot until `data-route` matches the URL. Recovery nudges are deferred and
+ * cancelled whenever the user navigates again so a new tap wins over an in-flight recovery.
  */
 export function StaleRouteGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const targetPathRef = useRef(pathname);
-  targetPathRef.current = pathname;
-  const nudgesRef = useRef(0);
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
   const [mismatch, setMismatch] = useState(false);
 
   useLayoutEffect(() => {
+    const generation = ++routeGuardGeneration;
+    const intendedPath = pathname;
     let cancelled = false;
-    nudgesRef.current = 0;
+    const started = performance.now();
+    const timers: number[] = [];
 
-    const nudge = () => {
-      nudgesRef.current += 1;
-      const n = nudgesRef.current;
-      if (n === 1) router.refresh();
-      else if (n <= 4) router.replace(targetPathRef.current);
-      else if (typeof window !== "undefined") {
-        window.location.assign(targetPathRef.current);
-      }
+    const schedule = (ms: number, fn: () => void) => {
+      timers.push(
+        window.setTimeout(() => {
+          if (cancelled || generation !== routeGuardGeneration) return;
+          if (pathnameRef.current !== intendedPath) return;
+          fn();
+        }, ms)
+      );
     };
 
-    const started = performance.now();
+    setMismatch(false);
 
-    const evaluate = () => {
-      if (cancelled) return;
-      const target = targetPathRef.current;
+    const evaluate = (): boolean => {
+      if (cancelled || generation !== routeGuardGeneration) return false;
+      if (pathnameRef.current !== intendedPath) return false;
+
       const marker = readActiveMarker();
       if (!marker) {
-        if (performance.now() - started < 150) {
+        if (performance.now() - started < 120) {
           setMismatch(false);
-          return;
+          return false;
         }
         setMismatch(true);
-        nudge();
-        return;
+        return true;
       }
-      const stale = !routeMatchesPath(target, marker);
+
+      const stale = !routeMatchesPath(intendedPath, marker);
       setMismatch(stale);
-      if (stale) nudge();
+      return stale;
     };
 
-    evaluate();
-    const interval = window.setInterval(evaluate, 90);
+    schedule(60, evaluate);
+    schedule(150, evaluate);
+
+    schedule(240, () => {
+      if (!evaluate()) return;
+      router.refresh();
+    });
+
+    schedule(520, () => {
+      const marker = readActiveMarker();
+      if (marker && !routeMatchesPath(intendedPath, marker)) {
+        router.replace(intendedPath);
+      }
+    });
+
+    schedule(1100, () => {
+      const marker = readActiveMarker();
+      if (marker && !routeMatchesPath(intendedPath, marker)) {
+        window.location.assign(intendedPath);
+      }
+    });
+
     return () => {
       cancelled = true;
-      window.clearInterval(interval);
+      for (const id of timers) window.clearTimeout(id);
     };
   }, [pathname, children, router]);
 
