@@ -41,7 +41,21 @@ export async function updateSession(request: NextRequest) {
     path.startsWith("/api/media-control") ||
     path.startsWith("/api/open-path");
 
-  if (user && !isAccountStatusPage && !isAuthApi && !path.startsWith("/_next")) {
+  const redirectWithCookies = (pathname: string) => {
+    const url = request.nextUrl.clone();
+    url.pathname = pathname;
+    const redirectResponse = NextResponse.redirect(url);
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie);
+    });
+    return redirectResponse;
+  };
+
+  if (!user && isAccountStatusPage) {
+    return redirectWithCookies("/");
+  }
+
+  if (user && !isAuthApi && !path.startsWith("/_next")) {
     const { data: profile } = await supabase
       .from("profiles")
       .select("approval_status")
@@ -49,22 +63,13 @@ export async function updateSession(request: NextRequest) {
       .maybeSingle();
 
     if (profile?.approval_status === "pending" && path !== "/cuenta-pendiente") {
-      const url = request.nextUrl.clone();
-      url.pathname = "/cuenta-pendiente";
-      return NextResponse.redirect(url);
+      return redirectWithCookies("/cuenta-pendiente");
     }
     if (profile?.approval_status === "rejected" && path !== "/cuenta-rechazada") {
-      const url = request.nextUrl.clone();
-      url.pathname = "/cuenta-rechazada";
-      return NextResponse.redirect(url);
+      return redirectWithCookies("/cuenta-rechazada");
     }
-    if (
-      profile?.approval_status === "approved" &&
-      (path === "/cuenta-pendiente" || path === "/cuenta-rechazada")
-    ) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/";
-      return NextResponse.redirect(url);
+    if (profile?.approval_status === "approved" && isAccountStatusPage) {
+      return redirectWithCookies("/");
     }
   }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Clock3, ShieldOff } from "lucide-react";
 import { useAppStore } from "@/lib/store";
@@ -38,6 +39,11 @@ function Shell({
 
 export function AccountPendingScreen() {
   const { logout } = useAppStore();
+  const router = useRouter();
+  const handleLogout = () => {
+    logout();
+    router.replace("/");
+  };
   return (
     <Shell
       title="Tu cuenta está pendiente de aprobación"
@@ -46,7 +52,7 @@ export function AccountPendingScreen() {
     >
       <button
         type="button"
-        onClick={() => logout()}
+        onClick={handleLogout}
         className="mt-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
       >
         Cerrar sesión
@@ -57,6 +63,11 @@ export function AccountPendingScreen() {
 
 export function AccountRejectedScreen() {
   const { logout } = useAppStore();
+  const router = useRouter();
+  const handleLogout = () => {
+    logout();
+    router.replace("/");
+  };
   return (
     <Shell
       title="Solicitud no aprobada"
@@ -65,7 +76,7 @@ export function AccountRejectedScreen() {
     >
       <button
         type="button"
-        onClick={() => logout()}
+        onClick={handleLogout}
         className="mt-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
       >
         Volver al inicio
