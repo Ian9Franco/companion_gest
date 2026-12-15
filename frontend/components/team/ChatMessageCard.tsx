@@ -86,7 +86,9 @@ export function ChatMessageCard({
   const replyMenuRef = useRef<HTMLDivElement>(null);
   const memberMenuRef = useRef<HTMLDivElement>(null);
   const activeClients = clients.filter((c) => !c.archivedAt);
-  const canDirectAuthor = Boolean(!isOwn && author && !author.isAgent && onDirectMessage);
+  const canDirectAuthor = Boolean(
+    !isOwn && author && !author.isAgent && onDirectMessage && !isDirect
+  );
   const canReplyInDirect = Boolean(!isOwn && !isDirect && author && !author.isAgent && onReplyInDirect);
 
   useEffect(() => {

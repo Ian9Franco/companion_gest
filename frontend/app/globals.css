@@ -395,6 +395,65 @@ html.keyboard-open .mobile-bottom-nav-dock {
   }
 }
 
+.chat-channel-unread {
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(236, 72, 153, 0.1) 45%,
+    rgba(236, 72, 153, 0.18) 50%,
+    rgba(236, 72, 153, 0.1) 55%,
+    transparent 100%
+  );
+  background-size: 220% 100%;
+  animation: chat-unread-sheen 2.4s ease-in-out infinite;
+}
+
+@keyframes chat-unread-sheen {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -40% 0;
+  }
+}
+
+.chat-unread-pip {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 9999px;
+  background: #ec4899;
+  animation: chat-unread-pip 1.5s ease-in-out infinite;
+}
+
+@keyframes chat-unread-pip {
+  0%,
+  100% {
+    transform: scale(0.85);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+}
+
+.chat-unread-icon {
+  color: #ec4899;
+  animation: chat-unread-icon 1.6s ease-in-out infinite;
+}
+
+@keyframes chat-unread-icon {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.12) rotate(-8deg);
+    opacity: 1;
+  }
+}
+
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
