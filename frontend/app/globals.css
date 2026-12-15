@@ -992,6 +992,21 @@ select {
   color: var(--text-primary);
 }
 
+/* Tarjetas claras (.keep-light): hover legible en noche — sin fondo grafito + texto oscuro */
+.keep-light.ui-row-control:hover,
+.keep-light.ui-selectable-surface:hover {
+  background-color: color-mix(in srgb, var(--ui-action-bg, var(--text-primary)) 6%, #ffffff) !important;
+  color: #141413;
+  border-color: color-mix(in srgb, var(--ui-action-bg, var(--border-subtle)) 28%, #e6e2d8) !important;
+}
+
+[data-theme="night"] .keep-light.ui-row-control:hover,
+[data-theme="night"] .keep-light.ui-selectable-surface:hover {
+  background-color: #f7f5f0 !important;
+  color: #141413;
+  box-shadow: var(--ui-shadow-hover);
+}
+
 .ui-row-control[aria-pressed="true"],
 .ui-selectable-surface[aria-pressed="true"] {
   background-color: var(--ui-hover);
