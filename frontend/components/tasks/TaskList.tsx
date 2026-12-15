@@ -3,12 +3,13 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import type { Client, TaskItem, TaskStatus, TeamMember } from "@/lib/types";
 import { TaskCard } from "./TaskColumn";
+import type { PresencePeer } from "@/lib/supabase/useWorkspacePresence";
 
 const PAGE_SIZE = 20;
 
 export function TaskList({
   tasks, groupByClient, clientById, memberById, currentUserId, taskReads,
-  openTaskId, requestedTask, requestedComment, onToggleOpen, onStatus, onToggleSubtask,
+  openTaskId, requestedTask, requestedComment, taskEditors, onToggleOpen, onStatus, onToggleSubtask,
 }: {
   tasks: TaskItem[];
   groupByClient: boolean;
@@ -19,6 +20,7 @@ export function TaskList({
   openTaskId: string;
   requestedTask: string;
   requestedComment: string;
+  taskEditors?: Record<string, PresencePeer>;
   onToggleOpen: (id: string) => void;
   onStatus: (id: string, status: TaskStatus) => void;
   onToggleSubtask: (id: string, subtaskId: string) => void;
@@ -94,6 +96,7 @@ export function TaskList({
                   readIds={readIds}
                   unread={currentUserId !== null && !readIds.includes(currentUserId)}
                   open={openTaskId === task.id} highlightComment={requestedTask === task.id ? requestedComment : ""}
+                  editor={taskEditors?.[task.id] ?? null}
                   enterIndex={null} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />;
               })}
             </div>

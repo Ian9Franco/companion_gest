@@ -21,6 +21,8 @@ import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { STATUS_COLUMNS, TaskColumn } from "@/components/tasks/TaskColumn";
 import { TaskList } from "./TaskList";
+import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import { useWorkspacePresence, type PresencePeer } from "@/lib/supabase/useWorkspacePresence";
 import {
   isTaskUnassigned,
   parseTaskAssigneeScope,
@@ -79,6 +81,7 @@ export function TasksView() {
     tasks,
     clients,
     members,
+    currentUser,
     currentUserId,
     activeClientFilter,
     touchRecentClient,
@@ -372,6 +375,28 @@ export function TasksView() {
     [toggleSubtask]
   );
 
+  // Presencia compartida con el Planificador (1 solo canal WebSocket, 0 queries a Postgres)
+  const presencePeers = useWorkspacePresence({
+    flavorId: selectedFlavorId,
+    room: "planner",
+    currentUser,
+    state: {
+      clientId: selectedClientIds.length === 1 ? selectedClientIds[0] : "all",
+      taskId: openTaskId || null,
+      editing: Boolean(openTaskId),
+    },
+  });
+
+  const taskEditors = useMemo(() => {
+    const map: Record<string, PresencePeer> = {};
+    for (const peer of presencePeers) {
+      if (peer.taskId && !map[peer.taskId]) {
+        map[peer.taskId] = peer;
+      }
+    }
+    return map;
+  }, [presencePeers]);
+
   return (
     <RevealStack
       className="flex w-full min-w-0 flex-col gap-2 lg:min-h-0 lg:flex-1 lg:gap-4"
@@ -381,9 +406,33 @@ export function TasksView() {
     >
       <div className="space-y-2">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <h1 className="font-editorial text-xl md:text-3xl font-bold text-[#141413]">
-            Tareas & Publicaciones
-          </h1>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h1 className="font-editorial text-xl md:text-3xl font-bold text-[#141413]">
+              Tareas & Publicaciones
+            </h1>
+            {presencePeers.length > 0 && (
+              <span
+                title={`Activos en Tareas / Planificador: ${presencePeers.map((p) => p.name).join(", ")}`}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="flex -space-x-1.5">
+                  {presencePeers.slice(0, 4).map((peer) => (
+                    <ProfileAvatar
+                      key={peer.userId}
+                      icon={peer.icon}
+                      color={peer.color}
+                      avatarUrl={peer.avatarUrl}
+                      size="xs"
+                    />
+                  ))}
+                </span>
+                <span className="hidden sm:inline">
+                  {presencePeers.length === 1 ? presencePeers[0].name : `${presencePeers.length} viendo`}
+                </span>
+              </span>
+            )}
+          </div>
           <div role="group" aria-label="Vista de tareas"
             className="grid w-full grid-cols-3 rounded-xl border border-[#E6E2D8] bg-white p-1 sm:inline-grid sm:w-auto">
             {TASK_MODES.map((option) => (
@@ -639,7 +688,7 @@ export function TasksView() {
         <TaskList key={`${mode}:${assigneeScope}:${onlyToday}:${typeFilter}:${priorityFilter}:${selectedClientIds.join(",")}:${activeClientFilter}:${searchQuery}:${unreadFirst}`}
           tasks={liveTasks} groupByClient={mode === "client"} clientById={clientById} memberById={memberById}
           currentUserId={currentUserId} taskReads={taskReads} openTaskId={openTaskId} requestedTask={requestedTask}
-          requestedComment={requestedComment} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />
+          requestedComment={requestedComment} taskEditors={taskEditors} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />
       )}
 
       {mode === "board" && occupiedStatuses.length > 0 && (!mobile || (mobileStatus && mobileStatus !== "finalizada")) && (
@@ -661,6 +710,7 @@ export function TasksView() {
             openTaskId={openTaskId}
             highlightTaskId={requestedTask}
             highlightComment={requestedComment}
+            taskEditors={taskEditors}
             naturalScroll={mobile}
             onToggleOpen={onToggleOpen}
             onStatus={onStatus}

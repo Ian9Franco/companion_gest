@@ -21,6 +21,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 import { TaskTypeBadge } from "@/components/tasks/TaskTypeBadge";
 import { TaskPriorityBadge } from "@/components/tasks/TaskPriorityBadge";
+import type { PresencePeer } from "@/lib/supabase/useWorkspacePresence";
 
 export const STATUS_COLUMNS: TaskStatus[] = [
   "borrador",
@@ -329,6 +330,7 @@ export const TaskCard = React.memo(function TaskCard({
   readIds,
   open,
   highlightComment,
+  editor,
   enterIndex,
   compact = false,
   onToggleOpen,
@@ -342,6 +344,7 @@ export const TaskCard = React.memo(function TaskCard({
   readIds: string[];
   open: boolean;
   highlightComment: string;
+  editor?: PresencePeer | null;
   enterIndex: number | null;
   compact?: boolean;
   onToggleOpen: (taskId: string) => void;
@@ -389,6 +392,15 @@ export const TaskCard = React.memo(function TaskCard({
           </span>
           <TaskTypeBadge task={task} />
           <TaskPriorityBadge priority={task.priority} taskId={task.id} editable />
+          {editor && (
+            <span
+              title={`${editor.name} está viendo / editando esta tarea ahora`}
+              className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+              <span>{editor.name}</span>
+            </span>
+          )}
         </div>
         <ProgressRing
           instant={enterIndex == null}
@@ -498,6 +510,7 @@ export function TaskColumn({
   openTaskId,
   highlightTaskId,
   highlightComment,
+  taskEditors,
   naturalScroll = false,
   onToggleOpen,
   onStatus,
@@ -512,6 +525,7 @@ export function TaskColumn({
   openTaskId: string;
   highlightTaskId: string;
   highlightComment: string;
+  taskEditors?: Record<string, PresencePeer>;
   naturalScroll?: boolean;
   onToggleOpen: (taskId: string) => void;
   onStatus: (taskId: string, status: TaskStatus) => void;
@@ -592,6 +606,7 @@ export function TaskColumn({
                 readIds={readIds}
                 open={openTaskId === task.id}
                 highlightComment={highlightTaskId === task.id ? highlightComment : ""}
+                editor={taskEditors?.[task.id] ?? null}
                 enterIndex={intro && index < 12 ? index : null}
                 onToggleOpen={onToggleOpen}
                 onStatus={onStatus}
