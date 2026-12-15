@@ -19,6 +19,7 @@ import {
   loadMonthlyPdfAppearance,
   monthlyPdfCounterColors,
   monthlyPdfHeaderColors,
+  monthlyPdfHeaderMotifPresentation,
   saveMonthlyPdfAppearance,
   type MonthlyPdfBadgeTone,
 } from "@/lib/monthlyReportAppearance";
@@ -321,6 +322,15 @@ export function MonthlyReportModal({
     [activeClient]
   );
 
+  const headerMotifPresentation = useMemo(() => {
+    if (!industryPalette) return null;
+    return monthlyPdfHeaderMotifPresentation(
+      headerColors.bg,
+      headerColors.fg,
+      industryPalette
+    );
+  }, [industryPalette, headerColors.bg, headerColors.fg]);
+
   if (!open) return null;
 
   const theme = reportTheme;
@@ -552,20 +562,22 @@ export function MonthlyReportModal({
               {pdfAppearance.showIndustryMotif &&
                 activeClient &&
                 industryPalette &&
-                IndustryMotifIcon && (
+                IndustryMotifIcon &&
+                headerMotifPresentation && (
                 <>
                   <div
-                    className="pointer-events-none absolute inset-0 opacity-[0.22] print:opacity-[0.2]"
-                    style={{
-                      background: `linear-gradient(118deg, transparent 38%, ${industryPalette.motif}55 72%, ${industryPalette.accent}33 100%)`,
-                    }}
+                    className="pointer-events-none absolute inset-0 opacity-[0.24] print:opacity-[0.22]"
+                    style={{ background: headerMotifPresentation.gradient }}
                     aria-hidden
                   />
                   <IndustryMotifIcon
                     aria-hidden
                     strokeWidth={1.15}
-                    className="pdf-report-header-motif pointer-events-none absolute -bottom-6 -right-2 size-[9.5rem] sm:size-[10.5rem] opacity-[0.14] print:opacity-[0.16]"
-                    style={{ color: industryPalette.motif }}
+                    className="pdf-report-header-motif pointer-events-none absolute -bottom-6 -right-2 size-[9.5rem] sm:size-[10.5rem] print:opacity-[inherit]"
+                    style={{
+                      color: headerMotifPresentation.iconColor,
+                      opacity: headerMotifPresentation.iconOpacity,
+                    }}
                   />
                 </>
               )}
