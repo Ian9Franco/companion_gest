@@ -377,7 +377,7 @@ export function MentionComposer({
         }}
         className="flex items-center gap-1.5"
       >
-        <div className="keep-light flex-1 min-w-0 flex items-center gap-1 rounded-full bg-[#FAF8F3] border border-[#E6E2D8] focus-within:border-[#141413] px-2 py-1 transition-colors">
+        <div className="flex-1 min-w-0 flex items-center gap-1 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus-within:border-[var(--ui-focus)] px-2 py-1 transition-colors">
           <button
             type="button"
             disabled={disabled}
@@ -386,8 +386,8 @@ export function MentionComposer({
             aria-label="Abrir selector de emojis"
             className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors disabled:opacity-40 ${
               openPopover === "emoji"
-                ? "bg-[#141413] text-white"
-                : "text-[#5C5A55] hover:bg-[#F2EFE9] hover:text-[#141413]"
+                ? "bg-[var(--ui-action-bg)] text-[var(--ui-action-text)]"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-canvas-alt)] hover:text-[var(--text-primary)]"
             }`}
           >
             <Smile className="w-4 h-4" />
@@ -402,7 +402,7 @@ export function MentionComposer({
             onPaste={handlePaste}
             disabled={disabled}
             placeholder={placeholder}
-            className="flex-1 min-w-0 min-h-9 bg-transparent px-1.5 text-sm focus:outline-none disabled:opacity-60"
+            className="chat-composer-input flex-1 min-w-0 min-h-9 bg-transparent px-1.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus-visible:outline-none disabled:opacity-60"
           />
 
           <button
@@ -414,7 +414,7 @@ export function MentionComposer({
             }}
             title="Adjuntar imagen (o pegá con Ctrl+V)"
             aria-label="Adjuntar imagen"
-            className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-[#5C5A55] hover:bg-[#F2EFE9] hover:text-[#141413] cursor-pointer transition-colors disabled:opacity-40"
+            className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-[var(--text-secondary)] hover:bg-[var(--bg-canvas-alt)] hover:text-[var(--text-primary)] cursor-pointer transition-colors disabled:opacity-40"
           >
             <ImagePlus className="w-4 h-4" />
           </button>
@@ -427,8 +427,8 @@ export function MentionComposer({
             aria-label="Abrir buscador de GIFs"
             className={`h-7 px-2 rounded-full text-[10px] font-extrabold tracking-wide shrink-0 cursor-pointer transition-colors disabled:opacity-40 ${
               openPopover === "gif"
-                ? "bg-[#141413] text-white"
-                : "border border-[#E6E2D8] text-[#5C5A55] hover:border-[#141413] hover:text-[#141413]"
+                ? "bg-[var(--ui-action-bg)] text-[var(--ui-action-text)]"
+                : "border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
             }`}
           >
             GIF

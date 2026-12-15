@@ -932,10 +932,16 @@ select {
   opacity: 1;
 }
 
-.app-shell-root :is(button, a, input, textarea, select, [tabindex="0"]):focus-visible,
+.app-shell-root :is(button, a, input, textarea, select, [tabindex="0"]):not(.chat-composer-input):focus-visible,
 .notification-surface :is(button, a):focus-visible {
   outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
+}
+
+.app-shell-root .chat-composer-input:focus,
+.app-shell-root .chat-composer-input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .app-shell-root .pastel-surface :focus-visible {
