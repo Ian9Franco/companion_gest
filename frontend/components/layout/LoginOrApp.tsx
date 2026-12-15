@@ -3,6 +3,7 @@
 import React from "react";
 import { useAppStore } from "@/lib/store";
 import { LoginGate } from "@/components/auth/LoginGate";
+import { SectionSkeleton } from "@/components/layout/SectionSkeleton";
 import {
   AccountPendingScreen,
   AccountRejectedScreen,
@@ -15,10 +16,10 @@ export function LoginOrApp({ children }: { children: React.ReactNode }) {
 
   if (!hydrated || !authReady) {
     return (
-      <div className="min-h-screen bg-[#FAF8F3] flex items-center justify-center p-4">
-        <span className="text-xs font-bold text-[#9A968E] tracking-wider uppercase">
-          Restaurando sesión...
-        </span>
+      <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 md:p-6">
+        <div className="max-w-7xl mx-auto">
+          <SectionSkeleton />
+        </div>
       </div>
     );
   }
