@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { preloadSectionJs } from "@/lib/sectionPreload";
 
 type SectionNavLinkProps = {
   href: string;
@@ -34,9 +35,15 @@ export function SectionNavLink({
 }: SectionNavLinkProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const [, startTransition] = useTransition();
   const target = resolveHref ? resolveHref(href) : href;
   const isActive = href === "/" ? pathname === "/" : pathname.startsWith(href);
   const [pending, setPending] = useState(false);
+
+  const warmSection = useCallback(() => {
+    preloadSectionJs(target);
+    router.prefetch(target);
+  }, [router, target]);
 
   const onClick = useCallback(
     (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -54,10 +61,13 @@ export function SectionNavLink({
       if (target === pathname && isActive) {
         return;
       }
+      warmSection();
       setPending(true);
-      router.push(target);
+      startTransition(() => {
+        router.push(target);
+      });
     },
-    [href, isActive, onSectionClick, pathname, router, target]
+    [href, isActive, onSectionClick, pathname, router, startTransition, target, warmSection]
   );
 
   React.useEffect(() => {
@@ -76,6 +86,9 @@ export function SectionNavLink({
       prefetch={false}
       scroll
       onClick={onClick}
+      onPointerEnter={warmSection}
+      onFocus={warmSection}
+      onTouchStart={warmSection}
       aria-current={showActive ? "page" : undefined}
       className={`${className} ${showActive ? activeClassName : ""} ${
         pending && !isActive ? pendingClassName : ""

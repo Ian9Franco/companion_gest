@@ -2,7 +2,7 @@
 
 import React from "react";
 
-/** Contenedor estable del slot de página (la sincronización la da el layout `force-dynamic`). */
+/** Contenedor estable del slot de página dentro del chrome del dashboard. */
 export function RouteBody({
   children,
   className,

@@ -2,9 +2,7 @@ import React from "react";
 import { LoginOrApp } from "@/components/layout/LoginOrApp";
 import { DashboardChrome } from "@/components/layout/DashboardChrome";
 
-export const dynamic = "force-dynamic";
-
-/** Layout de sección en servidor: el segmento de página se compone aquí, no solo bajo AppShell raíz. */
+/** Layout de sección: chrome en cliente; datos de la app viven en el store, sin forzar RSC dinámico en cada clic. */
 export default function DashboardSectionLayout({
   children,
 }: {
