@@ -3,7 +3,8 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Cpu, DraftingCompass, ExternalLink, FileDown, FolderOpen, HeartPulse, House, Layers, Plus, Settings2, Shapes, Shirt, ShoppingBag, Utensils, X } from "lucide-react";
+import { ExternalLink, FileDown, FolderOpen, Layers, Plus, Settings2, X } from "lucide-react";
+import { getIndustryMotifIcon } from "@/lib/industryMotif";
 import { ClientAccessPanel } from "@/components/team/ClientAccessPanel";
 import { MonthlyReportModal } from "@/components/planner/MonthlyReportModal";
 import { useAppStore } from "@/lib/store";
@@ -26,22 +27,6 @@ import { ProgressRing } from "@/components/ui/ProgressRing";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 
 const CLIENTS_INDUSTRY_FILTER_LAYOUT = "clients-industry-filter";
-
-const INDUSTRY_MOTIFS = {
-  "Gastronomía": Utensils,
-  "Indumentaria": Shirt,
-  "Salud": HeartPulse,
-  "Propiedades": House,
-  "Arquitectura & Diseño": DraftingCompass,
-  "E-Commerce": ShoppingBag,
-  "Tecnología & Fintech": Cpu,
-  "Otros": Shapes,
-} satisfies Record<(typeof INDUSTRY_CATEGORIES)[number], typeof Shapes>;
-
-function industryMotif(category: string) {
-  const match = INDUSTRY_CATEGORIES.find((industry) => industry === category);
-  return match ? INDUSTRY_MOTIFS[match] : Shapes;
-}
 
 /**
  * Directorio de Clientes con enlace directo a la página completa 360° (/clients/[id]).
@@ -519,7 +504,7 @@ export function ClientsView() {
 
       <div className="grid min-w-0 grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {filteredClients.map((client) => {
-          const Motif = industryMotif(client.industryCategory);
+          const Motif = getIndustryMotifIcon(client.industryCategory);
           const palette = getIndustryPaletteTokens(client.industryCategory);
           const clientTasks = tasks.filter((t) => t.clientId === client.id);
           const done = clientTasks.filter((t) => t.status === "completada").length;

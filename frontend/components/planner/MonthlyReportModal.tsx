@@ -11,7 +11,17 @@ import {
   TASK_STATUS_META,
   TaskItem,
   formatServiceFrequency,
+  getIndustryPaletteTokens,
 } from "@/lib/types";
+import { getIndustryMotifIcon } from "@/lib/industryMotif";
+import {
+  DEFAULT_MONTHLY_PDF_APPEARANCE,
+  loadMonthlyPdfAppearance,
+  monthlyPdfBadgeColors,
+  saveMonthlyPdfAppearance,
+  type MonthlyPdfBadgeTone,
+} from "@/lib/monthlyReportAppearance";
+import { PdfReportDeliverableStats } from "./PdfReportDeliverableStats";
 import {
   DEFAULT_MONTHLY_PDF_SECTIONS,
   MONTHLY_PDF_DELIVERABLE_SECTIONS,
@@ -133,6 +143,7 @@ export function MonthlyReportModal({
   const { activeFlavor } = useAppStore();
   const [selectedClientId, setSelectedClientId] = useState(initialClientId);
   const [pdfSections, setPdfSections] = useState(DEFAULT_MONTHLY_PDF_SECTIONS);
+  const [pdfAppearance, setPdfAppearance] = useState(DEFAULT_MONTHLY_PDF_APPEARANCE);
 
   // Sincroniza el cliente preseleccionado cada vez que se abre desde el Planificador
   useEffect(() => {
@@ -144,7 +155,30 @@ export function MonthlyReportModal({
   useEffect(() => {
     if (!open) return;
     setPdfSections(loadMonthlyPdfSections(activeFlavor.id));
+    setPdfAppearance(loadMonthlyPdfAppearance(activeFlavor.id));
   }, [open, activeFlavor.id]);
+
+  const patchPdfAppearance = (patch: Partial<typeof pdfAppearance>) => {
+    setPdfAppearance((prev) => {
+      const next = { ...prev, ...patch };
+      saveMonthlyPdfAppearance(activeFlavor.id, next);
+      return next;
+    });
+  };
+
+  const badgeColors = useMemo(
+    () => monthlyPdfBadgeColors(activeFlavor, pdfAppearance.badgeTone),
+    [activeFlavor, pdfAppearance.badgeTone]
+  );
+
+  const badgeToneOptions = useMemo(
+    () =>
+      (["primary", "secondary", "olive"] as MonthlyPdfBadgeTone[]).map((tone) => ({
+        tone,
+        colors: monthlyPdfBadgeColors(activeFlavor, tone),
+      })),
+    [activeFlavor]
+  );
 
   const setPdfSectionEnabled = (key: MonthlyPdfSectionKey, enabled: boolean) => {
     setPdfSections((prev) => {
@@ -251,6 +285,16 @@ export function MonthlyReportModal({
         .map((s) => ({ clientName: c.name, service: s }))
     );
   }, [activeClient, clients]);
+
+  const industryPalette = useMemo(
+    () => (activeClient ? getIndustryPaletteTokens(activeClient.industryCategory) : null),
+    [activeClient]
+  );
+
+  const IndustryMotifIcon = useMemo(
+    () => (activeClient ? getIndustryMotifIcon(activeClient.industryCategory) : null),
+    [activeClient]
+  );
 
   if (!open) return null;
 
@@ -390,46 +434,104 @@ export function MonthlyReportModal({
                 </label>
               )}
             </motion.div>
+            <div className="mt-3 pt-3 border-t border-[#E6E2D8] flex flex-wrap items-center gap-x-5 gap-y-3">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#141413] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={pdfAppearance.showIndustryMotif}
+                  disabled={!activeClient}
+                  onChange={(e) => patchPdfAppearance({ showIndustryMotif: e.target.checked })}
+                  className="rounded border-[#C9C4B8] accent-[#4A1426] disabled:opacity-40"
+                />
+                Motivo del rubro en encabezado
+              </label>
+              <fieldset className="flex flex-wrap items-center gap-2 border-0 p-0 m-0 min-w-0">
+                <legend className="sr-only">Color del contador en el encabezado</legend>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#5C5A55] shrink-0">
+                  Color del contador
+                </span>
+                {badgeToneOptions.map(({ tone, colors }) => (
+                  <button
+                    key={tone}
+                    type="button"
+                    title={colors.label}
+                    onClick={() => patchPdfAppearance({ badgeTone: tone })}
+                    className={`inline-flex items-center gap-1.5 rounded-full pl-1 pr-2.5 py-1 text-[10px] font-bold border transition-shadow ${
+                      pdfAppearance.badgeTone === tone
+                        ? "border-[#141413] ring-2 ring-[#141413]/15"
+                        : "border-[#D8D2C6] hover:border-[#9A968E]"
+                    }`}
+                  >
+                    <span
+                      className="size-4 rounded-full border border-black/10 shrink-0"
+                      style={{ backgroundColor: colors.bg }}
+                      aria-hidden
+                    />
+                    {colors.label}
+                  </button>
+                ))}
+              </fieldset>
+            </div>
           </div>
 
           {/* Documento imprimible con identidad y tipografía de Companion + Flavor */}
           <div id="monthly-pdf-report" className="keep-light p-6 sm:p-8 print:p-0 space-y-5 print:space-y-3 bg-white text-[#141413]">
             {/* Encabezado de marca del flavor elegido */}
             <div
-              className="pdf-report-header pdf-keep-together rounded-2xl p-5 sm:p-6 print:p-5 grid grid-cols-[3rem_minmax(0,1fr)_minmax(10.5rem,14rem)] gap-x-4 gap-y-2 items-start"
+              className="pdf-report-header pdf-keep-together relative overflow-hidden rounded-2xl p-5 sm:p-6 print:p-5"
               style={{ backgroundColor: theme.headerBg, color: theme.headerFg }}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={activeFlavor.logoDarkBg}
-                alt={activeFlavor.agencyName}
-                className="pdf-report-header-logo h-12 w-12 rounded-xl object-cover bg-white/10 shrink-0 col-start-1 row-start-1"
-              />
-              <div className="pdf-report-header-center col-start-2 row-start-1 min-w-0 text-center px-1 sm:px-2">
-                <p
-                  className="text-[10px] font-bold uppercase tracking-[0.18em]"
-                  style={{ color: theme.headerMuted }}
-                >
-                  {activeFlavor.agencyName} · Informe Mensual de Entregables
-                </p>
-                <h2 className="font-editorial text-2xl sm:text-3xl print:text-2xl font-bold mt-0.5 leading-tight">
-                  {reportSubject}
-                </h2>
-                <p className="text-xs mt-0.5" style={{ color: theme.headerMuted }}>
-                  Período: {monthLabel} {year}
-                  {activeClient ? ` · ${activeClient.industryCategory}` : ` · ${clients.length} cuentas activas`}
-                </p>
-              </div>
+              {pdfAppearance.showIndustryMotif &&
+                activeClient &&
+                industryPalette &&
+                IndustryMotifIcon && (
+                <>
+                  <div
+                    className="pointer-events-none absolute inset-0 opacity-[0.22] print:opacity-[0.2]"
+                    style={{
+                      background: `linear-gradient(118deg, transparent 38%, ${industryPalette.motif}55 72%, ${industryPalette.accent}33 100%)`,
+                    }}
+                    aria-hidden
+                  />
+                  <IndustryMotifIcon
+                    aria-hidden
+                    strokeWidth={1.15}
+                    className="pdf-report-header-motif pointer-events-none absolute -bottom-6 -right-2 size-[9.5rem] sm:size-[10.5rem] opacity-[0.14] print:opacity-[0.16]"
+                    style={{ color: industryPalette.motif }}
+                  />
+                </>
+              )}
+              <div className="pdf-report-header-grid relative z-10 grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(10.5rem,14rem)] gap-x-4 items-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeFlavor.logoDarkBg}
+                  alt={activeFlavor.agencyName}
+                  className="pdf-report-header-logo h-[3.35rem] w-[3.35rem] rounded-xl object-cover bg-white/10 shrink-0 self-end mb-1"
+                />
+                <div className="pdf-report-header-title min-w-0 text-left pr-1">
+                  <p
+                    className="text-[10px] font-bold uppercase tracking-[0.18em] leading-snug"
+                    style={{ color: theme.headerMuted }}
+                  >
+                    {activeFlavor.agencyName} · Informe Mensual de Entregables
+                  </p>
+                  <h2 className="font-editorial text-2xl sm:text-[1.65rem] print:text-2xl font-bold mt-1 leading-tight">
+                    {reportSubject}
+                  </h2>
+                  <p className="text-xs mt-1 leading-snug" style={{ color: theme.headerMuted }}>
+                    Período: {monthLabel} {year}
+                    {activeClient ? ` · ${activeClient.industryCategory}` : ` · ${clients.length} cuentas activas`}
+                  </p>
+                </div>
 
-              <div className="pdf-report-header-meta col-start-3 row-start-1 text-right min-w-0 justify-self-end w-full max-w-[14rem] print:max-w-[14rem]">
-                <span
-                  className="inline-block max-w-full rounded-full px-3 py-1 text-[11px] print:text-xs font-extrabold tabular-nums leading-snug text-right"
-                  style={{ backgroundColor: theme.accentBg, color: theme.accentFg }}
-                >
-                  {reportTasks.length} entregable{reportTasks.length === 1 ? "" : "s"} ·{" "}
-                  {completedCount} completado{completedCount === 1 ? "" : "s"} · {plannedCount}{" "}
-                  planificado{plannedCount === 1 ? "" : "s"}
-                </span>
+                <div className="pdf-report-header-meta text-right min-w-0 justify-self-end w-full max-w-[14rem] print:max-w-[14rem] self-center space-y-2">
+                <PdfReportDeliverableStats
+                  total={reportTasks.length}
+                  completed={completedCount}
+                  planned={plannedCount}
+                  backgroundColor={badgeColors.bg}
+                  color={badgeColors.fg}
+                />
                 {activeClient && (
                   <p
                     className="mt-2 text-[10px] font-semibold leading-snug text-right print:text-[9.5px]"
@@ -438,6 +540,7 @@ export function MonthlyReportModal({
                     Pauta: {clientMarketingBudgetLine(activeClient.dossier)}
                   </p>
                 )}
+                </div>
               </div>
             </div>
 
