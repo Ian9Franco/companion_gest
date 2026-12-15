@@ -142,6 +142,10 @@ export function PlannerView() {
   const [selectedId, setSelectedId] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
   const [pickerDay, setPickerDay] = useState<number | null>(null);
+  const clearPieceSelection = React.useCallback(() => {
+    setSelectedId("");
+    setPickerDay(null);
+  }, []);
 
   const plannerSnapshot = useMemo(
     () => ({
@@ -203,8 +207,7 @@ export function PlannerView() {
       setMonth(cached.month);
       const day = Number.isFinite(cached.day) ? cached.day : realToday.day;
       setWeekAnchor({ year: cached.year, month: cached.month, day });
-      setPickerDay(day);
-      if (cached.taskId) setSelectedId(cached.taskId);
+      setPickerDay(null);
       if (cached.year === realToday.year && cached.month === realToday.month) {
         setFocusTodayTick((n) => n + 1);
       }
@@ -261,6 +264,8 @@ export function PlannerView() {
     isAllClients || !selectedClientId
       ? undefined
       : activeClients.find((c) => c.id === selectedClientId);
+
+  const showClientPresetsSidebar = Boolean(!isAllClients && selectedClient);
   const selectionPending =
     Boolean(selectedClientId) && selectedClientId !== "all" && !selectedClient && !hydrated;
   const archivedClientIds = useMemo(
@@ -324,10 +329,27 @@ export function PlannerView() {
     [clientScopedTasks, month, year]
   );
 
-  const selectedTask =
-    clientMonthTasks.find((t) => t.id === selectedId) ??
-    clientScopedTasks.find((t) => t.id === selectedId) ??
-    clientMonthTasks[0];
+  const selectedTask = selectedId
+    ? (clientMonthTasks.find((t) => t.id === selectedId) ??
+      clientScopedTasks.find((t) => t.id === selectedId))
+    : undefined;
+
+  useEffect(() => {
+    if (!selectedId || !selectedClient || isAllClients) return;
+    const task =
+      clientMonthTasks.find((t) => t.id === selectedId) ??
+      clientScopedTasks.find((t) => t.id === selectedId);
+    if (task && task.clientId !== selectedClient.id) {
+      clearPieceSelection();
+    }
+  }, [
+    selectedId,
+    selectedClient,
+    isAllClients,
+    clientMonthTasks,
+    clientScopedTasks,
+    clearPieceSelection,
+  ]);
   const dayTasksForPicker =
     pickerDay != null
       ? clientMonthTasks.filter((t) => t.planDay === pickerDay)
@@ -497,6 +519,7 @@ export function PlannerView() {
                       type="button"
                       onClick={() => {
                         setSelectedClientId("all");
+                        clearPieceSelection();
                         setClientDropdownOpen(false);
                         setClientSearch("");
                       }}
@@ -519,6 +542,7 @@ export function PlannerView() {
                           onClick={() => {
                             setSelectedClientId(c.id);
                             touchRecentClient(c.id);
+                            clearPieceSelection();
                             setClientDropdownOpen(false);
                             setClientSearch("");
                           }}
@@ -726,14 +750,6 @@ export function PlannerView() {
       </div>
       </div>
 
-      {!isAllClients && selectedClient ? (
-        <ClientPublicationPresetsPanel
-          client={selectedClient}
-          month={month}
-          year={year}
-        />
-      ) : null}
-
       <AnimatePresence mode="popLayout">
         {selectionPending ? null : !isAllClients && !selectedClient ? (
           <div className="rounded-2xl ui-panel p-8 text-center space-y-2">
@@ -768,7 +784,7 @@ export function PlannerView() {
           >
             {mode === "agenda" && (
               <div className={PLANNER_SPLIT}>
-                <div className={PLANNER_MAIN_COL(!selectedTask)}>
+                <div className={PLANNER_MAIN_COL(!showClientPresetsSidebar)}>
                   <ClientAgendaPlanner
                     clientId={
                       isAllClients ? "" : (selectedClient?.id ?? selectedClientId)
@@ -783,11 +799,16 @@ export function PlannerView() {
                     taskEditors={taskEditors}
                   />
                 </div>
-                {selectedTask && (
-                  <div className={PLANNER_SIDE_COL}>
+                {showClientPresetsSidebar && selectedClient && (
+                  <div className={`${PLANNER_SIDE_COL} gap-3`}>
+                    <ClientPublicationPresetsPanel
+                      client={selectedClient}
+                      month={month}
+                      year={year}
+                    />
                     <UpcomingInspector
                       task={selectedTask}
-                      lockedBy={taskEditors[selectedTask.id] ?? null}
+                      lockedBy={selectedTask ? (taskEditors[selectedTask.id] ?? null) : null}
                     />
                   </div>
                 )}
@@ -831,7 +852,14 @@ export function PlannerView() {
                     )}
                   </div>
                 </div>
-                <div className={PLANNER_SIDE_COL}>
+                <div className={`${PLANNER_SIDE_COL} gap-3`}>
+                  {showClientPresetsSidebar && selectedClient ? (
+                    <ClientPublicationPresetsPanel
+                      client={selectedClient}
+                      month={month}
+                      year={year}
+                    />
+                  ) : null}
                   <UpcomingInspector
                     task={selectedTask}
                     lockedBy={selectedTask ? (taskEditors[selectedTask.id] ?? null) : null}

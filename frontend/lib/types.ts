@@ -329,6 +329,10 @@ export interface ClientPublicationPreset {
   platforms?: PublishPlatform[];
   /** Tipo de pieza (Reel, Video, Flyer…) al crear desde el preset */
   contentType?: ContentType;
+  /** Se concatena tras la fecha en el título (ej. Clip_Mamba-V1.0) */
+  referenceSuffix?: string;
+  /** Carpeta local por defecto al crear una entrada con este preset */
+  localPath?: string;
 }
 
 export interface ClientMessageTemplate {

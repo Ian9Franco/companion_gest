@@ -21,6 +21,23 @@ export function expandPublicationTemplate(
   return text;
 }
 
+/** Título tipo fngest: `2026-12-05-Clip_…` */
+export function publicationReferenceTitle(
+  ctx: { year: number; month: number; day: number },
+  preset?: ClientPublicationPreset | null
+): string {
+  const date = `${ctx.year}-${String(ctx.month + 1).padStart(2, "0")}-${String(ctx.day).padStart(2, "0")}`;
+  if (!preset) return "Sin título";
+  const suffix = preset.referenceSuffix?.trim();
+  if (suffix) return `${date}-${suffix}`;
+  return `${date}-`;
+}
+
+export function presetDefaultLocalPaths(preset?: ClientPublicationPreset | null): string[] {
+  const path = preset?.localPath?.trim();
+  return path ? [path] : [];
+}
+
 export function presetsForWeekday(
   presets: ClientPublicationPreset[] | undefined,
   jsWeekday: number
@@ -60,6 +77,7 @@ export function presetTaskPatch(
     dayIndex: ctx.dayIndex,
     dueDate,
     tags: [`preset:${preset.id}`],
+    localPaths: presetDefaultLocalPaths(preset),
   };
 }
 
