@@ -23,7 +23,7 @@ export interface ProductionMonthAnalytics {
   disTotal: number;
   vidTotal: number;
   prodSum: number;
-  slices: { label: string; value: number; color: string; bg: string }[];
+  slices: { label: string; value: number; color: string; bg: string; ink: string }[];
 }
 
 function computeProductionMonthAnalytics(monthTasks: TaskItem[]): ProductionMonthAnalytics {
@@ -66,9 +66,9 @@ function computeProductionMonthAnalytics(monthTasks: TaskItem[]): ProductionMont
   const prodSum = pubTotal + disTotal + vidTotal;
 
   const slices = [
-    { label: "Publicaciones", value: pubTotal, color: "#3B82F6", bg: "#DBEAFE" },
-    { label: "Diseños", value: disTotal, color: "#EC4899", bg: "#FCE7F3" },
-    { label: "Videos", value: vidTotal, color: "#F59E0B", bg: "#FEF3C7" },
+    { label: "Publicaciones", value: pubTotal, color: "#3B82F6", bg: "#DBEAFE", ink: "#153769" },
+    { label: "Diseños", value: disTotal, color: "var(--ui-accent)", bg: "var(--ui-accent-soft)", ink: "var(--ui-accent-ink)" },
+    { label: "Videos", value: vidTotal, color: "#F59E0B", bg: "#FEF3C7", ink: "#643804" },
   ];
 
   return {
@@ -102,8 +102,8 @@ export function PublicacionesPorPlataformaCard({
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#141413]">
             Publicaciones por plataforma
           </h2>
-          <p className="text-[11px] text-[#9A968E]">
-            {monthLabel} {year} · barra oscura = publicadas
+          <p className="text-[11px] text-[var(--text-secondary)]">
+            {monthLabel} {year} · azul oscuro = publicadas
           </p>
         </div>
         <span className="rounded-lg bg-[#FAF8F3] border border-[#E6E2D8] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#5C5A55]">
@@ -123,7 +123,7 @@ export function PublicacionesPorPlataformaCard({
               >
                 {p.id}
               </span>
-              <div className="flex-1 h-2.5 rounded-full bg-[#F2EFE9] overflow-hidden">
+              <div className="flex-1 h-2.5 rounded-full bg-[var(--bg-canvas-alt)] overflow-hidden">
                 <motion.div
                   className="h-full rounded-full bg-[#C3D7F7] relative overflow-hidden"
                   initial={{ width: 0 }}
@@ -135,7 +135,7 @@ export function PublicacionesPorPlataformaCard({
                   }}
                 >
                   <motion.div
-                    className="h-full bg-[#141413] rounded-full"
+                    className="h-full bg-[#193f78] rounded-full"
                     initial={{ width: 0 }}
                     animate={{ width: `${pubPct}%` }}
                     transition={{
@@ -170,13 +170,13 @@ export function DistribucionProduccionCard({
 
   return (
     <div
-      className={`rounded-[22px] bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] flex flex-col justify-between space-y-3 h-full ${className}`}
+      className={`@container rounded-[22px] bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] flex flex-col justify-between space-y-3 h-full ${className}`}
     >
       <div>
         <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#141413]">
           Distribución de producción
         </h2>
-        <p className="text-[11px] text-[#9A968E]">
+        <p className="text-[11px] text-[var(--text-secondary)]">
           Publicaciones, diseños y videos de {monthLabel} {year}
         </p>
       </div>
@@ -206,7 +206,7 @@ export function DistribucionProduccionCard({
           )}
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid gap-2 @[350px]:grid-cols-3">
         {slices.map((s, index) => {
           const pct = prodSum > 0 ? Math.round((s.value / prodSum) * 100) : 0;
           return (
@@ -219,16 +219,16 @@ export function DistribucionProduccionCard({
                 delay: 0.12 + index * 0.06,
                 ease: MOTION_EASING.editorial,
               }}
-              className="keep-light rounded-xl border border-[#E6E2D8] p-2.5 text-center space-y-0.5"
-              style={{ backgroundColor: s.bg }}
+              className="grid min-w-0 grid-cols-[1fr_auto_auto] items-center gap-2 rounded-xl border border-black/5 px-2 py-1.5 text-center @[350px]:grid-cols-1 @[350px]:gap-0.5 @[350px]:py-2.5"
+              style={{ backgroundColor: s.bg, color: s.ink }}
             >
-              <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#141413]/75">
+              <p className="text-left text-[10px] font-extrabold uppercase tracking-wide @[350px]:text-center">
                 {s.label}
               </p>
-              <p className="font-editorial text-xl font-bold text-[#141413] tabular-nums">
+              <p className="font-editorial text-base font-bold tabular-nums @[350px]:text-xl">
                 {s.value}
               </p>
-              <p className="text-[10px] font-bold tabular-nums text-[#5C5A55]">
+              <p className="text-[11px] font-bold tabular-nums">
                 {pct}%
               </p>
             </motion.div>

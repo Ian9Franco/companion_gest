@@ -177,7 +177,7 @@ export function WeekGrid({
   };
 
   return (
-    <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 overflow-x-auto shadow-[var(--shadow-card)] space-y-3">
+    <div className="ui-panel rounded-2xl p-3 sm:p-4 overflow-x-auto shadow-[var(--shadow-card)] space-y-3">
       {/* Navegación real de semanas */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -185,7 +185,7 @@ export function WeekGrid({
             {rangeLabel}
           </span>
           <span className="rounded-md bg-[#FAF8F3] border border-[#E6E2D8] px-2 py-0.5 text-[10px] font-mono font-bold text-[#5C5A55]">
-            Sem W{isoWeek}
+            Semana {isoWeek}
           </span>
         </div>
         <div className="inline-flex items-center gap-1">
@@ -217,7 +217,7 @@ export function WeekGrid({
         </div>
       </div>
 
-      <div className="min-w-[840px] lg:min-w-[780px] relative">
+      <div className="min-w-[910px] relative">
         <div className="grid grid-cols-7 gap-2.5 pb-3 border-b border-[#E6E2D8]">
           {columns.map((col, idx) => (
             <motion.div
@@ -227,21 +227,15 @@ export function WeekGrid({
               transition={{ duration: 0.16, delay: idx * 0.018, ease: [0.22, 1, 0.36, 1] }}
               className={`rounded-xl py-2 px-2 flex items-center justify-between transition-colors ${
                 col.isToday
-                  ? "ui-action shadow-xs"
-                  : "bg-[#FAF8F3] text-[#5C5A55]"
+                  ? "ui-accent shadow-xs"
+                  : "bg-[var(--bg-canvas-alt)] text-[var(--text-primary)]"
               }`}
             >
               <div>
                 <div className="text-[10px] font-bold tracking-wider uppercase opacity-85 flex items-center gap-1">
                   <span>{col.label}</span>
                   {col.isToday && (
-                    <motion.span
-                      animate={{ scale: [1, 1.14, 1] }}
-                      transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-                      className="rounded bg-white/25 px-1 text-[8.5px] font-extrabold"
-                    >
-                      HOY
-                    </motion.span>
+                    <span className="rounded bg-current/10 px-1 text-[9px] font-extrabold">Hoy</span>
                   )}
                 </div>
                 <div className="text-xs font-extrabold tabular-nums mt-0.5">
@@ -255,7 +249,7 @@ export function WeekGrid({
                 className={`w-6 h-6 rounded-md flex items-center justify-center cursor-pointer ${
                   col.isToday
                     ? "bg-current/10 hover:bg-current/20"
-                    : "bg-white border border-[#E6E2D8] hover:border-[#141413] text-[#141413]"
+                    : "bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--ui-accent-ink)] text-[var(--text-primary)]"
                 }`}
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -267,15 +261,15 @@ export function WeekGrid({
         {/* Línea de hora actual real (solo visible en la semana actual) */}
         {containsToday && clockLabel && (
           <div className="relative flex items-center gap-2 my-3">
-            <span className="keep-light inline-flex items-center gap-1.5 rounded-full bg-[#F6C8E4] px-2.5 py-0.5 text-[10px] font-bold text-[#141413] tabular-nums shrink-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#EC4899] animate-pulse" />
+            <span className="ui-accent-soft inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold tabular-nums shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-current" />
               {clockLabel}
             </span>
-            <div className="flex-1 border-t border-dashed border-[#EC4899]" />
+            <div className="flex-1 border-t border-dashed border-[var(--ui-accent-border)]" />
           </div>
         )}
 
-        <div className="grid grid-cols-7 gap-2.5 min-h-[380px] mt-2">
+        <div className="grid grid-cols-7 gap-2.5 min-h-[260px] mt-2">
           {columns.map((col, idx) => {
             const dayTasks = tasks
               .filter(
@@ -306,10 +300,10 @@ export function WeekGrid({
                 }}
                 className={`min-w-0 overflow-hidden rounded-xl p-1.5 space-y-2.5 transition-colors ${
                   isOver
-                    ? "bg-[#FCE694]/45 ring-2 ring-dashed ring-[#141413]"
+                    ? "bg-[var(--ui-accent-hover)] ring-2 ring-[var(--ui-accent-ink)]"
                     : col.isToday
-                    ? "bg-[#F6C8E4]/15 ring-1 ring-[#EC4899]/30"
-                    : "bg-[#FAF8F3]/40"
+                    ? "bg-[var(--ui-accent-soft)] ring-1 ring-[var(--ui-accent-border)]"
+                    : "bg-[var(--planner-cell)] ring-1 ring-inset ring-[var(--border-subtle)]"
                 }`}
               >
                 {dayTasks.map((task) => {
@@ -389,7 +383,7 @@ export function WeekGrid({
                       </div>
 
                       <p
-                        className={`text-xs font-extrabold leading-snug text-[#141413] break-words [overflow-wrap:anywhere] ${
+                        className={`text-xs font-extrabold leading-snug break-words [overflow-wrap:anywhere] ${
                           task.status === "descartada" ? "line-through" : ""
                         }`}
                       >

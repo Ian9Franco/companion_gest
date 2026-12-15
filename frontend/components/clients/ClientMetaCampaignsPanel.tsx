@@ -311,7 +311,7 @@ export function ClientMetaCampaignsPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5 text-[#EC4899]" />
+            <Layers className="w-3.5 h-3.5 text-[var(--ui-accent-ink)]" />
             Campañas, Conjuntos y Anuncios ({campaigns.length})
           </h2>
           <p className="text-[11px] text-[#9A968E] mt-0.5">
@@ -1051,7 +1051,7 @@ export function ClientMetaCampaignsPanel({
                                           </span>
                                         )}
                                         {ad.results.messages && (
-                                          <span className="keep-light rounded bg-[#FCE7F3] text-[#831843] px-1.5 py-0.5">
+                                          <span className="rounded ui-accent-soft px-1.5 py-0.5">
                                             Msgs: {ad.results.messages}
                                           </span>
                                         )}

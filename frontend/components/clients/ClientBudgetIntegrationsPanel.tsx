@@ -149,7 +149,7 @@ export function ClientBudgetIntegrationsPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] flex items-center gap-1.5">
-              <Wallet className="w-3.5 h-3.5 text-[#EC4899]" />
+              <Wallet className="w-3.5 h-3.5 text-[var(--ui-accent-ink)]" />
               Presupuesto de Pauta Estructurado
             </h2>
             {legacyMarketingBudget && !currentBudget.totalAmount && (

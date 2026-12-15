@@ -254,7 +254,7 @@ export function NotificationCenter() {
                         markNotificationRead(n.id);
                         setOpen(false);
                       }}
-                      className="block rounded-2xl p-3 border transition-colors bg-[#F6C8E4]/25 border-[#E5A7CD] hover:bg-[#F6C8E4]/40"
+                      className="block rounded-2xl p-3 border transition-colors bg-[var(--ui-accent-soft)] border-[var(--ui-accent-border)] hover:bg-[var(--ui-accent-hover)]"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-[#141413]">
@@ -295,7 +295,7 @@ export function NotificationCenter() {
       >
         <Bell className="w-4 h-4" />
         {unread > 0 && (
-          <span aria-hidden="true" className="absolute top-0 right-0 min-w-4 h-4 rounded-full bg-[#BE185D] px-0.5 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+          <span aria-hidden="true" className="absolute top-0 right-0 min-w-4 h-4 rounded-full ui-accent px-0.5 text-[10px] font-bold flex items-center justify-center tabular-nums">
             {unread > 99 ? "99+" : unread}
           </span>
         )}

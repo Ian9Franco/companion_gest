@@ -31,7 +31,7 @@ function makeId(prefix: string): string {
 const CHANNEL_STYLE: Record<MessageTemplateChannel, { bg: string; fg: string }> = {
   "WhatsApp + IG DM": { bg: "#DCFCE7", fg: "#14532D" },
   WhatsApp: { bg: "#DCFCE7", fg: "#14532D" },
-  "IG DM": { bg: "#FCE7F3", fg: "#831843" },
+  "IG DM": { bg: "var(--ui-accent-soft)", fg: "var(--ui-accent-ink)" },
   Email: { bg: "#DBEAFE", fg: "#1E3A8A" },
   Checkout: { bg: "#FEF3C7", fg: "#92400E" },
   Web: { bg: "#E5DEFF", fg: "#4C1D95" },

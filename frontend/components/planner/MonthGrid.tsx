@@ -82,7 +82,7 @@ export function MonthGrid({
   };
 
   return (
-    <div className="rounded-2xl bg-white border border-[#E6E2D8] p-2.5 sm:p-4 shadow-[var(--shadow-card)]">
+    <div className="rounded-2xl ui-panel p-2 sm:p-4 shadow-[var(--shadow-card)]">
       <div className="grid grid-cols-7 gap-1 sm:gap-2 pb-2 mb-2 border-b border-[#E6E2D8]">
         {HEADERS.map((h) => (
           <div
@@ -100,7 +100,7 @@ export function MonthGrid({
             return (
               <div
                 key={`empty-${idx}`}
-                className="h-14 sm:h-[104px] rounded-xl bg-[#FAF8F3]/40"
+                className="rounded-xl bg-[var(--bg-canvas-alt)] opacity-40"
               />
             );
           }
@@ -130,33 +130,27 @@ export function MonthGrid({
                 setDragId(null);
                 setOverDay(null);
               }}
-              className={`group min-w-0 h-14 sm:h-[104px] rounded-xl p-1 sm:p-2 border transition-colors cursor-pointer flex flex-col justify-between overflow-hidden ${
+              className={`group min-w-0 min-h-16 sm:min-h-[116px] rounded-xl p-1 sm:p-2 border transition-colors cursor-pointer flex flex-col justify-between overflow-hidden ${
                 isOver
-                  ? "bg-[#FCE694]/45 border-[#141413] border-dashed"
+                  ? "bg-[var(--ui-accent-hover)] border-[var(--ui-accent-ink)] border-dashed"
                   : isSelectedDay
-                  ? "ring-2 ring-[#EC4899] border-transparent bg-[#F6C8E4]/15"
+                  ? "ring-2 ring-[var(--ui-accent-ink)] border-transparent bg-[var(--ui-accent-soft)]"
                   : isToday
-                  ? "bg-[#FCE694]/25 border-[#141413]"
-                  : "bg-[#FAF8F3]/60 border-[#E6E2D8]"
+                  ? "bg-[var(--ui-accent-soft)] border-[var(--ui-accent-border)]"
+                  : "bg-[var(--planner-cell)] border-[var(--border-subtle)] hover:border-[var(--ui-accent-border)] hover:bg-[var(--ui-accent-soft)]"
               }`}
             >
               <div className="flex items-center justify-between gap-0.5">
                 <div className="flex items-center gap-1 min-w-0">
                   <span
                     className={`w-5 h-5 sm:w-6 sm:h-6 rounded-md sm:rounded-lg flex items-center justify-center text-[11px] sm:text-xs font-bold tabular-nums shrink-0 ${
-                      isToday ? "ui-action" : "text-[#141413]"
+                      isToday ? "ui-accent" : "text-[var(--text-primary)]"
                     }`}
                   >
                     {day}
                   </span>
                   {isToday && (
-                    <motion.span
-                      animate={{ scale: [1, 1.12, 1] }}
-                      transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-                      className="hidden sm:inline text-[9px] font-extrabold uppercase tracking-wider text-[#EC4899]"
-                    >
-                      Hoy
-                    </motion.span>
+                    <span className="hidden xl:inline text-[10px] font-bold text-[var(--ui-accent-ink)]">Hoy</span>
                   )}
                 </div>
                 <button
@@ -166,7 +160,7 @@ export function MonthGrid({
                     handleAddOnDay(day);
                   }}
                   title={`Nueva entrada (borrador) el día ${day}`}
-                  className="opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-white border border-[#E6E2D8] hover:bg-[#141413] hover:text-white flex items-center justify-center transition-opacity cursor-pointer shrink-0"
+                  className="opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-on-accent)] flex items-center justify-center transition-opacity cursor-pointer shrink-0"
                 >
                   <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                 </button>
@@ -190,7 +184,7 @@ export function MonthGrid({
                       );
                     })}
                     {dayTasks.length > 3 && (
-                      <span className="text-[9px] font-extrabold text-[#EC4899] tabular-nums">
+                      <span className="text-[9px] font-extrabold text-[var(--ui-accent-ink)] tabular-nums">
                         +{dayTasks.length - 3}
                       </span>
                     )}
@@ -239,7 +233,7 @@ export function MonthGrid({
                   );
                 })}
                 {dayTasks.length > 2 && (
-                  <p className="text-[10px] font-extrabold text-[#EC4899] pl-0.5">
+                  <p className="text-[10px] font-extrabold text-[var(--ui-accent-ink)] pl-0.5">
                     +{dayTasks.length - 2} más (ver lista)
                   </p>
                 )}

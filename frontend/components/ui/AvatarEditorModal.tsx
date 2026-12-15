@@ -245,7 +245,7 @@ export function AvatarEditorModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl px-3.5 py-2 text-xs font-bold text-[#5C5A55] hover:bg-[#F2EFE9] cursor-pointer"
+              className="rounded-xl px-3.5 py-2 text-xs font-bold text-[#5C5A55] hover:bg-[var(--ui-hover)] cursor-pointer"
             >
               Cancelar
             </button>

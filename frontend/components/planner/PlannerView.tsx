@@ -6,6 +6,9 @@ import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarCheck2,
+  CalendarDays,
+  Columns3,
+  List,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -50,10 +53,10 @@ const MONTHS = [
 
 const YEARS = [2025, 2026, 2027];
 
-const MODES: { id: PlannerMode; label: string; short: string }[] = [
-  { id: "agenda", label: "Agenda Visual", short: "Agenda" },
-  { id: "week", label: "Semana (Drag & Drop)", short: "Semana" },
-  { id: "month", label: "Mes (Drag & Drop)", short: "Mes" },
+const MODES: { id: PlannerMode; label: string; Icon: typeof List }[] = [
+  { id: "agenda", label: "Agenda", Icon: List },
+  { id: "week", label: "Semana", Icon: Columns3 },
+  { id: "month", label: "Mes", Icon: CalendarDays },
 ];
 
 /** En desktop (lg+): columnas con scroll independiente bajo el encabezado fijo; en mobile: flujo natural con scroll unificado */
@@ -497,7 +500,7 @@ export function PlannerView() {
                 className="w-3 h-3 rounded-sm shrink-0"
                 style={{
                   backgroundColor: isAllClients
-                    ? "#141413"
+                    ? "var(--ui-accent-ink)"
                     : selectedClient
                       ? clientPalette.bg
                       : "#E6E2D8",
@@ -525,7 +528,7 @@ export function PlannerView() {
                       transition={MOTION_SPRINGS.snappy}
                       className="space-y-2 rounded-2xl border border-[#E6E2D8] bg-white p-2.5 shadow-[var(--shadow-float)]"
                     >
-                      <div className="flex items-center gap-2 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5">
+                      <div className="planner-search flex items-center gap-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-3 py-2">
                         <Search className="w-3.5 h-3.5 text-[#9A968E]" />
                         <input
                           type="text"
@@ -533,7 +536,7 @@ export function PlannerView() {
                           value={clientSearch}
                           onChange={(e) => setClientSearch(e.target.value)}
                           placeholder="Buscar cliente o rubro..."
-                          className="w-full bg-transparent text-xs focus:outline-none"
+                          className="w-full min-w-0 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                         />
                       </div>
                       <div className="max-h-56 overflow-y-auto overscroll-contain space-y-1">
@@ -547,7 +550,7 @@ export function PlannerView() {
                           }}
                           className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
                             isAllClients
-                              ? "bg-[#141413] text-white"
+                              ? "ui-accent"
                               : "hover:bg-[var(--bg-canvas)] text-[#141413]"
                           }`}
                         >
@@ -570,7 +573,7 @@ export function PlannerView() {
                               }}
                               className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
                                 active
-                                  ? "bg-[#141413] text-white"
+                                  ? "ui-accent"
                                   : "hover:bg-[var(--bg-canvas)] text-[#141413]"
                               }`}
                             >
@@ -581,7 +584,7 @@ export function PlannerView() {
                                 />
                                 <span className="truncate">{c.name}</span>
                               </span>
-                              <span className="text-[10px] opacity-65 shrink-0">
+                              <span className="max-w-[38%] truncate text-[11px] font-medium opacity-85">
                                 {c.industryCategory}
                               </span>
                             </button>
@@ -671,7 +674,7 @@ export function PlannerView() {
             title="Ir al día de hoy"
             className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-3 py-2 text-xs font-bold text-[#141413] cursor-pointer transition-colors"
           >
-            <CalendarCheck2 className="w-3.5 h-3.5 text-[#EC4899]" />
+            <CalendarCheck2 className="w-3.5 h-3.5 text-[var(--ui-accent-ink)]" />
             <span>Hoy</span>
           </button>
 
@@ -707,7 +710,7 @@ export function PlannerView() {
           <span className="keep-light rounded-lg bg-[#DBEAFE] text-[#1E3A8A] border border-[#BFDBFE] px-3 py-1.5 tabular-nums">
             PUB: {pubCount}
           </span>
-          <span className="keep-light rounded-lg bg-[#FCE7F3] text-[#831843] border border-[#FBCFE8] px-3 py-1.5 tabular-nums">
+          <span className="ui-accent-soft rounded-lg border px-3 py-1.5 tabular-nums">
             DIS: {designCount}
           </span>
           <span className="keep-light rounded-lg bg-[#FEF3C7] text-[#78350F] border border-[#FDE68A] px-3 py-1.5 tabular-nums">
@@ -762,11 +765,11 @@ export function PlannerView() {
                 type="button"
                 onClick={() => setMode(m.id)}
                 aria-pressed={active}
-                className="ui-option min-h-9 rounded-lg px-2.5 text-xs font-bold cursor-pointer sm:px-3.5"
+                className="ui-option inline-flex items-center justify-center gap-1.5 min-h-9 rounded-lg px-2 text-xs font-bold cursor-pointer sm:px-3.5"
               >
 
-                <span className="relative z-10 hidden lg:inline">{m.label}</span>
-                <span className="relative z-10 lg:hidden">{m.short}</span>
+                <m.Icon className="size-3.5" aria-hidden="true" />
+                {m.label}
               </button>
             );
           })}

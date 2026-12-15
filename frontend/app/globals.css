@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "../styles/tokens.css";
+@import "../styles/seasonal.css";
 
 @theme inline {
   --color-background: var(--bg-canvas);
@@ -389,12 +390,7 @@ html.keyboard-open .mobile-bottom-nav-dock {
 @keyframes target-flash {
   0%,
   35% {
-    box-shadow: 0 0 0 3px
-      color-mix(
-        in srgb,
-        var(--accent-brand-alt, var(--accent-primary, #ec4899)) 62%,
-        var(--accent-primary, #ec4899) 22%
-      );
+    box-shadow: 0 0 0 3px var(--ui-accent-ink);
   }
   100% {
     box-shadow: 0 0 0 0 transparent;
@@ -611,11 +607,6 @@ body {
 
 [data-flavor="fanger"] .border-\[\#E6E2D8\] {
   border-color: var(--border-subtle) !important;
-}
-
-[data-flavor="fanger"] .bg-\[\#F6C8E4\] {
-  background-color: #FACC15 !important;
-  color: #0D0D0F !important;
 }
 
 [data-flavor="fanger"]:not([data-theme="night"]) .bg-\[\#141413\]:not(.pastel-surface *):not(.keep-dark) {
@@ -1243,13 +1234,13 @@ select {
     --motif-x: -5px;
     --motif-y: -6px;
     --motif-angle: 5deg;
-    animation: dashboard-motif-drift 5s ease-in-out infinite alternate;
+    animation: dashboard-motif-drift 8s ease-in-out infinite alternate;
   }
 
   .dashboard-stat-motif[data-motif="heart"] {
     --motif-x: -3px;
     --motif-angle: -6deg;
-    animation-duration: 4s;
+    animation-duration: 7s;
   }
 
   .dashboard-stat-motif[data-motif="triangle"] {
@@ -1260,6 +1251,107 @@ select {
 
   .dashboard-stat-motif[data-motif="star"] {
     --motif-angle: 10deg;
-    animation-duration: 5.5s;
+    animation-duration: 9s;
   }
 }
+
+/* La cola y la punta comparten escala y tiempo. El hueco supera el recorrido
+   completo para que nunca aparezca otro segmento en el extremo opuesto. */
+.dashboard-route {
+  width: 100%;
+  height: 28px;
+  display: block;
+  overflow: visible;
+}
+.dashboard-route .route-line { stroke-dasharray: 100 200; stroke-dashoffset: 0; }
+.dashboard-route .route-tip { stroke-dasharray: .01 200; stroke-dashoffset: -99.99; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-route .route-line,
+  .dashboard-route .route-tip {
+    animation: dashboard-trace 4s cubic-bezier(.45, 0, .55, 1) infinite alternate;
+  }
+  .dashboard-route .route-line { --from: 100; --to: 0; }
+  .dashboard-route .route-tip { --from: 0; --to: -99.99; }
+
+  .dashboard-work, .dashboard-client, .dashboard-resource {
+    animation: dashboard-work 6s ease-in-out infinite;
+    transform-origin: bottom;
+  }
+  .dashboard-client { animation-name: dashboard-client; }
+  .dashboard-resource { animation-name: dashboard-resource; transform-origin: left; }
+}
+@keyframes dashboard-trace {
+  from { stroke-dashoffset: var(--from); }
+  to { stroke-dashoffset: var(--to); }
+}
+@keyframes dashboard-work {
+  0%, 48%, 100% { transform: scaleY(1); }
+  22% { transform: scaleY(.72); }
+}
+@keyframes dashboard-client {
+  0%, 40%, 100% { transform: translateY(0); opacity: .65; }
+  20% { transform: translateY(-6px); opacity: 1; }
+}
+@keyframes dashboard-resource {
+  0%, 60%, 100% { transform: scaleX(1); }
+  30% { transform: scaleX(.82); }
+}
+
+/* El calendario mantiene el mismo contraste para teclado y puntero. */
+.ui-accent, .calendar-day[aria-pressed="true"] {
+  color: var(--ui-on-accent);
+  background-color: var(--ui-accent);
+}
+.ui-accent-soft {
+  color: var(--ui-accent-ink);
+  background-color: var(--ui-accent-soft);
+  border-color: var(--ui-accent-border);
+}
+.calendar-day {
+  color: var(--text-primary);
+  transition: background-color 150ms var(--ui-ease), box-shadow 150ms var(--ui-ease);
+}
+.calendar-day[data-outside="true"]:not([aria-pressed="true"]) { color: var(--text-muted); }
+.calendar-day[aria-current="date"]:not([aria-pressed="true"]) {
+  box-shadow: inset 0 0 0 1.5px var(--ui-accent-ink);
+  font-weight: 800;
+}
+.calendar-day:not([aria-pressed="true"]):is(:hover, :focus-visible) {
+  color: var(--text-primary);
+  background-color: var(--ui-accent-hover);
+}
+.calendar-day[aria-pressed="true"] {
+  font-weight: 800;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ui-accent) 18%, transparent);
+}
+.calendar-day .day-marker {
+  position: absolute;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ui-accent-ink);
+}
+.calendar-day[aria-pressed="true"] .day-marker { background: currentColor; }
+
+.dashboard-team .ui-option:not([aria-pressed="true"]) {
+  color: var(--text-primary);
+}
+.dashboard-team .ui-option:is(:hover, :focus-visible):not([aria-pressed="true"]) {
+  background-color: var(--ui-accent-soft);
+}
+.dashboard-team .ui-option[aria-pressed="true"] {
+  color: var(--ui-on-accent);
+  background-color: var(--ui-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-day { transition: none; }
+}
+
+.planner-search:focus-within {
+  border-color: var(--ui-accent-ink);
+  box-shadow: 0 0 0 3px var(--ui-accent-soft);
+}
+.planner-search input:focus-visible { outline: none; }

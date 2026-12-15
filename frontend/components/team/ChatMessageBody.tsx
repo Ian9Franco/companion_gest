@@ -178,7 +178,7 @@ export function ChatMessageBody({
                       className={`mx-0.5 inline rounded-md px-1.5 py-0.5 text-[11px] font-extrabold ${
                         isOwn
                           ? "bg-black/20 text-current underline decoration-current/40"
-                          : "bg-[#F6C8E4]/75 text-[#4A1533]"
+                          : "ui-accent-soft"
                       }`}
                     >
                       {part.value}

@@ -1,5 +1,7 @@
 "use client";
 
+import { sparkleOnCompletion } from "@/lib/seasonalEvents";
+
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -352,7 +354,7 @@ export const TaskCard = React.memo(function TaskCard({
   onStatus: (taskId: string, status: TaskStatus) => void;
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
 }) {
-  const { members, activeFlavor } = useAppStore();
+  const { members } = useAppStore();
   const palette = client ? CLIENT_PALETTES[client.palette] : CLIENT_PALETTES.amber;
   const doneSubs = task.subtasks.filter((subtask) => subtask.done).length;
   const pct =
@@ -382,12 +384,12 @@ export const TaskCard = React.memo(function TaskCard({
             <span
               title="Sin leer"
               className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: activeFlavor.colors.secondary }}
+              style={{ backgroundColor: "var(--ui-accent-ink)" }}
             />
           )}
           <span
-            className="keep-light rounded-full px-2.5 py-0.5 text-[10px] font-bold text-[#141413] truncate"
-            style={{ backgroundColor: client ? palette.bg : "#F2EFE9" }}
+            className="rounded-full px-2.5 py-0.5 text-[11px] font-bold truncate"
+            style={{ backgroundColor: client ? palette.bg : "var(--ui-accent-soft)", color: client ? palette.textOnPastel : "var(--ui-accent-ink)" }}
           >
             {client?.name ?? "Interna"}
           </span>
@@ -451,7 +453,11 @@ export const TaskCard = React.memo(function TaskCard({
         <select
           value={task.status}
           aria-label={`Estado de ${task.title}`}
-          onChange={(event) => onStatus(task.id, event.target.value as TaskStatus)}
+          onChange={(event) => {
+            const status = event.target.value as TaskStatus;
+            onStatus(task.id, status);
+            sparkleOnCompletion(event.currentTarget, status);
+          }}
           className="ui-field rounded-full px-2 py-1 text-[10px] font-bold text-[#141413] focus:outline-none cursor-pointer max-w-[60%]"
         >
           {[...STATUS_COLUMNS, "finalizada" as TaskStatus].map((status) => (

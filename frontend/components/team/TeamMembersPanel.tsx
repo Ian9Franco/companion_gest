@@ -9,7 +9,7 @@ const STATUS_BADGE: Record<string, { label: string; color: string }> = {
   online: { label: "En línea", color: "#22C55E" },
   offline: { label: "Desconectado", color: "#9A968E" },
   focus: { label: "En foco", color: "#F59E0B" },
-  meeting: { label: "En llamada", color: "#EC4899" },
+  meeting: { label: "En llamada", color: "var(--ui-accent-ink)" },
 };
 
 /**
@@ -151,12 +151,12 @@ export function TeamMembersPanel({
                 <span
                   className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-semibold shrink-0 ${
                     m.status === "meeting"
-                      ? "bg-[#FCE7F3] text-[#9D174D]"
+                      ? "ui-accent-soft"
                       : "bg-[#FAF8F3] text-[#5C5A55]"
                   }`}
                 >
                   {m.status === "meeting" ? (
-                    <PhoneCall className="w-2.5 h-2.5 text-[#EC4899]" />
+                    <PhoneCall className="w-2.5 h-2.5 text-[var(--ui-accent-ink)]" />
                   ) : (
                     <span
                       className="w-1.5 h-1.5 rounded-full"

@@ -1,5 +1,7 @@
 "use client";
 
+import { sparkleOnCompletion } from "@/lib/seasonalEvents";
+
 import React, { useEffect, useMemo, useState } from "react";
 import { openLocalPath } from "@/lib/openLocalPath";
 import {
@@ -537,9 +539,11 @@ export function UpcomingInspector({
             </label>
             <select
               value={view.status}
-              onChange={(e) =>
-                patchDraft({ status: e.target.value as TaskStatus })
-              }
+              onChange={(e) => {
+                const status = e.target.value as TaskStatus;
+                patchDraft({ status });
+                sparkleOnCompletion(e.currentTarget, status);
+              }}
               className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-2 text-xs font-bold focus:outline-none cursor-pointer"
             >
               {(Object.keys(TASK_STATUS_META) as TaskStatus[]).map((st) => (

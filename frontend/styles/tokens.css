@@ -461,3 +461,30 @@
 [data-flavor="fanger"][data-theme="night"] {
   --ui-action-text: #0D0D0F;
 }
+
+/* Un acento por tema, con tinta independiente para fondos claros y texto pequeño. */
+:root {
+  --ui-accent: var(--ui-action-bg);
+  --ui-on-accent: var(--ui-action-text);
+  --ui-accent-ink: var(--ui-accent);
+  --ui-accent-soft: color-mix(in srgb, var(--ui-accent) 10%, var(--bg-surface));
+  --ui-accent-hover: color-mix(in srgb, var(--ui-accent) 16%, var(--bg-surface));
+  --ui-accent-border: color-mix(in srgb, var(--ui-accent-ink) 32%, var(--bg-surface));
+  --ui-sidebar-indicator: var(--text-sidebar);
+  --planner-cell: color-mix(in srgb, var(--bg-canvas) 72%, var(--bg-surface));
+}
+
+[data-flavor="fanger"] {
+  --ui-accent: var(--accent-olive);
+  --ui-on-accent: #0d0d0f;
+  --ui-sidebar-indicator: #facc15;
+  --dashboard-work-bg: #f4efe3;
+}
+[data-flavor="fanger"]:not([data-theme="night"]) {
+  --ui-accent-ink: #725300;
+}
+[data-flavor="fanger"][data-theme="night"] {
+  --ui-sidebar-indicator: #865e00;
+}
+
+[data-flavor="companion"][data-theme="night"] { --ui-accent-ink: #93c5fd; }

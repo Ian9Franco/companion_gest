@@ -587,7 +587,8 @@ export function ResourcesView() {
                   <span
                     className="keep-light rounded-lg px-2.5 py-0.5 text-[10px] font-bold text-[#141413]"
                     style={{
-                      backgroundColor: client ? palette.bg : "#F2EFE9",
+                      backgroundColor: client ? palette.bg : "var(--ui-accent-soft)",
+                      color: client ? palette.textOnPastel : "var(--ui-accent-ink)",
                     }}
                   >
                     {client?.name ?? "Equipo"}

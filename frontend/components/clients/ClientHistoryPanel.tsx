@@ -165,7 +165,7 @@ export function ClientHistoryPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-editorial text-lg font-bold text-[#141413] flex items-center gap-2">
-            <History className="w-4 h-4 text-[#EC4899]" />
+            <History className="w-4 h-4 text-[var(--ui-accent-ink)]" />
             Historial mensual de entregables
           </h2>
           <p className="text-xs text-[#5C5A55]">
@@ -229,7 +229,7 @@ export function ClientHistoryPanel({
                     <span className="keep-light rounded-md bg-[#DBEAFE] text-[#1E3A8A] px-2 py-0.5">
                       PUB: {p.pub}
                     </span>
-                    <span className="keep-light rounded-md bg-[#FCE7F3] text-[#831843] px-2 py-0.5">
+                    <span className="rounded-md ui-accent-soft px-2 py-0.5">
                       DIS: {p.dis}
                     </span>
                     <span className="keep-light rounded-md bg-[#FEF3C7] text-[#78350F] px-2 py-0.5">

@@ -13,6 +13,8 @@ import {
   LayoutDashboard,
   LogOut,
   MessageSquareHeart,
+  PartyPopper,
+  Snowflake,
   Users,
 } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -22,6 +24,8 @@ import { isPlannerPublication, TASK_ASSIGNEE_QUERY } from "@/lib/taskAssignees";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
+import type { Season } from "@/lib/seasonalEvents";
+import { HolidayHat, NewYearSky, SidebarSeason } from "./SidebarSeason";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
 import { SectionNavLink } from "./SectionNavLink";
 
@@ -38,10 +42,14 @@ const NAV_ITEMS = [
  * Barra lateral flotante con scroll independiente.
  * En modo Noche invierte su paleta a marfil claro (#F2EFE9) sobre el lienzo oscuro.
  */
-export function SidebarIsland() {
+export function SidebarIsland({ season }: { season: Season | null }) {
   const pathname = usePathname();
   const mobileNavRef = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState(true);
+  const [effectsPaused, setEffectsPaused] = useState(false);
+  const EffectIcon = season === "new-year" ? PartyPopper : Snowflake;
+  const effectName = season === "new-year" ? "confeti y fuegos artificiales" : "nieve";
+  const pauseLabel = (effectsPaused ? "Reanudar " : "Pausar ") + effectName;
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const {
     activeFlavor,
@@ -128,11 +136,7 @@ export function SidebarIsland() {
   // ([data-flavor="palo-alto" | "fanger"][data-theme="morning" | "afternoon" | "night"])
   return (
     <>
-      <motion.aside
-        animate={{ width: expanded ? 236 : 76 }}
-        transition={MOTION_SPRINGS.gentle}
-        className="hidden lg:flex flex-col justify-between shrink-0 lg:h-full lg:overflow-y-auto lg:overflow-x-hidden bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] p-3.5 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative transition-colors"
-      >
+      <SidebarFrame expanded={expanded} season={season} effectsPaused={effectsPaused}>
         <div>
           {/* Marca Flavor */}
           <div
@@ -142,24 +146,28 @@ export function SidebarIsland() {
                 : "flex-col items-center gap-2"
             } py-2 mb-4`}
           >
-            <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
-              {activeFlavor.id === "companion" ? (
-                <CompanionLogo
-                  alt={activeFlavor.agencyName}
-                  className="w-10 h-10 rounded-xl shadow-xs"
-                />
-              ) : (
-                <img
-                  src={activeFlavor.logoDarkBg}
-                  alt={activeFlavor.agencyName}
-                  className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
-                />
-              )}
+            <Link href="/" className="flex min-w-0 items-center gap-2.5">
+              <span className="relative flex shrink-0">
+                {season === "doomsday-christmas" && <HolidayHat />}
+                {season === "new-year" && <span className="year-badge" aria-hidden="true">2027</span>}
+                {activeFlavor.id === "companion" ? (
+                  <CompanionLogo
+                    alt={activeFlavor.agencyName}
+                    className="w-10 h-10 rounded-xl shadow-xs"
+                  />
+                ) : (
+                  <img
+                    src={activeFlavor.logoDarkBg}
+                    alt={activeFlavor.agencyName}
+                    className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs"
+                  />
+                )}
+              </span>
               {expanded && (
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="leading-tight min-w-0"
+                  className="leading-tight min-w-0 overflow-hidden"
                 >
                   <span className="font-editorial text-[15px] font-bold tracking-tight block text-[var(--text-sidebar)] leading-[1.1]">
                     {activeFlavor.agencyName}
@@ -241,6 +249,8 @@ export function SidebarIsland() {
           </nav>
         </div>
 
+        {season === "new-year" && <NewYearSky paused={effectsPaused} />}
+
         {/* Pie: Música + Sync + Perfil + Versión */}
         <div className="pt-4 border-t border-black/10 space-y-2.5">
           <SidebarMediaWidget expanded={expanded} />
@@ -263,7 +273,7 @@ export function SidebarIsland() {
                 isOffline
                   ? "bg-[#9A968E]"
                   : isBusy
-                  ? "bg-[#EC4899]"
+                  ? "bg-[var(--ui-sidebar-indicator)]"
                   : pendingMutations > 0
                   ? "bg-[#3B82F6] animate-pulse"
                   : myPlannerCount > 0
@@ -378,6 +388,17 @@ export function SidebarIsland() {
                 {APP_VERSION}
               </span>
             )}
+            {season && expanded && (
+              <button
+                type="button"
+                title={pauseLabel}
+                aria-label={pauseLabel}
+                onClick={() => setEffectsPaused((paused) => !paused)}
+                className="motion-reduce:hidden grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-[var(--bg-sidebar-hover)] hover:text-[var(--text-sidebar)]"
+              >
+                <EffectIcon className={effectsPaused ? "h-4 w-4 opacity-40" : "h-4 w-4"} />
+              </button>
+            )}
             <a
               href="https://ian-pontorno-portfolio.vercel.app/"
               target="_blank"
@@ -392,7 +413,7 @@ export function SidebarIsland() {
             </a>
           </div>
         </div>
-      </motion.aside>
+      </SidebarFrame>
 
       {/* Móvil: barra inferior flotante centrada (vidrio + compresión fluida al scrollear) */}
       <div className="mobile-bottom-nav-dock lg:hidden fixed inset-x-0 z-40 flex justify-center bottom-[max(0.65rem,env(safe-area-inset-bottom))] px-[max(0.75rem,env(safe-area-inset-left))] pointer-events-none">
@@ -445,5 +466,24 @@ export function SidebarIsland() {
         }}
       />
     </>
+  );
+}
+
+function SidebarFrame({ expanded, season, effectsPaused, children }: React.PropsWithChildren<{
+  expanded: boolean;
+  season: Season | null;
+  effectsPaused: boolean;
+}>) {
+  return (
+    <motion.aside
+      animate={{ width: expanded ? 236 : 76 }}
+      transition={MOTION_SPRINGS.gentle}
+      className="hidden lg:block shrink-0 lg:h-full overflow-hidden bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative transition-colors"
+    >
+      {season && <SidebarSeason key={season} season={season} paused={effectsPaused} />}
+      <div className="relative flex h-full flex-col justify-between overflow-y-auto overflow-x-hidden p-3.5">
+        {children}
+      </div>
+    </motion.aside>
   );
 }

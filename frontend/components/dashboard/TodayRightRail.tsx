@@ -1,5 +1,7 @@
 "use client";
 
+import { sparkleOnCompletion } from "@/lib/seasonalEvents";
+
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
@@ -312,13 +314,13 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
             type="button"
             onClick={goPrevMonth}
             aria-label="Mes anterior"
-            className="w-8 h-8 rounded-full hover:bg-[var(--ui-hover)] flex items-center justify-center text-[var(--text-secondary)] cursor-pointer transition-colors"
+            className="w-8 h-8 rounded-full hover:bg-[var(--ui-accent-hover)] flex items-center justify-center text-[var(--text-primary)] cursor-pointer transition-colors"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
 
           <div className="flex items-center gap-1.5">
-            <span className="keep-light ui-accent-chip rounded-full px-3.5 py-1.5 text-xs font-extrabold tracking-tight">
+            <span className="font-editorial text-base font-bold text-[var(--text-primary)]">
               {MONTH_NAMES[viewMonth]} {viewYear}
             </span>
             {showTodayButton && (
@@ -336,7 +338,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
             type="button"
             onClick={goNextMonth}
             aria-label="Mes siguiente"
-            className="w-8 h-8 rounded-full hover:bg-[var(--ui-hover)] flex items-center justify-center text-[var(--text-secondary)] cursor-pointer transition-colors"
+            className="w-8 h-8 rounded-full hover:bg-[var(--ui-accent-hover)] flex items-center justify-center text-[var(--text-primary)] cursor-pointer transition-colors"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -346,7 +348,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           {WEEKDAYS.map((w) => (
             <span key={w}>{w}</span>
           ))}
-          <span className="opacity-50">SEM</span>
+          <span className="text-[var(--text-muted)]">SEM</span>
         </div>
 
         <div className="space-y-1">
@@ -372,28 +374,13 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                         ? `${cell.day} ${MONTH_SHORT[cell.month]}: ${count} ${count === 1 ? "tarea" : "tareas"}`
                         : `${cell.day} ${MONTH_SHORT[cell.month]}`
                     }
-                    className={`relative h-8 w-8 mx-auto rounded-full text-xs font-semibold tabular-nums transition-colors cursor-pointer flex flex-col items-center justify-center ${
-                      active
-                        ? "bg-[var(--accent-primary)] text-[var(--ui-action-text)] font-bold shadow-[0_2px_10px_color-mix(in_srgb,var(--accent-primary)_35%,transparent)]"
-                        : isTodayCell
-                        ? "ring-2 ring-[color-mix(in_srgb,var(--accent-brand-alt)_58%,transparent)] text-[var(--text-primary)] font-extrabold hover:bg-[var(--accent-soft)]"
-                        : cell.inMonth
-                        ? "text-[var(--text-primary)] hover:bg-[var(--ui-hover)]"
-                        : "text-[var(--text-muted)]/55 hover:bg-[var(--ui-hover)]/60"
-                    }`}
+                    aria-pressed={active}
+                    aria-current={isTodayCell ? "date" : undefined}
+                    data-outside={!cell.inMonth}
+                    className="calendar-day relative h-8 w-full max-w-8 mx-auto rounded-full text-xs font-semibold tabular-nums cursor-pointer flex items-center justify-center"
                   >
                     <span className="leading-none">{cell.day}</span>
-                    {count > 0 && (
-                      <span
-                        className={`mt-0.5 h-1 w-1 rounded-full ${
-                          active
-                            ? "bg-[var(--ui-action-text)]"
-                            : cell.inMonth
-                            ? "bg-[var(--accent-brand-alt)]"
-                            : "bg-[var(--text-muted)]/60"
-                        }`}
-                      />
-                    )}
+                    {count > 0 && <span className="day-marker" aria-hidden="true" />}
                   </motion.button>
                 );
               })}
@@ -410,7 +397,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           whileTap={{ scale: 0.98 }}
           transition={MOTION_SPRINGS.snappy}
           onClick={() => openNewTaskModal(selectedDate)}
-          className="mt-3 w-full rounded-full ui-action py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          className="ui-accent mt-4 w-full rounded-xl py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:brightness-95 transition-[filter] cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Añadir evento · {selectedHeaderLabel}</span>
@@ -440,7 +427,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
         </div>
 
         {/* Toggle rápido Equipo / Mías sincronizado con Dashboard */}
-        <div className="grid grid-cols-2 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-0.5 text-[11px] font-bold">
+        <div className="grid grid-cols-2 rounded-xl bg-[var(--bg-canvas-alt)] border border-[var(--border-subtle)] p-0.5 text-[11px] font-bold">
           <button
             type="button"
             onClick={() => setOnlyMyTasks(false)}
@@ -489,11 +476,11 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
         <div className="relative min-w-0 space-y-2.5 max-h-[420px] overflow-y-auto overflow-x-hidden p-1">
           {isSelectedToday && clockLabel && (
             <div className="flex items-center gap-2 my-1">
-              <span className="keep-light ui-accent-chip inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold tabular-nums">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-brand-alt)] animate-pulse" />
+              <span className="ui-accent-soft inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold tabular-nums">
+                <span className="w-1.5 h-1.5 rounded-full bg-current" />
                 {clockLabel}
               </span>
-              <div className="flex-1 border-t border-dashed border-[var(--accent-line)]" />
+              <div className="flex-1 border-t border-dashed border-[var(--ui-accent-border)]" />
             </div>
           )}
 
@@ -540,11 +527,10 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            updateTaskStatus(
-                              task.id,
-                              isDone ? "en_progreso" : "completada"
-                            );
+                          onClick={(event) => {
+                            const status = isDone ? "en_progreso" : "completada";
+                            updateTaskStatus(task.id, status);
+                            sparkleOnCompletion(event.currentTarget, status);
                           }}
                           aria-label={isDone ? `Reabrir ${task.title}` : `Completar ${task.title}`}
                           title={isDone ? "Reabrir tarea" : "Marcar completada"}

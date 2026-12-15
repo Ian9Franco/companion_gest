@@ -1,5 +1,7 @@
 "use client";
 
+import { sparkleOnCompletion } from "@/lib/seasonalEvents";
+
 import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowLeftRight, Check, Copy, FolderOpen, GripVertical, Plus, StickyNote, Trash2 } from "lucide-react";
@@ -493,7 +495,7 @@ export function ClientAgendaPlanner({
           </div>
           <span className="text-right">Acciones día</span>
         </div>
-        <div className="divide-y divide-[#E6E2D8]">
+        <div className="divide-y divide-[var(--border-subtle)]">
         {days.map((day, index) => {
           const jsDay = new Date(year, month, day).getDay();
           const weekday = WEEKDAY_SHORT[jsDay];
@@ -535,9 +537,9 @@ export function ClientAgendaPlanner({
               }}
               className={`px-3 py-1.5 grid grid-cols-[78px_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-1.5 transition-colors ${
                 isOver
-                  ? "bg-[#FCE694]/45"
+                  ? "bg-[var(--ui-accent-hover)]"
                   : isToday
-                  ? "bg-[var(--accent-primary)]/10 ring-1 ring-inset ring-[var(--accent-primary)]/40"
+                  ? "bg-[var(--ui-accent-soft)] ring-1 ring-inset ring-[var(--ui-accent-border)]"
                   : "hover:bg-[var(--bg-canvas)]/50"
               }`}
             >
@@ -547,7 +549,7 @@ export function ClientAgendaPlanner({
                   title={isToday ? "Hoy" : undefined}
                   className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums w-[76px] justify-center shrink-0 ${
                     isToday
-                      ? "bg-[var(--accent-primary)] text-white shadow-2xs"
+                      ? "ui-accent shadow-2xs"
                       : "bg-[var(--bg-canvas-alt)] text-[var(--text-primary)]"
                   }`}
                 >
@@ -619,11 +621,11 @@ export function ClientAgendaPlanner({
                           <select
                             value={task.status}
                             onClick={(e) => e.stopPropagation()}
-                            onChange={(e) =>
-                              patchPlannerTaskDraft(task.id, {
-                                status: e.target.value as TaskStatus,
-                              })
-                            }
+                            onChange={(e) => {
+                              const status = e.target.value as TaskStatus;
+                              patchPlannerTaskDraft(task.id, { status });
+                              sparkleOnCompletion(e.currentTarget, status);
+                            }}
                             style={{
                               backgroundColor: statusMeta.bg,
                               color: statusMeta.fg,
@@ -742,7 +744,7 @@ export function ClientAgendaPlanner({
                               ? "border-dashed border-[#EF4444]/65 bg-[#EF4444]/10"
                               : "border-[#EF4444]/55 bg-[#EF4444]/10"
                             : isDraft
-                            ? "border-dashed border-[#0EA5E9] bg-[#E0F2FE]/45"
+                            ? "border-dashed border-[#0EA5E9] bg-[var(--ui-accent-soft)]"
                             : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
                         }`}
                       >
@@ -864,11 +866,11 @@ export function ClientAgendaPlanner({
                           <select
                             value={task.status}
                             onClick={(e) => e.stopPropagation()}
-                            onChange={(e) =>
-                              patchPlannerTaskDraft(task.id, {
-                                status: e.target.value as TaskStatus,
-                              })
-                            }
+                            onChange={(e) => {
+                              const status = e.target.value as TaskStatus;
+                              patchPlannerTaskDraft(task.id, { status });
+                              sparkleOnCompletion(e.currentTarget, status);
+                            }}
                             style={{
                               backgroundColor: statusMeta.bg,
                               color: statusMeta.fg,

@@ -129,7 +129,7 @@ export function ActivityHistoryDrawer() {
             >
               <div className="flex items-center justify-between pb-4 border-b border-[#E6E2D8]">
                 <div className="flex items-center gap-2">
-                  <GitCommitHorizontal className="w-4 h-4 text-[#EC4899]" />
+                  <GitCommitHorizontal className="w-4 h-4 text-[var(--ui-accent-ink)]" />
                   <h2 className="font-editorial text-lg font-bold">
                     Historial · {section.label}
                   </h2>
@@ -160,7 +160,7 @@ export function ActivityHistoryDrawer() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)] min-w-0">
-                            <span className={`w-2 h-2 rounded-full shrink-0 ${tone.dot}`} />
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: tone.edge }} />
                             <span className="truncate">{entry.actorName}</span>
                             <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold shrink-0 ${tone.badge}`}>
                               {entry.action}
