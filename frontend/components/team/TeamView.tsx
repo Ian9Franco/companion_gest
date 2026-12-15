@@ -20,6 +20,7 @@ import { useAppStore } from "@/lib/store";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { usePersistView } from "@/lib/viewCache";
 import { CLIENT_PALETTES, TeamMember, TeamMessage } from "@/lib/types";
+import type { ChannelReadMap } from "@/lib/types";
 import { ClientAccessPanel } from "@/components/team/ClientAccessPanel";
 import {
   buildMessageWithMedia,
@@ -80,13 +81,56 @@ function isSameBurst(a?: TeamMessage, b?: TeamMessage): boolean {
   return true;
 }
 
+function lastActivityMs(messages: TeamMessage[], channelId: string): number {
+  let latest = 0;
+  for (const message of messages) {
+    if (message.channelId !== channelId || !message.createdAt) continue;
+    const parsed = Date.parse(message.createdAt);
+    if (!Number.isNaN(parsed) && parsed > latest) latest = parsed;
+  }
+  return latest;
+}
+
+function channelHasUnread(
+  channelId: string,
+  messages: TeamMessage[],
+  channelReads: ChannelReadMap,
+  userId?: string
+): boolean {
+  if (!userId || channelId === "general") return false;
+  const readIso = channelReads[channelId]?.[userId];
+  const readMs = readIso ? Date.parse(readIso) : 0;
+  for (const message of messages) {
+    if (message.channelId !== channelId || message.authorId === userId || !message.createdAt) continue;
+    const parsed = Date.parse(message.createdAt);
+    if (!Number.isNaN(parsed) && parsed > readMs) return true;
+  }
+  return false;
+}
+
+function sortByRecentChat<T>(
+  items: T[],
+  channelIdFor: (item: T) => string,
+  labelFor: (item: T) => string,
+  messages: TeamMessage[]
+): T[] {
+  return [...items].sort((a, b) => {
+    const diff =
+      lastActivityMs(messages, channelIdFor(b)) - lastActivityMs(messages, channelIdFor(a));
+    if (diff !== 0) return diff;
+    return labelFor(a).localeCompare(labelFor(b), "es-AR");
+  });
+}
+
 function TeamChannelButton({
   active,
   onClick,
+  unread = false,
   children,
 }: {
   active: boolean;
   onClick: () => void;
+  unread?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -95,10 +139,15 @@ function TeamChannelButton({
       onClick={onClick}
       aria-pressed={active}
       onPointerMove={trackButtonEdge}
-      className="ui-edge-light ui-row-control relative w-full cursor-pointer rounded-xl text-xs font-bold"
+      className={`ui-edge-light ui-row-control relative w-full cursor-pointer rounded-xl text-xs font-bold${
+        unread && !active ? " chat-channel-unread" : ""
+      }`}
     >
       <span className="relative z-10 flex w-full min-w-0 items-center gap-2.5 px-3 py-2">
         {children}
+        {unread && !active ? (
+          <span className="chat-unread-pip ml-auto shrink-0" aria-hidden />
+        ) : null}
       </span>
     </button>
   );
@@ -241,10 +290,15 @@ export function TeamView() {
     return map;
   }, [channelReads, channelId, channelMessages, members, currentUser?.id]);
 
-  const hiddenClientIds = new Set(
+  const archivedClientChannelKeys = new Set(
     chatChannels
-      .filter((channel) => channel.kind === "client" && (channel.archivedAt || channel.deletedAt))
+      .filter((channel) => channel.kind === "client" && channel.archivedAt && !channel.deletedAt)
       .flatMap((channel) => [channel.id, channel.clientId].filter((id): id is string => Boolean(id)))
+  );
+  const deletedLinkedClientIds = new Set(
+    chatChannels
+      .filter((channel) => channel.kind === "client" && channel.deletedAt && channel.clientId)
+      .map((channel) => channel.clientId as string)
   );
   const linkedClientIds = new Set(
     chatChannels
@@ -292,15 +346,53 @@ export function TeamView() {
 
   const channelQuery = channelSearch.trim().toLocaleLowerCase("es-AR");
   const matchesChannel = (label: string) => label.toLocaleLowerCase("es-AR").includes(channelQuery);
-  const clientChannels = clients.filter((client) =>
-    !client.archivedAt && !hiddenClientIds.has(client.id) && !linkedClientIds.has(client.id)
+  const clientChannels = clients.filter(
+    (client) =>
+      !client.archivedAt &&
+      !archivedClientChannelKeys.has(client.id) &&
+      !linkedClientIds.has(client.id) &&
+      !deletedLinkedClientIds.has(client.id)
   );
   const linkedClientById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients]);
-  const visibleClientChannels = clientChannels.filter((client) => matchesChannel(client.name));
-  const visibleLinkedChannels = linkedChats.filter((channel) =>
+  const sortedClientChannels = useMemo(
+    () =>
+      sortByRecentChat(
+        clientChannels,
+        (client) => client.id,
+        (client) => client.name,
+        messages
+      ),
+    [clientChannels, messages]
+  );
+  const sortedLinkedChats = useMemo(
+    () =>
+      sortByRecentChat(
+        linkedChats,
+        (channel) => channel.id,
+        (channel) => linkedClientById.get(channel.clientId ?? "")?.name || channel.name,
+        messages
+      ),
+    [linkedChats, linkedClientById, messages]
+  );
+  const sortedNamedChats = useMemo(
+    () =>
+      sortByRecentChat(namedChats, (channel) => channel.id, (channel) => channel.name, messages),
+    [namedChats, messages]
+  );
+  const sortedDirectMembers = useMemo(() => {
+    const others = members.filter((member) => member.id !== currentUser?.id);
+    return sortByRecentChat(
+      others,
+      (member) => directChats.find((channel) => channel.participantIds.includes(member.id))?.id ?? "",
+      (member) => member.name,
+      messages
+    );
+  }, [members, currentUser?.id, directChats, messages]);
+  const visibleClientChannels = sortedClientChannels.filter((client) => matchesChannel(client.name));
+  const visibleLinkedChannels = sortedLinkedChats.filter((channel) =>
     matchesChannel(linkedClientById.get(channel.clientId ?? "")?.name || channel.name)
   );
-  const visibleNamedChannels = namedChats.filter((channel) => matchesChannel(channel.name));
+  const visibleNamedChannels = sortedNamedChats.filter((channel) => matchesChannel(channel.name));
 
   const selectChannel = (id: string) => {
     setPendingDelete(false);
@@ -528,6 +620,7 @@ export function TeamView() {
               </p>
               <TeamChannelButton
                 active={channelId === "general"}
+                unread={channelHasUnread("general", messages, channelReads, currentUser?.id)}
                 onClick={() => selectChannel("general")}
               >
                 <Hash className="w-3.5 h-3.5" />
@@ -603,6 +696,7 @@ export function TeamView() {
                                 <TeamChannelButton
                                   key={client.id}
                                   active={active}
+                                  unread={channelHasUnread(client.id, messages, channelReads, currentUser?.id)}
                                   onClick={() => selectChannel(client.id)}
                                 >
                                   <span
@@ -621,6 +715,12 @@ export function TeamView() {
                                 <TeamChannelButton
                                   key={channel.id}
                                   active={active}
+                                  unread={channelHasUnread(
+                                    channel.id,
+                                    messages,
+                                    channelReads,
+                                    currentUser?.id
+                                  )}
                                   onClick={() => selectChannel(channel.id)}
                                 >
                                   <span
@@ -637,6 +737,12 @@ export function TeamView() {
                                 <TeamChannelButton
                                   key={channel.id}
                                   active={active}
+                                  unread={channelHasUnread(
+                                    channel.id,
+                                    messages,
+                                    channelReads,
+                                    currentUser?.id
+                                  )}
                                   onClick={() => selectChannel(channel.id)}
                                 >
                                   <Hash className="w-3.5 h-3.5 shrink-0" />
@@ -660,13 +766,16 @@ export function TeamView() {
                 </p>
               </div>
               <div className="space-y-0.5">
-                {members
-                  .filter((member) => member.id !== currentUser?.id)
-                  .map((member) => {
+                {sortedDirectMembers.map((member) => {
                     const existing = directChats.find((channel) =>
                       channel.participantIds.includes(member.id)
                     );
                     const active = existing ? channelId === existing.id : false;
+                    const unread =
+                      existing &&
+                      channelHasUnread(existing.id, messages, channelReads, currentUser?.id);
+                    const live =
+                      member.status === "online" || member.status === "meeting";
                     return (
                       <button
                         key={member.id}
@@ -674,7 +783,9 @@ export function TeamView() {
                         aria-pressed={active}
                         onPointerMove={trackButtonEdge}
                         onClick={() => void openDirectWithMember(member.id)}
-                        className="ui-edge-light ui-row-control relative w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer"
+                        className={`ui-edge-light ui-row-control relative w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer${
+                          unread && !active ? " chat-channel-unread" : ""
+                        }`}
                       >
                         <span className="relative z-10 inline-flex">
                           <ProfileAvatar
@@ -683,15 +794,19 @@ export function TeamView() {
                             avatarUrl={member.avatarUrl}
                             size="xs"
                           />
-                          <motion.span
-                            aria-hidden
-                            className="absolute -right-0.5 -bottom-0.5 h-1.5 w-1.5 rounded-full bg-[#22C55E]"
-                            animate={{ opacity: [0.4, 1, 0.4], scale: [1, 1.35, 1] }}
-                            transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
-                          />
+                          {live ? (
+                            <span
+                              aria-hidden
+                              className="absolute -right-0.5 -bottom-0.5 h-1.5 w-1.5 rounded-full bg-[#22C55E] ring-1 ring-white"
+                            />
+                          ) : null}
                         </span>
                         <span className="relative z-10 truncate">{member.name}</span>
-                        <MessageCircle className="relative z-10 w-3 h-3 ml-auto opacity-60" />
+                        <MessageCircle
+                          className={`relative z-10 w-3 h-3 ml-auto${
+                            unread && !active ? " chat-unread-icon" : " opacity-60"
+                          }`}
+                        />
                       </button>
                     );
                   })}
@@ -769,7 +884,7 @@ export function TeamView() {
                       })}
                   </select>
                   <p className="px-1 text-[10px] text-[#9A968E]">
-                    Los que ya tienen chat no se pueden elegir. Un archivado se reabre desde Archivados.
+                    Los que ya tienen chat activo no se pueden repetir. Si eliminaste un chat, el cliente vuelve a aparecer acá. Los archivados se reabren desde Archivados.
                   </p>
                   <input
                     value={newChatName}
@@ -927,7 +1042,7 @@ export function TeamView() {
             {pendingDelete && (
               <div className="rounded-xl border border-[#FAD4C0] bg-[#FFF7F2] p-3 text-xs space-y-2">
                 <p className="font-semibold text-[#7C2D12]">
-                  ¿Estás seguro? Se borran el chat y todos sus mensajes. Escribí «{chatLabel()}» para confirmar.
+                  Se borran el chat y todos sus mensajes. El cliente no se elimina: después podés abrir uno nuevo desde «Nuevo chat de cliente». Escribí «{chatLabel()}» para confirmar.
                 </p>
                 <input
                   value={confirmName}
