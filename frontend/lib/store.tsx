@@ -354,6 +354,10 @@ interface AppContextValue extends AppState {
   ) => Promise<{ chats: number; messages: number; tasks: number; notes: number; resources: number } | null>;
   updateClientFields: (clientId: string, patch: Partial<Client>) => void;
   updateClientDossier: (clientId: string, dossier: ClientDossier) => void;
+  patchClientDossier: (
+    clientId: string,
+    updater: (dossier: ClientDossier) => ClientDossier
+  ) => void;
   recordDossierHistory: (clientId: string, sectionLabel: string, previousText: string, newText: string) => void;
   addDirectClientNote: (clientId: string, body: string, sectionKey?: string, pinned?: boolean) => Promise<boolean>;
   toggleClientNotePinned: (noteId: string, pinned: boolean) => Promise<void>;
@@ -2343,6 +2347,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     scheduleClientAudit(clientId, "actualizó dossier", target.name, "Cambios en ficha 360°");
   };
 
+  const patchClientDossier = (
+    clientId: string,
+    updater: (dossier: ClientDossier) => ClientDossier
+  ) => {
+    recordMutation();
+    setClients((prev) => {
+      const target = prev.find((c) => c.id === clientId);
+      if (!target) return prev;
+      const next = { ...target, dossier: updater(target.dossier) };
+      queueMicrotask(() => {
+        publishClient(next, 350);
+        scheduleClientAudit(clientId, "actualizó dossier", target.name, "Cambios en ficha 360°");
+      });
+      return prev.map((c) => (c.id === clientId ? next : c));
+    });
+  };
+
   const updateResource = (resourceId: string, patch: Partial<ResourceItem>) => {
     recordMutation();
     const target = resources.find((r) => r.id === resourceId);
@@ -3151,6 +3172,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         previewClientDelete,
         updateClientFields,
         updateClientDossier,
+        patchClientDossier,
         recordDossierHistory,
         addDirectClientNote,
         toggleClientNotePinned,

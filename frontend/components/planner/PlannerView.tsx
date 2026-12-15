@@ -802,7 +802,7 @@ export function PlannerView() {
                 {showClientPresetsSidebar && selectedClient && (
                   <div className={`${PLANNER_SIDE_COL} gap-3`}>
                     <ClientPublicationPresetsPanel
-                      client={selectedClient}
+                      clientId={selectedClient.id}
                       month={month}
                       year={year}
                     />
@@ -855,7 +855,7 @@ export function PlannerView() {
                 <div className={`${PLANNER_SIDE_COL} gap-3`}>
                   {showClientPresetsSidebar && selectedClient ? (
                     <ClientPublicationPresetsPanel
-                      client={selectedClient}
+                      clientId={selectedClient.id}
                       month={month}
                       year={year}
                     />
