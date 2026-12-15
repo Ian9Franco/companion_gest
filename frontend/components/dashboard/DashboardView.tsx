@@ -571,7 +571,7 @@ export function DashboardView() {
         {unassignedActiveCount > 0 && (
           <motion.section
             variants={BENTO_ITEM_VARIANTS}
-            className="rounded-[22px] border border-[var(--border-subtle)] border-l-4 border-l-[var(--accent-brand-alt)] bg-[var(--bg-surface)] p-4 space-y-3"
+            className="rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[var(--text-primary)]">
