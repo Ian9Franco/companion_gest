@@ -294,69 +294,39 @@ export function ClientAgendaPlanner({
                 setDraggedId(null);
                 setOverDay(null);
               }}
-              className={`px-3 py-1.5 transition-colors ${
+              className={`px-3 py-1.5 grid grid-cols-[78px_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-1.5 transition-colors ${
                 isOver
                   ? "bg-[#FCE694]/45"
                   : isToday
-                  ? "bg-[#F6C8E4]/20 ring-1 ring-inset ring-[#EC4899]/50"
+                  ? "bg-[var(--accent-primary)]/10 ring-1 ring-inset ring-[var(--accent-primary)]/40"
                   : "hover:bg-[var(--bg-canvas)]/50"
               }`}
             >
-              <div className="flex items-center justify-between gap-2 min-h-[30px]">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums w-[76px] justify-center shrink-0 ${
-                      isToday
-                        ? "bg-[#EC4899] text-white shadow-2xs"
-                        : "bg-[var(--bg-canvas-alt)] text-[#141413]"
-                    }`}
-                  >
-                    <span className={`uppercase text-[9.5px] ${isToday ? "text-white/90" : "text-[#5C5A55]"}`}>
-                      {weekday}
-                    </span>
-                    <span className="font-mono">
-                      {String(day).padStart(2, "0")}/
-                      {String(month + 1).padStart(2, "0")}
-                    </span>
+              {/* Col 1: Badge del día (inline a la izquierda; hoy usa accent del flavor sin pill redundante) */}
+              <div className="pt-0.5">
+                <span
+                  title={isToday ? "Hoy" : undefined}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums w-[76px] justify-center shrink-0 ${
+                    isToday
+                      ? "bg-[var(--accent-primary)] text-white shadow-2xs"
+                      : "bg-[var(--bg-canvas-alt)] text-[var(--text-primary)]"
+                  }`}
+                >
+                  <span className={`uppercase text-[9.5px] ${isToday ? "opacity-85" : "text-[var(--text-secondary)]"}`}>
+                    {weekday}
                   </span>
-                  {isToday && (
-                    <motion.span
-                      animate={{ scale: [1, 1.14, 1] }}
-                      transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-                      className="keep-light rounded-full bg-[#F6C8E4] text-[#4A1533] px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider"
-                    >
-                      Hoy
-                    </motion.span>
-                  )}
-                  {visibleTasks.length === 0 && (
-                    <span className="text-[11px] text-[#9A968E]">—</span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => handleAddInternalNoteOnDay(day)}
-                    title="Agregar nota interna / instructivo / fix (no sale en PDF)"
-                    className="inline-flex items-center gap-1 rounded-md hover:bg-[#FEF3C7] text-[#5C5A55] hover:text-[#92400E] px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer"
-                  >
-                    <StickyNote className="w-3 h-3" />
-                    <span className="hidden sm:inline">Nota interna</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickAddOnDay(day)}
-                    title="Crear borrador en este día"
-                    className="inline-flex items-center gap-1 rounded-md hover:bg-[#E0F2FE] text-[#5C5A55] hover:text-[#0369A1] px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span className="hidden sm:inline">Borrador</span>
-                  </button>
-                </div>
+                  <span className="font-mono">
+                    {String(day).padStart(2, "0")}/
+                    {String(month + 1).padStart(2, "0")}
+                  </span>
+                </span>
               </div>
 
-              {visibleTasks.length > 0 && (
-                <div className="mt-1.5 space-y-1 pl-0 sm:pl-[84px] pb-1">
+              {/* Col 2: Tareas inline en desktop (en mobile bajan a ancho completo) */}
+              {visibleTasks.length === 0 ? (
+                <div className="pt-1 text-[11px] text-[var(--text-muted)]">—</div>
+              ) : (
+                <div className="col-span-3 md:col-span-1 order-3 md:order-2 space-y-1 min-w-0">
                   {visibleTasks.map((task) => {
                     const statusMeta = TASK_STATUS_META[task.status];
                     const creator = members.find(
@@ -734,6 +704,28 @@ export function ClientAgendaPlanner({
                   })}
                 </div>
               )}
+
+              {/* Col 3: Acciones del día (Nota interna + Borrador) alineadas a la derecha */}
+              <div className="col-start-3 order-2 md:order-3 flex items-center justify-end gap-1 pt-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleAddInternalNoteOnDay(day)}
+                  title="Agregar nota interna / instructivo / fix (no sale en PDF)"
+                  className="inline-flex items-center gap-1 rounded-md hover:bg-[#FEF3C7] text-[var(--text-secondary)] hover:text-[#92400E] px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer"
+                >
+                  <StickyNote className="w-3 h-3" />
+                  <span className="hidden sm:inline">Nota interna</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickAddOnDay(day)}
+                  title="Crear borrador en este día"
+                  className="inline-flex items-center gap-1 rounded-md hover:bg-[#E0F2FE] text-[var(--text-secondary)] hover:text-[#0369A1] px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span className="hidden sm:inline">Borrador</span>
+                </button>
+              </div>
             </motion.div>
           );
         })}
