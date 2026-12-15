@@ -487,7 +487,7 @@ export function CommissionsView() {
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
               Valor unitario por trabajo y servicio (ARS)
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[380px] overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[380px] overflow-y-auto px-1 py-1 -mx-1">
               {RATE_FIELDS.map(({ key, label }) => (
                 <div key={key}>
                   <label className="block text-[10.5px] font-bold text-[#5C5A55] mb-1 truncate" title={label}>
@@ -500,7 +500,7 @@ export function CommissionsView() {
                     onChange={(e) =>
                       setRateDraft({ ...currentRatesForm, [key]: e.target.value })
                     }
-                    className="w-full rounded-xl border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono"
+                    className="w-full rounded-xl border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-[var(--accent-primary)]"
                   />
                 </div>
               ))}
