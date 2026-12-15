@@ -288,7 +288,7 @@ export const SEED_TASKS: TaskItem[] = [
     status: "en_revision",
     priority: "alta",
     category: "Gestión de Redes",
-    contentType: "Mailing",
+    contentType: "Emailing",
     platforms: ["EM"],
     notes: "Asunto A/B testing.",
     internalNotes: "Revisar link UTM.",

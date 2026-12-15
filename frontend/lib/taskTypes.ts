@@ -13,19 +13,26 @@ export type TaskTypeVisual = {
 };
 
 const CONTENT_TYPE_META: Record<ContentType, TaskTypeVisual> = {
-  Video: {
-    key: "Video",
-    label: "Video",
-    bg: "#E5DEFF",
-    fg: "#4C1D95",
-    accent: "#6366F1",
-  },
   Flyer: {
     key: "Flyer",
     label: "Flyer",
     bg: "#FEF3C7",
     fg: "#78350F",
     accent: "#F59E0B",
+  },
+  Foto: {
+    key: "Foto",
+    label: "Foto",
+    bg: "#E0E7FF",
+    fg: "#312E81",
+    accent: "#6366F1",
+  },
+  Video: {
+    key: "Video",
+    label: "Video",
+    bg: "#E5DEFF",
+    fg: "#4C1D95",
+    accent: "#6366F1",
   },
   Diseño: {
     key: "Diseño",
@@ -41,9 +48,23 @@ const CONTENT_TYPE_META: Record<ContentType, TaskTypeVisual> = {
     fg: "#115E59",
     accent: "#14B8A6",
   },
-  Mailing: {
-    key: "Mailing",
-    label: "Mailing",
+  Álbum: {
+    key: "Álbum",
+    label: "Álbum",
+    bg: "#F3E8FF",
+    fg: "#581C87",
+    accent: "#A855F7",
+  },
+  Carta: {
+    key: "Carta",
+    label: "Carta",
+    bg: "#FFEDD5",
+    fg: "#7C2D12",
+    accent: "#F97316",
+  },
+  Emailing: {
+    key: "Emailing",
+    label: "Emailing",
     bg: "#DCFCE7",
     fg: "#14532D",
     accent: "#22C55E",
@@ -54,6 +75,55 @@ const CONTENT_TYPE_META: Record<ContentType, TaskTypeVisual> = {
     bg: "#DBEAFE",
     fg: "#1E3A8A",
     accent: "#3B82F6",
+  },
+  Reel: {
+    key: "Reel",
+    label: "Reel",
+    bg: "#FCE7F3",
+    fg: "#9D174D",
+    accent: "#DB2777",
+  },
+  Historia: {
+    key: "Historia",
+    label: "Historia",
+    bg: "#FDF2F8",
+    fg: "#831843",
+    accent: "#EC4899",
+  },
+  Infografía: {
+    key: "Infografía",
+    label: "Infografía",
+    bg: "#CFFAFE",
+    fg: "#155E75",
+    accent: "#06B6D4",
+  },
+  Anuncio: {
+    key: "Anuncio",
+    label: "Anuncio",
+    bg: "#FEE2E2",
+    fg: "#991B1B",
+    accent: "#EF4444",
+  },
+  Podcast: {
+    key: "Podcast",
+    label: "Podcast",
+    bg: "#EDE9FE",
+    fg: "#4C1D95",
+    accent: "#8B5CF6",
+  },
+  Presentación: {
+    key: "Presentación",
+    label: "Presentación",
+    bg: "#E0F2FE",
+    fg: "#0C4A6E",
+    accent: "#0EA5E9",
+  },
+  Logo: {
+    key: "Logo",
+    label: "Logo",
+    bg: "#F5F5F4",
+    fg: "#292524",
+    accent: "#78716C",
   },
   Otro: {
     key: "Otro",
@@ -80,10 +150,18 @@ const UNKNOWN_META: TaskTypeVisual = {
   accent: "#6B7280",
 };
 
+const LEGACY_CONTENT_TYPE_ALIASES: Record<string, ContentType> = {
+  Mailing: "Emailing",
+  Album: "Álbum",
+  Mail: "Emailing",
+};
+
 function normalizeContentType(value: string | undefined): ContentType | null {
   if (!value) return null;
   const trimmed = value.trim();
   if ((CONTENT_TYPES as string[]).includes(trimmed)) return trimmed as ContentType;
+  const alias = LEGACY_CONTENT_TYPE_ALIASES[trimmed];
+  if (alias) return alias;
   return null;
 }
 

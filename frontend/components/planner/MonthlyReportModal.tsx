@@ -8,10 +8,20 @@ import { useAppStore } from "@/lib/store";
 import {
   Client,
   PUBLISH_PLATFORMS,
-  TASK_STATUS_META,
   TaskItem,
   formatServiceFrequency,
 } from "@/lib/types";
+import {
+  buildContentTypeReportKpis,
+  contentTypeClientLabel,
+} from "@/lib/contentTypes";
+
+function formatPlatformsForClient(platformIds: string[]): string {
+  if (platformIds.length === 0) return "—";
+  return platformIds
+    .map((id) => PUBLISH_PLATFORMS.find((p) => p.id === id)?.label ?? id)
+    .join(", ");
+}
 
 const REPORT_MONTHS = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -178,6 +188,17 @@ export function MonthlyReportModal({
       .sort((a, b) => a.planDay - b.planDay);
   }, [allMonthTasks, activeClient, reportMonthIndex, year]);
 
+  /** Solo entregables listos para el cliente (no borradores ni planificados). */
+  const reportTasks = useMemo(
+    () => scopedTasks.filter((t) => t.status === "completada"),
+    [scopedTasks]
+  );
+
+  const contentTypeKpis = useMemo(
+    () => buildContentTypeReportKpis(reportTasks),
+    [reportTasks]
+  );
+
   const activeClientServices = useMemo(() => {
     if (activeClient) {
       return (activeClient.dossier.services ?? [])
@@ -195,14 +216,7 @@ export function MonthlyReportModal({
 
   const theme = getFlavorReportTheme(activeFlavor.id);
 
-  const videosCount = scopedTasks.reduce((sum, t) => sum + (t.vidCount ?? 0), 0);
-  const designCount = scopedTasks.reduce((sum, t) => sum + (t.disCount ?? 0), 0);
-  const pubCount = scopedTasks.reduce((sum, t) => sum + (t.pubCount ?? 0), 0);
-  const completedCount = scopedTasks.filter((t) => t.status === "completada").length;
-  const completionPct =
-    scopedTasks.length > 0
-      ? Math.round((completedCount / scopedTasks.length) * 100)
-      : 0;
+  const completedCount = reportTasks.length;
 
   const handlePrintPdf = () => {
     document.title = suggestedFilename;
@@ -325,7 +339,8 @@ export function MonthlyReportModal({
                   className="inline-block rounded-full px-3 py-1 text-xs font-extrabold tabular-nums"
                   style={{ backgroundColor: theme.accentBg, color: theme.accentFg }}
                 >
-                  {completedCount}/{scopedTasks.length} completadas ({completionPct}%)
+                  {completedCount} entregable{completedCount === 1 ? "" : "s"} completado
+                  {completedCount === 1 ? "" : "s"} en el período
                 </span>
                 {activeClient && (
                   <div className="mt-1.5 space-y-0.5 text-[11px] font-semibold" style={{ color: theme.headerFg }}>
@@ -338,33 +353,37 @@ export function MonthlyReportModal({
               </div>
             </div>
 
-            {/* KPIs de producción */}
-            <div className="pdf-keep-together grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-3">
-              {(
-                [
-                  { label: "Publicaciones", value: pubCount },
-                  { label: "Diseños / Flyers", value: designCount },
-                  { label: "Videos / Reels", value: videosCount },
-                  { label: "Total Entregables", value: scopedTasks.length },
-                ] as const
-              ).map((kpi, idx) => (
-                <div
-                  key={kpi.label}
-                  className="rounded-2xl p-4 border"
-                  style={{
-                    backgroundColor: theme.kpiCards[idx].bg,
-                    color: theme.kpiCards[idx].fg,
-                    borderColor: theme.border,
-                  }}
-                >
-                  <p className="text-[10px] font-extrabold uppercase tracking-wider opacity-80">
-                    {kpi.label}
-                  </p>
-                  <p className="font-editorial text-3xl font-extrabold tabular-nums mt-1">
-                    {kpi.value}
-                  </p>
+            {/* KPIs por tipo de pieza (nombres para el cliente) */}
+            <div className="pdf-keep-together">
+              <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
+                Entregables por tipo
+              </h3>
+              {contentTypeKpis.length === 0 ? (
+                <p className="text-xs text-[#9A968E]">
+                  No hay piezas completadas en este período para mostrar al cliente.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 print:grid-cols-4 gap-3">
+                  {contentTypeKpis.map((kpi, idx) => (
+                    <div
+                      key={kpi.label}
+                      className="rounded-2xl p-4 border"
+                      style={{
+                        backgroundColor: theme.kpiCards[idx % theme.kpiCards.length].bg,
+                        color: theme.kpiCards[idx % theme.kpiCards.length].fg,
+                        borderColor: theme.border,
+                      }}
+                    >
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider opacity-90 leading-snug">
+                        {kpi.label}
+                      </p>
+                      <p className="font-editorial text-3xl font-extrabold tabular-nums mt-1">
+                        {kpi.count}
+                      </p>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
 
             {/* Servicios contratados y frecuencia */}
@@ -415,7 +434,7 @@ export function MonthlyReportModal({
               </h3>
               <div className="flex flex-wrap gap-2">
                 {PUBLISH_PLATFORMS.map((pl) => {
-                  const count = scopedTasks.filter((t) =>
+                  const count = reportTasks.filter((t) =>
                     t.platforms.includes(pl.id)
                   ).length;
                   if (count === 0) return null;
@@ -429,7 +448,7 @@ export function MonthlyReportModal({
                     </span>
                   );
                 })}
-                {scopedTasks.every((t) => t.platforms.length === 0) && (
+                {reportTasks.every((t) => t.platforms.length === 0) && (
                   <span className="text-xs text-[#9A968E]">
                     Sin plataformas de publicación registradas en este período.
                   </span>
@@ -450,22 +469,21 @@ export function MonthlyReportModal({
                     <th className="py-2.5 pr-3">Pieza / Entregable</th>
                     <th className="py-2.5 pr-3">Tipo</th>
                     <th className="py-2.5 pr-3">Canales</th>
-                    <th className="py-2.5">Estado</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y" style={{ borderColor: theme.border }}>
-                  {scopedTasks.length === 0 ? (
+                  {reportTasks.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={activeClient ? 5 : 6}
+                        colSpan={activeClient ? 4 : 5}
                         className="py-8 text-center text-xs text-[#9A968E]"
                       >
-                        No hay entregables cargados para {reportSubject} en {monthLabel} {year}.
+                        No hay entregables completados para {reportSubject} en {monthLabel}{" "}
+                        {year}.
                       </td>
                     </tr>
                   ) : (
-                    scopedTasks.map((t) => {
-                      const st = TASK_STATUS_META[t.status];
+                    reportTasks.map((t) => {
                       const taskClient = clients.find((c) => c.id === t.clientId);
                       return (
                         <tr key={t.id} className="break-inside-avoid">
@@ -481,17 +499,11 @@ export function MonthlyReportModal({
                           <td className="py-2.5 pr-3 font-bold text-[#141413] align-top break-words">
                             {t.title}
                           </td>
-                          <td className="py-2.5 pr-3 whitespace-nowrap align-top">{t.contentType}</td>
-                          <td className="py-2.5 pr-3 font-mono text-[11px] align-top break-words">
-                            {t.platforms.join(", ") || "—"}
+                          <td className="py-2.5 pr-3 align-top break-words text-[#141413]">
+                            {contentTypeClientLabel(t.contentType)}
                           </td>
-                          <td className="py-2.5 whitespace-nowrap align-top">
-                            <span
-                              className="inline-block rounded-md px-2 py-0.5 text-[10px] font-bold"
-                              style={{ backgroundColor: st.bg, color: st.fg }}
-                            >
-                              {st.label}
-                            </span>
+                          <td className="py-2.5 pr-3 text-[11px] align-top break-words text-[#141413]">
+                            {formatPlatformsForClient(t.platforms)}
                           </td>
                         </tr>
                       );

@@ -733,21 +733,41 @@ export interface ResourceComment {
 }
 
 export type ContentType =
-  | "Video"
   | "Flyer"
+  | "Foto"
+  | "Video"
   | "Diseño"
   | "Carrusel"
-  | "Mailing"
+  | "Álbum"
+  | "Carta"
+  | "Emailing"
   | "Web"
+  | "Reel"
+  | "Historia"
+  | "Infografía"
+  | "Anuncio"
+  | "Podcast"
+  | "Presentación"
+  | "Logo"
   | "Otro";
 
 export const CONTENT_TYPES: ContentType[] = [
-  "Video",
   "Flyer",
+  "Foto",
+  "Video",
   "Diseño",
   "Carrusel",
-  "Mailing",
+  "Álbum",
+  "Carta",
+  "Emailing",
   "Web",
+  "Reel",
+  "Historia",
+  "Infografía",
+  "Anuncio",
+  "Podcast",
+  "Presentación",
+  "Logo",
   "Otro",
 ];
 
