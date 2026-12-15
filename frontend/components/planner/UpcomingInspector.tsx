@@ -25,6 +25,9 @@ import type { PresencePeer } from "@/lib/supabase/useWorkspacePresence";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { ShareTaskToTeamChat } from "@/components/team/ShareTaskToTeamChat";
+import { usePlannerTaskDraft } from "@/lib/usePlannerTaskDraft";
+import { clearTaskDraft } from "@/lib/plannerDraftCache";
+import { PlannerLocalDraftBar } from "./PlannerLocalDraftBar";
 
 /**
  * Configurador completo del contenido seleccionado (columna derecha en Semana/Mes):
@@ -33,12 +36,14 @@ import { ShareTaskToTeamChat } from "@/components/team/ShareTaskToTeamChat";
  */
 export function UpcomingInspector({
   task,
+  flavorId,
   lockedBy,
   pickerDay,
   dayTasks = [],
   onSelectFromDay,
 }: {
   task?: TaskItem;
+  flavorId?: string | null;
   lockedBy?: PresencePeer | null;
   pickerDay?: number | null;
   dayTasks?: TaskItem[];
@@ -50,13 +55,15 @@ export function UpcomingInspector({
     currentUser,
     activeFlavor,
     tasks,
-    toggleSubtask,
-    updateTaskStatus,
-    updateTaskFields,
-    moveTaskToDayOfMonth,
     duplicateTask,
     deleteTask,
   } = useAppStore();
+
+  const flavorKey = flavorId ?? activeFlavor.id;
+  const { draftTask, patchDraft, saveDraft, discardDraft, isDirty } = usePlannerTaskDraft(
+    task,
+    flavorKey
+  );
 
   const [dayDraft, setDayDraft] = useState(
     task ? String(task.planDay).padStart(2, "0") : "01"
@@ -198,43 +205,50 @@ export function UpcomingInspector({
     return <AnimatePresence mode="wait">{emptyView}</AnimatePresence>;
   }
 
-  const client = clients.find((c) => c.id === task.clientId);
+  const view = draftTask ?? task;
+
+  const client = clients.find((c) => c.id === view.clientId);
   const palette = client
     ? CLIENT_PALETTES[client.palette]
     : CLIENT_PALETTES.violet;
-  const creator = members.find((m) => m.id === task.createdBy);
-  const canDelete = !currentUser || task.createdBy === currentUser.id;
-  const localPaths = task.localPaths ?? [];
+  const creator = members.find((m) => m.id === view.createdBy);
+  const canDelete = !currentUser || view.createdBy === currentUser.id;
+  const localPaths = view.localPaths ?? [];
 
   const commitDayDraft = () => {
     const num = parseInt(dayDraft, 10);
     if (!Number.isNaN(num) && num >= 1 && num <= 31) {
-      moveTaskToDayOfMonth(task.id, num);
+      const jsDay = new Date(view.planYear, view.planMonth, num).getDay();
+      patchDraft({
+        planDay: num,
+        dayIndex: jsDay === 0 ? 6 : jsDay - 1,
+        dueDate: `${view.planYear}-${String(view.planMonth + 1).padStart(2, "0")}-${String(num).padStart(2, "0")}`,
+      });
       setDayDraft(String(num).padStart(2, "0"));
     } else {
-      setDayDraft(String(task.planDay).padStart(2, "0"));
+      setDayDraft(String(view.planDay).padStart(2, "0"));
     }
   };
 
   const togglePlatform = (pl: PublishPlatform) => {
-    const exists = task.platforms.includes(pl);
+    const exists = view.platforms.includes(pl);
     const next = exists
-      ? task.platforms.filter((p) => p !== pl)
-      : [...task.platforms, pl];
-    updateTaskFields(task.id, { platforms: next });
+      ? view.platforms.filter((p) => p !== pl)
+      : [...view.platforms, pl];
+    patchDraft({ platforms: next });
   };
 
   const handleAddLocalPath = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPath.trim()) return;
-    updateTaskFields(task.id, {
+    patchDraft({
       localPaths: [...localPaths, newPath.trim()],
     });
     setNewPath("");
   };
 
   const handleRemoveLocalPath = (idx: number) => {
-    updateTaskFields(task.id, {
+    patchDraft({
       localPaths: localPaths.filter((_, i) => i !== idx),
     });
   };
@@ -253,19 +267,19 @@ export function UpcomingInspector({
       return;
     }
     const patch = presetTaskPatch(preset, client.dossier.publishLinkSlots ?? [], {
-      year: task.planYear,
-      month: task.planMonth,
-      day: task.planDay,
-      dayIndex: task.dayIndex,
+      year: view.planYear,
+      month: view.planMonth,
+      day: view.planDay,
+      dayIndex: view.dayIndex,
     });
-    updateTaskFields(task.id, patch);
-    setPathNotice(`Preset aplicado: ${preset.name}`);
+    patchDraft(patch);
+    setPathNotice(`Preset en borrador: ${preset.name} (tocá Guardar)`);
   };
 
   return (
     <AnimatePresence mode="wait">
       <motion.aside
-        key={`inspector-${task.id}`}
+        key={`inspector-${view.id}`}
         data-open
         variants={EXPAND_PANEL_VARIANTS}
         initial="hidden"
@@ -278,14 +292,23 @@ export function UpcomingInspector({
         onPointerMove={trackButtonEdge}
         className="relative overflow-hidden rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3.5 task-detail-card ui-edge-light [--task-detail-radius:1rem]"
       >
+        <PlannerLocalDraftBar
+          isDirty={isDirty}
+          onSave={() => {
+            if (saveDraft()) setPathNotice("Cambios guardados.");
+          }}
+          onDiscard={() => {
+            discardDraft();
+            setDayDraft(String(task.planDay).padStart(2, "0"));
+            setPathNotice("Borrador descartado.");
+          }}
+        />
         <div className="flex items-center justify-between gap-2">
           <select
             aria-label="Cliente de la planificación"
             title="Asignar o cambiar cliente (o dejar como Planificación interna)"
-            value={task.clientId || ""}
-            onChange={(e) =>
-              updateTaskFields(task.id, { clientId: e.target.value })
-            }
+            value={view.clientId || ""}
+            onChange={(e) => patchDraft({ clientId: e.target.value })}
             className="keep-light rounded-lg px-2.5 py-1 text-[11px] font-bold text-[#141413] border border-black/10 cursor-pointer focus:outline-none max-w-[190px] truncate"
             style={{
               backgroundColor: client ? palette.bg : "#F2EFE9",
@@ -293,7 +316,7 @@ export function UpcomingInspector({
           >
             <option value="">Planificación interna (Agencia)</option>
             {clients
-              .filter((c) => !c.archivedAt || c.id === task.clientId)
+              .filter((c) => !c.archivedAt || c.id === view.clientId)
               .sort((a, b) => a.name.localeCompare(b.name, "es"))
               .map((c) => (
                 <option key={c.id} value={c.id}>
@@ -313,7 +336,10 @@ export function UpcomingInspector({
             {canDelete && (
               <button
                 type="button"
-                onClick={() => deleteTask(task.id)}
+                onClick={() => {
+                  clearTaskDraft(flavorKey, task.id);
+                  deleteTask(task.id);
+                }}
                 title="Eliminar (solo creador)"
                 className="w-7 h-7 rounded-lg bg-[var(--bg-canvas)] hover:bg-[#FAD4C0] text-[#7C2D12] flex items-center justify-center cursor-pointer"
               >
@@ -353,13 +379,13 @@ export function UpcomingInspector({
           <button
             type="button"
             onClick={() =>
-              updateTaskFields(task.id, {
-                tags: (task.tags ?? []).filter((t) => t !== "nota_interna"),
+              patchDraft({
+                tags: (view.tags ?? []).filter((t) => t !== "nota_interna"),
                 itemType: "publication",
               })
             }
             className={`rounded-lg py-1 text-[10.5px] font-bold cursor-pointer transition-colors ${
-              !task.tags?.includes("nota_interna")
+              !view.tags?.includes("nota_interna")
                 ? "bg-[#141413] text-white"
                 : "text-[#5C5A55] hover:text-[#141413]"
             }`}
@@ -369,8 +395,8 @@ export function UpcomingInspector({
           <button
             type="button"
             onClick={() =>
-              updateTaskFields(task.id, {
-                tags: Array.from(new Set([...(task.tags ?? []), "nota_interna"])),
+              patchDraft({
+                tags: Array.from(new Set([...(view.tags ?? []), "nota_interna"])),
                 pubCount: 0,
                 disCount: 0,
                 vidCount: 0,
@@ -379,7 +405,7 @@ export function UpcomingInspector({
               })
             }
             className={`inline-flex items-center justify-center gap-1 rounded-lg py-1 text-[10.5px] font-bold cursor-pointer transition-colors ${
-              task.tags?.includes("nota_interna")
+              view.tags?.includes("nota_interna")
                 ? "keep-light bg-[#FEF3C7] text-[#78350F] border border-[#F59E0B]/45"
                 : "text-[#5C5A55] hover:text-[#141413]"
             }`}
@@ -396,10 +422,8 @@ export function UpcomingInspector({
           </label>
           <input
             type="text"
-            value={task.title}
-            onChange={(e) =>
-              updateTaskFields(task.id, { title: e.target.value })
-            }
+            value={view.title}
+            onChange={(e) => patchDraft({ title: e.target.value })}
             className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-3 py-2 text-xs font-bold focus:outline-none focus:border-[#141413]"
           />
         </div>
@@ -434,10 +458,8 @@ export function UpcomingInspector({
             </label>
             <input
               type="time"
-              value={task.startTime}
-              onChange={(e) =>
-                updateTaskFields(task.id, { startTime: e.target.value })
-              }
+              value={view.startTime}
+              onChange={(e) => patchDraft({ startTime: e.target.value })}
               className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2 py-1.5 text-xs font-mono tabular-nums focus:outline-none"
             />
           </div>
@@ -447,10 +469,8 @@ export function UpcomingInspector({
             </label>
             <input
               type="time"
-              value={task.endTime}
-              onChange={(e) =>
-                updateTaskFields(task.id, { endTime: e.target.value })
-              }
+              value={view.endTime}
+              onChange={(e) => patchDraft({ endTime: e.target.value })}
               className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2 py-1.5 text-xs font-mono tabular-nums focus:outline-none"
             />
           </div>
@@ -463,9 +483,9 @@ export function UpcomingInspector({
               Tipo
             </label>
             <select
-              value={task.contentType}
+              value={view.contentType}
               onChange={(e) =>
-                updateTaskFields(task.id, {
+                patchDraft({
                   contentType: e.target.value as ContentType,
                 })
               }
@@ -483,9 +503,9 @@ export function UpcomingInspector({
               Estado
             </label>
             <select
-              value={task.status}
+              value={view.status}
               onChange={(e) =>
-                updateTaskStatus(task.id, e.target.value as TaskStatus)
+                patchDraft({ status: e.target.value as TaskStatus })
               }
               className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-2 text-xs font-bold focus:outline-none cursor-pointer"
             >
@@ -499,7 +519,7 @@ export function UpcomingInspector({
         </div>
 
         {/* Contadores de producción (Publicaciones / Diseños / Videos) */}
-        {activeFlavor.features.productionCounters && !(task.tags ?? []).includes("nota_interna") && (
+        {activeFlavor.features.productionCounters && !(view.tags ?? []).includes("nota_interna") && (
           <div>
             <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
               Cantidades (PUB / DIS / VID)
@@ -521,9 +541,9 @@ export function UpcomingInspector({
                     type="number"
                     min={0}
                     max={99}
-                    value={task[key] ?? 0}
+                    value={view[key] ?? 0}
                     onChange={(e) =>
-                      updateTaskFields(task.id, {
+                      patchDraft({
                         [key]: Math.max(0, Number(e.target.value) || 0),
                       })
                     }
@@ -542,7 +562,7 @@ export function UpcomingInspector({
           </label>
           <div className="flex flex-wrap gap-1">
             {PUBLISH_PLATFORMS.map((pl) => {
-              const active = task.platforms.includes(pl.id);
+              const active = view.platforms.includes(pl.id);
               return (
                 <motion.button
                   key={pl.id}
@@ -562,15 +582,15 @@ export function UpcomingInspector({
             })}
           </div>
 
-          {task.platforms.length > 0 && (
+          {view.platforms.length > 0 && (
             <div className="space-y-1 pt-0.5">
               <p className="text-[10px] font-semibold text-[#9A968E]">
                 Estado por red (clic para cambiar):
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {task.platforms.map((plId) => {
+                {view.platforms.map((plId) => {
                   const current: PlatformPublishStatus =
-                    task.platformStatuses?.[plId] ?? "pendiente";
+                    view.platformStatuses?.[plId] ?? "pendiente";
                   const meta = PLATFORM_STATUS_META[current];
                   const nextStatus: PlatformPublishStatus =
                     current === "pendiente"
@@ -583,9 +603,9 @@ export function UpcomingInspector({
                       key={plId}
                       type="button"
                       onClick={() =>
-                        updateTaskFields(task.id, {
+                        patchDraft({
                           platformStatuses: {
-                            ...(task.platformStatuses ?? {}),
+                            ...(view.platformStatuses ?? {}),
                             [plId]: nextStatus,
                           },
                         })
@@ -679,11 +699,11 @@ export function UpcomingInspector({
             <label className="text-[10px] font-bold uppercase text-[#9A968E]">
               Nota para el cliente
             </label>
-            {task.notes?.trim() && (
+            {view.notes?.trim() && (
               <div className="flex items-center gap-2">
-                {extractFirstUrl(task.notes) && (
+                {extractFirstUrl(view.notes) && (
                   <a
-                    href={extractFirstUrl(task.notes)!}
+                    href={extractFirstUrl(view.notes)!}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#3B82F6] hover:underline"
@@ -693,7 +713,7 @@ export function UpcomingInspector({
                 )}
                 <button
                   type="button"
-                  onClick={() => copyInspectorText("notes", task.notes)}
+                  onClick={() => copyInspectorText("notes", view.notes)}
                   className="inline-flex items-center gap-1 text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
                 >
                   {copiedKey === "notes" ? (
@@ -711,10 +731,8 @@ export function UpcomingInspector({
           </div>
           <textarea
             rows={2}
-            value={task.notes}
-            onChange={(e) =>
-              updateTaskFields(task.id, { notes: e.target.value })
-            }
+            value={view.notes}
+            onChange={(e) => patchDraft({ notes: e.target.value })}
             placeholder="Copy, promo o detalle visible en informe..."
             className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] p-2.5 text-xs focus:outline-none focus:border-[#141413]"
           />
@@ -751,11 +769,11 @@ export function UpcomingInspector({
                 </button>
               </div>
             )}
-            {task.internalNotes?.trim() && (
+            {view.internalNotes?.trim() && (
               <div className="flex items-center gap-2">
-                {extractFirstUrl(task.internalNotes) && (
+                {extractFirstUrl(view.internalNotes) && (
                   <a
-                    href={extractFirstUrl(task.internalNotes)!}
+                    href={extractFirstUrl(view.internalNotes)!}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#3B82F6] hover:underline"
@@ -765,7 +783,7 @@ export function UpcomingInspector({
                 )}
                 <button
                   type="button"
-                  onClick={() => copyInspectorText("internalNotes", task.internalNotes)}
+                  onClick={() => copyInspectorText("internalNotes", view.internalNotes)}
                   className="inline-flex items-center gap-1 text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
                 >
                   {copiedKey === "internalNotes" ? (
@@ -783,17 +801,15 @@ export function UpcomingInspector({
           </div>
           <textarea
             rows={2}
-            value={task.internalNotes}
-            onChange={(e) =>
-              updateTaskFields(task.id, { internalNotes: e.target.value })
-            }
+            value={view.internalNotes}
+            onChange={(e) => patchDraft({ internalNotes: e.target.value })}
             placeholder="Indicaciones internas, correcciones o links de trabajo..."
             className="w-full rounded-xl bg-[#FCE694]/30 border border-[#EED06B] p-2.5 text-xs focus:outline-none focus:border-[#141413]"
           />
         </div>
 
         <div className="pt-2 border-t border-[#E6E2D8]">
-          <ShareTaskToTeamChat task={task} className="w-full" />
+          <ShareTaskToTeamChat task={view} className="w-full" />
         </div>
 
         {/* Responsable */}
@@ -802,16 +818,16 @@ export function UpcomingInspector({
             <span className="text-[10px] font-bold uppercase text-[#9A968E] shrink-0">
               Responsable
             </span>
-            {task.assigneeIds.length > 0 ? (
+            {view.assigneeIds.length > 0 ? (
               <AvatarStack
-                members={members.filter((m) => task.assigneeIds.includes(m.id))}
+                members={members.filter((m) => view.assigneeIds.includes(m.id))}
                 size="xs"
               />
             ) : (
               <span className="text-[11px] font-semibold text-[#9A968E]">Sin asignar</span>
             )}
           </div>
-          <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} />
+          <TakeTaskButton taskId={view.id} assigneeIds={view.assigneeIds} />
         </div>
 
         {/* Creador inmutable */}
@@ -831,16 +847,22 @@ export function UpcomingInspector({
         </div>
 
         {/* Subtareas */}
-        {task.subtasks.length > 0 && (
+        {view.subtasks.length > 0 && (
           <div className="pt-2 border-t border-[#E6E2D8] space-y-1.5">
             <p className="text-[10px] font-bold uppercase text-[#9A968E]">
               Subtareas
             </p>
-            {task.subtasks.map((sub) => (
+            {view.subtasks.map((sub) => (
               <button
                 key={sub.id}
                 type="button"
-                onClick={() => toggleSubtask(task.id, sub.id)}
+                onClick={() =>
+                  patchDraft({
+                    subtasks: view.subtasks.map((s) =>
+                      s.id === sub.id ? { ...s, done: !s.done } : s
+                    ),
+                  })
+                }
                 className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left bg-[var(--bg-canvas)] cursor-pointer"
               >
                 <span
