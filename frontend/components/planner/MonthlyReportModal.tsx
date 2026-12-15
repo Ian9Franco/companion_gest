@@ -309,7 +309,7 @@ export function MonthlyReportModal({
           </div>
 
           {/* Documento imprimible con identidad y tipografía de Companion + Flavor */}
-          <div id="monthly-pdf-report" className="keep-light p-6 sm:p-8 print:p-0 space-y-6 print:space-y-4 bg-white text-[#141413]">
+          <div id="monthly-pdf-report" className="keep-light p-6 sm:p-8 print:p-0 space-y-5 print:space-y-3 bg-white text-[#141413]">
             {/* Encabezado de marca del flavor elegido */}
             <div
               className="pdf-keep-together rounded-2xl p-5 sm:p-6 print:p-5 flex flex-wrap items-center justify-between gap-4"
@@ -359,12 +359,6 @@ export function MonthlyReportModal({
               </div>
             </div>
 
-            <p className="text-[11px] text-[#5C5A55] -mt-2">
-              Incluye entregables <strong className="text-[#141413]">Completada</strong> y{" "}
-              <strong className="text-[#141413]">Planificada</strong>. No se listan borradores,
-              en curso ni descartadas.
-            </p>
-
             {activeClient && (
               <ClientDossierReportSection
                 client={activeClient}
@@ -375,21 +369,16 @@ export function MonthlyReportModal({
               />
             )}
 
-            {/* KPIs por tipo de pieza (nombres para el cliente) */}
-            <div className="pdf-keep-together">
-              <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
-                Entregables por tipo
-              </h3>
-              {contentTypeKpis.length === 0 ? (
-                <p className="text-xs text-[#9A968E]">
-                  No hay piezas completadas ni planificadas en este período.
-                </p>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 print:grid-cols-4 gap-3">
+            {contentTypeKpis.length > 0 && (
+              <div>
+                <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
+                  Entregables por tipo
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 print:grid-cols-4 gap-2.5 print:gap-2">
                   {contentTypeKpis.map((kpi, idx) => (
                     <div
                       key={kpi.label}
-                      className="rounded-2xl p-4 border"
+                      className="pdf-keep-together rounded-2xl p-3 sm:p-4 border"
                       style={{
                         backgroundColor: theme.kpiCards[idx % theme.kpiCards.length].bg,
                         color: theme.kpiCards[idx % theme.kpiCards.length].fg,
@@ -399,14 +388,14 @@ export function MonthlyReportModal({
                       <p className="text-[10px] font-extrabold uppercase tracking-wider opacity-90 leading-snug">
                         {kpi.label}
                       </p>
-                      <p className="font-editorial text-3xl font-extrabold tabular-nums mt-1">
+                      <p className="font-editorial text-2xl sm:text-3xl font-extrabold tabular-nums mt-1">
                         {kpi.count}
                       </p>
                     </div>
                   ))}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* Servicios (solo resumen global multi-cliente) */}
             {!activeClient && activeClientServices.length > 0 && (
@@ -449,87 +438,75 @@ export function MonthlyReportModal({
               </div>
             )}
 
-            {/* Distribución por plataforma */}
-            <div className="pdf-keep-together">
-              <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
-                Distribución por Plataforma
-              </h3>
-              <div className="flex flex-wrap gap-2">
-                {PUBLISH_PLATFORMS.map((pl) => {
-                  const count = reportTasks.filter((t) =>
-                    t.platforms.includes(pl.id)
-                  ).length;
-                  if (count === 0) return null;
-                  return (
-                    <span
-                      key={pl.id}
-                      className="rounded-lg border px-3 py-1 text-xs font-bold tabular-nums"
+            {PUBLISH_PLATFORMS.some((pl) =>
+              reportTasks.some((t) => t.platforms.includes(pl.id))
+            ) && (
+              <div>
+                <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
+                  Distribución por Plataforma
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {PUBLISH_PLATFORMS.map((pl) => {
+                    const count = reportTasks.filter((t) => t.platforms.includes(pl.id)).length;
+                    if (count === 0) return null;
+                    return (
+                      <span
+                        key={pl.id}
+                        className="rounded-lg border px-3 py-1 text-xs font-bold tabular-nums"
+                        style={{ borderColor: theme.border }}
+                      >
+                        {pl.label}: <span className="font-mono">{count}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {reportTasks.length > 0 && (
+              <div className="overflow-x-auto print:overflow-visible">
+                <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
+                  Detalle de entregables
+                </h3>
+                <table className="w-full text-left border-collapse text-xs print:text-[11px]">
+                  <thead>
+                    <tr
+                      className="border-b-2 text-[10px] font-extrabold uppercase tracking-wider text-[#5C5A55]"
                       style={{ borderColor: theme.border }}
                     >
-                      {pl.label}: <span className="font-mono">{count}</span>
-                    </span>
-                  );
-                })}
-                {reportTasks.every((t) => t.platforms.length === 0) && (
-                  <span className="text-xs text-[#9A968E]">
-                    Sin plataformas de publicación registradas en este período.
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Tabla detallada de piezas */}
-            <div className="overflow-x-auto print:overflow-visible">
-              <table className="w-full text-left border-collapse text-xs print:text-[11px]">
-                <thead>
-                  <tr
-                    className="border-b-2 text-[10px] font-extrabold uppercase tracking-wider text-[#5C5A55]"
-                    style={{ borderColor: theme.border }}
-                  >
-                    <th className="py-2.5 pr-3">Fecha</th>
-                    {!activeClient && <th className="py-2.5 pr-3">Cliente</th>}
-                    <th className="py-2.5 pr-3">Pieza / Entregable</th>
-                    <th className="py-2.5 pr-3">Tipo</th>
-                    <th className="py-2.5 pr-3">Canales</th>
-                    <th className="py-2.5">Estado</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y" style={{ borderColor: theme.border }}>
-                  {reportTasks.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={activeClient ? 5 : 6}
-                        className="py-8 text-center text-xs text-[#9A968E]"
-                      >
-                        No hay entregables completados ni planificados para {reportSubject} en{" "}
-                        {monthLabel} {year}.
-                      </td>
+                      <th className="py-2 pr-3">Fecha</th>
+                      {!activeClient && <th className="py-2 pr-3">Cliente</th>}
+                      <th className="py-2 pr-3">Pieza / Entregable</th>
+                      <th className="py-2 pr-3">Tipo</th>
+                      <th className="py-2 pr-3">Canales</th>
+                      <th className="py-2">Estado</th>
                     </tr>
-                  ) : (
-                    reportTasks.map((t) => {
+                  </thead>
+                  <tbody className="divide-y" style={{ borderColor: theme.border }}>
+                    {reportTasks.map((t) => {
                       const st = TASK_STATUS_META[t.status];
                       const taskClient = clients.find((c) => c.id === t.clientId);
                       return (
                         <tr key={t.id} className="break-inside-avoid">
-                          <td className="py-2.5 pr-3 font-mono tabular-nums text-[#5C5A55] whitespace-nowrap align-top">
+                          <td className="py-2 pr-3 font-mono tabular-nums text-[#5C5A55] whitespace-nowrap align-top">
                             {String(t.planDay).padStart(2, "0")}/
                             {String(t.planMonth + 1).padStart(2, "0")}
                           </td>
                           {!activeClient && (
-                            <td className="py-2.5 pr-3 font-semibold text-[#5C5A55] align-top break-words">
+                            <td className="py-2 pr-3 font-semibold text-[#5C5A55] align-top break-words">
                               {taskClient?.name ?? "Interna"}
                             </td>
                           )}
-                          <td className="py-2.5 pr-3 font-bold text-[#141413] align-top break-words">
+                          <td className="py-2 pr-3 font-bold text-[#141413] align-top break-words">
                             {t.title}
                           </td>
-                          <td className="py-2.5 pr-3 align-top break-words text-[#141413]">
+                          <td className="py-2 pr-3 align-top break-words text-[#141413]">
                             {contentTypeClientLabel(t.contentType)}
                           </td>
-                          <td className="py-2.5 pr-3 text-[11px] align-top break-words text-[#141413]">
+                          <td className="py-2 pr-3 text-[11px] align-top break-words text-[#141413]">
                             {formatPlatformsForClient(t.platforms)}
                           </td>
-                          <td className="py-2.5 whitespace-nowrap align-top">
+                          <td className="py-2 whitespace-nowrap align-top">
                             <span
                               className="inline-block rounded-md px-2 py-0.5 text-[10px] font-bold"
                               style={{ backgroundColor: st.bg, color: st.fg }}
@@ -539,11 +516,11 @@ export function MonthlyReportModal({
                           </td>
                         </tr>
                       );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             {/* Pie del informe */}
             <div

@@ -878,6 +878,11 @@ select {
     page-break-inside: avoid !important;
   }
 
+  body.printing-report #monthly-pdf-report .pdf-allow-break {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
   body.printing-report #monthly-pdf-report table {
     width: 100% !important;
     border-collapse: collapse !important;
