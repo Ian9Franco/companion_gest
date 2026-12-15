@@ -292,14 +292,34 @@ export function SidebarIsland() {
               </button>
 
               {expanded && (
-                <button
+                <motion.button
                   type="button"
                   onClick={logout}
                   title="Cerrar sesión"
-                  className="w-7 h-7 rounded-full hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] cursor-pointer shrink-0"
+                  aria-label="Cerrar sesión"
+                  initial="rest"
+                  whileHover="hover"
+                  whileTap="tap"
+                  variants={{
+                    rest: { scale: 1 },
+                    hover: { scale: 1.08 },
+                    tap: { scale: 0.9 },
+                  }}
+                  transition={MOTION_SPRINGS.snappy}
+                  className="w-7 h-7 rounded-full hover:bg-[#EF4444]/15 flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[#F87171] cursor-pointer shrink-0 transition-colors"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                </button>
+                  <motion.span
+                    variants={{
+                      rest: { x: 0 },
+                      hover: { x: 2 },
+                      tap: { x: 3.5 },
+                    }}
+                    transition={MOTION_SPRINGS.snappy}
+                    className="inline-flex items-center justify-center"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                  </motion.span>
+                </motion.button>
               )}
             </div>
           )}
@@ -333,40 +353,47 @@ export function SidebarIsland() {
         </div>
       </motion.aside>
 
-      {/* Móvil: barra inferior flotante (vidrio + escala al hacer scroll) */}
-      <nav
-        ref={mobileNavRef}
-        aria-label="Secciones"
-        className="mobile-bottom-nav lg:hidden fixed z-40 flex text-[var(--text-primary)] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] pointer-events-none"
-      >
-        <div className="mobile-bottom-nav-inner pointer-events-auto">
-          {navItems.map(({ href, label, Icon }) => (
-            <SectionNavLink
-              key={href}
-              href={href}
-              resolveHref={resolveNavHref}
-              aria-label={label}
-              title={label}
-              className="mobile-nav-item touch-manipulation active:opacity-90 text-[var(--text-sidebar)]"
-              activeClassName="mobile-nav-item--active"
-            >
-              {({ active }) => (
-                <>
-                  {active && <span className="mobile-nav-active-pill" aria-hidden />}
-                  <span className="mobile-nav-item-inner">
-                    <Icon className="w-4 h-4 shrink-0" />
+      {/* Móvil: barra inferior flotante centrada (vidrio + compresión fluida al scrollear) */}
+      <div className="mobile-bottom-nav-dock lg:hidden fixed inset-x-0 z-40 flex justify-center bottom-[max(0.65rem,env(safe-area-inset-bottom))] px-[max(0.75rem,env(safe-area-inset-left))] pointer-events-none">
+        <nav
+          ref={mobileNavRef}
+          aria-label="Secciones"
+          className="mobile-bottom-nav pointer-events-auto flex text-[var(--text-primary)]"
+        >
+          <div className="mobile-bottom-nav-inner">
+            {navItems.map(({ href, label, Icon }) => (
+              <SectionNavLink
+                key={href}
+                href={href}
+                resolveHref={resolveNavHref}
+                aria-label={label}
+                title={label}
+                className="mobile-nav-item touch-manipulation active:scale-95 text-[var(--text-sidebar)]"
+                activeClassName="mobile-nav-item--active"
+              >
+                {({ active }) => (
+                  <>
                     {active && (
-                      <span className="mobile-nav-active-label leading-none">
+                      <motion.span
+                        layoutId="mobile-nav-active-pill"
+                        transition={MOTION_SPRINGS.snappy}
+                        className="mobile-nav-active-pill"
+                        aria-hidden
+                      />
+                    )}
+                    <span className="mobile-nav-item-inner">
+                      <Icon className="mobile-nav-icon w-4 h-4 shrink-0" />
+                      <span className="mobile-nav-label leading-none">
                         <span>{label}</span>
                       </span>
-                    )}
-                  </span>
-                </>
-              )}
-            </SectionNavLink>
-          ))}
-        </div>
-      </nav>
+                    </span>
+                  </>
+                )}
+              </SectionNavLink>
+            ))}
+          </div>
+        </nav>
+      </div>
       <AvatarEditorModal
         open={avatarModalOpen}
         initialUrl={currentUser?.avatarUrl}

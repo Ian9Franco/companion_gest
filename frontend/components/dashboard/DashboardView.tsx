@@ -6,7 +6,14 @@ import Link from "next/link";
 import { ArrowUpRight, Layers, Sparkles, UserCheck, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
-import { CLIENT_PALETTES } from "@/lib/types";
+import {
+  CLIENT_PALETTES,
+  TASK_PRIORITY_META,
+  compareTasksByPriorityAndDate,
+  normalizeTaskPriority,
+} from "@/lib/types";
+import { getTaskTypeVisual } from "@/lib/taskTypes";
+import { TaskTypeBadge } from "@/components/tasks/TaskTypeBadge";
 import {
   BENTO_CONTAINER_VARIANTS,
   BENTO_ITEM_VARIANTS,
@@ -137,7 +144,10 @@ export function DashboardView() {
   );
 
   const unassignedActiveTasks = useMemo(
-    () => activeTasks.filter((t) => isTaskUnassigned(t.assigneeIds)),
+    () =>
+      activeTasks
+        .filter((t) => isTaskUnassigned(t.assigneeIds))
+        .sort(compareTasksByPriorityAndDate),
     [activeTasks]
   );
 
@@ -582,16 +592,35 @@ export function DashboardView() {
                 </Link>
               </div>
             </div>
-            <ul className="space-y-2">
-              {unassignedActiveTasks.slice(0, 5).map((task) => {
+            <ul className="max-h-[340px] space-y-2 overflow-y-auto overscroll-y-contain pr-1">
+              {unassignedActiveTasks.map((task) => {
                 const client = clients.find((c) => c.id === task.clientId);
+                const typeVisual = getTaskTypeVisual(task);
+                const priorityMeta = TASK_PRIORITY_META[normalizeTaskPriority(task.priority)];
                 return (
                   <li
                     key={task.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FAF8F3] px-3 py-2"
+                    style={{
+                      backgroundColor: `color-mix(in srgb, ${typeVisual.bg} 42%, #ffffff)`,
+                      borderLeftColor: typeVisual.accent,
+                    }}
+                    className="keep-light flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E6E2D8]/80 border-l-4 px-3 py-2"
                   >
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#141413] truncate">{task.title}</p>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <p className="text-sm font-bold text-[#141413] truncate">{task.title}</p>
+                        <TaskTypeBadge task={task} size="sm" />
+                        <span
+                          className="keep-light inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0"
+                          style={{ backgroundColor: priorityMeta.bg, color: priorityMeta.fg }}
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: priorityMeta.dot }}
+                          />
+                          {priorityMeta.label}
+                        </span>
+                      </div>
                       <p className="text-[11px] text-[#5C5A55] truncate">
                         {client?.name ?? "Sin cliente"} · {task.category}
                       </p>

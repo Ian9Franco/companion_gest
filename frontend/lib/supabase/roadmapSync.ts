@@ -2,6 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   ChannelReadMap,
   ClientDossierHistoryEntry,
+  ClientMonthlyArchive,
+  ClientMonthlyArchiveDeliverable,
+  ClientServiceItem,
   CommissionExtra,
   CommissionRates,
   ResourceComment,
@@ -329,4 +332,71 @@ export async function saveOwnCommissionRates(
     return error.message;
   }
   return null;
+}
+
+function mapMonthlyArchive(row: Record<string, unknown>): ClientMonthlyArchive {
+  return {
+    id: String(row.id),
+    clientId: String(row.client_id),
+    periodYear: Number(row.period_year) || new Date().getFullYear(),
+    periodMonth: Number(row.period_month) || 0,
+    pubCount: Number(row.pub_count) || 0,
+    disCount: Number(row.dis_count) || 0,
+    vidCount: Number(row.vid_count) || 0,
+    webCount: Number(row.web_count) || 0,
+    mailingCount: Number(row.mailing_count) || 0,
+    totalTasks: Number(row.total_tasks) || 0,
+    completedTasks: Number(row.completed_tasks) || 0,
+    servicesSnapshot: Array.isArray(row.services_snapshot)
+      ? (row.services_snapshot as ClientServiceItem[])
+      : [],
+    deliverablesSnapshot: Array.isArray(row.deliverables_snapshot)
+      ? (row.deliverables_snapshot as ClientMonthlyArchiveDeliverable[])
+      : [],
+    archivedBy: row.archived_by ? String(row.archived_by) : undefined,
+    archivedAt: String(row.archived_at || ""),
+  };
+}
+
+export async function fetchClientArchives(
+  supabase: SupabaseClient,
+  clientId: string
+): Promise<ClientMonthlyArchive[]> {
+  if (!isUuid(clientId)) return [];
+  const { data, error } = await supabase
+    .from("client_monthly_archives")
+    .select("*")
+    .eq("client_id", clientId)
+    .order("period_year", { ascending: false })
+    .order("period_month", { ascending: false });
+  if (error) {
+    logErr("cargar historial mensual del cliente", error);
+    return [];
+  }
+  return (data ?? []).map((row) => mapMonthlyArchive(row as Record<string, unknown>));
+}
+
+export async function archiveClientMonthRemote(
+  supabase: SupabaseClient,
+  input: {
+    clientId: string;
+    year: number;
+    month: number;
+    finalizeCompleted?: boolean;
+    flavorId?: string;
+  }
+): Promise<ClientMonthlyArchive | null> {
+  if (!isUuid(input.clientId)) return null;
+  const { data, error } = await supabase.rpc("archive_client_month", {
+    p_client_id: input.clientId,
+    p_year: input.year,
+    p_month: input.month,
+    p_finalize_completed: Boolean(input.finalizeCompleted),
+    p_flavor_id: input.flavorId ?? null,
+  });
+  if (error) {
+    logErr("cerrar mes del cliente", error);
+    return null;
+  }
+  return data ? mapMonthlyArchive(data as Record<string, unknown>) : null;
 }

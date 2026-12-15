@@ -343,7 +343,7 @@ export const SEED_TASKS: TaskItem[] = [
     title: "Calculadora Interactiva Landing v3",
     description: "Componente animado para simular ahorro de comisiones.",
     status: "completada",
-    priority: "normal",
+    priority: "baja",
     category: "Landing Pages",
     contentType: "Web",
     platforms: ["LI", "YT"],

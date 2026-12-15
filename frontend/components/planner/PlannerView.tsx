@@ -51,18 +51,17 @@ const MODES: { id: PlannerMode; label: string; short: string }[] = [
   { id: "month", label: "Mes (Drag & Drop)", short: "Mes" },
 ];
 
-/** Columnas a altura natural; scroll contenido largo sin igualar alto al viewport */
-/** Columnas con scroll independiente bajo el encabezado fijo del planificador */
+/** En desktop (lg+): columnas con scroll independiente bajo el encabezado fijo; en mobile: flujo natural con scroll unificado */
 const PLANNER_SPLIT =
-  "flex h-full min-h-0 flex-1 flex-col gap-5 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:overflow-hidden";
+  "flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:flex-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:gap-5 lg:overflow-hidden";
 const PLANNER_SCROLL =
-  "min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-0.5";
+  "lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain lg:pr-0.5";
 const PLANNER_MAIN_COL = (fullWidth: boolean) =>
-  `flex h-full min-h-0 flex-col max-lg:min-h-0 max-lg:flex-1 max-lg:overflow-hidden ${
+  `flex flex-col lg:h-full lg:min-h-0 ${
     fullWidth ? "lg:col-span-12" : "lg:col-span-8 xl:col-span-9"
   }`;
 const PLANNER_SIDE_COL =
-  "flex min-h-0 flex-col max-lg:max-h-[min(42vh,22rem)] max-lg:shrink-0 max-lg:overflow-y-auto max-lg:overscroll-y-contain lg:col-span-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain xl:col-span-3";
+  "flex flex-col lg:col-span-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain xl:col-span-3";
 
 /**
  * Planificador dedicado POR CLIENTE con selector buscable escalable,
@@ -376,12 +375,13 @@ export function PlannerView() {
     : CLIENT_PALETTES.rose;
 
   return (
+    <>
     <RevealStack
-      className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4"
+      className="flex w-full min-w-0 flex-col gap-4 lg:h-full lg:min-h-0 lg:flex-1"
       itemClassName={(index) =>
         index === 0
           ? "section-sticky-header min-w-0 shrink-0 lg:sticky lg:-top-4 lg:z-30 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
-          : "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          : "flex min-w-0 flex-col lg:min-h-0 lg:flex-1 lg:overflow-hidden"
       }
     >
       <div className="space-y-3">
@@ -679,7 +679,7 @@ export function PlannerView() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="flex min-h-0 flex-1 flex-col"
+            className="flex flex-col lg:min-h-0 lg:flex-1"
           >
             {mode === "agenda" && (
               <div className={PLANNER_SPLIT}>
@@ -758,6 +758,7 @@ export function PlannerView() {
           </motion.div>
         )}
       </AnimatePresence>
+    </RevealStack>
 
       <MonthlyReportModal
         open={reportOpen}
@@ -768,6 +769,6 @@ export function PlannerView() {
         year={year}
         allMonthTasks={allMonthTasks}
       />
-    </RevealStack>
+    </>
   );
 }

@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   Archive,
   ArchiveRestore,
+  ChevronDown,
   Hash,
   Mail,
   MessageCircle,
@@ -28,6 +29,10 @@ import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { ChatMessageCard } from "@/components/team/ChatMessageCard";
 import { MentionComposer } from "@/components/team/MentionComposer";
 import { TeamMembersPanel } from "@/components/team/TeamMembersPanel";
+import {
+  ChatParticipantsButton,
+  ChatParticipantsPicker,
+} from "@/components/team/ChatParticipantsPicker";
 
 /** Clave YYYY-MM-DD local de un mensaje para agrupar separadores de día. */
 function getDayKey(iso?: string): string {
@@ -113,6 +118,7 @@ export function TeamView() {
     chatChannels,
     openDirectMessage,
     createClientChat,
+    updateChatMembers,
     setChannelArchived,
     deleteChatChannel,
     focusChannel,
@@ -159,6 +165,8 @@ export function TeamView() {
   const [showNewChat, setShowNewChat] = useState(false);
   const [newChatClientId, setNewChatClientId] = useState("");
   const [newChatName, setNewChatName] = useState("");
+  const [newChatMemberIds, setNewChatMemberIds] = useState<string[] | null>(null);
+  const [clientsMenuOpen, setClientsMenuOpen] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(false);
   const [confirmName, setConfirmName] = useState("");
@@ -169,6 +177,8 @@ export function TeamView() {
   const listRef = useRef<HTMLDivElement>(null);
   const loadingOlder = useRef(false);
   const stickToBottom = useRef(true);
+  const seenChannelRef = useRef<string>("");
+  const knownMessageIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const t = window.setTimeout(() => setNowMs(Date.now()), 0);
@@ -188,9 +198,11 @@ export function TeamView() {
 
   const messageMap = useMemo(() => {
     const map = new Map<string, TeamMessage>();
+    // Incluimos todos los mensajes conocidos para resolver citas cruzadas (p. ej. responder un mensaje de canal por DM).
+    for (const m of messages) map.set(m.id, m);
     for (const m of channelMessages) map.set(m.id, m);
     return map;
-  }, [channelMessages]);
+  }, [messages, channelMessages]);
 
   /**
    * Marca de lectura ("Visto por...") en el último mensaje leído por cada compañero
@@ -299,6 +311,26 @@ export function TeamView() {
     setMobilePanel("chat");
   };
 
+  const openDirectWithMember = async (memberId: string, replyMessage?: TeamMessage) => {
+    if (!memberId || memberId === currentUser?.id) return;
+    setChatError("");
+    const existing = directChats.find((channel) =>
+      channel.participantIds.includes(memberId)
+    );
+    const id = existing?.id ?? (await openDirectMessage(memberId));
+    if (!id) {
+      setChatError("No se pudo abrir el mensaje directo.");
+      return;
+    }
+    selectChannel(id);
+    if (replyMessage) {
+      setReplyTo(replyMessage);
+    }
+  };
+
+  const totalClientChannels =
+    clientChannels.length + linkedChats.length + namedChats.length;
+
   const flashMessage = (messageId: string) => {
     const element = document.getElementById(`msg-${messageId}`);
     if (!element) return false;
@@ -394,20 +426,65 @@ export function TeamView() {
     setReplyTo(null);
   };
 
+  // Controla qué mensajes son nuevos en el canal actual para disparar su popup smooth sin re-animar el historial.
+  const isSameChannel = seenChannelRef.current === channelId;
+  const animatedIdsThisRender = useMemo(() => {
+    const fresh = new Set<string>();
+    if (!isSameChannel) return fresh;
+    for (const m of channelMessages) {
+      if (!knownMessageIdsRef.current.has(m.id)) {
+        fresh.add(m.id);
+      }
+    }
+    return fresh;
+  }, [isSameChannel, channelMessages]);
+
+  useEffect(() => {
+    seenChannelRef.current = channelId;
+    knownMessageIdsRef.current = new Set(channelMessages.map((m) => m.id));
+  }, [channelId, channelMessages]);
+
   const handleInstantMeet = () => {
     window.open("https://meet.google.com/new", "_blank", "noopener,noreferrer");
     stickToBottom.current = true;
+    const dmTarget = isDirect && activeChannel ? otherParticipant(activeChannel) : undefined;
+    const inviteText = dmTarget
+      ? `Abrí una sala de Google Meet instantánea para sincronizar con @${dmTarget.name}.`
+      : activeChannel?.memberIds && activeChannel.memberIds.length > 0
+        ? "Abrí una sala de Google Meet instantánea para los participantes del chat."
+        : "Abrí una sala de Google Meet instantánea para todo el grupo.";
+    sendMessage(channelId, inviteText, { isMeetingInvite: true });
+    setToast(
+      dmTarget
+        ? `Invitación de Meet enviada a ${dmTarget.name}`
+        : "Invitación de Meet enviada al grupo"
+    );
+  };
+
+  const handleStartDirectMeet = async (member: TeamMember) => {
+    window.open("https://meet.google.com/new", "_blank", "noopener,noreferrer");
+    setChatError("");
+    const existing = directChats.find((channel) =>
+      channel.participantIds.includes(member.id)
+    );
+    const id = existing?.id ?? (await openDirectMessage(member.id));
+    if (!id) {
+      setChatError("No se pudo abrir el mensaje directo para el Meet.");
+      return;
+    }
+    selectChannel(id);
     sendMessage(
-      channelId,
-      "Abrí una sala de Google Meet instantánea para sincronizar.",
+      id,
+      `Abrí una sala de Google Meet instantánea para sincronizar con @${member.name}.`,
       { isMeetingInvite: true }
     );
+    setToast(`Invitación de Meet enviada a ${member.name}`);
   };
 
   return (
     <RevealStack
-      className="flex min-h-0 min-w-0 w-full flex-1 flex-col gap-2 lg:gap-4"
-      itemClassName={(index) => (index === 1 ? "flex min-h-0 min-w-0 flex-1 flex-col" : "shrink-0")}
+      className="flex min-w-0 w-full flex-col gap-2 lg:min-h-0 lg:flex-1 lg:gap-4"
+      itemClassName={(index) => (index === 1 ? "flex min-w-0 flex-col lg:min-h-0 lg:flex-1" : "shrink-0")}
     >
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -440,8 +517,8 @@ export function TeamView() {
         </div>
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 lg:grid-cols-12">
-        <aside className={`order-1 min-h-0 min-w-0 space-y-4 overflow-y-auto pr-1 lg:block lg:overscroll-y-contain lg:col-span-5 ${mobilePanel === "directory" ? "block" : "hidden"}`}>
+      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)]">
+        <aside className={`order-1 min-w-0 space-y-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1 lg:block lg:overscroll-y-contain lg:col-span-5 ${mobilePanel === "directory" ? "block" : "hidden"}`}>
           {/* Canales */}
           <div className="rounded-2xl ui-panel p-4 space-y-3">
             <div>
@@ -456,65 +533,123 @@ export function TeamView() {
                 <span>General del equipo</span>
               </TeamChannelButton>
 
-              {(channelSearch || clientChannels.length + linkedChats.length + namedChats.length > 8) && (
-                <label className="ui-field my-2 flex items-center gap-2 rounded-xl px-3 py-1.5">
-                  <Search aria-hidden="true" className="size-4 shrink-0 text-[var(--text-muted)]" />
-                  <input type="search" aria-label="Buscar canales de clientes" placeholder="Buscar canal…"
-                    value={channelSearch} onChange={(event) => setChannelSearch(event.target.value)}
-                    className="min-h-7 min-w-0 w-full bg-transparent text-sm" />
-                </label>
-              )}
-              {channelQuery && !visibleClientChannels.length && !visibleLinkedChannels.length && !visibleNamedChannels.length && (
-                <p className="px-2 py-3 text-sm text-[var(--text-secondary)]">No encontramos canales con ese nombre.</p>
-              )}
-              {visibleClientChannels.map((client) => {
-                  const palette = CLIENT_PALETTES[client.palette];
-                  const active = channelId === client.id;
-                  return (
-                    <TeamChannelButton
-                      key={client.id}
-                      active={active}
-                      onClick={() => selectChannel(client.id)}
-                    >
-                      <span
-                        className="w-3 h-3 rounded-sm shrink-0"
-                        style={{ backgroundColor: palette?.bg ?? "#E6E2D8" }}
-                      />
-                      <span className="truncate">{client.name}</span>
-                    </TeamChannelButton>
-                  );
-                })}
-              {visibleLinkedChannels.map((channel) => {
-                const client = linkedClientById.get(channel.clientId ?? "");
-                const palette = client ? CLIENT_PALETTES[client.palette] : null;
-                const active = channelId === channel.id;
-                return (
-                  <TeamChannelButton
-                    key={channel.id}
-                    active={active}
-                    onClick={() => selectChannel(channel.id)}
+              {/* Desplegable de canales de clientes (comprimido por defecto con el mismo estilo) */}
+              {totalClientChannels > 0 && (
+                <div className="mt-1">
+                  <button
+                    type="button"
+                    aria-expanded={clientsMenuOpen}
+                    onClick={() => setClientsMenuOpen((open) => !open)}
+                    onPointerMove={trackButtonEdge}
+                    className="ui-edge-light ui-row-control relative w-full cursor-pointer rounded-xl text-xs font-bold"
                   >
-                    <span
-                      className="w-3 h-3 rounded-sm shrink-0"
-                      style={{ backgroundColor: palette?.bg ?? "#E6E2D8" }}
-                    />
-                    <span className="truncate">{client?.name || channel.name}</span>
-                  </TeamChannelButton>
-                );
-              })}
-              {visibleNamedChannels.map((channel) => {
-                const active = channelId === channel.id;
-                return (
-                  <TeamChannelButton
-                    key={channel.id}
-                    active={active}
-                    onClick={() => selectChannel(channel.id)}
-                  >
-                    <Hash className="w-3.5 h-3.5" />
-                    <span className="truncate">{channel.name}</span>
-                  </TeamChannelButton>
-                );
-              })}
+                    <span className="relative z-10 flex w-full min-w-0 items-center justify-between gap-2 px-3 py-2">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                            clientsMenuOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                        <span className="truncate">Clientes</span>
+                        <span className="rounded-full bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-1.5 py-0.2 text-[10px] font-bold text-[#5C5A55] tabular-nums">
+                          {totalClientChannels}
+                        </span>
+                      </span>
+                      {!clientsMenuOpen && isClientChat && (
+                        <span className="max-w-[110px] truncate rounded-md bg-[#141413] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                          {channelTitle()}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {clientsMenuOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
+                        className="overflow-hidden"
+                      >
+                        <div className="mt-1 space-y-0.5 pl-2 border-l border-[#E6E2D8] ml-2.5">
+                          {(channelSearch || totalClientChannels > 6) && (
+                            <label className="ui-field my-1.5 flex items-center gap-2 rounded-xl px-3 py-1.5">
+                              <Search aria-hidden="true" className="size-3.5 shrink-0 text-[var(--text-muted)]" />
+                              <input
+                                type="search"
+                                aria-label="Buscar canales de clientes"
+                                placeholder="Buscar canal…"
+                                value={channelSearch}
+                                onChange={(event) => setChannelSearch(event.target.value)}
+                                className="min-h-6 min-w-0 w-full bg-transparent text-xs focus:outline-none"
+                              />
+                            </label>
+                          )}
+                          {channelQuery &&
+                            !visibleClientChannels.length &&
+                            !visibleLinkedChannels.length &&
+                            !visibleNamedChannels.length && (
+                              <p className="px-2 py-2.5 text-xs text-[var(--text-secondary)]">
+                                No encontramos canales con ese nombre.
+                              </p>
+                            )}
+                          <div className="max-h-64 overflow-y-auto pr-0.5 space-y-0.5">
+                            {visibleClientChannels.map((client) => {
+                              const palette = CLIENT_PALETTES[client.palette];
+                              const active = channelId === client.id;
+                              return (
+                                <TeamChannelButton
+                                  key={client.id}
+                                  active={active}
+                                  onClick={() => selectChannel(client.id)}
+                                >
+                                  <span
+                                    className="w-3 h-3 rounded-sm shrink-0"
+                                    style={{ backgroundColor: palette?.bg ?? "#E6E2D8" }}
+                                  />
+                                  <span className="truncate">{client.name}</span>
+                                </TeamChannelButton>
+                              );
+                            })}
+                            {visibleLinkedChannels.map((channel) => {
+                              const client = linkedClientById.get(channel.clientId ?? "");
+                              const palette = client ? CLIENT_PALETTES[client.palette] : null;
+                              const active = channelId === channel.id;
+                              return (
+                                <TeamChannelButton
+                                  key={channel.id}
+                                  active={active}
+                                  onClick={() => selectChannel(channel.id)}
+                                >
+                                  <span
+                                    className="w-3 h-3 rounded-sm shrink-0"
+                                    style={{ backgroundColor: palette?.bg ?? "#E6E2D8" }}
+                                  />
+                                  <span className="truncate">{client?.name || channel.name}</span>
+                                </TeamChannelButton>
+                              );
+                            })}
+                            {visibleNamedChannels.map((channel) => {
+                              const active = channelId === channel.id;
+                              return (
+                                <TeamChannelButton
+                                  key={channel.id}
+                                  active={active}
+                                  onClick={() => selectChannel(channel.id)}
+                                >
+                                  <Hash className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="truncate">{channel.name}</span>
+                                </TeamChannelButton>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
             </div>
 
             <div>
@@ -523,56 +658,52 @@ export function TeamView() {
                   Mensajes directos
                 </p>
               </div>
-              {members
-                .filter((member) => member.id !== currentUser?.id)
-                .map((member) => {
-                  const existing = directChats.find((channel) =>
-                    channel.participantIds.includes(member.id)
-                  );
-                  const active = existing ? channelId === existing.id : false;
-                  return (
-                    <button
-                      key={member.id}
-                      type="button"
-                      onClick={async () => {
-                        setChatError("");
-                        const id = existing?.id ?? (await openDirectMessage(member.id));
-                        if (!id) {
-                          setChatError("No se pudo abrir el mensaje directo.");
-                          return;
-                        }
-                        selectChannel(id);
-                      }}
-                      className={`relative w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer ${
-                        active ? "text-white" : "text-[#141413] hover:bg-[#FAF8F3]"
-                      }`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="team-active-channel"
-                          transition={MOTION_SPRINGS.snappy}
-                          className="absolute inset-0 rounded-xl bg-[#141413]"
-                        />
-                      )}
-                      <span className="relative z-10 inline-flex">
-                        <ProfileAvatar
-                          icon={member.icon}
-                          color={member.color}
-                          avatarUrl={member.avatarUrl}
-                          size="xs"
-                        />
-                        <motion.span
-                          aria-hidden
-                          className="absolute -right-0.5 -bottom-0.5 h-1.5 w-1.5 rounded-full bg-[#22C55E]"
-                          animate={{ opacity: [0.4, 1, 0.4], scale: [1, 1.35, 1] }}
-                          transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
-                        />
-                      </span>
-                      <span className="relative z-10 truncate">{member.name}</span>
-                      <MessageCircle className="relative z-10 w-3 h-3 ml-auto opacity-60" />
-                    </button>
-                  );
-                })}
+              <div className="space-y-0.5">
+                {members
+                  .filter((member) => member.id !== currentUser?.id)
+                  .map((member) => {
+                    const existing = directChats.find((channel) =>
+                      channel.participantIds.includes(member.id)
+                    );
+                    const active = existing ? channelId === existing.id : false;
+                    return (
+                      <button
+                        key={member.id}
+                        type="button"
+                        aria-pressed={active}
+                        onPointerMove={trackButtonEdge}
+                        onClick={() => void openDirectWithMember(member.id)}
+                        className={`ui-edge-light ui-row-control relative w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer ${
+                          active ? "!bg-transparent text-white" : ""
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="team-active-channel"
+                            transition={MOTION_SPRINGS.snappy}
+                            className="absolute inset-0 rounded-xl bg-[#141413]"
+                          />
+                        )}
+                        <span className="relative z-10 inline-flex">
+                          <ProfileAvatar
+                            icon={member.icon}
+                            color={member.color}
+                            avatarUrl={member.avatarUrl}
+                            size="xs"
+                          />
+                          <motion.span
+                            aria-hidden
+                            className="absolute -right-0.5 -bottom-0.5 h-1.5 w-1.5 rounded-full bg-[#22C55E]"
+                            animate={{ opacity: [0.4, 1, 0.4], scale: [1, 1.35, 1] }}
+                            transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
+                          />
+                        </span>
+                        <span className="relative z-10 truncate">{member.name}</span>
+                        <MessageCircle className="relative z-10 w-3 h-3 ml-auto opacity-60" />
+                      </button>
+                    );
+                  })}
+              </div>
             </div>
 
             <div>
@@ -607,6 +738,7 @@ export function TeamView() {
                     const id = await createClientChat({
                       clientId: newChatClientId || undefined,
                       name: newChatName,
+                      memberIds: newChatMemberIds,
                     });
                     if (!id) {
                       setChatError("No se pudo crear el chat.");
@@ -616,6 +748,7 @@ export function TeamView() {
                     setShowNewChat(false);
                     setNewChatClientId("");
                     setNewChatName("");
+                    setNewChatMemberIds(null);
                   }}
                 >
                   <select
@@ -652,6 +785,17 @@ export function TeamView() {
                     placeholder="O poné un nombre"
                     className="w-full rounded-xl border border-[#E6E2D8] bg-[#FAF8F3] px-3 py-2 text-xs"
                   />
+                  <div className="space-y-1 pt-0.5">
+                    <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-[#9A968E]">
+                      Participantes
+                    </p>
+                    <ChatParticipantsPicker
+                      members={members}
+                      currentUserId={currentUser?.id}
+                      value={newChatMemberIds}
+                      onChange={setNewChatMemberIds}
+                    />
+                  </div>
                   <button
                     type="submit"
                     className="rounded-xl bg-[#141413] text-white px-3 py-2 text-xs font-bold cursor-pointer"
@@ -701,17 +845,38 @@ export function TeamView() {
             members={members}
             currentUser={currentUser}
             onSaveAnydesk={updateAnydeskId}
+            onStartDirectMeet={(member) => void handleStartDirectMeet(member)}
           />
         </aside>
 
         {/* Hilo */}
-        <section className={`order-2 min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl ui-panel p-3 sm:p-5 lg:col-span-7 lg:flex ${mobilePanel === "chat" ? "flex" : "hidden"}`}>
+        <section className={`order-2 min-w-0 flex-col overflow-hidden rounded-2xl ui-panel p-3 sm:p-5 max-lg:h-[calc(100dvh-11rem)] max-lg:min-h-[420px] lg:min-h-0 lg:col-span-7 lg:flex ${mobilePanel === "chat" ? "flex" : "hidden"}`}>
           <div className="flex min-h-0 flex-1 flex-col gap-3">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E2D8] pb-3">
               <h2 className="font-editorial text-lg font-bold text-[#141413]">
                 {isDirect ? channelTitle() : `# ${channelTitle().replace(/^# /, "")}`}
               </h2>
               <div className="flex flex-wrap items-center gap-1.5">
+                {isClientChat && (
+                  <ChatParticipantsButton
+                    members={members}
+                    currentUserId={currentUser?.id}
+                    memberIds={activeChannel?.memberIds ?? null}
+                    onSave={async (next) => {
+                      const ok = await updateChatMembers(channelId, next);
+                      if (!ok) {
+                        setChatError("No se pudieron actualizar los participantes.");
+                        return false;
+                      }
+                      setToast(
+                        next && next.length > 0
+                          ? `Participantes actualizados (${next.length})`
+                          : "Participantes actualizados: Todo el equipo"
+                      );
+                      return true;
+                    }}
+                  />
+                )}
                 {isClientChat && (
                   <button
                     type="button"
@@ -810,6 +975,7 @@ export function TeamView() {
 
             <div
               ref={listRef}
+              data-mobile-chrome-scroller="true"
               onScroll={() => {
                 const node = listRef.current;
                 if (!node) return;
@@ -889,7 +1055,13 @@ export function TeamView() {
                       seenBy={seenByByMessageId.get(msg.id) ?? []}
                       clients={clients}
                       defaultClientId={defaultSaveClientId}
+                      isDirect={Boolean(isDirect)}
+                      animatePopup={animatedIdsThisRender.has(msg.id) || msg.sendState === "sending"}
                       onReply={setReplyTo}
+                      onReplyInDirect={(targetMsg, memberId) =>
+                        void openDirectWithMember(memberId, targetMsg)
+                      }
+                      onDirectMessage={(memberId) => void openDirectWithMember(memberId)}
                       onJumpToMessage={jumpToMessage}
                       onRetry={(id) => void retryMessage(id)}
                       onSaveToClient={saveMessageToClient}

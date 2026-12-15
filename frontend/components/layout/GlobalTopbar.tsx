@@ -20,6 +20,7 @@ import { ThemePreference, useAppStore } from "@/lib/store";
 import { EXPAND_PANEL_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { NotificationCenter } from "./NotificationCenter";
 import { ActivityHistoryDrawer } from "./ActivityHistoryDrawer";
+import { HeaderMentionToast } from "./HeaderMentionToast";
 
 /**
  * Topbar global limpia: solo el buscador (sin barra de tabs extra)
@@ -136,7 +137,9 @@ export function GlobalTopbar() {
   }, [searchQuery, clients, tasks, resources, messages]);
 
   return (
-    <header className="relative z-50 flex flex-wrap items-center justify-between gap-2 sm:gap-3 pb-4 border-b border-[var(--border-subtle)]">
+    <>
+      <HeaderMentionToast />
+      <header className="relative z-50 flex flex-wrap items-center justify-between gap-2 sm:gap-3 pb-4 border-b border-[var(--border-subtle)]">
       <AnimatePresence>
         {isOffline && (
           <motion.div
@@ -276,13 +279,31 @@ export function GlobalTopbar() {
 
         <motion.button
           type="button"
+          initial="rest"
+          whileHover="hover"
+          whileTap="tap"
+          variants={{
+            rest: { scale: 1 },
+            hover: { scale: 1.06 },
+            tap: { scale: 0.92 },
+          }}
           transition={MOTION_SPRINGS.snappy}
           onClick={logout}
           title="Cerrar sesión"
           aria-label="Cerrar sesión"
-          className="lg:hidden inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+          className="lg:hidden inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[#EF4444]/50 hover:bg-[#EF4444]/10 hover:text-[#EF4444] transition-colors cursor-pointer"
         >
-          <LogOut className="w-3.5 h-3.5" />
+          <motion.span
+            variants={{
+              rest: { x: 0 },
+              hover: { x: 2 },
+              tap: { x: 3 },
+            }}
+            transition={MOTION_SPRINGS.snappy}
+            className="inline-flex items-center justify-center"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </motion.span>
         </motion.button>
 
         <motion.button
@@ -355,5 +376,6 @@ export function GlobalTopbar() {
         </motion.button>
       </div>
     </header>
+    </>
   );
 }

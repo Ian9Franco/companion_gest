@@ -204,7 +204,7 @@ export function ClientAgendaPlanner({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2.5" onDragOver={handleContainerDragOver}>
+    <div className="flex flex-col gap-2.5 lg:h-full lg:min-h-0" onDragOver={handleContainerDragOver}>
       {/* Barra compacta de filtro rápido */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 bg-white border border-[#E6E2D8] rounded-xl px-3 py-1.5">
         <div className="flex flex-wrap items-center gap-1">
@@ -249,7 +249,7 @@ export function ClientAgendaPlanner({
       {/* Lista compacta de días (scroll en columna del planificador vía #planner-agenda-scroll del padre) */}
       <div
         id="planner-agenda-scroll"
-        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)]"
+        className="rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain"
       >
         <div className="divide-y divide-[#E6E2D8]">
         {days.map((day, index) => {

@@ -6,12 +6,15 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
+  Briefcase,
   Check,
   Copy,
   ExternalLink,
+  FileDown,
   Folder,
   FolderPlus,
   Globe,
+  History,
   Image as ImageIcon,
   Link2,
   MapPin,
@@ -25,6 +28,9 @@ import {
 } from "lucide-react";
 import { ClientDossierHistoryPanel } from "./ClientDossierHistoryPanel";
 import { ClientDigitalLinksPanel } from "./ClientDigitalLinksPanel";
+import { ClientServicesPanel } from "./ClientServicesPanel";
+import { ClientHistoryPanel } from "./ClientHistoryPanel";
+import { MonthlyReportModal } from "@/components/planner/MonthlyReportModal";
 import { computeLineDiff, DossierTextEditor } from "./DossierTextEditor";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
@@ -91,6 +97,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [pdfPeriod, setPdfPeriod] = useState<{ year: number; month: number } | null>(null);
   const [typedName, setTypedName] = useState("");
   const [deleteError, setDeleteError] = useState("");
   const [counts, setCounts] = useState<{
@@ -647,6 +654,19 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
               <span>Sitio Web</span>
             </a>
           )}
+          <button
+            type="button"
+            onClick={() =>
+              setPdfPeriod({
+                year: new Date().getFullYear(),
+                month: new Date().getMonth(),
+              })
+            }
+            className="keep-light inline-flex items-center gap-1.5 rounded-full bg-[#FCE694] hover:bg-[#EED06B] text-[#452E04] px-3.5 py-1.5 text-xs font-bold cursor-pointer transition-colors"
+          >
+            <FileDown className="w-3.5 h-3.5" />
+            <span>Informe PDF</span>
+          </button>
           <span className="keep-light rounded-full bg-white/85 px-3.5 py-1.5 text-xs font-bold text-[#141413]">
             {client.nextMilestone}
           </span>
@@ -781,9 +801,15 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
       <div className="flex flex-wrap items-center gap-2 border-b border-[#E6E2D8] pb-3">
         {[
           { id: "contact", label: "Contactos & Protocolo", Icon: Phone },
+          {
+            id: "services",
+            label: `Servicios (${(dossier.services ?? []).filter((s) => s.active).length})`,
+            Icon: Briefcase,
+          },
           { id: "strategy", label: "Brief, Promos & Presupuesto", Icon: Megaphone },
           { id: "ads", label: "Ads & Mailing", Icon: TrendingUp },
           { id: "changelog", label: "Changelog Web", Icon: Globe },
+          { id: "history", label: "Historial mensual", Icon: History },
           { id: "saved_notes", label: "Notas & Historial (Diff)", Icon: MessageCircle },
           { id: "local_assets", label: "Carpetas, Links & Capturas", Icon: Folder },
         ].map(({ id, label, Icon }) => {
@@ -1793,6 +1819,27 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
         </div>
       )}
 
+      {activeTab === "services" && (
+        <ClientServicesPanel
+          services={dossier.services ?? []}
+          showCommissionAmount={activeFlavor.features.commissions}
+          onChange={(nextServices) => {
+            updateClientDossier(client.id, {
+              ...dossier,
+              services: nextServices,
+            });
+          }}
+        />
+      )}
+
+      {activeTab === "history" && (
+        <ClientHistoryPanel
+          client={client}
+          clientTasks={tasks.filter((t) => t.clientId === client.id)}
+          onOpenPdfForPeriod={(y, m) => setPdfPeriod({ year: y, month: m })}
+        />
+      )}
+
       {activeCustomTab && (
         <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -1833,6 +1880,20 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           />
         </div>
       )}
+      <MonthlyReportModal
+        open={Boolean(pdfPeriod)}
+        onClose={() => setPdfPeriod(null)}
+        initialClientId={client.id}
+        clients={clients.filter((c) => !c.archivedAt || c.id === client.id)}
+        monthLabel={
+          [
+            "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+            "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+          ][pdfPeriod?.month ?? new Date().getMonth()]
+        }
+        year={pdfPeriod?.year ?? new Date().getFullYear()}
+        allMonthTasks={tasks}
+      />
     </div>
   );
 }

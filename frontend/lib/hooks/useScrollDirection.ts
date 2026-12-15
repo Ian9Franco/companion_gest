@@ -2,9 +2,10 @@
 
 import { useEffect } from "react";
 
-const SCROLL_DOWN_THRESHOLD = 12;
-const SCROLL_UP_THRESHOLD = 10;
-const TOP_EPSILON = 4;
+const SCROLL_DOWN_THRESHOLD = 18;
+const SCROLL_UP_THRESHOLD = 14;
+const TOP_EPSILON = 6;
+const BOTTOM_EPSILON = 6;
 
 function applyChromeAttributes(compact: boolean) {
   const root = document.documentElement;
@@ -26,6 +27,7 @@ function clearChromeAttributes() {
 /**
  * Updates mobile nav/header chrome via html data attributes only — no React state,
  * so the scroll container subtree never re-renders during scroll.
+ * Tracks cumulative scroll distance so slow thumb drags and fast flicks both feel smooth.
  */
 export function useMobileScrollChromeSync(options?: {
   enabled?: boolean;
@@ -41,62 +43,93 @@ export function useMobileScrollChromeSync(options?: {
 
     const attach = () => {
       const main = document.getElementById(mainScrollId);
-      if (!main || !mobileQuery.matches) {
+      const captureRoot = document.getElementById("app-scroll-capture-root") ?? main;
+      if (!main || !captureRoot || !mobileQuery.matches) {
         clearChromeAttributes();
         return null;
       }
 
-      let lastY = main.scrollTop;
+      const lastYByTarget = new WeakMap<HTMLElement, number>();
+      const anchorYByTarget = new WeakMap<HTMLElement, number>();
       let compact = false;
+      let pendingTarget: HTMLElement | null = null;
       let frame = 0;
 
-      const syncFromScrollTop = (y: number, force = false) => {
+      const isTrackedScroller = (el: EventTarget | null): el is HTMLElement => {
+        if (!(el instanceof HTMLElement)) return false;
+        return el === main || el.dataset.mobileChromeScroller === "true";
+      };
+
+      const syncFromScroller = (scroller: HTMLElement, force = false) => {
+        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        if (maxScroll <= TOP_EPSILON && !force) return;
+
+        const y = Math.max(0, Math.min(maxScroll, scroller.scrollTop));
+        const prevY = lastYByTarget.get(scroller) ?? y;
+        let anchorY = anchorYByTarget.get(scroller) ?? y;
+        const step = y - prevY;
+        lastYByTarget.set(scroller, y);
+
+        // Reset direction anchor whenever scroll direction reverses
+        if ((step > 0 && y < anchorY) || (step < 0 && y > anchorY)) {
+          anchorY = prevY;
+          anchorYByTarget.set(scroller, anchorY);
+        }
+
         const atTop = y <= TOP_EPSILON;
-        const delta = y - lastY;
-        lastY = y;
+        const atBottom = maxScroll > 0 && y >= maxScroll - BOTTOM_EPSILON;
+        const travel = y - anchorY;
 
         let nextCompact = compact;
         if (atTop) {
           nextCompact = false;
-        } else if (delta >= SCROLL_DOWN_THRESHOLD) {
+        } else if (travel >= SCROLL_DOWN_THRESHOLD) {
           nextCompact = true;
-        } else if (delta <= -SCROLL_UP_THRESHOLD) {
+        } else if (travel <= -SCROLL_UP_THRESHOLD && !atBottom) {
           nextCompact = false;
         } else if (!force) {
           return;
         }
 
+        anchorYByTarget.set(scroller, y);
         if (nextCompact === compact && !force) return;
         compact = nextCompact;
         applyChromeAttributes(compact);
       };
 
-      const onScroll = () => {
+      const onScrollCapture = (event: Event) => {
+        if (!isTrackedScroller(event.target)) return;
+        pendingTarget = event.target;
         if (frame) return;
         frame = requestAnimationFrame(() => {
           frame = 0;
-          syncFromScrollTop(Math.max(0, main.scrollTop));
+          if (pendingTarget) {
+            syncFromScroller(pendingTarget);
+            pendingTarget = null;
+          }
         });
       };
 
       const reset = () => {
         if (frame) cancelAnimationFrame(frame);
         frame = 0;
+        pendingTarget = null;
         compact = false;
-        lastY = main.scrollTop;
+        lastYByTarget.set(main, main.scrollTop);
+        anchorYByTarget.set(main, main.scrollTop);
         applyChromeAttributes(false);
       };
 
       reset();
-      main.addEventListener("scroll", onScroll, { passive: true });
+      captureRoot.addEventListener("scroll", onScrollCapture, { passive: true, capture: true });
 
-      return { main, onScroll, reset };
+      return { captureRoot, onScrollCapture, reset };
     };
 
     let binding = attach();
 
     const onViewportChange = () => {
-      binding?.main.removeEventListener("scroll", binding.onScroll);
+      binding?.captureRoot.removeEventListener("scroll", binding.onScrollCapture, { capture: true });
       binding?.reset();
       binding = attach();
     };
@@ -111,7 +144,7 @@ export function useMobileScrollChromeSync(options?: {
       window.clearTimeout(settleTimer);
       mobileQuery.removeEventListener("change", onViewportChange);
       window.removeEventListener("companion-mobile-scroll-rebind", onRebind);
-      binding?.main.removeEventListener("scroll", binding.onScroll);
+      binding?.captureRoot.removeEventListener("scroll", binding.onScrollCapture, { capture: true });
       binding?.reset();
       clearChromeAttributes();
     };

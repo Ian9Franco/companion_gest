@@ -1,16 +1,18 @@
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { ProfileIconId } from "@/components/ui/ProfileIcon";
-import type {
-  AuditEntry,
-  ChatChannel,
-  Client,
-  ClientDossier,
-  ClientSavedNote,
-  NotificationItem,
-  ResourceItem,
-  TaskItem,
-  TeamMember,
-  TeamMessage,
+import {
+  normalizeCommissionRates,
+  normalizeTaskPriority,
+  type AuditEntry,
+  type ChatChannel,
+  type Client,
+  type ClientDossier,
+  type ClientSavedNote,
+  type NotificationItem,
+  type ResourceItem,
+  type TaskItem,
+  type TeamMember,
+  type TeamMessage,
 } from "@/lib/types";
 
 export interface WorkspaceData {
@@ -132,13 +134,7 @@ function mapMember(row: Record<string, unknown>): TeamMember {
     role: String(row.role || "Colaborador"),
     appRole: row.app_role === "admin" ? "admin" : "member",
     isAgent: Boolean(row.is_agent),
-    commissionRates: rawRates
-      ? {
-          pub: Number(rawRates.pub) || 0,
-          dis: Number(rawRates.dis) || 0,
-          vid: Number(rawRates.vid) || 0,
-        }
-      : { pub: 0, dis: 0, vid: 0 },
+    commissionRates: normalizeCommissionRates(rawRates),
     icon: (String(row.profile_icon || "sparkles") as ProfileIconId) || "sparkles",
     color: String(row.profile_color || "#D9A7A8"),
     avatarUrl: row.avatar_url ? String(row.avatar_url) : undefined,
@@ -183,7 +179,7 @@ function mapTask(row: Record<string, unknown>): TaskItem {
     title: String(row.title || ""),
     description: String(row.description || ""),
     status: (row.status as TaskItem["status"]) || "a_planificar",
-    priority: (row.priority as TaskItem["priority"]) || "media",
+    priority: normalizeTaskPriority(row.priority),
     category: String(row.service_type || ""),
     contentType: (row.content_type as TaskItem["contentType"]) || "Diseño",
     platforms: Array.isArray(row.platforms)
@@ -220,6 +216,7 @@ function mapTask(row: Record<string, unknown>): TaskItem {
     createdBy: String(row.created_by || ""),
     subtasks: Array.isArray(row.subtasks) ? (row.subtasks as TaskItem["subtasks"]) : [],
     tags: Array.isArray(row.tags) ? row.tags.map((tag) => String(tag)) : [],
+    createdAt: row.created_at ? String(row.created_at) : undefined,
     localPaths: Array.isArray(row.local_paths)
       ? row.local_paths.map((path) => String(path))
       : [],
@@ -248,12 +245,16 @@ function mapChatChannel(row: Record<string, unknown>): ChatChannel {
   const participants = [row.participant_low, row.participant_high]
     .filter((id) => typeof id === "string" && id.length > 0)
     .map((id) => String(id));
+  const rawMembers = Array.isArray(row.member_ids)
+    ? row.member_ids.filter((id): id is string => typeof id === "string" && id.length > 0)
+    : null;
   return {
     id: String(row.id),
     kind: row.kind === "dm" ? "dm" : "client",
     name: String(row.name || ""),
     clientId: row.client_id ? String(row.client_id) : undefined,
     participantIds: participants,
+    memberIds: rawMembers && rawMembers.length > 0 ? rawMembers : null,
     archivedAt: row.archived_at ? String(row.archived_at) : null,
     archivedWithClient: Boolean(row.archived_with_client),
     deletedAt: row.deleted_at ? String(row.deleted_at) : null,
@@ -328,7 +329,7 @@ function taskPayload(flavorId: string, task: TaskItem, actorId?: string) {
     title: task.title,
     description: task.description,
     status: task.status,
-    priority: task.priority,
+    priority: normalizeTaskPriority(task.priority),
     service_type: task.category || "Redes",
     day_index: clamp(task.dayIndex, 0, 6, 0),
     duration_days: clamp(task.durationDays, 1, 7, 1),
@@ -443,7 +444,7 @@ export async function loadWorkspace(
         .order("created_at", { ascending: false }),
       supabase
         .from("chat_channels")
-        .select("id, flavor_id, kind, name, client_id, participant_low, participant_high, archived_at, archived_with_client, deleted_at, created_by, created_at")
+        .select("id, flavor_id, kind, name, client_id, participant_low, participant_high, member_ids, archived_at, archived_with_client, deleted_at, created_by, created_at")
         .eq("flavor_id", activeFlavorId)
         .order("created_at", { ascending: true }),
       supabase
@@ -1090,14 +1091,37 @@ export async function openDirectMessage(
 
 export async function createClientChat(
   supabase: SupabaseClient,
-  input: { clientId?: string; name?: string }
+  input: { clientId?: string; name?: string; memberIds?: string[] | null; flavorId?: string }
 ): Promise<ChatChannel | null> {
+  const cleanMembers =
+    input.memberIds && input.memberIds.length > 0 ? input.memberIds : null;
   const { data, error } = await supabase.rpc("create_client_chat", {
     p_client_id: input.clientId ?? null,
     p_name: input.name ?? null,
+    p_member_ids: cleanMembers,
+    p_flavor_id: input.flavorId ?? null,
   });
   if (error) {
     logError("crear chat de cliente", error);
+    return null;
+  }
+  return data ? mapChatChannel(data as Record<string, unknown>) : null;
+}
+
+export async function updateClientChatMembers(
+  supabase: SupabaseClient,
+  channelId: string,
+  memberIds: string[] | null,
+  flavorId?: string
+): Promise<ChatChannel | null> {
+  const cleanMembers = memberIds && memberIds.length > 0 ? memberIds : null;
+  const { data, error } = await supabase.rpc("update_client_chat_members", {
+    p_channel_id: channelId,
+    p_member_ids: cleanMembers,
+    p_flavor_id: flavorId ?? null,
+  });
+  if (error) {
+    logError("actualizar participantes del chat", error);
     return null;
   }
   return data ? mapChatChannel(data as Record<string, unknown>) : null;

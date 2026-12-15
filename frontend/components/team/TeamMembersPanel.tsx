@@ -57,6 +57,7 @@ interface TeamMembersPanelProps {
   members: TeamMember[];
   currentUser: TeamMember | null;
   onSaveAnydesk: (anydeskId: string) => void;
+  onStartDirectMeet?: (member: TeamMember) => void;
 }
 
 /**
@@ -68,6 +69,7 @@ export function TeamMembersPanel({
   members,
   currentUser,
   onSaveAnydesk,
+  onStartDirectMeet,
 }: TeamMembersPanelProps) {
   const [myAnydesk, setMyAnydesk] = useState(currentUser?.anydeskId ?? "");
   const [nowMs, setNowMs] = useState<number | null>(null);
@@ -166,20 +168,42 @@ export function TeamMembersPanel({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                <a
-                  href={`mailto:${m.email}`}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#FAF8F3] hover:bg-[#141413] hover:text-white px-2.5 py-1 text-[10px] font-bold transition-colors"
-                >
-                  <Mail className="w-3 h-3" /> Enviar mail
-                </a>
-                <a
-                  href="https://meet.google.com/new"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#DCFCE7] text-[#14532D] px-2.5 py-1 text-[10px] font-bold"
-                >
-                  <Video className="w-3 h-3" /> Meet
-                </a>
+                {m.email ? (
+                  <a
+                    href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent(`[${agencyName}] `)}`}
+                    title={`Enviar mail a ${m.email}`}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-canvas)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:bg-[var(--ui-action-bg)] hover:text-[var(--ui-action-text)] hover:border-[var(--ui-action-bg)] px-2.5 py-1 text-[10px] font-bold transition-colors"
+                  >
+                    <Mail className="w-3 h-3" /> Enviar mail
+                  </a>
+                ) : (
+                  <span
+                    title="Este integrante no tiene correo configurado"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-canvas)] text-[var(--text-muted)] border border-[var(--border-subtle)] px-2.5 py-1 text-[10px] font-bold opacity-60 cursor-not-allowed"
+                  >
+                    <Mail className="w-3 h-3" /> Sin mail
+                  </span>
+                )}
+                {onStartDirectMeet && m.id !== currentUser?.id && !m.isAgent ? (
+                  <button
+                    type="button"
+                    onClick={() => onStartDirectMeet(m)}
+                    title={`Iniciar Google Meet directo con ${m.name}`}
+                    className="keep-light inline-flex items-center gap-1 rounded-lg bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#14532D] px-2.5 py-1 text-[10px] font-bold cursor-pointer transition-colors"
+                  >
+                    <Video className="w-3 h-3" /> Meet
+                  </button>
+                ) : (
+                  <a
+                    href="https://meet.google.com/new"
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Abrir nueva sala de Google Meet"
+                    className="keep-light inline-flex items-center gap-1 rounded-lg bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#14532D] px-2.5 py-1 text-[10px] font-bold transition-colors"
+                  >
+                    <Video className="w-3 h-3" /> Meet
+                  </a>
+                )}
                 {cleanAnydesk && (
                   <a
                     href={`anydesk:${cleanAnydesk}`}

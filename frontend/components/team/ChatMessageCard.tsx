@@ -1,8 +1,9 @@
 "use client";
 
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
-import React, { useState } from "react";
-import { BookmarkPlus, CheckCheck, Reply, Video } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import { BookmarkPlus, CheckCheck, MessageCircle, Reply, Video } from "lucide-react";
 import { Client, TaskItem, TeamMember, TeamMessage } from "@/lib/types";
 import { formatMessagePreview, isEmojiOnly, parseChatMedia } from "@/lib/chatMedia";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
@@ -22,7 +23,12 @@ interface ChatMessageCardProps {
   seenBy: TeamMember[];
   clients: Client[];
   defaultClientId: string;
+  isDirect?: boolean;
+  /** Anima el popup de entrada cuando el mensaje acaba de enviarse o recibirse. */
+  animatePopup?: boolean;
   onReply: (msg: TeamMessage) => void;
+  onReplyInDirect?: (msg: TeamMessage, memberId: string) => void;
+  onDirectMessage?: (memberId: string) => void;
   onJumpToMessage: (messageId: string) => void;
   onRetry: (messageId: string) => void;
   onSaveToClient: (messageId: string, clientId: string) => Promise<boolean>;
@@ -63,15 +69,50 @@ export function ChatMessageCard({
   seenBy,
   clients,
   defaultClientId,
+  isDirect = false,
+  animatePopup = false,
   onReply,
+  onReplyInDirect,
+  onDirectMessage,
   onJumpToMessage,
   onRetry,
   onSaveToClient,
   onToast,
 }: ChatMessageCardProps) {
   const [savingOpen, setSavingOpen] = useState(false);
+  const [replyMenuOpen, setReplyMenuOpen] = useState(false);
+  const [memberMenuOpen, setMemberMenuOpen] = useState(false);
   const [noteClientId, setNoteClientId] = useState(defaultClientId);
+  const replyMenuRef = useRef<HTMLDivElement>(null);
+  const memberMenuRef = useRef<HTMLDivElement>(null);
   const activeClients = clients.filter((c) => !c.archivedAt);
+  const canDirectAuthor = Boolean(!isOwn && author && !author.isAgent && onDirectMessage);
+  const canReplyInDirect = Boolean(!isOwn && !isDirect && author && !author.isAgent && onReplyInDirect);
+
+  useEffect(() => {
+    if (!replyMenuOpen && !memberMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (replyMenuOpen && replyMenuRef.current && !replyMenuRef.current.contains(target)) {
+        setReplyMenuOpen(false);
+      }
+      if (memberMenuOpen && memberMenuRef.current && !memberMenuRef.current.contains(target)) {
+        setMemberMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setReplyMenuOpen(false);
+        setMemberMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [replyMenuOpen, memberMenuOpen]);
 
   const parsed = parseChatMedia(msg.content);
   const hasOnlyMedia = parsed.media.length > 0 && !parsed.text;
@@ -93,21 +134,57 @@ export function ChatMessageCard({
 
   const actionControls = (
     <div
-      className={`chat-message-actions flex flex-wrap items-center gap-1 shrink-0 transition-opacity ${
-        savingOpen
+      className={`chat-message-actions relative flex flex-wrap items-center gap-1 shrink-0 transition-opacity ${
+        savingOpen || replyMenuOpen
           ? "opacity-100"
           : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
       }`}
     >
-      <button
-        type="button"
-        onClick={() => onReply(msg)}
-        title="Responder mensaje"
-        aria-label="Responder mensaje"
-        className="keep-light w-7 h-7 rounded-full bg-white border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer shadow-2xs transition-colors"
-      >
-        <Reply className="w-3.5 h-3.5" />
-      </button>
+      <div ref={replyMenuRef} className="relative">
+        <button
+          type="button"
+          onClick={() => {
+            if (canReplyInDirect) {
+              setReplyMenuOpen((open) => !open);
+              setSavingOpen(false);
+            } else {
+              onReply(msg);
+            }
+          }}
+          title="Responder mensaje"
+          aria-label="Responder mensaje"
+          aria-expanded={canReplyInDirect ? replyMenuOpen : undefined}
+          className="keep-light w-7 h-7 rounded-full bg-white border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer shadow-2xs transition-colors"
+        >
+          <Reply className="w-3.5 h-3.5" />
+        </button>
+        {canReplyInDirect && replyMenuOpen && author && (
+          <div className="keep-light absolute left-0 sm:left-auto sm:right-0 bottom-9 z-30 w-52 rounded-xl border border-[#E6E2D8] bg-white p-1.5 shadow-[var(--shadow-float)] space-y-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setReplyMenuOpen(false);
+                onReply(msg);
+              }}
+              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-bold text-[#141413] hover:bg-[#FAF8F3] cursor-pointer transition-colors"
+            >
+              <Reply className="w-3.5 h-3.5 text-[#5C5A55] shrink-0" />
+              <span>Responder en este canal</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setReplyMenuOpen(false);
+                onReplyInDirect?.(msg, author.id);
+              }}
+              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-bold text-[#141413] hover:bg-[#FAF8F3] cursor-pointer transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-[#EC4899] shrink-0" />
+              <span className="truncate">Responder por DM a {author.name}</span>
+            </button>
+          </div>
+        )}
+      </div>
       <button
         type="button"
         onClick={() => {
@@ -115,6 +192,7 @@ export function ChatMessageCard({
             ? defaultClientId
             : (activeClients[0]?.id ?? "");
           setNoteClientId(preferred);
+          setReplyMenuOpen(false);
           setSavingOpen((o) => !o);
         }}
         title="Guardar en ficha de cliente"
@@ -127,9 +205,24 @@ export function ChatMessageCard({
     </div>
   );
 
+  // Animaciones distintas: enviados salen con impulso ágil desde abajo-derecha; recibidos entran con rebote elástico desde la izquierda.
+  const popupInitial = animatePopup
+    ? isOwn
+      ? { opacity: 0, y: 18, x: 14, scale: 0.86 }
+      : { opacity: 0, y: 8, x: -20, scale: 0.92 }
+    : false;
+
+  const popupTransition = isOwn
+    ? { type: "spring" as const, stiffness: 460, damping: 28, mass: 0.68 }
+    : { type: "spring" as const, stiffness: 300, damping: 20, mass: 0.88 };
+
   return (
-    <div
+    <motion.div
       id={`msg-${msg.id}`}
+      initial={popupInitial}
+      animate={{ opacity: 1, y: 0, x: 0, scale: 1 }}
+      transition={popupTransition}
+      style={{ transformOrigin: isOwn ? "bottom right" : "bottom left" }}
       className={`group flex flex-col ${isGroupedWithPrev ? "mt-1" : "mt-3"} ${
         isOwn ? "items-end" : "items-start"
       }`}
@@ -155,14 +248,63 @@ export function ChatMessageCard({
       >
         {/* Avatar al pie del último mensaje del bloque para mensajes recibidos */}
         {!isOwn && (
-          <div className="w-8 shrink-0 flex justify-center">
+          <div ref={memberMenuRef} className="relative w-8 shrink-0 flex justify-center">
             {showAvatar ? (
-              <ProfileAvatar
-                icon={author?.icon ?? "sparkles"}
-                color={author?.color ?? "#FCE694"}
-                avatarUrl={author?.avatarUrl}
-                size="sm"
-              />
+              canDirectAuthor && author ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setMemberMenuOpen((open) => !open)}
+                    title={`Opciones de ${author.name}`}
+                    aria-label={`Enviar mensaje directo a ${author.name}`}
+                    aria-expanded={memberMenuOpen}
+                    className="rounded-full cursor-pointer transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none"
+                  >
+                    <ProfileAvatar
+                      icon={author.icon}
+                      color={author.color}
+                      avatarUrl={author.avatarUrl}
+                      size="sm"
+                    />
+                  </button>
+                  {memberMenuOpen && (
+                    <div className="keep-light absolute left-0 bottom-10 z-30 w-52 rounded-xl border border-[#E6E2D8] bg-white p-2 shadow-[var(--shadow-float)] space-y-1.5">
+                      <div className="flex items-center gap-2 px-1">
+                        <ProfileAvatar
+                          icon={author.icon}
+                          color={author.color}
+                          avatarUrl={author.avatarUrl}
+                          size="xs"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#141413] truncate">{author.name}</p>
+                          {author.role && (
+                            <p className="text-[10px] text-[#5C5A55] truncate">{author.role}</p>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMemberMenuOpen(false);
+                          onDirectMessage?.(author.id);
+                        }}
+                        className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-[#141413] text-white px-2.5 py-1.5 text-[11px] font-bold hover:opacity-90 cursor-pointer transition-opacity"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>Enviar mensaje directo</span>
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <ProfileAvatar
+                  icon={author?.icon ?? "sparkles"}
+                  color={author?.color ?? "#FCE694"}
+                  avatarUrl={author?.avatarUrl}
+                  size="sm"
+                />
+              )
             ) : null}
           </div>
         )}
@@ -344,6 +486,6 @@ export function ChatMessageCard({
           </span>
         </div>
       )}
-    </div>
+    </motion.div>
   );
 }

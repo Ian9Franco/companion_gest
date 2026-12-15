@@ -57,11 +57,12 @@ export function TaskList({
   useEffect(() => {
     const trigger = more.current;
     if (!hasMore || !trigger || typeof IntersectionObserver === "undefined") return;
+    const isMobile = window.matchMedia("(max-width: 1023px)").matches;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
       loadMore();
-    }, { root: list.current, rootMargin: "80px" });
+    }, { root: isMobile ? null : list.current, rootMargin: "80px" });
     observer.observe(trigger);
     return () => observer.disconnect();
   }, [hasMore, limit]);
@@ -69,7 +70,7 @@ export function TaskList({
   let left = limit;
   return (
     <div ref={list} tabIndex={0} aria-label={groupByClient ? "Tareas por cliente" : "Lista de tareas"}
-      className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain space-y-3 pr-1">
+      className="min-w-0 space-y-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain lg:pr-1">
       {groups.map((group) => {
         if (left <= 0) return null;
         const visible = group.items.slice(0, left);

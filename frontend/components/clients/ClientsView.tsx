@@ -3,7 +3,8 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Cpu, DraftingCompass, ExternalLink, FolderOpen, HeartPulse, House, Layers, Plus, Settings2, Shapes, Shirt, ShoppingBag, Utensils, X } from "lucide-react";
+import { Cpu, DraftingCompass, ExternalLink, FileDown, FolderOpen, HeartPulse, House, Layers, Plus, Settings2, Shapes, Shirt, ShoppingBag, Utensils, X } from "lucide-react";
+import { MonthlyReportModal } from "@/components/planner/MonthlyReportModal";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import {
@@ -62,6 +63,7 @@ export function ClientsView() {
     selectedFlavorId,
   } = useAppStore();
   const [showForm, setShowForm] = useState(false);
+  const [pdfClientId, setPdfClientId] = useState<string | null>(null);
   const [manageRubros, setManageRubros] = useState(false);
   const [newRubroName, setNewRubroName] = useState("");
   const [memberIds, setMemberIds] = useState<string[]>([]);
@@ -159,6 +161,7 @@ export function ClientsView() {
   };
 
   return (
+    <>
     <RevealStack
       className="min-w-0 w-full max-w-full overflow-x-clip space-y-3 lg:space-y-5"
       itemClassName={(index) =>
@@ -528,6 +531,9 @@ export function ClientsView() {
           const clientResources = resources.filter(
             (r) => r.clientId === client.id
           );
+          const activeServicesCount = (client.dossier.services ?? []).filter(
+            (s) => s.active
+          ).length;
 
           return (
             <motion.article
@@ -614,10 +620,11 @@ export function ClientsView() {
               </div>
 
               <div className="px-1.5 pt-4 mt-4 border-t border-[#E6E2D8] flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   <AvatarStack members={clientMembers} max={3} size="xs" />
-                  <span className="text-[11px] font-semibold text-[#5C5A55] tabular-nums">
+                  <span className="text-[11px] font-semibold text-[#5C5A55] tabular-nums truncate">
                     {clientTasks.length}t · {clientResources.length}r
+                    {activeServicesCount > 0 ? ` · ${activeServicesCount}s` : ""}
                   </span>
                 </div>
 
@@ -635,13 +642,24 @@ export function ClientsView() {
                     </button>
                   </span>
                 ) : (
-                  <Link
-                    href={`/clients/${client.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-3.5 py-1.5 text-xs font-bold hover:bg-[#2A2A28] transition-colors"
-                  >
-                    <FolderOpen className="w-3.5 h-3.5" />
-                    <span>Ficha 360°</span>
-                  </Link>
+                  <div className="inline-flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setPdfClientId(client.id)}
+                      title={`Generar informe PDF de ${client.name}`}
+                      className="keep-light inline-flex items-center gap-1 rounded-full bg-[#FCE694] hover:bg-[#EED06B] text-[#452E04] px-2.5 py-1.5 text-[11px] font-bold cursor-pointer transition-colors"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      <span>PDF</span>
+                    </button>
+                    <Link
+                      href={`/clients/${client.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-3 py-1.5 text-xs font-bold hover:bg-[#2A2A28] transition-colors"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      <span>Ficha 360°</span>
+                    </Link>
+                  </div>
                 )}
               </div>
             </motion.article>
@@ -649,5 +667,21 @@ export function ClientsView() {
         })}
       </div>
     </RevealStack>
+
+      <MonthlyReportModal
+        open={Boolean(pdfClientId)}
+        onClose={() => setPdfClientId(null)}
+        initialClientId={pdfClientId ?? "all"}
+        clients={clients.filter((c) => !c.archivedAt || c.id === pdfClientId)}
+        monthLabel={
+          [
+            "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+            "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+          ][new Date().getMonth()]
+        }
+        year={new Date().getFullYear()}
+        allMonthTasks={tasks}
+      />
+    </>
   );
 }

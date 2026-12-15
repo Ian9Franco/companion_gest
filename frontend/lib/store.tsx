@@ -14,6 +14,7 @@ import {
   NotificationItem,
   RESOURCE_CATEGORIES,
   ResourceItem,
+  normalizeTaskPriority,
   TaskItem,
   TaskStatus,
   TeamMember,
@@ -59,6 +60,7 @@ import {
   saveResource,
   saveTask,
   setChatArchived as setChatArchivedRemote,
+  updateClientChatMembers as updateClientChatMembersRemote,
   subscribeOpenMessages,
   subscribeWorkspace,
   type WorkspaceData,
@@ -377,7 +379,8 @@ interface AppContextValue extends AppState {
   markChannelRead: (channelId: string) => void;
   chatChannels: ChatChannel[];
   openDirectMessage: (otherId: string) => Promise<string | null>;
-  createClientChat: (input: { clientId?: string; name?: string }) => Promise<string | null>;
+  createClientChat: (input: { clientId?: string; name?: string; memberIds?: string[] | null }) => Promise<string | null>;
+  updateChatMembers: (channelId: string, memberIds: string[] | null) => Promise<boolean>;
   setChannelArchived: (channelId: string, archived: boolean) => Promise<boolean>;
   deleteChatChannel: (channelId: string) => Promise<boolean>;
   focusChannel: (channelId: string) => Promise<void>;
@@ -2190,6 +2193,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...task,
       id: createId(),
       createdBy: creatorId,
+      createdAt: task.createdAt ?? new Date().toISOString(),
+      priority: normalizeTaskPriority(task.priority),
       itemType: task.itemType ?? "publication",
     };
     pushTaskUndo({
@@ -2762,38 +2767,79 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
     teamRealtimeRef.current?.publish(newMsg, direct ? "direct" : "shared");
     void deliverMessage(newMsg);
-    if (useMocks) {
-        const channel = chatChannels.find((item) => item.id === channelId);
-        const mentioned = members.filter(
-          (member) =>
-            member.id !== authorId &&
-            new RegExp(`(?:^|\\s)@${member.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s.,;:!?])`, "i").test(
-              content
+
+    const channel = chatChannels.find((item) => item.id === channelId);
+    const who = currentUser?.name ?? "Equipo";
+    const channelLabel =
+      channelId === "general"
+        ? "#General del equipo"
+        : `#${clients.find((client) => client.id === (channel?.clientId || channelId))?.name || channel?.name || "Cliente"}`;
+
+    if (options?.isMeetingInvite) {
+      // Meet automático: si es DM notifica solo a esa persona; si es grupo/cliente/general notifica a todos sus participantes.
+      const meetRecipients =
+        channel?.kind === "dm"
+          ? members.filter(
+              (member) =>
+                channel.participantIds.includes(member.id) &&
+                member.id !== authorId &&
+                !member.isAgent
             )
-        );
-        const recipients = channel?.kind === "dm"
-          ? members.filter((member) => channel.participantIds.includes(member.id) && member.id !== authorId)
-          : mentioned;
-        const who = currentUser?.name ?? "Equipo";
-        const title = channel?.kind === "dm"
-          ? `${who} · Mensaje directo`
-          : channelId === "general"
-            ? `${who} en #General del equipo`
-            : `${who} en #${clients.find((client) => client.id === (channel?.clientId || channelId))?.name || channel?.name || "Cliente"} (cliente)`;
-        recipients.forEach((member) => {
-          publishNotice({
-            id: createId(),
-            recipientId: member.id,
-            actorId: authorId,
-            kind: "team_message",
-            title,
-            body: formatMessagePreview(content, 140),
-            href: `/team?channel=${encodeURIComponent(channelId)}&message=${newMsg.id}`,
-            createdAt: "Justo ahora",
-            read: false,
-          });
+          : members.filter(
+              (member) =>
+                member.id !== authorId &&
+                !member.isAgent &&
+                (!channel?.memberIds ||
+                  channel.memberIds.length === 0 ||
+                  channel.memberIds.includes(member.id))
+            );
+      const meetTitle =
+        channel?.kind === "dm"
+          ? `${who} · Invitación a Meet directo`
+          : `${who} inició un Meet en ${channelLabel}`;
+      meetRecipients.forEach((member) => {
+        publishNotice({
+          id: createId(),
+          recipientId: member.id,
+          actorId: authorId,
+          kind: "team_message",
+          title: meetTitle,
+          body: formatMessagePreview(content, 140),
+          href: `/team?channel=${encodeURIComponent(channelId)}&message=${newMsg.id}`,
+          createdAt: "Justo ahora",
+          read: false,
         });
-      }
+      });
+    } else if (useMocks) {
+      const mentioned = members.filter(
+        (member) =>
+          member.id !== authorId &&
+          new RegExp(`(?:^|\\s)@${member.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s.,;:!?])`, "i").test(
+            content
+          )
+      );
+      const recipients = channel?.kind === "dm"
+        ? members.filter((member) => channel.participantIds.includes(member.id) && member.id !== authorId)
+        : mentioned;
+      const title = channel?.kind === "dm"
+        ? `${who} · Mensaje directo`
+        : channelId === "general"
+          ? `${who} en #General del equipo`
+          : `${who} en ${channelLabel} (cliente)`;
+      recipients.forEach((member) => {
+        publishNotice({
+          id: createId(),
+          recipientId: member.id,
+          actorId: authorId,
+          kind: "team_message",
+          title,
+          body: formatMessagePreview(content, 140),
+          href: `/team?channel=${encodeURIComponent(channelId)}&message=${newMsg.id}`,
+          createdAt: "Justo ahora",
+          read: false,
+        });
+      });
+    }
   };
 
   const rememberChannel = (channel: ChatChannel | null) => {
@@ -2823,8 +2869,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
-  const createClientChat = async (input: { clientId?: string; name?: string }) => {
+  const createClientChat = async (input: {
+    clientId?: string;
+    name?: string;
+    memberIds?: string[] | null;
+  }) => {
     const supabase = getSupabaseClient();
+    const cleanMembers =
+      input.memberIds && input.memberIds.length > 0 ? input.memberIds : null;
     if (!supabase || useMocks) {
       const id = input.clientId || createId();
       return rememberChannel({
@@ -2833,9 +2885,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         name: input.name?.trim() || "",
         clientId: input.clientId,
         participantIds: [],
+        memberIds: cleanMembers,
       });
     }
-    return rememberChannel(await createClientChatRemote(supabase, input));
+    return rememberChannel(
+      await createClientChatRemote(supabase, {
+        ...input,
+        memberIds: cleanMembers,
+        flavorId: activeFlavor.id,
+      })
+    );
+  };
+
+  const updateChatMembers = async (channelId: string, memberIds: string[] | null) => {
+    if (channelId === "general") return false;
+    const cleanMembers = memberIds && memberIds.length > 0 ? memberIds : null;
+    const supabase = getSupabaseClient();
+    if (!supabase || useMocks) {
+      const exists = chatChannels.some((channel) => channel.id === channelId);
+      if (exists) {
+        setChatChannels((prev) =>
+          prev.map((channel) =>
+            channel.id === channelId ? { ...channel, memberIds: cleanMembers } : channel
+          )
+        );
+      } else {
+        const client = clients.find((c) => c.id === channelId);
+        rememberChannel({
+          id: channelId,
+          kind: "client",
+          name: client?.name || "",
+          clientId: client?.id,
+          participantIds: [],
+          memberIds: cleanMembers,
+        });
+      }
+      return true;
+    }
+    const updated = await updateClientChatMembersRemote(
+      supabase,
+      channelId,
+      cleanMembers,
+      activeFlavor.id
+    );
+    if (!updated) return false;
+    rememberChannel(updated);
+    return true;
   };
 
   const setChannelArchived = async (channelId: string, archived: boolean) => {
@@ -2854,7 +2949,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let targetId = channelId;
     const known = chatChannels.find((channel) => channel.id === channelId);
     if (!known) {
-      const created = await createClientChatRemote(supabase, { clientId: channelId });
+      const created = await createClientChatRemote(supabase, {
+        clientId: channelId,
+        flavorId: activeFlavor.id,
+      });
       if (!created) return false;
       rememberChannel(created);
       targetId = created.id;
@@ -2881,7 +2979,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     let targetId = channelId;
     if (!chatChannels.some((channel) => channel.id === channelId)) {
-      const created = await createClientChatRemote(supabase, { clientId: channelId });
+      const created = await createClientChatRemote(supabase, {
+        clientId: channelId,
+        flavorId: activeFlavor.id,
+      });
       if (!created) return false;
       targetId = created.id;
     }
@@ -3040,6 +3141,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         chatChannels,
         openDirectMessage,
         createClientChat,
+        updateChatMembers,
         setChannelArchived,
         deleteChatChannel,
         focusChannel,

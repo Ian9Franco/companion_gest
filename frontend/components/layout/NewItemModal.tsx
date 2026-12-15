@@ -40,7 +40,7 @@ export function NewItemModal() {
   const [category, setCategory] = useState("");
   const [contentType, setContentType] = useState<ContentType>("Diseño");
   const [status, setStatus] = useState<TaskStatus>("a_planificar");
-  const [priority, setPriority] = useState<TaskPriority>("alta");
+  const [priority, setPriority] = useState<TaskPriority>("media");
   const [progress, setProgress] = useState(0);
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [dateStr, setDateStr] = useState("2026-12-13");
@@ -398,7 +398,7 @@ export function NewItemModal() {
                     Prioridad
                   </label>
                   <div className="flex gap-1.5">
-                    {(["alta", "media", "normal"] as const).map((p) => (
+                    {(["alta", "media", "baja"] as const).map((p) => (
                       <button
                         key={p}
                         type="button"

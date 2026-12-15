@@ -6,7 +6,17 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, Eye, Search, UserCheck, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { type TasksMode, type TasksViewState, usePersistView } from "@/lib/viewCache";
-import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem, TaskStatus } from "@/lib/types";
+import {
+  CLIENT_PALETTES,
+  TASK_PRIORITIES,
+  TASK_PRIORITY_META,
+  TASK_STATUS_META,
+  TaskItem,
+  TaskPriority,
+  TaskStatus,
+  compareTasksByPriorityAndDate,
+  normalizeTaskPriority,
+} from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { STATUS_COLUMNS, TaskColumn } from "@/components/tasks/TaskColumn";
@@ -19,6 +29,10 @@ import {
 } from "@/lib/taskAssignees";
 
 const FINALIZED_BATCH = 20;
+const FINALIZED_MONTHS = [
+  "Ene", "Feb", "Mar", "Abr", "May", "Jun",
+  "Jul", "Ago", "Sep", "Oct", "Nov", "Dic",
+];
 const TASK_MODES = [
   { id: "board", label: "Tablero" },
   { id: "list", label: "Lista" },
@@ -109,9 +123,12 @@ export function TasksView() {
   const [boardSelection, setBoardSelection] = useState<{ request: string; status: TaskStatus }>();
   const [onlyToday, setOnlyToday] = useState(true);
   const [finalizedLimit, setFinalizedLimit] = useState(FINALIZED_BATCH);
+  const [finalizedPeriod, setFinalizedPeriod] = useState<string>("all");
+  const [restoredNotice, setRestoredNotice] = useState("");
   const finalizedList = useRef<HTMLDivElement>(null);
   const finalizedEnd = useRef<HTMLButtonElement>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | "task" | "publication">("all");
+  const [priorityFilter, setPriorityFilter] = useState<"all" | TaskPriority>("all");
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
   const clientDropdownRef = useRef<HTMLDivElement>(null);
@@ -242,16 +259,21 @@ export function TasksView() {
           ? selectedClientIdSet.size === 0 || selectedClientIdSet.has(task.clientId)
           : activeClientFilter === "all" || task.clientId === activeClientFilter;
       return (typeFilter === "all" || itemKind === typeFilter)
+        && (priorityFilter === "all" || normalizeTaskPriority(task.priority) === priorityFilter)
         && matchClient
         && matchAssignee
         && (!onlyToday || isTaskForDate(task, date, localDateKey))
         && (!q || task.title.toLowerCase().includes(q));
     });
-    if (!unreadFirst || !currentUserId) return base;
+    const sorted = [...base].sort(compareTasksByPriorityAndDate);
+    if (!unreadFirst || !currentUserId) return sorted;
     const unread = (task: TaskItem) => Number(!(taskReads[task.id] ?? []).includes(currentUserId));
-    return base.sort((a, b) => unread(b) - unread(a));
+    return sorted.sort((a, b) => {
+      const diff = unread(b) - unread(a);
+      return diff !== 0 ? diff : compareTasksByPriorityAndDate(a, b);
+    });
   }, [tasks, mode, activeClientFilter, selectedClientIdSet, assigneeScope, onlyToday, currentUserId, searchQuery,
-    archivedClientIds, unreadFirst, taskReads, typeFilter, localDateKey, requestedTask]);
+    archivedClientIds, unreadFirst, taskReads, typeFilter, priorityFilter, localDateKey, requestedTask]);
 
   const { columns, finalized } = useMemo(() => {
     const grouped = Object.fromEntries(
@@ -274,9 +296,27 @@ export function TasksView() {
   const selectedStatus = boardSelection?.request === requestedTask ? boardSelection.status : requestedStatus;
   const mobileStatus = selectedStatus && boardStatuses.includes(selectedStatus) ? selectedStatus : boardStatuses[0];
   const liveTasks = useMemo(() => filtered.filter((task) => task.status !== "finalizada"), [filtered]);
+  const finalizedPeriods = useMemo(() => {
+    const counts = new Map<string, { year: number; month: number; count: number }>();
+    for (const task of finalized) {
+      const key = `${task.planYear}-${task.planMonth}`;
+      const existing = counts.get(key);
+      if (existing) existing.count += 1;
+      else counts.set(key, { year: task.planYear, month: task.planMonth, count: 1 });
+    }
+    return [...counts.entries()]
+      .map(([key, info]) => ({ key, ...info }))
+      .sort((a, b) => (b.year !== a.year ? b.year - a.year : b.month - a.month));
+  }, [finalized]);
+
+  const visibleFinalized = useMemo(() => {
+    if (finalizedPeriod === "all") return finalized;
+    return finalized.filter((task) => `${task.planYear}-${task.planMonth}` === finalizedPeriod);
+  }, [finalized, finalizedPeriod]);
+
   const showFinalized = finalized.length > 0 &&
     (mode !== "board" || !mobile || mobileStatus === "finalizada");
-  const hasMoreFinalized = showFinalized && finalized.length > finalizedLimit;
+  const hasMoreFinalized = showFinalized && visibleFinalized.length > finalizedLimit;
   useEffect(() => {
     const button = finalizedEnd.current;
     if (!hasMoreFinalized || !button || typeof IntersectionObserver === "undefined") return;
@@ -284,7 +324,7 @@ export function TasksView() {
       if (!entry.isIntersecting) return;
       observer.disconnect();
       startTransition(() => setFinalizedLimit((limit) => limit + FINALIZED_BATCH));
-    }, { root: finalizedList.current, rootMargin: "80px" });
+    }, { root: mobile ? null : finalizedList.current, rootMargin: "80px" });
     observer.observe(button);
     return () => observer.disconnect();
   }, [hasMoreFinalized, finalizedLimit, mode, mobile]);
@@ -334,9 +374,9 @@ export function TasksView() {
 
   return (
     <RevealStack
-      className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 lg:gap-4"
+      className="flex w-full min-w-0 flex-col gap-2 lg:min-h-0 lg:flex-1 lg:gap-4"
       itemClassName={(index) =>
-        index === 1 ? "flex min-h-0 min-w-0 flex-1 flex-col" : "shrink-0"
+        index === 1 ? "flex min-w-0 flex-col lg:min-h-0 lg:flex-1" : "shrink-0"
       }
     >
       <div className="space-y-2">
@@ -387,6 +427,35 @@ export function TasksView() {
                 <span className="relative z-10">{opt.label}</span>
               </button>
             ))}
+          </div>
+
+          <div className="inline-flex min-h-10 items-center rounded-xl bg-white border border-[#E6E2D8] p-1" aria-label="Prioridad">
+            <button
+              type="button"
+              onClick={() => changeFilter(() => setPriorityFilter("all"))}
+              aria-pressed={priorityFilter === "all"}
+              className="ui-option rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer"
+            >
+              <span className="relative z-10">Prioridad</span>
+            </button>
+            {TASK_PRIORITIES.map((p) => {
+              const meta = TASK_PRIORITY_META[p];
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => changeFilter(() => setPriorityFilter(p))}
+                  aria-pressed={priorityFilter === p}
+                  className="ui-option inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer"
+                >
+                  <span
+                    className="relative z-10 w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: meta.dot }}
+                  />
+                  <span className="relative z-10">{meta.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           <motion.button
@@ -550,7 +619,7 @@ export function TasksView() {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="flex flex-col gap-2 lg:min-h-0 lg:flex-1">
       {filtered.length === 0 && (
         <p className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-sm text-[var(--text-secondary)]">
           No hay tareas con estos filtros.
@@ -567,7 +636,7 @@ export function TasksView() {
       )}
 
       {mode !== "board" && liveTasks.length > 0 && (
-        <TaskList key={`${mode}:${assigneeScope}:${onlyToday}:${typeFilter}:${selectedClientIds.join(",")}:${activeClientFilter}:${searchQuery}:${unreadFirst}`}
+        <TaskList key={`${mode}:${assigneeScope}:${onlyToday}:${typeFilter}:${priorityFilter}:${selectedClientIds.join(",")}:${activeClientFilter}:${searchQuery}:${unreadFirst}`}
           tasks={liveTasks} groupByClient={mode === "client"} clientById={clientById} memberById={memberById}
           currentUserId={currentUserId} taskReads={taskReads} openTaskId={openTaskId} requestedTask={requestedTask}
           requestedComment={requestedComment} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />
@@ -578,7 +647,7 @@ export function TasksView() {
         variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.07 } } }}
         initial="hidden"
         animate="visible"
-        className="flex min-h-0 w-full min-w-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x lg:snap-proximity"
+        className="flex w-full min-w-0 gap-3 lg:min-h-0 lg:flex-1 lg:overflow-x-auto lg:overflow-y-hidden lg:overscroll-x-contain lg:snap-x lg:snap-proximity"
       >
         {occupiedStatuses.filter((status) => !mobile || status === mobileStatus).map((statusKey) => (
           <TaskColumn
@@ -592,6 +661,7 @@ export function TasksView() {
             openTaskId={openTaskId}
             highlightTaskId={requestedTask}
             highlightComment={requestedComment}
+            naturalScroll={mobile}
             onToggleOpen={onToggleOpen}
             onStatus={onStatus}
             onToggleSubtask={onToggleSubtask}
@@ -605,13 +675,40 @@ export function TasksView() {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ ...MOTION_SPRINGS.gentle, delay: 0.12 }}
-          className={`flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[#E6E2D8] bg-white ${(mode === "board" && mobile) || liveTasks.length === 0 ? "flex-1" : "max-h-36 shrink-0 sm:max-h-40"}`}
+          className={`flex flex-col overflow-hidden rounded-2xl border border-[#E6E2D8] bg-white lg:min-h-0 ${liveTasks.length === 0 ? "lg:flex-1" : "lg:max-h-40 lg:shrink-0"}`}
         >
-          <h2 className="shrink-0 px-4 pt-3 pb-2 text-sm font-bold text-[#141413]">
-            Archivadas / Finalizadas
-          </h2>
-          <div ref={finalizedList} tabIndex={0} aria-label="Tareas finalizadas" className="min-h-0 space-y-2 overflow-y-auto overscroll-y-contain px-4 pb-3">
-            {finalized.slice(0, finalizedLimit).map((task) => (
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-2">
+            <h2 className="text-sm font-bold text-[#141413]">
+              Archivadas / Finalizadas ({visibleFinalized.length})
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              {restoredNotice && (
+                <span className="text-[11px] font-semibold text-[#14532D]">
+                  {restoredNotice}
+                </span>
+              )}
+              {finalizedPeriods.length > 1 && (
+                <select
+                  aria-label="Filtrar finalizadas por mes"
+                  value={finalizedPeriod}
+                  onChange={(e) => {
+                    setFinalizedPeriod(e.target.value);
+                    setFinalizedLimit(FINALIZED_BATCH);
+                  }}
+                  className="rounded-lg border border-[#E6E2D8] bg-[#FAF8F3] px-2 py-1 text-[11px] font-bold"
+                >
+                  <option value="all">Todos los meses ({finalized.length})</option>
+                  {finalizedPeriods.map((p) => (
+                    <option key={p.key} value={p.key}>
+                      {FINALIZED_MONTHS[p.month]} {p.year} ({p.count})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </div>
+          <div ref={finalizedList} tabIndex={0} aria-label="Tareas finalizadas" className="space-y-2 px-4 pb-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-y-contain">
+            {visibleFinalized.slice(0, finalizedLimit).map((task) => (
               <div
                 id={`task-${task.id}`}
                 key={task.id}
@@ -619,14 +716,20 @@ export function TasksView() {
               >
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-[#141413] truncate">{task.title}</p>
-                  <p className="text-[11px] text-[#5C5A55]">
-                    {clientById.get(task.clientId)?.name ?? "Sin cliente"}
+                  <p className="text-[11px] text-[#5C5A55] truncate">
+                    {clientById.get(task.clientId)?.name ?? "Sin cliente"} ·{" "}
+                    {String(task.planDay).padStart(2, "0")}/{FINALIZED_MONTHS[task.planMonth]} {task.planYear}
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => updateTaskStatus(task.id, "en_progreso")}
-                  className="rounded-full bg-[#141413] text-white px-3 py-1.5 text-[11px] font-bold cursor-pointer"
+                  title="Restaura únicamente esta tarea a En progreso"
+                  onClick={() => {
+                    updateTaskStatus(task.id, "en_progreso");
+                    setRestoredNotice(`Restaurada: "${task.title}"`);
+                    window.setTimeout(() => setRestoredNotice(""), 3000);
+                  }}
+                  className="shrink-0 rounded-full bg-[#141413] text-white px-3 py-1.5 text-[11px] font-bold cursor-pointer hover:opacity-90 transition-opacity"
                 >
                   Restaurar
                 </button>
@@ -639,7 +742,7 @@ export function TasksView() {
                 onClick={() => setFinalizedLimit((limit) => limit + FINALIZED_BATCH)}
                 className="w-full rounded-lg px-3 py-2 text-xs font-bold text-[#141413] hover:bg-[#F2EFE9]"
               >
-                Cargar más finalizadas ({finalized.length - finalizedLimit})
+                Cargar más finalizadas ({visibleFinalized.length - finalizedLimit})
               </button>
             )}
           </div>

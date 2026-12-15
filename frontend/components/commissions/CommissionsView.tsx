@@ -5,7 +5,13 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Coins, Plus, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
-import { CommissionExtra } from "@/lib/types";
+import {
+  ClientServiceItem,
+  CommissionExtra,
+  CommissionRates,
+  formatServiceFrequency,
+  normalizeCommissionRates,
+} from "@/lib/types";
 import { MOTION_EASING } from "@/lib/motion/presets";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -28,10 +34,43 @@ function money(value: number): string {
   }).format(value);
 }
 
+const RATE_FIELDS: { key: keyof CommissionRates; label: string; group: "work" | "service" }[] = [
+  { key: "pub", label: "Por Publicación (PUB)", group: "work" },
+  { key: "dis", label: "Por Diseño", group: "work" },
+  { key: "flyer", label: "Por Flyer", group: "work" },
+  { key: "carrusel", label: "Por Carrusel", group: "work" },
+  { key: "vid", label: "Por Video", group: "work" },
+  { key: "mailing", label: "Por Mailing", group: "work" },
+  { key: "webDev", label: "Por Desarrollo Web", group: "work" },
+  { key: "otro", label: "Por Otro trabajo", group: "work" },
+  { key: "webMaint", label: "Servicio: Mantenimiento Web (base)", group: "service" },
+  { key: "marketing", label: "Servicio: Marketing / Ads (base)", group: "service" },
+  { key: "serviceDefault", label: "Servicio: Otros servicios (base)", group: "service" },
+];
+
+function resolveServiceCommission(
+  service: ClientServiceItem,
+  rates: CommissionRates
+): number {
+  if (typeof service.monthlyRate === "number" && service.monthlyRate > 0) {
+    return service.monthlyRate;
+  }
+  if (service.type === "Mantenimiento Web") return rates.webMaint ?? 0;
+  if (
+    service.type === "Marketing Digital" ||
+    service.type === "YouTube + Google Ads" ||
+    service.type === "Meta Ads (IG / FB)"
+  ) {
+    return rates.marketing ?? 0;
+  }
+  return rates.serviceDefault ?? 0;
+}
+
 /**
  * Módulo de Comisiones y Honorarios — exclusivo para el flavor Fanger.
- * Calcula automáticamente PUB / DIS / VID desde el Planificador Mensual,
- * multiplica por tarifas unitarias y suma trabajos Adicionales.
+ * Calcula automáticamente todos los tipos de trabajo del Planificador,
+ * suma Servicios contratados por cliente (Mantenimiento Web, Marketing, Ads, etc.)
+ * y trabajos Adicionales.
  */
 export function CommissionsView() {
   const {
@@ -53,7 +92,7 @@ export function CommissionsView() {
   const [extraAmount, setExtraAmount] = useState("");
   const [extraClientId, setExtraClientId] = useState("");
   const [extraNotes, setExtraNotes] = useState("");
-  const [rateDraft, setRateDraft] = useState<{ pub: string; dis: string; vid: string } | null>(null);
+  const [rateDraft, setRateDraft] = useState<Record<keyof CommissionRates, string> | null>(null);
   const [rateNotice, setRateNotice] = useState("");
   const commissionsSnapshot = useMemo(
     () => ({ tab, month, year, memberId: selectedMemberId }),
@@ -109,11 +148,22 @@ export function CommissionsView() {
     [extras, targetMember]
   );
 
-  const rates = targetMember?.commissionRates ?? { pub: 0, dis: 0, vid: 0 };
-  const currentRatesForm = rateDraft ?? {
+  const rates = useMemo(
+    () => normalizeCommissionRates(targetMember?.commissionRates),
+    [targetMember?.commissionRates]
+  );
+  const currentRatesForm: Record<keyof CommissionRates, string> = rateDraft ?? {
     pub: String(rates.pub),
     dis: String(rates.dis),
     vid: String(rates.vid),
+    flyer: String(rates.flyer ?? 0),
+    carrusel: String(rates.carrusel ?? 0),
+    mailing: String(rates.mailing ?? 0),
+    webDev: String(rates.webDev ?? 0),
+    otro: String(rates.otro ?? 0),
+    webMaint: String(rates.webMaint ?? 0),
+    marketing: String(rates.marketing ?? 0),
+    serviceDefault: String(rates.serviceDefault ?? 0),
   };
 
   const matrix = useMemo(() => {
@@ -124,36 +174,101 @@ export function CommissionsView() {
         0
       );
       const dis = rows.reduce(
-        (s, t) =>
-          s +
-          (t.disCount ??
-            (t.contentType === "Flyer" || t.contentType === "Diseño" || t.contentType === "Carrusel"
-              ? 1
-              : 0)),
+        (s, t) => s + (t.contentType === "Diseño" ? (t.disCount || 1) : 0),
+        0
+      );
+      const flyer = rows.reduce(
+        (s, t) => s + (t.contentType === "Flyer" ? (t.disCount || 1) : 0),
+        0
+      );
+      const carrusel = rows.reduce(
+        (s, t) => s + (t.contentType === "Carrusel" ? (t.disCount || 1) : 0),
         0
       );
       const vid = rows.reduce(
         (s, t) => s + (t.vidCount ?? (t.contentType === "Video" ? 1 : 0)),
         0
       );
+      const mailing = rows.filter((t) => t.contentType === "Mailing").length;
+      const webDev = rows.filter((t) => t.contentType === "Web").length;
+      const otro = rows.filter((t) => t.contentType === "Otro").length;
+
+      // Servicios contratados del cliente (solo cuentan si el integrante participa en ese cliente o es admin viendo su vista)
+      const clientBelongsToMember =
+        !targetMember ||
+        client.memberIds.length === 0 ||
+        client.memberIds.includes(targetMember.id);
+      const activeServices = clientBelongsToMember
+        ? (client.dossier.services ?? []).filter((s) => s.active)
+        : [];
+      const servicesAmount = activeServices.reduce(
+        (sum, srv) => sum + resolveServiceCommission(srv, rates),
+        0
+      );
+
+      // Si el usuario aún no cargó tarifa específica de Flyer/Carrusel, cae a `rates.dis` para no perder compatibilidad.
+      const flyerRate = (rates.flyer ?? 0) > 0 ? (rates.flyer ?? 0) : rates.dis;
+      const carruselRate = (rates.carrusel ?? 0) > 0 ? (rates.carrusel ?? 0) : rates.dis;
+
+      const workSubtotal =
+        pub * rates.pub +
+        dis * rates.dis +
+        flyer * flyerRate +
+        carrusel * carruselRate +
+        vid * rates.vid +
+        mailing * (rates.mailing ?? 0) +
+        webDev * (rates.webDev ?? 0) +
+        otro * (rates.otro ?? 0);
+
       return {
         client,
         pub,
         dis,
+        flyer,
+        carrusel,
         vid,
-        subtotal: pub * rates.pub + dis * rates.dis + vid * rates.vid,
+        mailing,
+        webDev,
+        otro,
+        activeServices,
+        servicesAmount,
+        workSubtotal,
+        subtotal: workSubtotal + servicesAmount,
       };
     });
-  }, [activeClients, memberMonthTasks, rates.pub, rates.dis, rates.vid]);
+  }, [activeClients, memberMonthTasks, rates, targetMember]);
 
   const totals = useMemo(() => {
     const pub = matrix.reduce((s, r) => s + r.pub, 0);
     const dis = matrix.reduce((s, r) => s + r.dis, 0);
+    const flyer = matrix.reduce((s, r) => s + r.flyer, 0);
+    const carrusel = matrix.reduce((s, r) => s + r.carrusel, 0);
     const vid = matrix.reduce((s, r) => s + r.vid, 0);
-    const commissions = pub * rates.pub + dis * rates.dis + vid * rates.vid;
+    const mailing = matrix.reduce((s, r) => s + r.mailing, 0);
+    const webDev = matrix.reduce((s, r) => s + r.webDev, 0);
+    const otro = matrix.reduce((s, r) => s + r.otro, 0);
+    const servicesCount = matrix.reduce((s, r) => s + r.activeServices.length, 0);
+    const servicesSum = matrix.reduce((s, r) => s + r.servicesAmount, 0);
+    const workCommissions = matrix.reduce((s, r) => s + r.workSubtotal, 0);
+    const commissions = workCommissions + servicesSum;
     const extrasSum = memberExtras.reduce((s, e) => s + e.amount, 0);
-    return { pub, dis, vid, commissions, extrasSum, grandTotal: commissions + extrasSum };
-  }, [matrix, rates.pub, rates.dis, rates.vid, memberExtras]);
+    return {
+      pub,
+      dis,
+      flyer,
+      carrusel,
+      vid,
+      mailing,
+      webDev,
+      otro,
+      servicesCount,
+      servicesSum,
+      workCommissions,
+      commissions,
+      extrasSum,
+      grandTotal: commissions + extrasSum,
+    };
+  }, [matrix, memberExtras]);
 
   if (!activeFlavor.features.commissions) {
     return (
@@ -176,6 +291,14 @@ export function CommissionsView() {
       pub: Math.max(0, Number(currentRatesForm.pub) || 0),
       dis: Math.max(0, Number(currentRatesForm.dis) || 0),
       vid: Math.max(0, Number(currentRatesForm.vid) || 0),
+      flyer: Math.max(0, Number(currentRatesForm.flyer) || 0),
+      carrusel: Math.max(0, Number(currentRatesForm.carrusel) || 0),
+      mailing: Math.max(0, Number(currentRatesForm.mailing) || 0),
+      webDev: Math.max(0, Number(currentRatesForm.webDev) || 0),
+      otro: Math.max(0, Number(currentRatesForm.otro) || 0),
+      webMaint: Math.max(0, Number(currentRatesForm.webMaint) || 0),
+      marketing: Math.max(0, Number(currentRatesForm.marketing) || 0),
+      serviceDefault: Math.max(0, Number(currentRatesForm.serviceDefault) || 0),
     });
     setRateDraft(null);
     setRateNotice(err ? `Error: ${err}` : "Tarifas actualizadas.");
@@ -313,26 +436,37 @@ export function CommissionsView() {
               Resumen de Honorarios · {MONTHS[month]} {year}
             </h2>
             <div className="divide-y divide-[#E6E2D8] text-xs">
-              <div className="py-2.5 flex items-center justify-between">
+              {(
+                [
+                  { label: `Publicaciones (${totals.pub} × ${money(rates.pub)})`, amount: totals.pub * rates.pub },
+                  { label: `Diseños (${totals.dis} × ${money(rates.dis)})`, amount: totals.dis * rates.dis },
+                  {
+                    label: `Flyers (${totals.flyer} × ${money((rates.flyer ?? 0) > 0 ? (rates.flyer ?? 0) : rates.dis)})`,
+                    amount: totals.flyer * ((rates.flyer ?? 0) > 0 ? (rates.flyer ?? 0) : rates.dis),
+                  },
+                  {
+                    label: `Carruseles (${totals.carrusel} × ${money((rates.carrusel ?? 0) > 0 ? (rates.carrusel ?? 0) : rates.dis)})`,
+                    amount: totals.carrusel * ((rates.carrusel ?? 0) > 0 ? (rates.carrusel ?? 0) : rates.dis),
+                  },
+                  { label: `Videos (${totals.vid} × ${money(rates.vid)})`, amount: totals.vid * rates.vid },
+                  { label: `Mailings (${totals.mailing} × ${money(rates.mailing ?? 0)})`, amount: totals.mailing * (rates.mailing ?? 0) },
+                  { label: `Desarrollo Web (${totals.webDev} × ${money(rates.webDev ?? 0)})`, amount: totals.webDev * (rates.webDev ?? 0) },
+                  { label: `Otros trabajos (${totals.otro} × ${money(rates.otro ?? 0)})`, amount: totals.otro * (rates.otro ?? 0) },
+                ] as const
+              ).map((line) => (
+                <div key={line.label} className="py-2 flex items-center justify-between gap-2">
+                  <span>{line.label}</span>
+                  <span className="font-mono font-bold">{money(line.amount)}</span>
+                </div>
+              ))}
+              <div className="py-2.5 flex items-center justify-between gap-2">
                 <span>
-                  Publicaciones ({totals.pub} × {money(rates.pub)})
+                  Servicios activos de clientes ({totals.servicesCount})
                 </span>
-                <span className="font-mono font-bold">{money(totals.pub * rates.pub)}</span>
-              </div>
-              <div className="py-2.5 flex items-center justify-between">
-                <span>
-                  Diseños ({totals.dis} × {money(rates.dis)})
-                </span>
-                <span className="font-mono font-bold">{money(totals.dis * rates.dis)}</span>
-              </div>
-              <div className="py-2.5 flex items-center justify-between">
-                <span>
-                  Videos ({totals.vid} × {money(rates.vid)})
-                </span>
-                <span className="font-mono font-bold">{money(totals.vid * rates.vid)}</span>
+                <span className="font-mono font-bold">{money(totals.servicesSum)}</span>
               </div>
               <div className="py-2.5 flex items-center justify-between font-bold text-[#141413]">
-                <span>Total Comisiones</span>
+                <span>Total Comisiones + Servicios</span>
                 <span className="font-mono">{money(totals.commissions)}</span>
               </div>
               <div className="py-2.5 flex items-center justify-between">
@@ -351,30 +485,26 @@ export function CommissionsView() {
             className="lg:col-span-5 rounded-[24px] ui-panel p-5 space-y-3"
           >
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
-              Valor unitario de comisión
+              Valor unitario por trabajo y servicio (ARS)
             </h2>
-            {(
-              [
-                { key: "pub", label: "Por Publicación (ARS)" },
-                { key: "dis", label: "Por Diseño (ARS)" },
-                { key: "vid", label: "Por Video (ARS)" },
-              ] as const
-            ).map(({ key, label }) => (
-              <div key={key}>
-                <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
-                  {label}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={currentRatesForm[key]}
-                  onChange={(e) =>
-                    setRateDraft({ ...currentRatesForm, [key]: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs font-mono"
-                />
-              </div>
-            ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[380px] overflow-y-auto pr-1">
+              {RATE_FIELDS.map(({ key, label }) => (
+                <div key={key}>
+                  <label className="block text-[10.5px] font-bold text-[#5C5A55] mb-1 truncate" title={label}>
+                    {label}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={currentRatesForm[key]}
+                    onChange={(e) =>
+                      setRateDraft({ ...currentRatesForm, [key]: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono"
+                  />
+                </div>
+              ))}
+            </div>
             <button
               type="submit"
               className="w-full rounded-xl bg-[#141413] text-white py-2 text-xs font-bold cursor-pointer"
@@ -397,24 +527,52 @@ export function CommissionsView() {
           transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
           className="rounded-[24px] ui-panel overflow-x-auto" tabIndex={0} role="region" aria-label="Tabla de comisiones por cliente"
         >
-          <table className="commission-matrix w-full min-w-[440px] border-separate border-spacing-0 text-xs text-left">
+          <table className="commission-matrix w-full min-w-[760px] border-separate border-spacing-0 text-xs text-left">
             <thead className="bg-[#FAF8F3] border-b border-[#E6E2D8] text-[10px] uppercase text-[#5C5A55]">
               <tr>
                 <th scope="col" className="px-3 py-3 font-extrabold">Cliente</th>
-                <th scope="col" className="px-3 py-3 font-extrabold text-right">PUB</th>
-                <th scope="col" className="px-3 py-3 font-extrabold text-right">DIS</th>
-                <th scope="col" className="px-3 py-3 font-extrabold text-right">VID</th>
+                <th scope="col" className="px-2.5 py-3 font-extrabold text-right">PUB</th>
+                <th scope="col" className="px-2.5 py-3 font-extrabold text-right">DIS/FLY/CAR</th>
+                <th scope="col" className="px-2.5 py-3 font-extrabold text-right">VID</th>
+                <th scope="col" className="px-2.5 py-3 font-extrabold text-right">MAIL</th>
+                <th scope="col" className="px-2.5 py-3 font-extrabold text-right">WEB</th>
+                <th scope="col" className="px-2.5 py-3 font-extrabold text-right">OTRO</th>
+                <th scope="col" className="px-3 py-3 font-extrabold">Servicios</th>
                 <th scope="col" className="px-3 py-3 font-extrabold text-right">Subtotal</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E6E2D8]">
               {matrix.map((row) => (
                 <tr key={row.client.id} className="hover:bg-[#FAF8F3]/60">
-                  <th scope="row" className="max-w-36 px-3 py-2.5 font-bold text-[var(--text-primary)] break-words">{row.client.name}</th>
-                  <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.pub}</td>
-                  <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.dis}</td>
-                  <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.vid}</td>
-                  <td className="px-4 py-2.5 text-right font-mono font-bold tabular-nums">
+                  <th scope="row" className="max-w-40 px-3 py-2.5 font-bold text-[var(--text-primary)] break-words">
+                    {row.client.name}
+                  </th>
+                  <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">{row.pub}</td>
+                  <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
+                    {row.dis + row.flyer + row.carrusel}
+                  </td>
+                  <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">{row.vid}</td>
+                  <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">{row.mailing}</td>
+                  <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">{row.webDev}</td>
+                  <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">{row.otro}</td>
+                  <td className="px-3 py-2.5">
+                    {row.activeServices.length === 0 ? (
+                      <span className="text-[11px] text-[#9A968E]">—</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {row.activeServices.map((srv) => (
+                          <span
+                            key={srv.id}
+                            title={`${srv.type} · ${formatServiceFrequency(srv)}`}
+                            className="keep-light rounded-md bg-[#DBEAFE] text-[#1E3A8A] px-1.5 py-0.5 text-[10px] font-bold"
+                          >
+                            {srv.type}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-3 py-2.5 text-right font-mono font-bold tabular-nums">
                     {money(row.subtotal)}
                   </td>
                 </tr>
@@ -423,10 +581,18 @@ export function CommissionsView() {
             <tfoot className="bg-[#FAF8F3] border-t border-[#E6E2D8] font-extrabold text-[#141413]">
               <tr>
                 <th scope="row" className="px-3 py-3">Total</th>
-                <td className="px-4 py-3 text-right font-mono">{totals.pub}</td>
-                <td className="px-4 py-3 text-right font-mono">{totals.dis}</td>
-                <td className="px-4 py-3 text-right font-mono">{totals.vid}</td>
-                <td className="px-4 py-3 text-right font-mono">{money(totals.commissions)}</td>
+                <td className="px-2.5 py-3 text-right font-mono">{totals.pub}</td>
+                <td className="px-2.5 py-3 text-right font-mono">
+                  {totals.dis + totals.flyer + totals.carrusel}
+                </td>
+                <td className="px-2.5 py-3 text-right font-mono">{totals.vid}</td>
+                <td className="px-2.5 py-3 text-right font-mono">{totals.mailing}</td>
+                <td className="px-2.5 py-3 text-right font-mono">{totals.webDev}</td>
+                <td className="px-2.5 py-3 text-right font-mono">{totals.otro}</td>
+                <td className="px-3 py-3 font-mono text-[11px]">
+                  {totals.servicesCount} ({money(totals.servicesSum)})
+                </td>
+                <td className="px-3 py-3 text-right font-mono">{money(totals.commissions)}</td>
               </tr>
             </tfoot>
           </table>

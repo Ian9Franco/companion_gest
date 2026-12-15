@@ -123,6 +123,86 @@ export interface CommissionRates {
   pub: number;
   dis: number;
   vid: number;
+  /** Tipos de trabajo adicionales del planificador/tareas */
+  flyer?: number;
+  carrusel?: number;
+  mailing?: number;
+  /** Desarrollo de Web (tareas de tipo Web) */
+  webDev?: number;
+  otro?: number;
+  /** Tarifas base para servicios recurrentes asignados a clientes */
+  webMaint?: number;
+  marketing?: number;
+  serviceDefault?: number;
+}
+
+export function normalizeCommissionRates(raw?: Partial<CommissionRates> | Record<string, unknown> | null): CommissionRates {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  return {
+    pub: Number(r.pub) || 0,
+    dis: Number(r.dis) || 0,
+    vid: Number(r.vid) || 0,
+    flyer: Number(r.flyer) || 0,
+    carrusel: Number(r.carrusel) || 0,
+    mailing: Number(r.mailing) || 0,
+    webDev: Number(r.webDev) || 0,
+    otro: Number(r.otro) || 0,
+    webMaint: Number(r.webMaint) || 0,
+    marketing: Number(r.marketing) || 0,
+    serviceDefault: Number(r.serviceDefault) || 0,
+  };
+}
+
+export const CLIENT_SERVICE_TYPES = [
+  "Mantenimiento Web",
+  "Desarrollo Web",
+  "Marketing Digital",
+  "Publicación en Redes",
+  "Mailing / Email Marketing",
+  "YouTube + Google Ads",
+  "Meta Ads (IG / FB)",
+  "SEO & Analytics",
+  "Branding & Diseño",
+  "Producción Audiovisual",
+  "Otro servicio",
+] as const;
+
+export type ClientServiceType = (typeof CLIENT_SERVICE_TYPES)[number];
+
+export const CLIENT_SERVICE_FREQUENCIES = [
+  { id: "mensual", label: "Mensual" },
+  { id: "quincenal", label: "Quincenal" },
+  { id: "semanal", label: "Semanal" },
+  { id: "trimestral", label: "Trimestral" },
+  { id: "unico", label: "Pago único / Proyecto" },
+  { id: "personalizada", label: "Personalizada" },
+] as const;
+
+export type ClientServiceFrequency =
+  (typeof CLIENT_SERVICE_FREQUENCIES)[number]["id"];
+
+export interface ClientServiceItem {
+  id: string;
+  type: ClientServiceType;
+  /** Nombre o detalle personalizado opcional (ej. "Mantenimiento WordPress + Backups") */
+  customLabel?: string;
+  frequency: ClientServiceFrequency;
+  /** Texto libre cuando frequency === "personalizada" (ej. "2 veces por semana") */
+  customFrequency?: string;
+  /** Comisión / honorario mensual personalizado en ARS para este servicio en este cliente */
+  monthlyRate?: number;
+  active: boolean;
+  notes?: string;
+}
+
+export function formatServiceFrequency(service: Pick<ClientServiceItem, "frequency" | "customFrequency">): string {
+  if (service.frequency === "personalizada" && service.customFrequency?.trim()) {
+    return service.customFrequency.trim();
+  }
+  return (
+    CLIENT_SERVICE_FREQUENCIES.find((f) => f.id === service.frequency)?.label ??
+    "Mensual"
+  );
 }
 
 export interface TeamMember {
@@ -257,6 +337,8 @@ export interface ClientDossier {
   marketingBudget: string;
   /** Lo que cobra la agencia (Palo Alto, Fanger, etc.) por el servicio de ese cliente. */
   serviceFee?: string;
+  /** Servicios contratados por el cliente con frecuencia y comisión personalizable */
+  services?: ClientServiceItem[];
   activeCampaigns: ClientCampaign[];
   budgetChangelog: BudgetChangeEntry[];
   adsTracking: AdsTrackingEntry[];
@@ -348,7 +430,67 @@ export const TASK_STATUS_META: Record<
   },
 };
 
-export type TaskPriority = "alta" | "media" | "normal";
+export type TaskPriority = "alta" | "media" | "baja";
+
+export const TASK_PRIORITIES: TaskPriority[] = ["alta", "media", "baja"];
+
+export const TASK_PRIORITY_META: Record<
+  TaskPriority,
+  { label: string; rank: number; bg: string; fg: string; dot: string }
+> = {
+  alta: {
+    label: "Alta",
+    rank: 0,
+    bg: "#FEE2E2",
+    fg: "#991B1B",
+    dot: "#EF4444",
+  },
+  media: {
+    label: "Media",
+    rank: 1,
+    bg: "#FEF3C7",
+    fg: "#92400E",
+    dot: "#F59E0B",
+  },
+  baja: {
+    label: "Baja",
+    rank: 2,
+    bg: "#E0F2FE",
+    fg: "#075985",
+    dot: "#0EA5E9",
+  },
+};
+
+/** Normaliza prioridades legadas ("normal" → "baja") y aplica "media" por defecto. */
+export function normalizeTaskPriority(value: unknown): TaskPriority {
+  if (value === "alta" || value === "media" || value === "baja") return value;
+  if (value === "normal") return "baja";
+  return "media";
+}
+
+/** Ordena tareas por prioridad (Alta → Media → Baja) y luego de más nueva a más vieja. */
+export function compareTasksByPriorityAndDate(
+  a: Pick<TaskItem, "priority" | "createdAt" | "planYear" | "planMonth" | "planDay" | "id">,
+  b: Pick<TaskItem, "priority" | "createdAt" | "planYear" | "planMonth" | "planDay" | "id">
+): number {
+  const rankA = TASK_PRIORITY_META[normalizeTaskPriority(a.priority)].rank;
+  const rankB = TASK_PRIORITY_META[normalizeTaskPriority(b.priority)].rank;
+  if (rankA !== rankB) return rankA - rankB;
+
+  const tsA = a.createdAt ? Date.parse(a.createdAt) : NaN;
+  const tsB = b.createdAt ? Date.parse(b.createdAt) : NaN;
+  if (!Number.isNaN(tsA) && !Number.isNaN(tsB) && tsA !== tsB) {
+    return tsB - tsA;
+  }
+  if (!Number.isNaN(tsA) && Number.isNaN(tsB)) return -1;
+  if (Number.isNaN(tsA) && !Number.isNaN(tsB)) return 1;
+
+  const planA = Date.UTC(a.planYear || 0, a.planMonth || 0, a.planDay || 1);
+  const planB = Date.UTC(b.planYear || 0, b.planMonth || 0, b.planDay || 1);
+  if (planA !== planB) return planB - planA;
+
+  return b.id.localeCompare(a.id);
+}
 
 export const RESOURCE_CATEGORIES = [
   "Procedimientos",
@@ -490,6 +632,8 @@ export interface TaskItem {
   /** Mapa memberId -> userId de quien agregó a ese participante a la tarea */
   assignedBy?: Record<string, string>;
   createdBy: string;
+  /** Fecha/hora ISO de creación para ordenar de más nueva a más vieja */
+  createdAt?: string;
   subtasks: Subtask[];
   tags: string[];
   localPaths?: string[];
@@ -502,6 +646,8 @@ export interface ChatChannel {
   name: string;
   clientId?: string;
   participantIds: string[];
+  /** NULL/undefined = todos los miembros del equipo; array no vacío = solo los elegidos. */
+  memberIds?: string[] | null;
   archivedAt?: string | null;
   archivedWithClient?: boolean;
   deletedAt?: string | null;
@@ -552,6 +698,33 @@ export interface ClientDossierHistoryEntry {
   previousText: string;
   newText: string;
   createdAt: string;
+}
+
+export interface ClientMonthlyArchiveDeliverable {
+  id: string;
+  title: string;
+  contentType: string;
+  status: string;
+  planDay: number;
+  platforms: string[];
+}
+
+export interface ClientMonthlyArchive {
+  id: string;
+  clientId: string;
+  periodYear: number;
+  periodMonth: number;
+  pubCount: number;
+  disCount: number;
+  vidCount: number;
+  webCount: number;
+  mailingCount: number;
+  totalTasks: number;
+  completedTasks: number;
+  servicesSnapshot: ClientServiceItem[];
+  deliverablesSnapshot: ClientMonthlyArchiveDeliverable[];
+  archivedBy?: string;
+  archivedAt: string;
 }
 
 export interface CommissionExtra {

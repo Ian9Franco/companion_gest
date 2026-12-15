@@ -5,7 +5,18 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Printer, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { Client, PUBLISH_PLATFORMS, TASK_STATUS_META, TaskItem } from "@/lib/types";
+import {
+  Client,
+  PUBLISH_PLATFORMS,
+  TASK_STATUS_META,
+  TaskItem,
+  formatServiceFrequency,
+} from "@/lib/types";
+
+const REPORT_MONTHS = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 
 interface MonthlyReportModalProps {
@@ -150,17 +161,35 @@ export function MonthlyReportModal({
     };
   }, [open, suggestedFilename]);
 
+  const reportMonthIndex = REPORT_MONTHS.indexOf(monthLabel);
+
   const scopedTasks = useMemo(() => {
     return allMonthTasks
       .filter((t) => {
         if (t.status === "descartada") return false;
         // Las tareas operativas y las notas internas (instructivos/fixes) nunca se incluyen en el PDF del cliente
         if (t.itemType === "task" || t.tags?.includes("nota_interna")) return false;
+        if (reportMonthIndex >= 0 && (t.planMonth !== reportMonthIndex || t.planYear !== year)) {
+          return false;
+        }
         if (activeClient) return t.clientId === activeClient.id;
         return true;
       })
       .sort((a, b) => a.planDay - b.planDay);
-  }, [allMonthTasks, activeClient]);
+  }, [allMonthTasks, activeClient, reportMonthIndex, year]);
+
+  const activeClientServices = useMemo(() => {
+    if (activeClient) {
+      return (activeClient.dossier.services ?? [])
+        .filter((s) => s.active)
+        .map((s) => ({ clientName: activeClient.name, service: s }));
+    }
+    return clients.flatMap((c) =>
+      (c.dossier.services ?? [])
+        .filter((s) => s.active)
+        .map((s) => ({ clientName: c.name, service: s }))
+    );
+  }, [activeClient, clients]);
 
   if (!open) return null;
 
@@ -338,6 +367,47 @@ export function MonthlyReportModal({
               ))}
             </div>
 
+            {/* Servicios contratados y frecuencia */}
+            {activeClientServices.length > 0 && (
+              <div className="pdf-keep-together">
+                <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
+                  Servicios Contratados y Frecuencia ({activeClientServices.length})
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-2.5">
+                  {activeClientServices.map(({ clientName, service }) => (
+                    <div
+                      key={`${clientName}-${service.id}`}
+                      className="rounded-xl border p-3 space-y-1"
+                      style={{ borderColor: theme.border, backgroundColor: "#FAF8F3" }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-[#141413]">
+                          {service.type}
+                          {!activeClient ? ` · ${clientName}` : ""}
+                        </span>
+                        <span
+                          className="rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0"
+                          style={{ backgroundColor: theme.accentBg, color: theme.accentFg }}
+                        >
+                          {formatServiceFrequency(service)}
+                        </span>
+                      </div>
+                      {service.customLabel && (
+                        <p className="text-[11px] font-semibold text-[#141413]">
+                          {service.customLabel}
+                        </p>
+                      )}
+                      {service.notes && (
+                        <p className="text-[10.5px] text-[#5C5A55] leading-snug">
+                          {service.notes}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Distribución por plataforma */}
             <div className="pdf-keep-together">
               <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
@@ -380,15 +450,14 @@ export function MonthlyReportModal({
                     <th className="py-2.5 pr-3">Pieza / Entregable</th>
                     <th className="py-2.5 pr-3">Tipo</th>
                     <th className="py-2.5 pr-3">Canales</th>
-                    <th className="py-2.5 pr-3">Estado</th>
-                    <th className="py-2.5">Notas</th>
+                    <th className="py-2.5">Estado</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y" style={{ borderColor: theme.border }}>
                   {scopedTasks.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={activeClient ? 6 : 7}
+                        colSpan={activeClient ? 5 : 6}
                         className="py-8 text-center text-xs text-[#9A968E]"
                       >
                         No hay entregables cargados para {reportSubject} en {monthLabel} {year}.
@@ -416,7 +485,7 @@ export function MonthlyReportModal({
                           <td className="py-2.5 pr-3 font-mono text-[11px] align-top break-words">
                             {t.platforms.join(", ") || "—"}
                           </td>
-                          <td className="py-2.5 pr-3 whitespace-nowrap align-top">
+                          <td className="py-2.5 whitespace-nowrap align-top">
                             <span
                               className="inline-block rounded-md px-2 py-0.5 text-[10px] font-bold"
                               style={{ backgroundColor: st.bg, color: st.fg }}
@@ -424,7 +493,6 @@ export function MonthlyReportModal({
                               {st.label}
                             </span>
                           </td>
-                          <td className="py-2.5 text-[#5C5A55] align-top break-words">{t.notes || "—"}</td>
                         </tr>
                       );
                     })

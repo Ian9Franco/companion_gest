@@ -216,7 +216,7 @@ export function WeekGrid({
         </div>
       </div>
 
-      <div className="min-w-[780px] relative">
+      <div className="min-w-[840px] lg:min-w-[780px] relative">
         <div className="grid grid-cols-7 gap-2.5 pb-3 border-b border-[#E6E2D8]">
           {columns.map((col, idx) => (
             <motion.div
@@ -303,7 +303,7 @@ export function WeekGrid({
                   setDragId(null);
                   setOverCol(null);
                 }}
-                className={`rounded-xl p-1.5 space-y-2.5 transition-colors ${
+                className={`min-w-0 overflow-hidden rounded-xl p-1.5 space-y-2.5 transition-colors ${
                   isOver
                     ? "bg-[#FCE694]/45 ring-2 ring-dashed ring-[#141413]"
                     : col.isToday
@@ -336,7 +336,7 @@ export function WeekGrid({
                       onPointerMove={isSelected ? trackButtonEdge : undefined}
                       whileHover={isSelected ? undefined : { y: -2 }}
                       transition={MOTION_SPRINGS.snappy}
-                      className={`pastel-surface group relative w-full text-left rounded-xl [--task-detail-radius:0.75rem] p-3 border transition-shadow cursor-grab active:cursor-grabbing task-detail-card ${
+                      className={`pastel-surface group relative w-full min-w-0 overflow-hidden text-left rounded-xl [--task-detail-radius:0.75rem] p-2.5 sm:p-3 border transition-shadow cursor-grab active:cursor-grabbing task-detail-card ${
                         isSelected ? "ui-edge-light shadow-md" : ""
                       } ${
                         isSelected
@@ -387,7 +387,7 @@ export function WeekGrid({
                       </div>
 
                       <p
-                        className={`text-xs font-extrabold leading-snug text-[#141413] ${
+                        className={`text-xs font-extrabold leading-snug text-[#141413] break-words [overflow-wrap:anywhere] ${
                           task.status === "descartada" ? "line-through" : ""
                         }`}
                       >
@@ -407,7 +407,7 @@ export function WeekGrid({
                         </div>
                       )}
 
-                      <div className="mt-2.5 flex items-center justify-between gap-1">
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1">
                         <AvatarStack members={taskMembers} max={2} size="xs" />
                         {task.hasMeeting ? (
                           <span className="inline-flex items-center gap-1 rounded-md bg-[#141413] text-white px-2 py-0.5 text-[9.5px] font-semibold">

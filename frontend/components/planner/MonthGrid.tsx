@@ -82,7 +82,7 @@ export function MonthGrid({
   };
 
   return (
-    <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)]">
+    <div className="rounded-2xl bg-white border border-[#E6E2D8] p-2.5 sm:p-4 shadow-[var(--shadow-card)]">
       <div className="grid grid-cols-7 gap-1 sm:gap-2 pb-2 mb-2 border-b border-[#E6E2D8]">
         {HEADERS.map((h) => (
           <div
@@ -140,10 +140,10 @@ export function MonthGrid({
                   : "bg-[#FAF8F3]/60 border-[#E6E2D8]"
               }`}
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1">
+              <div className="flex items-center justify-between gap-0.5">
+                <div className="flex items-center gap-1 min-w-0">
                   <span
-                    className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums ${
+                    className={`w-5 h-5 sm:w-6 sm:h-6 rounded-md sm:rounded-lg flex items-center justify-center text-[11px] sm:text-xs font-bold tabular-nums shrink-0 ${
                       isToday ? "ui-action" : "text-[#141413]"
                     }`}
                   >
@@ -166,13 +166,45 @@ export function MonthGrid({
                     handleAddOnDay(day);
                   }}
                   title={`Agregar borrador el día ${day}`}
-                  className="opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 w-6 h-6 rounded-md bg-white border border-[#E6E2D8] hover:bg-[#141413] hover:text-white flex items-center justify-center transition-opacity cursor-pointer"
+                  className="opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-white border border-[#E6E2D8] hover:bg-[#141413] hover:text-white flex items-center justify-center transition-opacity cursor-pointer shrink-0"
                 >
-                  <Plus className="w-3 h-3" />
+                  <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                 </button>
               </div>
 
-              <div className="space-y-1">
+              {/* Mobile (< 640px): indicadores limpios por punto + contador en lugar de texto truncado ilegible */}
+              <div className="flex sm:hidden items-center justify-between gap-1 pt-0.5 min-w-0">
+                {dayTasks.length > 0 && (
+                  <div className="flex items-center gap-1 min-w-0 overflow-hidden">
+                    {dayTasks.slice(0, 3).map((task) => {
+                      const isInternalNote = task.tags?.includes("nota_interna");
+                      const statusMeta = TASK_STATUS_META[task.status];
+                      return (
+                        <span
+                          key={task.id}
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: isInternalNote ? "#D97706" : statusMeta.dot,
+                          }}
+                        />
+                      );
+                    })}
+                    {dayTasks.length > 3 && (
+                      <span className="text-[9px] font-extrabold text-[#EC4899] tabular-nums">
+                        +{dayTasks.length - 3}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {dayTasks.length > 0 && (
+                  <span className="text-[9px] font-bold text-[#5C5A55] tabular-nums shrink-0">
+                    {dayTasks.length}
+                  </span>
+                )}
+              </div>
+
+              {/* Tablet y Desktop (sm+): píldoras completas con Drag & Drop */}
+              <div className="hidden sm:block space-y-1">
                 {dayTasks.slice(0, 2).map((task) => {
                   const isInternalNote = task.tags?.includes("nota_interna");
                   const statusMeta = TASK_STATUS_META[task.status];

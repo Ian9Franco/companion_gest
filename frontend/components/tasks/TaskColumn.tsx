@@ -20,6 +20,7 @@ import { ProgressRing } from "@/components/ui/ProgressRing";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 import { TaskTypeBadge } from "@/components/tasks/TaskTypeBadge";
+import { TaskPriorityBadge } from "@/components/tasks/TaskPriorityBadge";
 
 export const STATUS_COLUMNS: TaskStatus[] = [
   "borrador",
@@ -171,7 +172,7 @@ function wheelDelta(event: WheelEvent, viewport: number) {
   return event.deltaY;
 }
 
-function useColumnWindow(itemCount: number, idKey: string, scrollToId: string) {
+function useColumnWindow(itemCount: number, idKey: string, scrollToId: string, disabled = false) {
   const sectionRef = useRef<HTMLElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const heightsRef = useRef<number[]>([]);
@@ -249,7 +250,7 @@ function useColumnWindow(itemCount: number, idKey: string, scrollToId: string) {
   useEffect(() => {
     const section = sectionRef.current;
     const list = scrollerRef.current;
-    if (!section || !list) return;
+    if (!section || !list || disabled) return;
 
     const onScroll = schedule;
     const onWheel = (event: WheelEvent) => {
@@ -276,7 +277,7 @@ function useColumnWindow(itemCount: number, idKey: string, scrollToId: string) {
       if (frame.current !== null) window.cancelAnimationFrame(frame.current);
       frame.current = null;
     };
-  }, [schedule]);
+  }, [schedule, disabled]);
 
   const onHeight = useCallback(
     (index: number, height: number) => {
@@ -387,6 +388,7 @@ export const TaskCard = React.memo(function TaskCard({
             {client?.name ?? "Interna"}
           </span>
           <TaskTypeBadge task={task} />
+          <TaskPriorityBadge priority={task.priority} taskId={task.id} editable />
         </div>
         <ProgressRing
           instant={enterIndex == null}
@@ -496,6 +498,7 @@ export function TaskColumn({
   openTaskId,
   highlightTaskId,
   highlightComment,
+  naturalScroll = false,
   onToggleOpen,
   onStatus,
   onToggleSubtask,
@@ -509,6 +512,7 @@ export function TaskColumn({
   openTaskId: string;
   highlightTaskId: string;
   highlightComment: string;
+  naturalScroll?: boolean;
   onToggleOpen: (taskId: string) => void;
   onStatus: (taskId: string, status: TaskStatus) => void;
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
@@ -519,9 +523,10 @@ export function TaskColumn({
   const { sectionRef, scrollerRef, windowed, onHeight } = useColumnWindow(
     tasks.length,
     idKey,
-    scrollToId
+    scrollToId,
+    naturalScroll
   );
-  const visible = tasks.slice(windowed.start, windowed.end);
+  const visible = naturalScroll ? tasks : tasks.slice(windowed.start, windowed.end);
   const [intro, setIntro] = useState(true);
   useEffect(() => {
     const timer = window.setTimeout(() => setIntro(false), 1600);
@@ -539,7 +544,11 @@ export function TaskColumn({
           transition: { duration: 0.22, ease: MOTION_EASING.editorial },
         },
       }}
-      className="flex h-full min-h-0 w-full shrink-0 snap-start lg:w-[250px] flex-col overflow-hidden rounded-[22px] border border-[#E6E2D8] bg-[#F2EFE9]/75 2xl:w-auto 2xl:min-w-[210px] 2xl:flex-1"
+      className={`flex w-full shrink-0 flex-col overflow-hidden rounded-[22px] border border-[#E6E2D8] bg-[#F2EFE9]/75 ${
+        naturalScroll
+          ? ""
+          : "h-full min-h-0 snap-start lg:w-[250px] 2xl:w-auto 2xl:min-w-[210px] 2xl:flex-1"
+      }`}
     >
       <header className="shrink-0 flex items-center justify-between gap-2 px-3 pt-3 pb-2.5">
         <div className="flex items-center gap-2 min-w-0">
@@ -561,37 +570,59 @@ export function TaskColumn({
 
       <div
         ref={scrollerRef}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pt-2 pb-3"
+        className={
+          naturalScroll
+            ? "px-3 pt-2 pb-3"
+            : "min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pt-2 pb-3"
+        }
         aria-label={meta.label}
       >
-        <div style={{ height: windowed.total, position: "relative" }}>
-          <div style={{ position: "absolute", top: windowed.offset, left: 0, right: 0 }}>
-            {visible.map((task, offset) => {
-              const index = windowed.start + offset;
-              const readIds = taskReads[task.id] ?? [];
-              return (
-                <MeasuredRow key={task.id} index={index} onHeight={onHeight}>
-                  <TaskCard
-                    task={task}
-                    client={task.clientId ? clientById.get(task.clientId) : undefined}
-                    taskMembers={task.assigneeIds.flatMap((id) => {
-                      const member = memberById.get(id);
-                      return member ? [member] : [];
-                    })}
-                    unread={Boolean(currentUserId) && !readIds.includes(currentUserId!)}
-                    readIds={readIds}
-                    open={openTaskId === task.id}
-                    highlightComment={highlightTaskId === task.id ? highlightComment : ""}
-                    enterIndex={intro && index < 12 ? index : null}
-                    onToggleOpen={onToggleOpen}
-                    onStatus={onStatus}
-                    onToggleSubtask={onToggleSubtask}
-                  />
-                </MeasuredRow>
-              );
-            })}
-          </div>
-        </div>
+        {(() => {
+          const renderCard = (task: TaskItem, index: number) => {
+            const readIds = taskReads[task.id] ?? [];
+            return (
+              <TaskCard
+                task={task}
+                client={task.clientId ? clientById.get(task.clientId) : undefined}
+                taskMembers={task.assigneeIds.flatMap((id) => {
+                  const member = memberById.get(id);
+                  return member ? [member] : [];
+                })}
+                unread={Boolean(currentUserId) && !readIds.includes(currentUserId!)}
+                readIds={readIds}
+                open={openTaskId === task.id}
+                highlightComment={highlightTaskId === task.id ? highlightComment : ""}
+                enterIndex={intro && index < 12 ? index : null}
+                onToggleOpen={onToggleOpen}
+                onStatus={onStatus}
+                onToggleSubtask={onToggleSubtask}
+              />
+            );
+          };
+          if (naturalScroll) {
+            return (
+              <div className="space-y-2.5">
+                {visible.map((task, index) => (
+                  <div key={task.id}>{renderCard(task, index)}</div>
+                ))}
+              </div>
+            );
+          }
+          return (
+            <div style={{ height: windowed.total, position: "relative" }}>
+              <div style={{ position: "absolute", top: windowed.offset, left: 0, right: 0 }}>
+                {visible.map((task, offset) => {
+                  const index = windowed.start + offset;
+                  return (
+                    <MeasuredRow key={task.id} index={index} onHeight={onHeight}>
+                      {renderCard(task, index)}
+                    </MeasuredRow>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </motion.section>
   );
