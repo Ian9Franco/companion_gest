@@ -111,7 +111,7 @@
  * ============================================================================ */
 [data-flavor="palo-alto"][data-theme="morning"] {
   --bg-canvas: #F6F1E2;
-  --bg-canvas-alt: #EFE8D2;
+  --bg-canvas-alt: color-mix(in srgb, #A09C3E 7%, #EFE8D2);
   --bg-surface: #FBF8F0;
   --bg-sidebar-island: #4A1426;
   --bg-sidebar-hover: #6B1F42;
@@ -120,7 +120,7 @@
   --text-sidebar-muted: #D9A7A8;
   --bg-sidebar-active: #EFE8D2;
   --text-sidebar-active: #4A1426;
-  --border-subtle: #DFD5BC;
+  --border-subtle: color-mix(in srgb, #D9A7A8 28%, #DFD5BC);
   --border-strong: #4A1426;
 
   --text-primary: #2A0B15;
@@ -130,8 +130,13 @@
 
   --accent-primary: #4A1426;
   --accent-secondary: #6B1F42;
+  --accent-alt: #A09C3E;
   --accent-olive: #A09C3E;
   --accent-rose: #D9A7A8;
+
+  --ui-action-bg: #4A1426;
+  --ui-action-text: #EFE8D2;
+  --ui-hover: color-mix(in srgb, #6B1F42 6%, #FBF8F0);
 
   --chat-own-bg: #4A1426;
   --chat-own-text: #EFE8D2;
@@ -223,8 +228,8 @@
  *   - Noche:  Blanco (#FFFFFF)
  * ============================================================================ */
 [data-flavor="fanger"][data-theme="morning"] {
-  --bg-canvas: #F7F7F6;
-  --bg-canvas-alt: #ECECE9;
+  --bg-canvas: #F5F7FB;
+  --bg-canvas-alt: #E8EEF8;
   --bg-surface: #FFFFFF;
   --bg-sidebar-island: #12367A;
   --bg-sidebar-hover: #1B4799;
@@ -233,18 +238,23 @@
   --text-sidebar-muted: #BFDBFE;
   --bg-sidebar-active: #FACC15;
   --text-sidebar-active: #0D0D0F;
-  --border-subtle: #E4E4E2;
-  --border-strong: #0D0D0F;
+  --border-subtle: #D5DEEA;
+  --border-strong: #12367A;
 
   --text-primary: #0D0D0F;
-  --text-secondary: #4B4B52;
-  --text-muted: #62626E;
+  --text-secondary: #3D4F6A;
+  --text-muted: #5C6B82;
   --text-on-dark: #FFFFFF;
 
-  --accent-primary: #0D0D0F;
-  --accent-secondary: #FACC15;
+  --accent-primary: #12367A;
+  --accent-secondary: #1B4799;
+  --accent-alt: #FACC15;
   --accent-olive: #FACC15;
-  --accent-rose: #FEF08A;
+  --accent-rose: #BFDBFE;
+
+  --ui-action-bg: #12367A;
+  --ui-action-text: #FFFFFF;
+  --ui-hover: color-mix(in srgb, #12367A 7%, #FFFFFF);
 
   --chat-own-bg: #0D0D0F;
   --chat-own-text: #FFFFFF;
@@ -290,6 +300,34 @@
   --chat-other-muted: #52525B;
   --chat-other-border: #D4D4D0;
   --chat-other-quote-bg: rgba(255, 255, 255, 0.78);
+}
+
+/* Companion base — más presencia del azul editorial en mañana/tarde */
+[data-flavor="companion"][data-theme="morning"] {
+  --bg-canvas: #FAF8F3;
+  --bg-canvas-alt: #EEF2FF;
+  --bg-surface: #FFFFFF;
+  --border-subtle: #D4DCF0;
+  --border-strong: #141413;
+
+  --accent-primary: #2563EB;
+  --accent-secondary: #141413;
+  --accent-alt: #B3C48A;
+  --accent-olive: #B3C48A;
+  --accent-rose: #93C5FD;
+
+  --ui-action-bg: #2563EB;
+  --ui-action-text: #FFFFFF;
+  --ui-hover: color-mix(in srgb, #2563EB 8%, #FFFFFF);
+}
+
+[data-flavor="companion"][data-theme="afternoon"] {
+  --bg-canvas-alt: color-mix(in srgb, #3B82F6 6%, #F2EFE9);
+  --border-subtle: color-mix(in srgb, #3B82F6 12%, #E6E2D8);
+  --accent-primary: #1D4ED8;
+  --accent-alt: #B3C48A;
+  --ui-action-bg: #1D4ED8;
+  --ui-action-text: #FFFFFF;
 }
 
 [data-flavor="fanger"][data-theme="night"] {
@@ -374,6 +412,7 @@
 [data-theme="night"] {
   --ui-shadow-card: 0 1px 3px rgb(0 0 0 / 0.26), 0 6px 18px -10px rgb(0 0 0 / 0.65);
   --ui-shadow-hover: 0 2px 6px rgb(0 0 0 / 0.36), 0 14px 24px -14px rgb(0 0 0 / 0.78);
+  --ui-hover: color-mix(in srgb, var(--text-primary) 9%, var(--bg-surface));
 }
 
 [data-flavor="palo-alto"][data-theme="night"] {
