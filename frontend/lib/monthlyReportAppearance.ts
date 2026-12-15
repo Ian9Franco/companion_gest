@@ -8,14 +8,39 @@ export interface MonthlyPdfAppearance {
   badgeTone: MonthlyPdfBadgeTone;
 }
 
-export const MONTHLY_PDF_BADGE_TONE_LABELS: Record<
-  MonthlyPdfBadgeTone,
-  string
-> = {
+const GENERIC_BADGE_TONE_LABELS: Record<MonthlyPdfBadgeTone, string> = {
   primary: "Principal",
   secondary: "Secundario",
   olive: "Acento",
 };
+
+/** Nombres de los 3 colores de marca por flavor (mismos tokens que `flavor.colors`). */
+const FLAVOR_BADGE_TONE_LABELS: Partial<
+  Record<string, Record<MonthlyPdfBadgeTone, string>>
+> = {
+  "palo-alto": {
+    primary: "Bordó",
+    secondary: "Vino",
+    olive: "Oliva",
+  },
+  fanger: {
+    primary: "Negro",
+    secondary: "Azul",
+    olive: "Amarillo",
+  },
+  companion: {
+    primary: "Carbón",
+    secondary: "Azul",
+    olive: "Sage",
+  },
+};
+
+export function monthlyPdfBadgeToneLabel(
+  flavorId: string,
+  tone: MonthlyPdfBadgeTone
+): string {
+  return FLAVOR_BADGE_TONE_LABELS[flavorId]?.[tone] ?? GENERIC_BADGE_TONE_LABELS[tone];
+}
 
 export const DEFAULT_MONTHLY_PDF_APPEARANCE: MonthlyPdfAppearance = {
   showIndustryMotif: true,
@@ -28,25 +53,19 @@ export function monthlyPdfBadgeColors(
   tone: MonthlyPdfBadgeTone
 ): { bg: string; fg: string; label: string } {
   const c = flavor.colors;
+  const label = monthlyPdfBadgeToneLabel(flavor.id, tone);
   switch (tone) {
     case "primary":
-      return {
-        bg: c.primary,
-        fg: c.cream,
-        label: MONTHLY_PDF_BADGE_TONE_LABELS.primary,
-      };
+      return { bg: c.primary, fg: c.cream, label };
     case "secondary":
-      return {
-        bg: c.secondary,
-        fg: c.cream,
-        label: MONTHLY_PDF_BADGE_TONE_LABELS.secondary,
-      };
+      return { bg: c.secondary, fg: c.cream, label };
     case "olive":
     default:
       return {
         bg: c.olive,
-        fg: flavor.id === "fanger" ? c.primary : c.primary,
-        label: MONTHLY_PDF_BADGE_TONE_LABELS.olive,
+        // Amarillo Fanger / oliva Palo Alto / sage Companion: texto oscuro de marca
+        fg: c.primary,
+        label,
       };
   }
 }
