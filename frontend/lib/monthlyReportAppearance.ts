@@ -1,6 +1,6 @@
-import type { AgencyFlavor } from "@/lib/flavors";
+import type { AgencyFlavor, FlavorColors } from "@/lib/flavors";
 
-/** Tonos de marca de la agencia para el badge del encabezado PDF. */
+/** Tonos de marca para el **recuadro contador** (no el fondo del encabezado). */
 export type MonthlyPdfBadgeTone = "primary" | "secondary" | "olive";
 
 export interface MonthlyPdfAppearance {
@@ -14,7 +14,6 @@ const GENERIC_BADGE_TONE_LABELS: Record<MonthlyPdfBadgeTone, string> = {
   olive: "Acento",
 };
 
-/** Nombres de los 3 colores de marca por flavor (mismos tokens que `flavor.colors`). */
 const FLAVOR_BADGE_TONE_LABELS: Partial<
   Record<string, Record<MonthlyPdfBadgeTone, string>>
 > = {
@@ -47,27 +46,92 @@ export const DEFAULT_MONTHLY_PDF_APPEARANCE: MonthlyPdfAppearance = {
   badgeTone: "olive",
 };
 
-/** Fondo y texto legible para cada tono oficial del flavor. */
+function normalizeHex(hex: string): string {
+  const c = hex.trim().toLowerCase();
+  if (c.length === 4 && c.startsWith("#")) {
+    return `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}`;
+  }
+  return c;
+}
+
+function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
+  const n = normalizeHex(hex).replace("#", "");
+  if (n.length !== 6) return null;
+  const r = parseInt(n.slice(0, 2), 16);
+  const g = parseInt(n.slice(2, 4), 16);
+  const b = parseInt(n.slice(4, 6), 16);
+  if ([r, g, b].some((v) => Number.isNaN(v))) return null;
+  return { r, g, b };
+}
+
+function relativeLuminance(hex: string): number {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return 0.5;
+  const channel = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+}
+
+function contrastRatio(fg: string, bg: string): number {
+  const l1 = relativeLuminance(fg);
+  const l2 = relativeLuminance(bg);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function pickCounterForeground(fill: string, colors: FlavorColors): string {
+  const candidates = [colors.cream, colors.primary, "#FFFFFF", "#141413", "#0F0F10"];
+  let best = colors.primary;
+  let bestRatio = 0;
+  for (const fg of candidates) {
+    const ratio = contrastRatio(fg, fill);
+    if (ratio > bestRatio) {
+      bestRatio = ratio;
+      best = fg;
+    }
+  }
+  return best;
+}
+
+function toneFill(colors: FlavorColors, tone: MonthlyPdfBadgeTone): string {
+  switch (tone) {
+    case "primary":
+      return colors.primary;
+    case "secondary":
+      return colors.secondary;
+    case "olive":
+    default:
+      return colors.olive;
+  }
+}
+
+/** Colores del recuadro contador; el encabezado (`headerBackground`) no cambia. */
+export function monthlyPdfCounterColors(
+  flavor: AgencyFlavor,
+  tone: MonthlyPdfBadgeTone,
+  headerBackground: string
+): { bg: string; fg: string; label: string } {
+  const c = flavor.colors;
+  const label = monthlyPdfBadgeToneLabel(flavor.id, tone);
+  let bg = toneFill(c, tone);
+
+  if (normalizeHex(bg) === normalizeHex(headerBackground)) {
+    bg = `color-mix(in srgb, ${bg} 58%, ${c.cream} 42%)`;
+  }
+
+  const fg = pickCounterForeground(bg, c);
+  return { bg, fg, label };
+}
+
+/** @deprecated Usar `monthlyPdfCounterColors` con el fondo del encabezado. */
 export function monthlyPdfBadgeColors(
   flavor: AgencyFlavor,
   tone: MonthlyPdfBadgeTone
 ): { bg: string; fg: string; label: string } {
-  const c = flavor.colors;
-  const label = monthlyPdfBadgeToneLabel(flavor.id, tone);
-  switch (tone) {
-    case "primary":
-      return { bg: c.primary, fg: c.cream, label };
-    case "secondary":
-      return { bg: c.secondary, fg: c.cream, label };
-    case "olive":
-    default:
-      return {
-        bg: c.olive,
-        // Amarillo Fanger / oliva Palo Alto / sage Companion: texto oscuro de marca
-        fg: c.primary,
-        label,
-      };
-  }
+  return monthlyPdfCounterColors(flavor, tone, flavor.colors.primary);
 }
 
 function appearanceStorageKey(flavorId: string) {
@@ -104,7 +168,7 @@ export function saveMonthlyPdfAppearance(
 ) {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(appearanceStorageKey(flavorId), JSON.stringify(appearance));
+    localStorage.setItem(appearanceStorageKey(flavorId), JSON.stringify(appearance));
   } catch {
     /* ignore */
   }

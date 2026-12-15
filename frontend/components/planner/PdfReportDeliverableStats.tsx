@@ -24,7 +24,7 @@ export function PdfReportDeliverableStats({
       className="pdf-report-stats w-full overflow-hidden rounded-2xl border border-white/20 shadow-sm"
       style={{ backgroundColor, color }}
     >
-      <div className="grid grid-cols-3 divide-x divide-white/25">
+      <div className="grid grid-cols-3 divide-x divide-current/20">
         {items.map((item) => (
           <div
             key={item.label}

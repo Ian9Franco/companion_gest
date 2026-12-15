@@ -17,7 +17,7 @@ import { getIndustryMotifIcon } from "@/lib/industryMotif";
 import {
   DEFAULT_MONTHLY_PDF_APPEARANCE,
   loadMonthlyPdfAppearance,
-  monthlyPdfBadgeColors,
+  monthlyPdfCounterColors,
   saveMonthlyPdfAppearance,
   type MonthlyPdfBadgeTone,
 } from "@/lib/monthlyReportAppearance";
@@ -166,18 +166,28 @@ export function MonthlyReportModal({
     });
   };
 
-  const badgeColors = useMemo(
-    () => monthlyPdfBadgeColors(activeFlavor, pdfAppearance.badgeTone),
-    [activeFlavor, pdfAppearance.badgeTone]
+  const reportTheme = useMemo(
+    () => getFlavorReportTheme(activeFlavor.id),
+    [activeFlavor.id]
   );
 
-  const badgeToneOptions = useMemo(
+  const counterColors = useMemo(
+    () =>
+      monthlyPdfCounterColors(
+        activeFlavor,
+        pdfAppearance.badgeTone,
+        reportTheme.headerBg
+      ),
+    [activeFlavor, pdfAppearance.badgeTone, reportTheme.headerBg]
+  );
+
+  const counterToneOptions = useMemo(
     () =>
       (["primary", "secondary", "olive"] as MonthlyPdfBadgeTone[]).map((tone) => ({
         tone,
-        colors: monthlyPdfBadgeColors(activeFlavor, tone),
+        colors: monthlyPdfCounterColors(activeFlavor, tone, reportTheme.headerBg),
       })),
-    [activeFlavor]
+    [activeFlavor, reportTheme.headerBg]
   );
 
   const setPdfSectionEnabled = (key: MonthlyPdfSectionKey, enabled: boolean) => {
@@ -298,7 +308,7 @@ export function MonthlyReportModal({
 
   if (!open) return null;
 
-  const theme = getFlavorReportTheme(activeFlavor.id);
+  const theme = reportTheme;
 
   const completedCount = reportTasks.filter((t) => t.status === "completada").length;
   const plannedCount = reportTasks.filter((t) => t.status === "planificada").length;
@@ -446,11 +456,11 @@ export function MonthlyReportModal({
                 Motivo del rubro en encabezado
               </label>
               <fieldset className="flex flex-wrap items-center gap-2 border-0 p-0 m-0 min-w-0">
-                <legend className="sr-only">Color del contador en el encabezado</legend>
+                <legend className="sr-only">Color del recuadro contador</legend>
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#5C5A55] shrink-0">
-                  Color del contador
+                  Color del recuadro contador
                 </span>
-                {badgeToneOptions.map(({ tone, colors }) => (
+                {counterToneOptions.map(({ tone, colors }) => (
                   <button
                     key={tone}
                     type="button"
@@ -463,15 +473,21 @@ export function MonthlyReportModal({
                     }`}
                   >
                     <span
-                      className="size-4 rounded-full border border-black/10 shrink-0"
-                      style={{ backgroundColor: colors.bg }}
+                      className="inline-flex size-5 shrink-0 items-center justify-center rounded-md border border-black/10 text-[8px] font-extrabold tabular-nums"
+                      style={{ backgroundColor: colors.bg, color: colors.fg }}
                       aria-hidden
-                    />
+                    >
+                      3
+                    </span>
                     {colors.label}
                   </button>
                 ))}
               </fieldset>
             </div>
+            <p className="mt-2 text-[10px] text-[#9A968E] leading-snug">
+              El fondo del encabezado y los títulos no cambian; solo el recuadro de
+              entregables / completados / planificados.
+            </p>
           </div>
 
           {/* Documento imprimible con identidad y tipografía de Companion + Flavor */}
@@ -529,8 +545,8 @@ export function MonthlyReportModal({
                   total={reportTasks.length}
                   completed={completedCount}
                   planned={plannedCount}
-                  backgroundColor={badgeColors.bg}
-                  color={badgeColors.fg}
+                  backgroundColor={counterColors.bg}
+                  color={counterColors.fg}
                 />
                 {activeClient && (
                   <p
