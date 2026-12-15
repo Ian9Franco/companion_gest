@@ -956,6 +956,19 @@ select {
   border: 1px solid color-mix(in srgb, var(--accent-brand-alt) 34%, var(--border-subtle));
 }
 
+/* Chips de acento en el calendario: fondo claro + tinte alt (legible en noche con .keep-light) */
+[data-theme="night"] .ui-accent-chip {
+  background-color: color-mix(in srgb, var(--accent-brand-alt) 16%, #f4f1ea) !important;
+  color: #141413 !important;
+  border-color: color-mix(in srgb, var(--accent-brand-alt) 36%, #d8d3c9) !important;
+}
+
+[data-flavor="fanger"][data-theme="night"] .keep-light.ui-accent-chip,
+[data-flavor="fanger"][data-theme="night"] .keep-light.ui-accent-chip *:not(.text-white):not([class*="text-white"]) {
+  --text-primary: #141413;
+  --text-secondary: #3f3f46;
+}
+
 .link-accent-alt {
   color: var(--text-secondary);
   transition: color 170ms var(--ui-ease);

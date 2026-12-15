@@ -318,7 +318,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           </button>
 
           <div className="flex items-center gap-1.5">
-            <span className="keep-light ui-accent-chip rounded-full px-3.5 py-1.5 text-xs font-extrabold tracking-tight text-[var(--text-primary)]">
+            <span className="keep-light ui-accent-chip rounded-full px-3.5 py-1.5 text-xs font-extrabold tracking-tight">
               {MONTH_NAMES[viewMonth]} {viewYear}
             </span>
             {showTodayButton && (
@@ -489,7 +489,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
         <div className="relative min-w-0 space-y-2.5 max-h-[420px] overflow-y-auto overflow-x-hidden p-1">
           {isSelectedToday && clockLabel && (
             <div className="flex items-center gap-2 my-1">
-              <span className="keep-light ui-accent-chip inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold text-[var(--text-primary)] tabular-nums">
+              <span className="keep-light ui-accent-chip inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold tabular-nums">
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-brand-alt)] animate-pulse" />
                 {clockLabel}
               </span>
