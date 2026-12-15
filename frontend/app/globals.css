@@ -761,6 +761,9 @@ select {
 
 .chat-bubble-own-quote {
   background-color: var(--chat-own-quote-bg);
+  color: var(--chat-own-text);
+  border-left: 3px solid
+    color-mix(in srgb, var(--accent-brand-alt, var(--chat-own-text)) 72%, transparent);
 }
 
 .chat-bubble-other {
@@ -775,6 +778,12 @@ select {
 
 .chat-bubble-other-quote {
   background-color: var(--chat-other-quote-bg);
+  color: var(--chat-other-text);
+  border-left: 3px solid var(--accent-brand-alt, var(--accent-primary));
+}
+
+.chat-task-link {
+  cursor: pointer;
 }
 
 /* Scrollbar sutil */

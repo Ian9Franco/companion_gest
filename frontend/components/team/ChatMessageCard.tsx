@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import { BookmarkPlus, CheckCheck, MessageCircle, Reply, Video } from "lucide-react";
 import { Client, TaskItem, TeamMember, TeamMessage } from "@/lib/types";
 import { formatMessagePreview, isEmojiOnly, parseChatMedia } from "@/lib/chatMedia";
+import { flashHighlightElement } from "@/lib/flashHighlight";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { ChatMessageBody } from "./ChatMessageBody";
 
@@ -466,10 +467,18 @@ export function ChatMessageCard({
                   ? `/tasks?task=${encodeURIComponent(linkedTask.id)}`
                   : `/planner?task=${encodeURIComponent(linkedTask.id)}`
               }
-              className="keep-light mt-2 inline-flex items-center gap-2 rounded-lg bg-white/95 border border-black/10 px-2.5 py-1 text-[11px] font-semibold text-[#141413] hover:border-[#3B82F6]"
+              onPointerMove={trackButtonEdge}
+              data-chat-task-link
+              className={`chat-task-link ui-edge-light relative mt-2 block w-full min-w-0 text-left rounded-xl px-2.5 py-1.5 text-[11px] transition-opacity hover:opacity-90 ${
+                isOwn ? "chat-bubble-own-quote" : "chat-bubble-other-quote"
+              }`}
             >
-              <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
-              <span>{linkedTask.title}</span>
+              <span className="font-bold block text-[10px]">
+                {(linkedTask.itemType ?? "publication") === "task"
+                  ? "Tarea · Tablero"
+                  : "Tarea · Planificador"}
+              </span>
+              <span className="line-clamp-2 font-semibold leading-snug">{linkedTask.title}</span>
             </Link>
           )}
 
