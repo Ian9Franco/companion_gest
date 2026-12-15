@@ -12,7 +12,6 @@ import {
   compareTasksByPriorityAndDate,
   normalizeTaskPriority,
 } from "@/lib/types";
-import { getTaskTypeVisual } from "@/lib/taskTypes";
 import { TaskTypeBadge } from "@/components/tasks/TaskTypeBadge";
 import {
   BENTO_CONTAINER_VARIANTS,
@@ -32,6 +31,7 @@ import {
 } from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import {
   countUnassignedActiveTasks,
   isTaskUnassigned,
@@ -595,18 +595,14 @@ export function DashboardView() {
             <ul className="max-h-[340px] space-y-2 overflow-y-auto overscroll-y-contain pr-1">
               {unassignedActiveTasks.map((task) => {
                 const client = clients.find((c) => c.id === task.clientId);
-                const typeVisual = getTaskTypeVisual(task);
                 const priorityMeta = TASK_PRIORITY_META[normalizeTaskPriority(task.priority)];
                 return (
-                  <li
-                    key={task.id}
-                    style={{
-                      backgroundColor: `color-mix(in srgb, ${typeVisual.bg} 42%, #ffffff)`,
-                      borderLeftColor: typeVisual.accent,
-                    }}
-                    className="keep-light flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E6E2D8]/80 border-l-4 px-3 py-2"
-                  >
-                    <div className="min-w-0 flex-1 space-y-0.5">
+                  <li key={task.id}>
+                    <div
+                      onPointerMove={trackButtonEdge}
+                      className="keep-light ui-edge-light ui-row-control ui-selectable-surface relative flex flex-wrap items-center justify-between gap-2 overflow-hidden rounded-2xl border border-[#E6E2D8] bg-white px-3 py-2.5"
+                    >
+                    <div className="relative z-10 min-w-0 flex-1 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <p className="text-sm font-bold text-[#141413] truncate">{task.title}</p>
                         <TaskTypeBadge task={task} size="sm" />
@@ -625,7 +621,10 @@ export function DashboardView() {
                         {client?.name ?? "Sin cliente"} · {task.category}
                       </p>
                     </div>
-                    <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} size="compact" />
+                    <div className="relative z-10 shrink-0">
+                      <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} size="compact" />
+                    </div>
+                    </div>
                   </li>
                 );
               })}
