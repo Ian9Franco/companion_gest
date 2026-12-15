@@ -15,6 +15,14 @@ import {
 } from "@/lib/types";
 import { getIndustryMotifIcon } from "@/lib/industryMotif";
 import {
+  DEFAULT_MONTHLY_PDF_APPEARANCE,
+  loadMonthlyPdfAppearance,
+  monthlyPdfBadgeColors,
+  saveMonthlyPdfAppearance,
+  type MonthlyPdfBadgeTone,
+} from "@/lib/monthlyReportAppearance";
+import { PdfReportDeliverableStats } from "./PdfReportDeliverableStats";
+import {
   DEFAULT_MONTHLY_PDF_SECTIONS,
   MONTHLY_PDF_DELIVERABLE_SECTIONS,
   MONTHLY_PDF_DOSSIER_SECTIONS,
@@ -135,6 +143,7 @@ export function MonthlyReportModal({
   const { activeFlavor } = useAppStore();
   const [selectedClientId, setSelectedClientId] = useState(initialClientId);
   const [pdfSections, setPdfSections] = useState(DEFAULT_MONTHLY_PDF_SECTIONS);
+  const [pdfAppearance, setPdfAppearance] = useState(DEFAULT_MONTHLY_PDF_APPEARANCE);
 
   // Sincroniza el cliente preseleccionado cada vez que se abre desde el Planificador
   useEffect(() => {
@@ -146,7 +155,30 @@ export function MonthlyReportModal({
   useEffect(() => {
     if (!open) return;
     setPdfSections(loadMonthlyPdfSections(activeFlavor.id));
+    setPdfAppearance(loadMonthlyPdfAppearance(activeFlavor.id));
   }, [open, activeFlavor.id]);
+
+  const patchPdfAppearance = (patch: Partial<typeof pdfAppearance>) => {
+    setPdfAppearance((prev) => {
+      const next = { ...prev, ...patch };
+      saveMonthlyPdfAppearance(activeFlavor.id, next);
+      return next;
+    });
+  };
+
+  const badgeColors = useMemo(
+    () => monthlyPdfBadgeColors(activeFlavor, pdfAppearance.badgeTone),
+    [activeFlavor, pdfAppearance.badgeTone]
+  );
+
+  const badgeToneOptions = useMemo(
+    () =>
+      (["primary", "secondary", "olive"] as MonthlyPdfBadgeTone[]).map((tone) => ({
+        tone,
+        colors: monthlyPdfBadgeColors(activeFlavor, tone),
+      })),
+    [activeFlavor]
+  );
 
   const setPdfSectionEnabled = (key: MonthlyPdfSectionKey, enabled: boolean) => {
     setPdfSections((prev) => {
@@ -402,6 +434,44 @@ export function MonthlyReportModal({
                 </label>
               )}
             </motion.div>
+            <div className="mt-3 pt-3 border-t border-[#E6E2D8] flex flex-wrap items-center gap-x-5 gap-y-3">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#141413] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={pdfAppearance.showIndustryMotif}
+                  disabled={!activeClient}
+                  onChange={(e) => patchPdfAppearance({ showIndustryMotif: e.target.checked })}
+                  className="rounded border-[#C9C4B8] accent-[#4A1426] disabled:opacity-40"
+                />
+                Motivo del rubro en encabezado
+              </label>
+              <fieldset className="flex flex-wrap items-center gap-2 border-0 p-0 m-0 min-w-0">
+                <legend className="sr-only">Color del contador en el encabezado</legend>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#5C5A55] shrink-0">
+                  Color del contador
+                </span>
+                {badgeToneOptions.map(({ tone, colors }) => (
+                  <button
+                    key={tone}
+                    type="button"
+                    title={colors.label}
+                    onClick={() => patchPdfAppearance({ badgeTone: tone })}
+                    className={`inline-flex items-center gap-1.5 rounded-full pl-1 pr-2.5 py-1 text-[10px] font-bold border transition-shadow ${
+                      pdfAppearance.badgeTone === tone
+                        ? "border-[#141413] ring-2 ring-[#141413]/15"
+                        : "border-[#D8D2C6] hover:border-[#9A968E]"
+                    }`}
+                  >
+                    <span
+                      className="size-4 rounded-full border border-black/10 shrink-0"
+                      style={{ backgroundColor: colors.bg }}
+                      aria-hidden
+                    />
+                    {colors.label}
+                  </button>
+                ))}
+              </fieldset>
+            </div>
           </div>
 
           {/* Documento imprimible con identidad y tipografía de Companion + Flavor */}
@@ -411,7 +481,10 @@ export function MonthlyReportModal({
               className="pdf-report-header pdf-keep-together relative overflow-hidden rounded-2xl p-5 sm:p-6 print:p-5"
               style={{ backgroundColor: theme.headerBg, color: theme.headerFg }}
             >
-              {industryPalette && IndustryMotifIcon && (
+              {pdfAppearance.showIndustryMotif &&
+                activeClient &&
+                industryPalette &&
+                IndustryMotifIcon && (
                 <>
                   <div
                     className="pointer-events-none absolute inset-0 opacity-[0.22] print:opacity-[0.2]"
@@ -451,15 +524,14 @@ export function MonthlyReportModal({
                   </p>
                 </div>
 
-                <div className="pdf-report-header-meta text-right min-w-0 justify-self-end w-full max-w-[14rem] print:max-w-[14rem] self-center">
-                <span
-                  className="inline-block max-w-full rounded-full px-3 py-1 text-[11px] print:text-xs font-extrabold tabular-nums leading-snug text-right"
-                  style={{ backgroundColor: theme.accentBg, color: theme.accentFg }}
-                >
-                  {reportTasks.length} entregable{reportTasks.length === 1 ? "" : "s"} ·{" "}
-                  {completedCount} completado{completedCount === 1 ? "" : "s"} · {plannedCount}{" "}
-                  planificado{plannedCount === 1 ? "" : "s"}
-                </span>
+                <div className="pdf-report-header-meta text-right min-w-0 justify-self-end w-full max-w-[14rem] print:max-w-[14rem] self-center space-y-2">
+                <PdfReportDeliverableStats
+                  total={reportTasks.length}
+                  completed={completedCount}
+                  planned={plannedCount}
+                  backgroundColor={badgeColors.bg}
+                  color={badgeColors.fg}
+                />
                 {activeClient && (
                   <p
                     className="mt-2 text-[10px] font-semibold leading-snug text-right print:text-[9.5px]"
