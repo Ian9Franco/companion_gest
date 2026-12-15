@@ -33,7 +33,7 @@ import { ClientHistoryPanel } from "./ClientHistoryPanel";
 import { MonthlyReportModal } from "@/components/planner/MonthlyReportModal";
 import { computeLineDiff, DossierTextEditor } from "./DossierTextEditor";
 import { useAppStore } from "@/lib/store";
-import { usePersistView } from "@/lib/viewCache";
+import { patchLastView, usePersistView } from "@/lib/viewCache";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 import {
@@ -94,6 +94,12 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     },
     clientId
   );
+
+  // Recuerda esta ficha 360° como activa para esta agencia (al cambiar de sección y volver a Clientes retoma acá).
+  useEffect(() => {
+    if (!selectedFlavorId || !clientId) return;
+    patchLastView(selectedFlavorId, "clients", { activeClientId: clientId });
+  }, [selectedFlavorId, clientId]);
 
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -602,6 +608,11 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           <div className="flex flex-wrap items-center gap-2 mb-2">
             <Link
               href="/clients"
+              onClick={() => {
+                if (selectedFlavorId) {
+                  patchLastView(selectedFlavorId, "clients", { activeClientId: null });
+                }
+              }}
               className="inline-flex items-center gap-1.5 text-xs font-bold opacity-75 hover:opacity-100"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Clientes
@@ -785,6 +796,9 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                   if (error) {
                     setDeleteError(error);
                     return;
+                  }
+                  if (selectedFlavorId) {
+                    patchLastView(selectedFlavorId, "clients", { activeClientId: null });
                   }
                   router.push("/clients");
                 });

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { APP_VERSION, useAppStore } from "@/lib/store";
+import { patchLastView, readLastViews } from "@/lib/viewCache";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
@@ -43,6 +44,7 @@ export function SidebarIsland() {
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const {
     activeFlavor,
+    selectedFlavorId,
     isOffline,
     isBusy,
     pendingMutations,
@@ -55,8 +57,22 @@ export function SidebarIsland() {
 
   const resolveNavHref = (href: string) => {
     if (href !== "/clients") return href;
-    // "Clientes" siempre abre el directorio; desde una ficha 360° vuelve al listado.
+    // Si ya estamos dentro de una ficha 360°, tocar "Clientes" vuelve al listado.
+    if (pathname.startsWith("/clients/")) return "/clients";
+    // Desde otra sección, si había una ficha 360° abierta, volvemos directo a esa ficha para seguir editando.
+    const savedId = selectedFlavorId
+      ? readLastViews(selectedFlavorId).clients?.activeClientId
+      : null;
+    if (savedId && clients.some((c) => c.id === savedId)) {
+      return `/clients/${savedId}`;
+    }
     return "/clients";
+  };
+
+  const handleNavSectionClick = (href: string) => {
+    if (href === "/clients" && pathname.startsWith("/clients/") && selectedFlavorId) {
+      patchLastView(selectedFlavorId, "clients", { activeClientId: null });
+    }
   };
 
 
@@ -163,6 +179,7 @@ export function SidebarIsland() {
                 key={href}
                 href={href}
                 resolveHref={resolveNavHref}
+                onSectionClick={handleNavSectionClick}
                 pendingClassName=""
                 className="group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-[13.5px] font-medium transition-colors [@media(hover:hover)]:hover:bg-[var(--bg-sidebar-hover)]"
                 activeClassName="[@media(hover:hover)]:hover:!bg-transparent"
@@ -366,6 +383,7 @@ export function SidebarIsland() {
                 key={href}
                 href={href}
                 resolveHref={resolveNavHref}
+                onSectionClick={handleNavSectionClick}
                 aria-label={label}
                 title={label}
                 className="mobile-nav-item touch-manipulation active:scale-95 text-[var(--text-sidebar)]"
