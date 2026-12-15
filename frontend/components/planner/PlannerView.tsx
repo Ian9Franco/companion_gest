@@ -19,6 +19,7 @@ import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { usePersistView } from "@/lib/viewCache";
 import { ClientAgendaPlanner } from "./ClientAgendaPlanner";
+import { ClientPublicationPresetsPanel } from "./ClientPublicationPresetsPanel";
 import { WeekGrid } from "./WeekGrid";
 import { MonthGrid } from "./MonthGrid";
 import { UpcomingInspector } from "./UpcomingInspector";
@@ -707,6 +708,14 @@ export function PlannerView() {
         </div>
       </div>
       </div>
+
+      {!isAllClients && selectedClient ? (
+        <ClientPublicationPresetsPanel
+          client={selectedClient}
+          month={month}
+          year={year}
+        />
+      ) : null}
 
       <AnimatePresence mode="popLayout">
         {selectionPending ? null : !isAllClients && !selectedClient ? (

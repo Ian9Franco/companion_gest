@@ -309,6 +309,26 @@ export interface ClientMessageTemplateFaq {
   autoReply?: string;
 }
 
+/** Enlace reutilizable (mesas, públicas, etc.) referenciado en plantillas con {{slot:clave}}. */
+export interface ClientPublishLinkSlot {
+  id: string;
+  key: string;
+  label: string;
+  url: string;
+}
+
+/** Horario e instructivo recurrentes por día de la semana (0=domingo … 6=sábado). */
+export interface ClientPublicationPreset {
+  id: string;
+  name: string;
+  weekdays: number[];
+  startTime: string;
+  endTime?: string;
+  internalNotes: string;
+  notes?: string;
+  platforms?: PublishPlatform[];
+}
+
 export interface ClientMessageTemplate {
   id: string;
   name: string;
@@ -502,6 +522,10 @@ export interface ClientDossier {
   budget?: ClientStructuredBudget;
   /** Plantillas de mensajes multicanal (Email, WhatsApp, IG DM, Checkout, Web) */
   messageTemplates?: ClientMessageTemplate[];
+  /** Enlaces copiables para publicaciones ({{slot:publicas}}, etc.) */
+  publishLinkSlots?: ClientPublishLinkSlot[];
+  /** Horarios e instructivos recurrentes del planificador por cliente */
+  publicationPresets?: ClientPublicationPreset[];
   /** Públicos y segmentaciones (Meta Ads / Google Ads) */
   audiences?: ClientAudience[];
   /** Links con parámetros UTM listos para copiar */
