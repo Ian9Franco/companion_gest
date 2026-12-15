@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -32,6 +33,7 @@ import {
   filterPlannerScopedTasks,
   type PlannerTaskScopeInput,
 } from "@/lib/plannerTaskScope";
+import { useAnchoredFloatingPanel } from "@/lib/useAnchoredFloatingPanel";
 
 type PlannerMode = "agenda" | "week" | "month";
 
@@ -132,6 +134,14 @@ export function PlannerView() {
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const clientPickerTriggerRef = useRef<HTMLButtonElement>(null);
+  const clientPickerPanelRef = useRef<HTMLDivElement>(null);
+  const { style: clientPickerPanelStyle, sync: syncClientPickerPanel } = useAnchoredFloatingPanel({
+    open: clientDropdownOpen,
+    anchorRef: clientPickerTriggerRef,
+    width: 288,
+    gap: 6,
+  });
 
   const [today, setToday] = useState<SimpleDate | null>(null);
   const [month, setMonth] = useState(11);
@@ -240,9 +250,10 @@ export function PlannerView() {
   useEffect(() => {
     if (!clientDropdownOpen) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setClientDropdownOpen(false);
-      }
+      const target = e.target as Node;
+      if (dropdownRef.current?.contains(target)) return;
+      if (clientPickerPanelRef.current?.contains(target)) return;
+      setClientDropdownOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setClientDropdownOpen(false);
@@ -471,8 +482,15 @@ export function PlannerView() {
           {/* Selector de Cliente Escalable (Dropdown con búsqueda interna y cierre al clickear afuera) */}
           <div ref={dropdownRef} className="relative min-w-0">
             <button
+              ref={clientPickerTriggerRef}
               type="button"
-              onClick={() => setClientDropdownOpen((o) => !o)}
+              onClick={() => {
+                setClientDropdownOpen((o) => {
+                  const next = !o;
+                  if (next) queueMicrotask(() => syncClientPickerPanel());
+                  return next;
+                });
+              }}
               className="inline-flex min-h-10 w-full min-w-0 items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-2 py-2 text-xs font-bold shadow-2xs cursor-pointer lg:w-auto lg:gap-2.5 lg:px-3.5"
             >
               <span
@@ -494,81 +512,87 @@ export function PlannerView() {
               <ChevronDown className="w-3.5 h-3.5 text-[#5C5A55]" />
             </button>
 
-            <AnimatePresence>
-              {clientDropdownOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 4 }}
-                  transition={MOTION_SPRINGS.snappy}
-                  className="absolute right-0 mt-1.5 w-72 max-w-[calc(100vw-2rem)] lg:left-0 lg:right-auto rounded-2xl bg-white border border-[#E6E2D8] p-2.5 shadow-[var(--shadow-float)] z-40 space-y-2"
-                >
-                  <div className="flex items-center gap-2 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5">
-                    <Search className="w-3.5 h-3.5 text-[#9A968E]" />
-                    <input
-                      type="text"
-                      autoFocus
-                      value={clientSearch}
-                      onChange={(e) => setClientSearch(e.target.value)}
-                      placeholder="Buscar cliente o rubro..."
-                      className="w-full bg-transparent text-xs focus:outline-none"
-                    />
-                  </div>
-                  <div className="max-h-56 overflow-y-auto space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedClientId("all");
-                        clearPieceSelection();
-                        setClientDropdownOpen(false);
-                        setClientSearch("");
-                      }}
-                      className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
-                        isAllClients
-                          ? "bg-[#141413] text-white"
-                          : "hover:bg-[var(--bg-canvas)] text-[#141413]"
-                      }`}
+            {typeof document !== "undefined" &&
+              createPortal(
+                <AnimatePresence>
+                  {clientDropdownOpen && (
+                    <motion.div
+                      ref={clientPickerPanelRef}
+                      style={clientPickerPanelStyle}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 4 }}
+                      transition={MOTION_SPRINGS.snappy}
+                      className="space-y-2 rounded-2xl border border-[#E6E2D8] bg-white p-2.5 shadow-[var(--shadow-float)]"
                     >
-                      <span>Todos los clientes (vista global)</span>
-                      <span className="text-[10px] opacity-65">{activeClients.length}</span>
-                    </button>
-                    {matchingClients.map((c) => {
-                      const pal = CLIENT_PALETTES[c.palette];
-                      const active = c.id === selectedClient?.id;
-                      return (
+                      <div className="flex items-center gap-2 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5">
+                        <Search className="w-3.5 h-3.5 text-[#9A968E]" />
+                        <input
+                          type="text"
+                          autoFocus
+                          value={clientSearch}
+                          onChange={(e) => setClientSearch(e.target.value)}
+                          placeholder="Buscar cliente o rubro..."
+                          className="w-full bg-transparent text-xs focus:outline-none"
+                        />
+                      </div>
+                      <div className="max-h-56 overflow-y-auto overscroll-contain space-y-1">
                         <button
-                          key={c.id}
                           type="button"
                           onClick={() => {
-                            setSelectedClientId(c.id);
-                            touchRecentClient(c.id);
+                            setSelectedClientId("all");
                             clearPieceSelection();
                             setClientDropdownOpen(false);
                             setClientSearch("");
                           }}
                           className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
-                            active
+                            isAllClients
                               ? "bg-[#141413] text-white"
                               : "hover:bg-[var(--bg-canvas)] text-[#141413]"
                           }`}
                         >
-                          <span className="flex items-center gap-2 truncate">
-                            <span
-                              className="w-2.5 h-2.5 rounded-sm shrink-0"
-                              style={{ backgroundColor: pal.bg }}
-                            />
-                            <span className="truncate">{c.name}</span>
-                          </span>
-                          <span className="text-[10px] opacity-65 shrink-0">
-                            {c.industryCategory}
-                          </span>
+                          <span>Todos los clientes (vista global)</span>
+                          <span className="text-[10px] opacity-65">{activeClients.length}</span>
                         </button>
-                      );
-                    })}
-                  </div>
-                </motion.div>
+                        {matchingClients.map((c) => {
+                          const pal = CLIENT_PALETTES[c.palette];
+                          const active = c.id === selectedClient?.id;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedClientId(c.id);
+                                touchRecentClient(c.id);
+                                clearPieceSelection();
+                                setClientDropdownOpen(false);
+                                setClientSearch("");
+                              }}
+                              className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
+                                active
+                                  ? "bg-[#141413] text-white"
+                                  : "hover:bg-[var(--bg-canvas)] text-[#141413]"
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 truncate">
+                                <span
+                                  className="w-2.5 h-2.5 rounded-sm shrink-0"
+                                  style={{ backgroundColor: pal.bg }}
+                                />
+                                <span className="truncate">{c.name}</span>
+                              </span>
+                              <span className="text-[10px] opacity-65 shrink-0">
+                                {c.industryCategory}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>,
+                document.body
               )}
-            </AnimatePresence>
           </div>
         </div>
 
