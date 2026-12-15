@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, Sparkles, Trash2, Users } from "lucide-react";
+import { Pencil, Plus, Sparkles, Trash2, Users } from "lucide-react";
 import { AUDIENCE_TYPES, AudienceType, ClientAudience } from "@/lib/types";
 
 function makeAudienceId() {
@@ -22,6 +22,7 @@ export function ClientAudiencesPanel({
   audiences,
   onChange,
 }: ClientAudiencesPanelProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [type, setType] = useState<AudienceType>("intereses");
   const [locations, setLocations] = useState("Argentina");
@@ -33,29 +34,55 @@ export function ClientAudiencesPanel({
   const [advantagePlus, setAdvantagePlus] = useState(true);
   const [notes, setNotes] = useState("");
 
+  const resetForm = () => {
+    setEditingId(null);
+    setName("");
+    setType("intereses");
+    setLocations("Argentina");
+    setAgeRange("25–54");
+    setGenders("Todos");
+    setInterests("");
+    setExclusions("");
+    setPlacements("Advantage+ (Automáticas)");
+    setAdvantagePlus(true);
+    setNotes("");
+  };
+
+  const startEdit = (aud: ClientAudience) => {
+    setEditingId(aud.id);
+    setName(aud.name);
+    setType(aud.type);
+    setLocations(aud.locations);
+    setAgeRange(aud.ageRange);
+    setGenders(aud.genders);
+    setInterests(aud.interests);
+    setExclusions(aud.exclusions);
+    setPlacements(aud.placements);
+    setAdvantagePlus(aud.advantagePlus);
+    setNotes(aud.notes ?? "");
+  };
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    onChange([
-      ...audiences,
-      {
-        id: makeAudienceId(),
-        name: name.trim(),
-        type,
-        locations: locations.trim(),
-        ageRange: ageRange.trim(),
-        genders: genders.trim(),
-        interests: interests.trim(),
-        exclusions: exclusions.trim(),
-        placements: placements.trim(),
-        advantagePlus,
-        notes: notes.trim() || undefined,
-      },
-    ]);
-    setName("");
-    setInterests("");
-    setExclusions("");
-    setNotes("");
+    const payload = {
+      name: name.trim(),
+      type,
+      locations: locations.trim(),
+      ageRange: ageRange.trim(),
+      genders: genders.trim(),
+      interests: interests.trim(),
+      exclusions: exclusions.trim(),
+      placements: placements.trim(),
+      advantagePlus,
+      notes: notes.trim() || undefined,
+    };
+    if (editingId) {
+      onChange(audiences.map((a) => (a.id === editingId ? { ...a, ...payload } : a)));
+    } else {
+      onChange([...audiences, { id: makeAudienceId(), ...payload }]);
+    }
+    resetForm();
   };
 
   return (
@@ -199,13 +226,22 @@ export function ClientAudiencesPanel({
             className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-xs"
           />
         </div>
-        <div className="md:col-span-2">
+        <div className="md:col-span-2 flex gap-1.5">
           <button
             type="submit"
-            className="w-full inline-flex items-center justify-center gap-1 rounded-xl bg-[#141413] text-white py-2 text-xs font-bold cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-[#141413] text-white py-2 text-xs font-bold cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" /> Agregar
+            <Plus className="w-3.5 h-3.5" /> {editingId ? "Guardar" : "Agregar"}
           </button>
+          {editingId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="rounded-xl border border-[#E6E2D8] bg-white px-2.5 py-2 text-xs font-bold text-[#5C5A55] cursor-pointer"
+            >
+              ✕
+            </button>
+          )}
         </div>
       </form>
 
@@ -242,14 +278,27 @@ export function ClientAudiencesPanel({
                       {[aud.locations, aud.ageRange, aud.genders].filter(Boolean).join(" · ")}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onChange(audiences.filter((a) => a.id !== aud.id))}
-                    title="Eliminar público"
-                    className="text-[#9A968E] hover:text-[#EF4444] cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(aud)}
+                      title="Editar público"
+                      className="p-1 text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingId === aud.id) resetForm();
+                        onChange(audiences.filter((a) => a.id !== aud.id));
+                      }}
+                      title="Eliminar público"
+                      className="p-1 text-[#9A968E] hover:text-[#EF4444] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-1 text-[11px] text-[#5C5A55] border-t border-[#E6E2D8]/70 pt-2">

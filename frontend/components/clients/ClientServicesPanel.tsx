@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Briefcase, PauseCircle, PlayCircle, Plus, Trash2 } from "lucide-react";
+import { Briefcase, PauseCircle, Pencil, PlayCircle, Plus, Trash2 } from "lucide-react";
 import {
   CLIENT_SERVICE_FREQUENCIES,
   CLIENT_SERVICE_TYPES,
@@ -39,6 +39,7 @@ export function ClientServicesPanel({
   onChange,
   showCommissionAmount = true,
 }: ClientServicesPanelProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [type, setType] = useState<ClientServiceType>("Mantenimiento Web");
   const [customLabel, setCustomLabel] = useState("");
   const [frequency, setFrequency] = useState<ClientServiceFrequency>("mensual");
@@ -46,25 +47,44 @@ export function ClientServicesPanel({
   const [monthlyRate, setMonthlyRate] = useState("");
   const [notes, setNotes] = useState("");
 
+  const resetForm = () => {
+    setEditingId(null);
+    setType("Mantenimiento Web");
+    setCustomLabel("");
+    setFrequency("mensual");
+    setCustomFrequency("");
+    setMonthlyRate("");
+    setNotes("");
+  };
+
+  const startEdit = (srv: ClientServiceItem) => {
+    setEditingId(srv.id);
+    setType(srv.type);
+    setCustomLabel(srv.customLabel ?? "");
+    setFrequency(srv.frequency);
+    setCustomFrequency(srv.customFrequency ?? "");
+    setMonthlyRate(srv.monthlyRate ? String(srv.monthlyRate) : "");
+    setNotes(srv.notes ?? "");
+  };
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     const parsedRate = Number(monthlyRate);
-    const created: ClientServiceItem = {
-      id: makeServiceId(),
+    const payload = {
       type,
       customLabel: customLabel.trim() || undefined,
       frequency,
       customFrequency:
         frequency === "personalizada" ? customFrequency.trim() || undefined : undefined,
       monthlyRate: Number.isFinite(parsedRate) && parsedRate > 0 ? parsedRate : undefined,
-      active: true,
       notes: notes.trim() || undefined,
     };
-    onChange([...services, created]);
-    setCustomLabel("");
-    setCustomFrequency("");
-    setMonthlyRate("");
-    setNotes("");
+    if (editingId) {
+      onChange(services.map((s) => (s.id === editingId ? { ...s, ...payload } : s)));
+    } else {
+      onChange([...services, { id: makeServiceId(), ...payload, active: true }]);
+    }
+    resetForm();
   };
 
   const handleToggleActive = (id: string) => {
@@ -197,13 +217,22 @@ export function ClientServicesPanel({
             />
           </div>
 
-          <div className="md:col-span-2">
+          <div className="md:col-span-2 flex gap-1.5">
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#141413] text-white px-3 py-2 text-xs font-bold cursor-pointer hover:opacity-90 transition-opacity"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#141413] text-white px-3 py-2 text-xs font-bold cursor-pointer hover:opacity-90 transition-opacity"
             >
-              <Plus className="w-3.5 h-3.5" /> Agregar
+              <Plus className="w-3.5 h-3.5" /> {editingId ? "Guardar" : "Agregar"}
             </button>
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="rounded-xl border border-[#E6E2D8] bg-white px-2.5 py-2 text-xs font-bold text-[#5C5A55] cursor-pointer"
+              >
+                ✕
+              </button>
+            )}
           </div>
         </form>
 
@@ -300,7 +329,19 @@ export function ClientServicesPanel({
 
                   <button
                     type="button"
-                    onClick={() => handleDelete(srv.id)}
+                    onClick={() => startEdit(srv)}
+                    title="Editar servicio"
+                    className="rounded-lg border border-[#E6E2D8] bg-white hover:border-[#141413] p-1.5 text-[#5C5A55] hover:text-[#141413] cursor-pointer transition-colors"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (editingId === srv.id) resetForm();
+                      handleDelete(srv.id);
+                    }}
                     title="Eliminar servicio"
                     className="rounded-lg border border-[#E6E2D8] bg-white hover:border-[#EF4444] p-1.5 text-[#9A968E] hover:text-[#EF4444] cursor-pointer transition-colors"
                   >

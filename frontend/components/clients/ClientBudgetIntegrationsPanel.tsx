@@ -7,6 +7,7 @@ import {
   Copy,
   ExternalLink,
   Link2,
+  Pencil,
   Plus,
   ShieldCheck,
   Trash2,
@@ -76,6 +77,7 @@ export function ClientBudgetIntegrationsPanel({
   const currentInt: ClientIntegrations = integrations ?? {};
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [editingLinkId, setEditingLinkId] = useState<string | null>(null);
   const [linkLabel, setLinkLabel] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
   const [linkSource, setLinkSource] = useState("meta");
@@ -102,23 +104,42 @@ export function ClientBudgetIntegrationsPanel({
   const remaining = total > 0 ? Math.max(0, total - spent) : 0;
   const pct = total > 0 ? Math.min(100, Math.round((spent / total) * 100)) : 0;
 
+  const resetLinkForm = () => {
+    setEditingLinkId(null);
+    setLinkLabel("");
+    setLinkUrl("");
+    setLinkSource("meta");
+    setLinkMedium("paid_social");
+    setLinkCampaign("");
+  };
+
+  const startEditLink = (link: ClientTrackingLink) => {
+    setEditingLinkId(link.id);
+    setLinkLabel(link.label);
+    setLinkUrl(link.url);
+    setLinkSource(link.source);
+    setLinkMedium(link.medium);
+    setLinkCampaign(link.campaign);
+  };
+
   const handleAddLink = (e: React.FormEvent) => {
     e.preventDefault();
     if (!linkLabel.trim() || !linkUrl.trim()) return;
-    onChangeTrackingLinks([
-      ...trackingLinks,
-      {
-        id: makeId("utm"),
-        label: linkLabel.trim(),
-        url: linkUrl.trim(),
-        source: linkSource.trim(),
-        medium: linkMedium.trim(),
-        campaign: linkCampaign.trim(),
-      },
-    ]);
-    setLinkLabel("");
-    setLinkUrl("");
-    setLinkCampaign("");
+    const payload = {
+      label: linkLabel.trim(),
+      url: linkUrl.trim(),
+      source: linkSource.trim(),
+      medium: linkMedium.trim(),
+      campaign: linkCampaign.trim(),
+    };
+    if (editingLinkId) {
+      onChangeTrackingLinks(
+        trackingLinks.map((l) => (l.id === editingLinkId ? { ...l, ...payload } : l))
+      );
+    } else {
+      onChangeTrackingLinks([...trackingLinks, { id: makeId("utm"), ...payload }]);
+    }
+    resetLinkForm();
   };
 
   return (
@@ -409,14 +430,24 @@ export function ClientBudgetIntegrationsPanel({
               className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-xs font-mono"
             />
           </div>
-          <div className="md:col-span-1">
+          <div className="md:col-span-1 flex gap-1">
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center rounded-xl bg-[#141413] text-white py-2 text-xs font-bold cursor-pointer"
-              title="Agregar link UTM"
+              className="flex-1 inline-flex items-center justify-center rounded-xl bg-[#141413] text-white py-2 text-xs font-bold cursor-pointer"
+              title={editingLinkId ? "Guardar cambios" : "Agregar link UTM"}
             >
-              <Plus className="w-4 h-4" />
+              {editingLinkId ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
             </button>
+            {editingLinkId && (
+              <button
+                type="button"
+                onClick={resetLinkForm}
+                title="Cancelar edición"
+                className="rounded-xl border border-[#E6E2D8] bg-white px-2 text-xs font-bold text-[#5C5A55] cursor-pointer"
+              >
+                ✕
+              </button>
+            )}
           </div>
         </form>
 
@@ -481,9 +512,18 @@ export function ClientBudgetIntegrationsPanel({
                     </a>
                     <button
                       type="button"
-                      onClick={() =>
-                        onChangeTrackingLinks(trackingLinks.filter((l) => l.id !== link.id))
-                      }
+                      onClick={() => startEditLink(link)}
+                      title="Editar link"
+                      className="w-7 h-7 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#141413] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingLinkId === link.id) resetLinkForm();
+                        onChangeTrackingLinks(trackingLinks.filter((l) => l.id !== link.id));
+                      }}
                       title="Eliminar link"
                       className="w-7 h-7 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#EF4444] flex items-center justify-center text-[#9A968E] hover:text-[#EF4444] cursor-pointer"
                     >

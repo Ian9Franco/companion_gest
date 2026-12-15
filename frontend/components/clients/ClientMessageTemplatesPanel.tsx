@@ -6,6 +6,7 @@ import {
   Copy,
   MessageSquareText,
   PauseCircle,
+  Pencil,
   PlayCircle,
   Plus,
   Trash2,
@@ -42,6 +43,7 @@ export function ClientMessageTemplatesPanel({
   onChange,
 }: ClientMessageTemplatesPanelProps) {
   const [channelFilter, setChannelFilter] = useState<"all" | MessageTemplateChannel>("all");
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [channel, setChannel] = useState<MessageTemplateChannel>("WhatsApp");
   const [trigger, setTrigger] = useState("");
@@ -55,6 +57,26 @@ export function ClientMessageTemplatesPanel({
       ? templates
       : templates.filter((t) => t.channel === channelFilter);
 
+  const resetForm = () => {
+    setEditingId(null);
+    setName("");
+    setChannel("WhatsApp");
+    setTrigger("");
+    setSubject("");
+    setBody("");
+    setVariablesText("");
+  };
+
+  const startEdit = (tpl: ClientMessageTemplate) => {
+    setEditingId(tpl.id);
+    setName(tpl.name);
+    setChannel(tpl.channel);
+    setTrigger(tpl.trigger);
+    setSubject(tpl.subject ?? "");
+    setBody(tpl.body);
+    setVariablesText(tpl.variables.join(", "));
+  };
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !body.trim()) return;
@@ -62,24 +84,20 @@ export function ClientMessageTemplatesPanel({
       .split(",")
       .map((v) => v.trim())
       .filter(Boolean);
-    onChange([
-      {
-        id: makeTplId(),
-        name: name.trim(),
-        channel,
-        trigger: trigger.trim(),
-        subject: subject.trim() || undefined,
-        body: body.trim(),
-        variables,
-        active: true,
-      },
-      ...templates,
-    ]);
-    setName("");
-    setTrigger("");
-    setSubject("");
-    setBody("");
-    setVariablesText("");
+    const payload = {
+      name: name.trim(),
+      channel,
+      trigger: trigger.trim(),
+      subject: subject.trim() || undefined,
+      body: body.trim(),
+      variables,
+    };
+    if (editingId) {
+      onChange(templates.map((t) => (t.id === editingId ? { ...t, ...payload } : t)));
+    } else {
+      onChange([{ id: makeTplId(), ...payload, active: true }, ...templates]);
+    }
+    resetForm();
   };
 
   const copyBody = (id: string, text: string) => {
@@ -208,13 +226,22 @@ export function ClientMessageTemplatesPanel({
             className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-xs font-mono"
           />
         </div>
-        <div className="md:col-span-3">
+        <div className="md:col-span-3 flex gap-1.5">
           <button
             type="submit"
-            className="w-full inline-flex items-center justify-center gap-1 rounded-xl bg-[#141413] text-white py-2 text-xs font-bold cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-[#141413] text-white py-2 text-xs font-bold cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" /> Agregar plantilla
+            <Plus className="w-3.5 h-3.5" /> {editingId ? "Guardar cambios" : "Agregar plantilla"}
           </button>
+          {editingId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="rounded-xl border border-[#E6E2D8] bg-white px-2.5 py-2 text-xs font-bold text-[#5C5A55] cursor-pointer"
+            >
+              ✕
+            </button>
+          )}
         </div>
       </form>
 
@@ -302,7 +329,18 @@ export function ClientMessageTemplatesPanel({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onChange(templates.filter((t) => t.id !== tpl.id))}
+                      onClick={() => startEdit(tpl)}
+                      title="Editar plantilla"
+                      className="p-1 text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingId === tpl.id) resetForm();
+                        onChange(templates.filter((t) => t.id !== tpl.id));
+                      }}
                       title="Eliminar plantilla"
                       className="p-1 text-[#9A968E] hover:text-[#EF4444] cursor-pointer"
                     >

@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Layers,
   PauseCircle,
+  Pencil,
   PlayCircle,
   Plus,
   Trash2,
@@ -52,8 +53,11 @@ export function ClientMetaCampaignsPanel({
   onChange,
 }: ClientMetaCampaignsPanelProps) {
   const [expandedCampaigns, setExpandedCampaigns] = useState<Record<string, boolean>>({});
+  const [editingCampaignId, setEditingCampaignId] = useState<string | null>(null);
   const [addingAdSetFor, setAddingAdSetFor] = useState<string | null>(null);
+  const [editingAdSetId, setEditingAdSetId] = useState<string | null>(null);
   const [addingAdFor, setAddingAdFor] = useState<{ campaignId: string; adSetId: string } | null>(null);
+  const [editingAdId, setEditingAdId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Nuevo formulario de campaña
@@ -97,11 +101,34 @@ export function ClientMetaCampaignsPanel({
     window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600);
   };
 
+  const resetCampaignForm = () => {
+    setEditingCampaignId(null);
+    setCName("");
+    setCChannel("Meta Ads");
+    setCExternalId("");
+    setCObjective(OBJECTIVES[0]);
+    setCDaily("");
+    setCMonthly("");
+    setCStart("");
+    setCEnd("");
+  };
+
+  const startEditCampaign = (camp: ClientCampaign) => {
+    setEditingCampaignId(camp.id);
+    setCName(camp.name);
+    setCChannel(camp.channel);
+    setCExternalId(camp.externalId ?? "");
+    setCObjective(camp.objective || OBJECTIVES[0]);
+    setCDaily(camp.dailyBudget ?? "");
+    setCMonthly(camp.monthlyBudget ?? "");
+    setCStart(camp.startDate ?? "");
+    setCEnd(camp.endDate ?? "");
+  };
+
   const handleAddCampaign = (e: React.FormEvent) => {
     e.preventDefault();
     if (!cName.trim()) return;
-    const created: ClientCampaign = {
-      id: makeId("cmp"),
+    const payload = {
       name: cName.trim(),
       channel: cChannel,
       monthlyBudget: cMonthly.trim(),
@@ -110,45 +137,119 @@ export function ClientMetaCampaignsPanel({
       objective: cObjective,
       startDate: cStart || undefined,
       endDate: cEnd || undefined,
-      status: "activa",
-      adSets: [],
     };
-    onChange([created, ...campaigns]);
-    setExpandedCampaigns((prev) => ({ ...prev, [created.id]: true }));
-    setCName("");
-    setCExternalId("");
-    setCDaily("");
-    setCMonthly("");
-    setCStart("");
-    setCEnd("");
+    if (editingCampaignId) {
+      updateCampaign(editingCampaignId, (c) => ({ ...c, ...payload }));
+    } else {
+      const created: ClientCampaign = {
+        id: makeId("cmp"),
+        ...payload,
+        status: "activa",
+        adSets: [],
+      };
+      onChange([created, ...campaigns]);
+      setExpandedCampaigns((prev) => ({ ...prev, [created.id]: true }));
+    }
+    resetCampaignForm();
   };
 
   const updateCampaign = (id: string, fn: (c: ClientCampaign) => ClientCampaign) => {
     onChange(campaigns.map((c) => (c.id === id ? fn(c) : c)));
   };
 
-  const handleAddAdSet = (campaignId: string, e: React.FormEvent) => {
-    e.preventDefault();
-    if (!asName.trim()) return;
-    const linkedAudience = audiences.find((a) => a.id === asAudienceId);
-    const created: ClientAdSet = {
-      id: makeId("adset"),
-      name: asName.trim(),
-      audienceId: linkedAudience?.id,
-      audienceLabel: linkedAudience?.name || asAudienceLabel.trim() || undefined,
-      dailyBudget: asDaily.trim() || undefined,
-      status: "activo",
-      ads: [],
-    };
-    updateCampaign(campaignId, (c) => ({
-      ...c,
-      adSets: [...(c.adSets ?? []), created],
-    }));
+  const resetAdSetForm = () => {
+    setAddingAdSetFor(null);
+    setEditingAdSetId(null);
     setAsName("");
     setAsAudienceId("");
     setAsAudienceLabel("");
     setAsDaily("");
-    setAddingAdSetFor(null);
+  };
+
+  const startEditAdSet = (campaignId: string, adSet: ClientAdSet) => {
+    setExpandedCampaigns((prev) => ({ ...prev, [campaignId]: true }));
+    setAddingAdSetFor(campaignId);
+    setEditingAdSetId(adSet.id);
+    setAsName(adSet.name);
+    setAsAudienceId(adSet.audienceId ?? "");
+    setAsAudienceLabel(adSet.audienceLabel ?? "");
+    setAsDaily(adSet.dailyBudget ?? "");
+  };
+
+  const handleAddAdSet = (campaignId: string, e: React.FormEvent) => {
+    e.preventDefault();
+    if (!asName.trim()) return;
+    const linkedAudience = audiences.find((a) => a.id === asAudienceId);
+    const payload = {
+      name: asName.trim(),
+      audienceId: linkedAudience?.id,
+      audienceLabel: linkedAudience?.name || asAudienceLabel.trim() || undefined,
+      dailyBudget: asDaily.trim() || undefined,
+    };
+    if (editingAdSetId) {
+      updateCampaign(campaignId, (c) => ({
+        ...c,
+        adSets: (c.adSets ?? []).map((as) =>
+          as.id === editingAdSetId ? { ...as, ...payload } : as
+        ),
+      }));
+    } else {
+      const created: ClientAdSet = {
+        id: makeId("adset"),
+        ...payload,
+        status: "activo",
+        ads: [],
+      };
+      updateCampaign(campaignId, (c) => ({
+        ...c,
+        adSets: [...(c.adSets ?? []), created],
+      }));
+    }
+    resetAdSetForm();
+  };
+
+  const resetAdForm = () => {
+    setAddingAdFor(null);
+    setEditingAdId(null);
+    setAdName("");
+    setAdFormat("Imagen");
+    setAdPrimaryText("");
+    setAdHeadline("");
+    setAdCta("Comprar");
+    setAdUrl("");
+    setAdUtm("");
+    setAdStatus("activo");
+    setRPeriod("");
+    setRSpend("");
+    setRImpressions("");
+    setRClicks("");
+    setRCtr("");
+    setRPurchases("");
+    setRCpp("");
+    setRRoas("");
+    setRMessages("");
+  };
+
+  const startEditAd = (campaignId: string, adSetId: string, ad: ClientAd) => {
+    setAddingAdFor({ campaignId, adSetId });
+    setEditingAdId(ad.id);
+    setAdName(ad.name);
+    setAdFormat(ad.format);
+    setAdPrimaryText(ad.primaryText);
+    setAdHeadline(ad.headline);
+    setAdCta(ad.cta);
+    setAdUrl(ad.url);
+    setAdUtm(ad.utmParams);
+    setAdStatus(ad.status);
+    setRPeriod(ad.results?.period ?? "");
+    setRSpend(ad.results?.spend ?? "");
+    setRImpressions(ad.results?.impressions ?? "");
+    setRClicks(ad.results?.clicks ?? "");
+    setRCtr(ad.results?.ctr ?? "");
+    setRPurchases(ad.results?.purchases ?? "");
+    setRCpp(ad.results?.costPerPurchase ?? "");
+    setRRoas(ad.results?.roas ?? "");
+    setRMessages(ad.results?.messages ?? "");
   };
 
   const handleAddAd = (campaignId: string, adSetId: string, e: React.FormEvent) => {
@@ -157,8 +258,7 @@ export function ClientMetaCampaignsPanel({
     const hasResults = Boolean(
       rPeriod || rSpend || rImpressions || rClicks || rCtr || rPurchases || rCpp || rRoas || rMessages
     );
-    const created: ClientAd = {
-      id: makeId("ad"),
+    const payload: Omit<ClientAd, "id"> = {
       name: adName.trim(),
       format: adFormat,
       primaryText: adPrimaryText.trim(),
@@ -181,27 +281,29 @@ export function ClientMetaCampaignsPanel({
           }
         : undefined,
     };
-    updateCampaign(campaignId, (c) => ({
-      ...c,
-      adSets: (c.adSets ?? []).map((as) =>
-        as.id === adSetId ? { ...as, ads: [...as.ads, created] } : as
-      ),
-    }));
-    setAdName("");
-    setAdPrimaryText("");
-    setAdHeadline("");
-    setAdUrl("");
-    setAdUtm("");
-    setRPeriod("");
-    setRSpend("");
-    setRImpressions("");
-    setRClicks("");
-    setRCtr("");
-    setRPurchases("");
-    setRCpp("");
-    setRRoas("");
-    setRMessages("");
-    setAddingAdFor(null);
+    if (editingAdId) {
+      updateCampaign(campaignId, (c) => ({
+        ...c,
+        adSets: (c.adSets ?? []).map((as) =>
+          as.id === adSetId
+            ? {
+                ...as,
+                ads: as.ads.map((item) =>
+                  item.id === editingAdId ? { id: item.id, ...payload } : item
+                ),
+              }
+            : as
+        ),
+      }));
+    } else {
+      updateCampaign(campaignId, (c) => ({
+        ...c,
+        adSets: (c.adSets ?? []).map((as) =>
+          as.id === adSetId ? { ...as, ads: [...as.ads, { id: makeId("ad"), ...payload }] } : as
+        ),
+      }));
+    }
+    resetAdForm();
   };
 
   return (
@@ -326,13 +428,22 @@ export function ClientMetaCampaignsPanel({
             className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-xs font-mono"
           />
         </div>
-        <div className="md:col-span-3">
+        <div className="md:col-span-3 flex gap-1.5">
           <button
             type="submit"
-            className="w-full inline-flex items-center justify-center gap-1 rounded-xl bg-[#141413] text-white py-2 text-xs font-bold cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-[#141413] text-white py-2 text-xs font-bold cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" /> Nueva campaña
+            <Plus className="w-3.5 h-3.5" /> {editingCampaignId ? "Guardar cambios" : "Nueva campaña"}
           </button>
+          {editingCampaignId && (
+            <button
+              type="button"
+              onClick={resetCampaignForm}
+              className="rounded-xl border border-[#E6E2D8] bg-white px-2.5 py-2 text-xs font-bold text-[#5C5A55] cursor-pointer"
+            >
+              ✕
+            </button>
+          )}
         </div>
       </form>
 
@@ -406,12 +517,21 @@ export function ClientMetaCampaignsPanel({
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() =>
-                        setAddingAdSetFor((cur) => (cur === camp.id ? null : camp.id))
-                      }
+                      onClick={() => {
+                        setEditingAdSetId(null);
+                        setAddingAdSetFor((cur) => (cur === camp.id ? null : camp.id));
+                      }}
                       className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#141413] px-2.5 py-1 text-[10.5px] font-bold cursor-pointer"
                     >
                       <Plus className="w-3 h-3" /> Conjunto
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startEditCampaign(camp)}
+                      title="Editar campaña"
+                      className="p-1.5 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#141413] text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
@@ -506,7 +626,14 @@ export function ClientMetaCampaignsPanel({
                             type="submit"
                             className="flex-1 rounded-lg bg-[#141413] text-white py-1.5 text-xs font-bold cursor-pointer"
                           >
-                            Guardar
+                            {editingAdSetId ? "Actualizar" : "Guardar"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={resetAdSetForm}
+                            className="rounded-lg border border-[#E6E2D8] bg-white px-2 text-xs font-bold text-[#5C5A55] cursor-pointer"
+                          >
+                            ✕
                           </button>
                         </div>
                       </form>
@@ -559,16 +686,25 @@ export function ClientMetaCampaignsPanel({
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
-                                  onClick={() =>
+                                  onClick={() => {
+                                    setEditingAdId(null);
                                     setAddingAdFor(
                                       isAddingHere
                                         ? null
                                         : { campaignId: camp.id, adSetId: adSet.id }
-                                    )
-                                  }
+                                    );
+                                  }}
                                   className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#141413] px-2 py-1 text-[10px] font-bold cursor-pointer"
                                 >
                                   <Plus className="w-3 h-3" /> Anuncio
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => startEditAdSet(camp.id, adSet)}
+                                  title="Editar conjunto"
+                                  className="p-1 text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   type="button"
@@ -748,12 +884,21 @@ export function ClientMetaCampaignsPanel({
                                       placeholder="Mensajes"
                                       className="rounded-lg border border-[#E6E2D8] px-2 py-1 text-[11px] font-mono"
                                     />
-                                    <button
-                                      type="submit"
-                                      className="rounded-lg bg-[#141413] text-white py-1 text-[11px] font-bold cursor-pointer"
-                                    >
-                                      Guardar anuncio
-                                    </button>
+                                    <div className="flex gap-1">
+                                      <button
+                                        type="submit"
+                                        className="flex-1 rounded-lg bg-[#141413] text-white py-1 text-[11px] font-bold cursor-pointer"
+                                      >
+                                        {editingAdId ? "Actualizar" : "Guardar"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={resetAdForm}
+                                        className="rounded-lg border border-[#E6E2D8] bg-white px-2 text-[11px] font-bold text-[#5C5A55] cursor-pointer"
+                                      >
+                                        ✕
+                                      </button>
+                                    </div>
                                   </div>
                                 </div>
                               </form>
@@ -818,6 +963,14 @@ export function ClientMetaCampaignsPanel({
                                             <ExternalLink className="w-3.5 h-3.5" />
                                           </a>
                                         )}
+                                        <button
+                                          type="button"
+                                          onClick={() => startEditAd(camp.id, adSet.id, ad)}
+                                          className="p-0.5 text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                                          title="Editar anuncio y resultados"
+                                        >
+                                          <Pencil className="w-3.5 h-3.5" />
+                                        </button>
                                         <button
                                           type="button"
                                           onClick={() =>

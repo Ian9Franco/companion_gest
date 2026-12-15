@@ -162,7 +162,14 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
   // Formularios rápidos
   const [newPhoneLabel, setNewPhoneLabel] = useState("");
   const [newPhoneVal, setNewPhoneVal] = useState("");
+  const [newPhoneEmail, setNewPhoneEmail] = useState("");
+  const [editingContactId, setEditingContactId] = useState<string | null>(null);
+  const [editContactLabel, setEditContactLabel] = useState("");
+  const [editContactPhone, setEditContactPhone] = useState("");
+  const [editContactEmail, setEditContactEmail] = useState("");
   const [newLocation, setNewLocation] = useState("");
+  const [editingLocationIdx, setEditingLocationIdx] = useState<number | null>(null);
+  const [editLocationVal, setEditLocationVal] = useState("");
 
   const [adChannel, setAdChannel] =
     useState<AdsTrackingEntry["channel"]>("Meta Ads");
@@ -301,11 +308,13 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           id: makeId("ct"),
           label: newPhoneLabel.trim(),
           phone: newPhoneVal.trim(),
+          email: newPhoneEmail.trim() || undefined,
         },
       ],
     });
     setNewPhoneLabel("");
     setNewPhoneVal("");
+    setNewPhoneEmail("");
   };
 
   const handleAddLocation = (e: React.FormEvent) => {
@@ -943,38 +952,145 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                 Teléfonos y Contactos
               </h2>
             <div className="space-y-2">
-              {dossier.contacts.map((ct) => (
-                <div
-                  key={ct.id}
-                  className="rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3 text-xs"
-                >
-                  <p className="font-bold text-[#141413]">{ct.label}</p>
-                  <p className="text-[#5C5A55] tabular-nums mt-0.5">{ct.phone}</p>
-                  {ct.email && <p className="text-[#5C5A55]">{ct.email}</p>}
-                </div>
-              ))}
+              {dossier.contacts.map((ct) => {
+                const isEditing = editingContactId === ct.id;
+                return (
+                  <div
+                    key={ct.id}
+                    className="rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3 text-xs"
+                  >
+                    {isEditing ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          updateClientDossier(client.id, {
+                            ...dossier,
+                            contacts: dossier.contacts.map((item) =>
+                              item.id === ct.id
+                                ? {
+                                    ...item,
+                                    label: editContactLabel.trim() || "Contacto",
+                                    phone: editContactPhone.trim(),
+                                    email: editContactEmail.trim() || undefined,
+                                  }
+                                : item
+                            ),
+                          });
+                          setEditingContactId(null);
+                        }}
+                        className="space-y-2"
+                      >
+                        <input
+                          type="text"
+                          value={editContactLabel}
+                          onChange={(e) => setEditContactLabel(e.target.value)}
+                          placeholder="Rol / Local"
+                          className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={editContactPhone}
+                          onChange={(e) => setEditContactPhone(e.target.value)}
+                          placeholder="Teléfono"
+                          className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="email"
+                          value={editContactEmail}
+                          onChange={(e) => setEditContactEmail(e.target.value)}
+                          placeholder="Email (opcional)"
+                          className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-1.5 text-xs"
+                        />
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingContactId(null)}
+                            className="rounded-lg border border-[#E6E2D8] bg-white px-2.5 py-1 text-[11px] font-bold text-[#5C5A55] cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="submit"
+                            className="rounded-lg bg-[#141413] text-white px-3 py-1 text-[11px] font-bold cursor-pointer"
+                          >
+                            Guardar
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-[#141413]">{ct.label}</p>
+                          <p className="text-[#5C5A55] tabular-nums mt-0.5 break-words">{ct.phone}</p>
+                          {ct.email && <p className="text-[#5C5A55] break-all">{ct.email}</p>}
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            title="Editar contacto"
+                            onClick={() => {
+                              setEditingContactId(ct.id);
+                              setEditContactLabel(ct.label);
+                              setEditContactPhone(ct.phone);
+                              setEditContactEmail(ct.email ?? "");
+                            }}
+                            className="p-1.5 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#141413] text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Eliminar contacto"
+                            onClick={() =>
+                              updateClientDossier(client.id, {
+                                ...dossier,
+                                contacts: dossier.contacts.filter((item) => item.id !== ct.id),
+                              })
+                            }
+                            className="p-1.5 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#EF4444] text-[#9A968E] hover:text-[#EF4444] cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            <form onSubmit={handleAddContact} className="flex gap-2 pt-2">
-              <input
-                type="text"
-                placeholder="Rol / Local"
-                value={newPhoneLabel}
-                onChange={(e) => setNewPhoneLabel(e.target.value)}
-                className="w-1/3 rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
-              />
-              <input
-                type="text"
-                placeholder="Teléfono"
-                value={newPhoneVal}
-                onChange={(e) => setNewPhoneVal(e.target.value)}
-                className="flex-1 rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
-              />
-              <button
-                type="submit"
-                className="w-9 h-9 rounded-full bg-[#141413] text-white flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
+            <form onSubmit={handleAddContact} className="space-y-2 pt-2">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Rol / Local"
+                  value={newPhoneLabel}
+                  onChange={(e) => setNewPhoneLabel(e.target.value)}
+                  className="w-1/3 rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="Teléfono"
+                  value={newPhoneVal}
+                  onChange={(e) => setNewPhoneVal(e.target.value)}
+                  className="flex-1 rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+                />
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  placeholder="Email (opcional)"
+                  value={newPhoneEmail}
+                  onChange={(e) => setNewPhoneEmail(e.target.value)}
+                  className="flex-1 rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="w-9 h-9 rounded-full bg-[#141413] text-white flex items-center justify-center cursor-pointer shrink-0"
+                  title="Agregar contacto"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
             </form>
             </div>
           </div>
@@ -985,14 +1101,83 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                 <MapPin className="w-3.5 h-3.5" /> Locales y Direcciones
               </h2>
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                {dossier.locations.map((loc, i) => (
-                  <li
-                    key={i}
-                    className="rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] px-3.5 py-2.5 font-medium"
-                  >
-                    {loc}
-                  </li>
-                ))}
+                {dossier.locations.map((loc, i) => {
+                  const isEditing = editingLocationIdx === i;
+                  return (
+                    <li
+                      key={i}
+                      className="rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] px-3.5 py-2.5 font-medium"
+                    >
+                      {isEditing ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!editLocationVal.trim()) return;
+                            updateClientDossier(client.id, {
+                              ...dossier,
+                              locations: dossier.locations.map((item, idx) =>
+                                idx === i ? editLocationVal.trim() : item
+                              ),
+                            });
+                            setEditingLocationIdx(null);
+                          }}
+                          className="flex items-center gap-1.5"
+                        >
+                          <input
+                            type="text"
+                            autoFocus
+                            value={editLocationVal}
+                            onChange={(e) => setEditLocationVal(e.target.value)}
+                            className="flex-1 min-w-0 rounded-lg bg-white border border-[#E6E2D8] px-2 py-1 text-xs"
+                          />
+                          <button
+                            type="submit"
+                            className="rounded-lg bg-[#141413] text-white px-2.5 py-1 text-[10px] font-bold cursor-pointer"
+                          >
+                            OK
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingLocationIdx(null)}
+                            className="rounded-lg border border-[#E6E2D8] bg-white px-2 py-1 text-[10px] font-bold text-[#5C5A55] cursor-pointer"
+                          >
+                            ✕
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="min-w-0 break-words">{loc}</span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              title="Editar dirección"
+                              onClick={() => {
+                                setEditingLocationIdx(i);
+                                setEditLocationVal(loc);
+                              }}
+                              className="p-1 rounded-md bg-white border border-[#E6E2D8] hover:border-[#141413] text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Eliminar dirección"
+                              onClick={() =>
+                                updateClientDossier(client.id, {
+                                  ...dossier,
+                                  locations: dossier.locations.filter((_, idx) => idx !== i),
+                                })
+                              }
+                              className="p-1 rounded-md bg-white border border-[#E6E2D8] hover:border-[#EF4444] text-[#9A968E] hover:text-[#EF4444] cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
               <form onSubmit={handleAddLocation} className="flex gap-2">
                 <input
