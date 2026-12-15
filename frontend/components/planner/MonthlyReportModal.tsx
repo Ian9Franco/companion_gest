@@ -18,6 +18,7 @@ import {
   DEFAULT_MONTHLY_PDF_APPEARANCE,
   loadMonthlyPdfAppearance,
   monthlyPdfCounterColors,
+  monthlyPdfHeaderColors,
   saveMonthlyPdfAppearance,
   type MonthlyPdfBadgeTone,
 } from "@/lib/monthlyReportAppearance";
@@ -171,23 +172,37 @@ export function MonthlyReportModal({
     [activeFlavor.id]
   );
 
+  const headerColors = useMemo(
+    () => monthlyPdfHeaderColors(activeFlavor, pdfAppearance.headerTone),
+    [activeFlavor, pdfAppearance.headerTone]
+  );
+
   const counterColors = useMemo(
     () =>
       monthlyPdfCounterColors(
         activeFlavor,
-        pdfAppearance.badgeTone,
-        reportTheme.headerBg
+        pdfAppearance.counterTone,
+        headerColors.bg
       ),
-    [activeFlavor, pdfAppearance.badgeTone, reportTheme.headerBg]
+    [activeFlavor, pdfAppearance.counterTone, headerColors.bg]
+  );
+
+  const headerToneOptions = useMemo(
+    () =>
+      (["primary", "secondary", "olive"] as MonthlyPdfBadgeTone[]).map((tone) => ({
+        tone,
+        colors: monthlyPdfHeaderColors(activeFlavor, tone),
+      })),
+    [activeFlavor]
   );
 
   const counterToneOptions = useMemo(
     () =>
       (["primary", "secondary", "olive"] as MonthlyPdfBadgeTone[]).map((tone) => ({
         tone,
-        colors: monthlyPdfCounterColors(activeFlavor, tone, reportTheme.headerBg),
+        colors: monthlyPdfCounterColors(activeFlavor, tone, headerColors.bg),
       })),
-    [activeFlavor, reportTheme.headerBg]
+    [activeFlavor, headerColors.bg]
   );
 
   const setPdfSectionEnabled = (key: MonthlyPdfSectionKey, enabled: boolean) => {
@@ -444,50 +459,87 @@ export function MonthlyReportModal({
                 </label>
               )}
             </motion.div>
-            <div className="mt-3 pt-3 border-t border-[#E6E2D8] flex flex-wrap items-center gap-x-5 gap-y-3">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#141413] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={pdfAppearance.showIndustryMotif}
-                  disabled={!activeClient}
-                  onChange={(e) => patchPdfAppearance({ showIndustryMotif: e.target.checked })}
-                  className="rounded border-[#C9C4B8] accent-[#4A1426] disabled:opacity-40"
-                />
-                Motivo del rubro en encabezado
-              </label>
+            <div className="mt-3 pt-3 border-t border-[#E6E2D8] space-y-3">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#141413] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={pdfAppearance.showIndustryMotif}
+                    disabled={!activeClient}
+                    onChange={(e) => patchPdfAppearance({ showIndustryMotif: e.target.checked })}
+                    className="rounded border-[#C9C4B8] accent-[#4A1426] disabled:opacity-40"
+                  />
+                  Motivo del rubro en encabezado
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#141413] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={pdfAppearance.showDeliverableCounter}
+                    onChange={(e) =>
+                      patchPdfAppearance({ showDeliverableCounter: e.target.checked })
+                    }
+                    className="rounded border-[#C9C4B8] accent-[#4A1426]"
+                  />
+                  Mostrar contador de entregables
+                </label>
+              </div>
               <fieldset className="flex flex-wrap items-center gap-2 border-0 p-0 m-0 min-w-0">
-                <legend className="sr-only">Color del recuadro contador</legend>
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#5C5A55] shrink-0">
-                  Color del recuadro contador
+                <legend className="sr-only">Fondo del encabezado</legend>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#5C5A55] shrink-0 w-full sm:w-auto">
+                  Fondo del encabezado
                 </span>
-                {counterToneOptions.map(({ tone, colors }) => (
+                {headerToneOptions.map(({ tone, colors }) => (
                   <button
-                    key={tone}
+                    key={`header-${tone}`}
                     type="button"
                     title={colors.label}
-                    onClick={() => patchPdfAppearance({ badgeTone: tone })}
+                    onClick={() => patchPdfAppearance({ headerTone: tone })}
                     className={`inline-flex items-center gap-1.5 rounded-full pl-1 pr-2.5 py-1 text-[10px] font-bold border transition-shadow ${
-                      pdfAppearance.badgeTone === tone
+                      pdfAppearance.headerTone === tone
                         ? "border-[#141413] ring-2 ring-[#141413]/15"
                         : "border-[#D8D2C6] hover:border-[#9A968E]"
                     }`}
                   >
                     <span
-                      className="inline-flex size-5 shrink-0 items-center justify-center rounded-md border border-black/10 text-[8px] font-extrabold tabular-nums"
-                      style={{ backgroundColor: colors.bg, color: colors.fg }}
+                      className="size-5 shrink-0 rounded-md border border-black/10"
+                      style={{ backgroundColor: colors.bg }}
                       aria-hidden
-                    >
-                      3
-                    </span>
+                    />
                     {colors.label}
                   </button>
                 ))}
               </fieldset>
+              {pdfAppearance.showDeliverableCounter && (
+                <fieldset className="flex flex-wrap items-center gap-2 border-0 p-0 m-0 min-w-0">
+                  <legend className="sr-only">Color del recuadro contador</legend>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#5C5A55] shrink-0 w-full sm:w-auto">
+                    Color del recuadro contador
+                  </span>
+                  {counterToneOptions.map(({ tone, colors }) => (
+                    <button
+                      key={`counter-${tone}`}
+                      type="button"
+                      title={colors.label}
+                      onClick={() => patchPdfAppearance({ counterTone: tone })}
+                      className={`inline-flex items-center gap-1.5 rounded-full pl-1 pr-2.5 py-1 text-[10px] font-bold border transition-shadow ${
+                        pdfAppearance.counterTone === tone
+                          ? "border-[#141413] ring-2 ring-[#141413]/15"
+                          : "border-[#D8D2C6] hover:border-[#9A968E]"
+                      }`}
+                    >
+                      <span
+                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-md border border-black/10 text-[8px] font-extrabold tabular-nums"
+                        style={{ backgroundColor: colors.bg, color: colors.fg }}
+                        aria-hidden
+                      >
+                        3
+                      </span>
+                      {colors.label}
+                    </button>
+                  ))}
+                </fieldset>
+              )}
             </div>
-            <p className="mt-2 text-[10px] text-[#9A968E] leading-snug">
-              El fondo del encabezado y los títulos no cambian; solo el recuadro de
-              entregables / completados / planificados.
-            </p>
           </div>
 
           {/* Documento imprimible con identidad y tipografía de Companion + Flavor */}
@@ -495,7 +547,7 @@ export function MonthlyReportModal({
             {/* Encabezado de marca del flavor elegido */}
             <div
               className="pdf-report-header pdf-keep-together relative overflow-hidden rounded-2xl p-5 sm:p-6 print:p-5"
-              style={{ backgroundColor: theme.headerBg, color: theme.headerFg }}
+              style={{ backgroundColor: headerColors.bg, color: headerColors.fg }}
             >
               {pdfAppearance.showIndustryMotif &&
                 activeClient &&
@@ -527,31 +579,35 @@ export function MonthlyReportModal({
                 <div className="pdf-report-header-title min-w-0 text-left pr-1">
                   <p
                     className="text-[10px] font-bold uppercase tracking-[0.18em] leading-snug"
-                    style={{ color: theme.headerMuted }}
+                    style={{ color: headerColors.muted }}
                   >
                     {activeFlavor.agencyName} · Informe Mensual de Entregables
                   </p>
                   <h2 className="font-editorial text-2xl sm:text-[1.65rem] print:text-2xl font-bold mt-1 leading-tight">
                     {reportSubject}
                   </h2>
-                  <p className="text-xs mt-1 leading-snug" style={{ color: theme.headerMuted }}>
+                  <p className="text-xs mt-1 leading-snug" style={{ color: headerColors.muted }}>
                     Período: {monthLabel} {year}
                     {activeClient ? ` · ${activeClient.industryCategory}` : ` · ${clients.length} cuentas activas`}
                   </p>
                 </div>
 
                 <div className="pdf-report-header-meta text-right min-w-0 justify-self-end w-full max-w-[14rem] print:max-w-[14rem] self-center space-y-2">
-                <PdfReportDeliverableStats
-                  total={reportTasks.length}
-                  completed={completedCount}
-                  planned={plannedCount}
-                  backgroundColor={counterColors.bg}
-                  color={counterColors.fg}
-                />
+                {pdfAppearance.showDeliverableCounter && (
+                  <PdfReportDeliverableStats
+                    total={reportTasks.length}
+                    completed={completedCount}
+                    planned={plannedCount}
+                    backgroundColor={counterColors.bg}
+                    color={counterColors.fg}
+                  />
+                )}
                 {activeClient && (
                   <p
-                    className="mt-2 text-[10px] font-semibold leading-snug text-right print:text-[9.5px]"
-                    style={{ color: theme.headerMuted }}
+                    className={`text-[10px] font-semibold leading-snug text-right print:text-[9.5px] ${
+                      pdfAppearance.showDeliverableCounter ? "mt-2" : ""
+                    }`}
+                    style={{ color: headerColors.muted }}
                   >
                     Pauta: {clientMarketingBudgetLine(activeClient.dossier)}
                   </p>

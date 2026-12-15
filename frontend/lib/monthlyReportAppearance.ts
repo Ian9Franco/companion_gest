@@ -1,11 +1,15 @@
 import type { AgencyFlavor, FlavorColors } from "@/lib/flavors";
 
-/** Tonos de marca para el **recuadro contador** (no el fondo del encabezado). */
+/** Tonos de marca (primary / secondary / olive) del flavor activo. */
 export type MonthlyPdfBadgeTone = "primary" | "secondary" | "olive";
 
 export interface MonthlyPdfAppearance {
   showIndustryMotif: boolean;
-  badgeTone: MonthlyPdfBadgeTone;
+  showDeliverableCounter: boolean;
+  headerTone: MonthlyPdfBadgeTone;
+  counterTone: MonthlyPdfBadgeTone;
+  /** @deprecated Usar `counterTone` */
+  badgeTone?: MonthlyPdfBadgeTone;
 }
 
 const GENERIC_BADGE_TONE_LABELS: Record<MonthlyPdfBadgeTone, string> = {
@@ -43,7 +47,9 @@ export function monthlyPdfBadgeToneLabel(
 
 export const DEFAULT_MONTHLY_PDF_APPEARANCE: MonthlyPdfAppearance = {
   showIndustryMotif: true,
-  badgeTone: "olive",
+  showDeliverableCounter: true,
+  headerTone: "primary",
+  counterTone: "olive",
 };
 
 function normalizeHex(hex: string): string {
@@ -82,7 +88,7 @@ function contrastRatio(fg: string, bg: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-function pickCounterForeground(fill: string, colors: FlavorColors): string {
+function pickReadableForeground(fill: string, colors: FlavorColors): string {
   const candidates = [colors.cream, colors.primary, "#FFFFFF", "#141413", "#0F0F10"];
   let best = colors.primary;
   let bestRatio = 0;
@@ -108,7 +114,22 @@ function toneFill(colors: FlavorColors, tone: MonthlyPdfBadgeTone): string {
   }
 }
 
-/** Colores del recuadro contador; el encabezado (`headerBackground`) no cambia. */
+export function monthlyPdfHeaderColors(
+  flavor: AgencyFlavor,
+  tone: MonthlyPdfBadgeTone
+): { bg: string; fg: string; muted: string; label: string } {
+  const c = flavor.colors;
+  const bg = toneFill(c, tone);
+  const fg = pickReadableForeground(bg, c);
+  const muted =
+    relativeLuminance(bg) < 0.45
+      ? flavor.id === "palo-alto"
+        ? c.dustyRose
+        : `color-mix(in srgb, ${c.cream} 58%, ${bg} 42%)`
+      : `color-mix(in srgb, ${c.primary} 70%, ${bg} 30%)`;
+  return { bg, fg, muted, label: monthlyPdfBadgeToneLabel(flavor.id, tone) };
+}
+
 export function monthlyPdfCounterColors(
   flavor: AgencyFlavor,
   tone: MonthlyPdfBadgeTone,
@@ -122,16 +143,13 @@ export function monthlyPdfCounterColors(
     bg = `color-mix(in srgb, ${bg} 58%, ${c.cream} 42%)`;
   }
 
-  const fg = pickCounterForeground(bg, c);
+  const fg = pickReadableForeground(bg, c);
   return { bg, fg, label };
 }
 
-/** @deprecated Usar `monthlyPdfCounterColors` con el fondo del encabezado. */
-export function monthlyPdfBadgeColors(
-  flavor: AgencyFlavor,
-  tone: MonthlyPdfBadgeTone
-): { bg: string; fg: string; label: string } {
-  return monthlyPdfCounterColors(flavor, tone, flavor.colors.primary);
+function parseTone(value: unknown): MonthlyPdfBadgeTone | null {
+  if (value === "primary" || value === "secondary" || value === "olive") return value;
+  return null;
 }
 
 function appearanceStorageKey(flavorId: string) {
@@ -144,18 +162,23 @@ export function loadMonthlyPdfAppearance(flavorId: string): MonthlyPdfAppearance
     const raw = window.localStorage.getItem(appearanceStorageKey(flavorId));
     if (!raw) return { ...DEFAULT_MONTHLY_PDF_APPEARANCE };
     const parsed = JSON.parse(raw) as Partial<MonthlyPdfAppearance>;
-    const badgeTone =
-      parsed.badgeTone === "primary" ||
-      parsed.badgeTone === "secondary" ||
-      parsed.badgeTone === "olive"
-        ? parsed.badgeTone
-        : DEFAULT_MONTHLY_PDF_APPEARANCE.badgeTone;
+    const counterTone =
+      parseTone(parsed.counterTone) ??
+      parseTone(parsed.badgeTone) ??
+      DEFAULT_MONTHLY_PDF_APPEARANCE.counterTone;
+    const headerTone =
+      parseTone(parsed.headerTone) ?? DEFAULT_MONTHLY_PDF_APPEARANCE.headerTone;
     return {
       showIndustryMotif:
         typeof parsed.showIndustryMotif === "boolean"
           ? parsed.showIndustryMotif
           : DEFAULT_MONTHLY_PDF_APPEARANCE.showIndustryMotif,
-      badgeTone,
+      showDeliverableCounter:
+        typeof parsed.showDeliverableCounter === "boolean"
+          ? parsed.showDeliverableCounter
+          : DEFAULT_MONTHLY_PDF_APPEARANCE.showDeliverableCounter,
+      headerTone,
+      counterTone,
     };
   } catch {
     return { ...DEFAULT_MONTHLY_PDF_APPEARANCE };
@@ -167,8 +190,14 @@ export function saveMonthlyPdfAppearance(
   appearance: MonthlyPdfAppearance
 ) {
   if (typeof window === "undefined") return;
+  const payload: MonthlyPdfAppearance = {
+    showIndustryMotif: appearance.showIndustryMotif,
+    showDeliverableCounter: appearance.showDeliverableCounter,
+    headerTone: appearance.headerTone,
+    counterTone: appearance.counterTone,
+  };
   try {
-    localStorage.setItem(appearanceStorageKey(flavorId), JSON.stringify(appearance));
+    localStorage.setItem(appearanceStorageKey(flavorId), JSON.stringify(payload));
   } catch {
     /* ignore */
   }
