@@ -1,0 +1,924 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Check,
+  ExternalLink,
+  Layers,
+  PauseCircle,
+  PlayCircle,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import {
+  AD_FORMATS,
+  ClientAd,
+  ClientAdFormat,
+  ClientAdSet,
+  ClientAudience,
+  ClientCampaign,
+} from "@/lib/types";
+
+function makeId(prefix: string) {
+  return `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
+}
+
+const OBJECTIVES = [
+  "Ventas / Conversiones",
+  "Mensajes (WhatsApp / IG)",
+  "Tráfico",
+  "Clientes potenciales (Leads)",
+  "Reconocimiento",
+  "Interacción",
+];
+
+interface ClientMetaCampaignsPanelProps {
+  campaigns: ClientCampaign[];
+  audiences: ClientAudience[];
+  onChange: (next: ClientCampaign[]) => void;
+}
+
+/**
+ * Gestor jerárquico de Campañas → Conjuntos de Anuncios (`adSets`) → Anuncios (`ads`)
+ * con ID externo, objetivo, presupuesto diario/mensual, fechas, vinculación a Públicos,
+ * creativos (formato, copy, título, CTA, URL, UTM) y métricas de resultados.
+ */
+export function ClientMetaCampaignsPanel({
+  campaigns,
+  audiences,
+  onChange,
+}: ClientMetaCampaignsPanelProps) {
+  const [expandedCampaigns, setExpandedCampaigns] = useState<Record<string, boolean>>({});
+  const [addingAdSetFor, setAddingAdSetFor] = useState<string | null>(null);
+  const [addingAdFor, setAddingAdFor] = useState<{ campaignId: string; adSetId: string } | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Nuevo formulario de campaña
+  const [cName, setCName] = useState("");
+  const [cChannel, setCChannel] = useState<ClientCampaign["channel"]>("Meta Ads");
+  const [cExternalId, setCExternalId] = useState("");
+  const [cObjective, setCObjective] = useState(OBJECTIVES[0]);
+  const [cDaily, setCDaily] = useState("");
+  const [cMonthly, setCMonthly] = useState("");
+  const [cStart, setCStart] = useState("");
+  const [cEnd, setCEnd] = useState("");
+
+  // Nuevo conjunto de anuncios
+  const [asName, setAsName] = useState("");
+  const [asAudienceId, setAsAudienceId] = useState("");
+  const [asAudienceLabel, setAsAudienceLabel] = useState("");
+  const [asDaily, setAsDaily] = useState("");
+
+  // Nuevo anuncio
+  const [adName, setAdName] = useState("");
+  const [adFormat, setAdFormat] = useState<ClientAdFormat>("Imagen");
+  const [adPrimaryText, setAdPrimaryText] = useState("");
+  const [adHeadline, setAdHeadline] = useState("");
+  const [adCta, setAdCta] = useState("Comprar");
+  const [adUrl, setAdUrl] = useState("");
+  const [adUtm, setAdUtm] = useState("");
+  const [adStatus, setAdStatus] = useState<ClientAd["status"]>("activo");
+  const [rPeriod, setRPeriod] = useState("");
+  const [rSpend, setRSpend] = useState("");
+  const [rImpressions, setRImpressions] = useState("");
+  const [rClicks, setRClicks] = useState("");
+  const [rCtr, setRCtr] = useState("");
+  const [rPurchases, setRPurchases] = useState("");
+  const [rCpp, setRCpp] = useState("");
+  const [rRoas, setRRoas] = useState("");
+  const [rMessages, setRMessages] = useState("");
+
+  const copyText = (id: string, text: string) => {
+    void navigator.clipboard?.writeText(text);
+    setCopiedId(id);
+    window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600);
+  };
+
+  const handleAddCampaign = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cName.trim()) return;
+    const created: ClientCampaign = {
+      id: makeId("cmp"),
+      name: cName.trim(),
+      channel: cChannel,
+      monthlyBudget: cMonthly.trim(),
+      dailyBudget: cDaily.trim() || undefined,
+      externalId: cExternalId.trim() || undefined,
+      objective: cObjective,
+      startDate: cStart || undefined,
+      endDate: cEnd || undefined,
+      status: "activa",
+      adSets: [],
+    };
+    onChange([created, ...campaigns]);
+    setExpandedCampaigns((prev) => ({ ...prev, [created.id]: true }));
+    setCName("");
+    setCExternalId("");
+    setCDaily("");
+    setCMonthly("");
+    setCStart("");
+    setCEnd("");
+  };
+
+  const updateCampaign = (id: string, fn: (c: ClientCampaign) => ClientCampaign) => {
+    onChange(campaigns.map((c) => (c.id === id ? fn(c) : c)));
+  };
+
+  const handleAddAdSet = (campaignId: string, e: React.FormEvent) => {
+    e.preventDefault();
+    if (!asName.trim()) return;
+    const linkedAudience = audiences.find((a) => a.id === asAudienceId);
+    const created: ClientAdSet = {
+      id: makeId("adset"),
+      name: asName.trim(),
+      audienceId: linkedAudience?.id,
+      audienceLabel: linkedAudience?.name || asAudienceLabel.trim() || undefined,
+      dailyBudget: asDaily.trim() || undefined,
+      status: "activo",
+      ads: [],
+    };
+    updateCampaign(campaignId, (c) => ({
+      ...c,
+      adSets: [...(c.adSets ?? []), created],
+    }));
+    setAsName("");
+    setAsAudienceId("");
+    setAsAudienceLabel("");
+    setAsDaily("");
+    setAddingAdSetFor(null);
+  };
+
+  const handleAddAd = (campaignId: string, adSetId: string, e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adName.trim()) return;
+    const hasResults = Boolean(
+      rPeriod || rSpend || rImpressions || rClicks || rCtr || rPurchases || rCpp || rRoas || rMessages
+    );
+    const created: ClientAd = {
+      id: makeId("ad"),
+      name: adName.trim(),
+      format: adFormat,
+      primaryText: adPrimaryText.trim(),
+      headline: adHeadline.trim(),
+      cta: adCta.trim(),
+      url: adUrl.trim(),
+      utmParams: adUtm.trim(),
+      status: adStatus,
+      results: hasResults
+        ? {
+            period: rPeriod.trim() || "Últimos 30 días",
+            spend: rSpend.trim() || undefined,
+            impressions: rImpressions.trim() || undefined,
+            clicks: rClicks.trim() || undefined,
+            ctr: rCtr.trim() || undefined,
+            purchases: rPurchases.trim() || undefined,
+            costPerPurchase: rCpp.trim() || undefined,
+            roas: rRoas.trim() || undefined,
+            messages: rMessages.trim() || undefined,
+          }
+        : undefined,
+    };
+    updateCampaign(campaignId, (c) => ({
+      ...c,
+      adSets: (c.adSets ?? []).map((as) =>
+        as.id === adSetId ? { ...as, ads: [...as.ads, created] } : as
+      ),
+    }));
+    setAdName("");
+    setAdPrimaryText("");
+    setAdHeadline("");
+    setAdUrl("");
+    setAdUtm("");
+    setRPeriod("");
+    setRSpend("");
+    setRImpressions("");
+    setRClicks("");
+    setRCtr("");
+    setRPurchases("");
+    setRCpp("");
+    setRRoas("");
+    setRMessages("");
+    setAddingAdFor(null);
+  };
+
+  return (
+    <div className="rounded-[24px] ui-panel p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] flex items-center gap-1.5">
+            <Layers className="w-3.5 h-3.5 text-[#EC4899]" />
+            Campañas, Conjuntos y Anuncios ({campaigns.length})
+          </h2>
+          <p className="text-[11px] text-[#9A968E] mt-0.5">
+            Estructura completa de Meta Ads: Campaña → Conjuntos (con público) → Anuncios (creativo, UTM y resultados).
+          </p>
+        </div>
+      </div>
+
+      {/* Formulario nueva campaña */}
+      <form
+        onSubmit={handleAddCampaign}
+        className="rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3.5 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end"
+      >
+        <div className="md:col-span-3">
+          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+            Nombre de campaña
+          </label>
+          <input
+            type="text"
+            required
+            value={cName}
+            onChange={(e) => setCName(e.target.value)}
+            placeholder="Ej. Ventas Catálogo Q4"
+            className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-xs"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+            Canal
+          </label>
+          <select
+            value={cChannel}
+            onChange={(e) => setCChannel(e.target.value as ClientCampaign["channel"])}
+            className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-xs font-semibold"
+          >
+            <option value="Meta Ads">Meta Ads</option>
+            <option value="Google Ads">Google Ads</option>
+            <option value="YouTube">YouTube</option>
+            <option value="TikTok Ads">TikTok Ads</option>
+            <option value="Mailing">Mailing</option>
+          </select>
+        </div>
+        <div className="md:col-span-3">
+          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+            Objetivo
+          </label>
+          <select
+            value={cObjective}
+            onChange={(e) => setCObjective(e.target.value)}
+            className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-xs font-semibold"
+          >
+            {OBJECTIVES.map((obj) => (
+              <option key={obj} value={obj}>
+                {obj}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+            ID externo
+          </label>
+          <input
+            type="text"
+            value={cExternalId}
+            onChange={(e) => setCExternalId(e.target.value)}
+            placeholder="120210..."
+            className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-xs font-mono"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+            Presupuesto diario
+          </label>
+          <input
+            type="text"
+            value={cDaily}
+            onChange={(e) => setCDaily(e.target.value)}
+            placeholder="$15.000/día"
+            className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-xs font-mono"
+          />
+        </div>
+        <div className="md:col-span-3">
+          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+            Presupuesto mensual
+          </label>
+          <input
+            type="text"
+            value={cMonthly}
+            onChange={(e) => setCMonthly(e.target.value)}
+            placeholder="$450.000/mes"
+            className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-xs font-mono"
+          />
+        </div>
+        <div className="md:col-span-3">
+          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+            Fecha inicio
+          </label>
+          <input
+            type="date"
+            value={cStart}
+            onChange={(e) => setCStart(e.target.value)}
+            className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-xs font-mono"
+          />
+        </div>
+        <div className="md:col-span-3">
+          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+            Fecha fin
+          </label>
+          <input
+            type="date"
+            value={cEnd}
+            onChange={(e) => setCEnd(e.target.value)}
+            className="w-full rounded-xl bg-white border border-[#E6E2D8] px-2.5 py-2 text-xs font-mono"
+          />
+        </div>
+        <div className="md:col-span-3">
+          <button
+            type="submit"
+            className="w-full inline-flex items-center justify-center gap-1 rounded-xl bg-[#141413] text-white py-2 text-xs font-bold cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Nueva campaña
+          </button>
+        </div>
+      </form>
+
+      {/* Árbol de campañas */}
+      {campaigns.length === 0 ? (
+        <p className="text-xs text-[#9A968E] text-center py-4">
+          Sin campañas cargadas todavía.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {campaigns.map((camp) => {
+            const expanded = expandedCampaigns[camp.id] ?? true;
+            const adSets = camp.adSets ?? [];
+            const totalAds = adSets.reduce((sum, as) => sum + as.ads.length, 0);
+
+            return (
+              <div
+                key={camp.id}
+                className="rounded-2xl border border-[#E6E2D8] bg-white overflow-hidden"
+              >
+                <div className="p-3.5 flex flex-wrap items-center justify-between gap-2 bg-[#FAF8F3]/70">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedCampaigns((prev) => ({ ...prev, [camp.id]: !expanded }))
+                    }
+                    className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+                  >
+                    {expanded ? (
+                      <ChevronDown className="w-4 h-4 shrink-0 text-[#5C5A55]" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 shrink-0 text-[#5C5A55]" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-extrabold text-[#141413]">
+                          {camp.name}
+                        </span>
+                        <span className="keep-light rounded-full bg-[#DBEAFE] text-[#1E3A8A] px-2 py-0.2 text-[10px] font-bold">
+                          {camp.channel}
+                        </span>
+                        {camp.objective && (
+                          <span className="rounded-full bg-white border border-[#E6E2D8] text-[#5C5A55] px-2 py-0.2 text-[10px] font-semibold">
+                            {camp.objective}
+                          </span>
+                        )}
+                        <span
+                          className={`keep-light rounded-full px-2 py-0.2 text-[10px] font-bold ${
+                            camp.status === "activa"
+                              ? "bg-[#DCFCE7] text-[#14532D]"
+                              : "bg-[#F2EFE9] text-[#5C5A55]"
+                          }`}
+                        >
+                          {camp.status}
+                        </span>
+                      </div>
+                      <p className="text-[10.5px] text-[#5C5A55] mt-0.5 font-mono">
+                        {[
+                          camp.externalId ? `ID: ${camp.externalId}` : "",
+                          camp.dailyBudget ? `Diario: ${camp.dailyBudget}` : "",
+                          camp.monthlyBudget ? `Mensual: ${camp.monthlyBudget}` : "",
+                          camp.startDate ? `${camp.startDate}${camp.endDate ? ` → ${camp.endDate}` : ""}` : "",
+                          `${adSets.length} conjuntos · ${totalAds} anuncios`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </div>
+                  </button>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAddingAdSetFor((cur) => (cur === camp.id ? null : camp.id))
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#141413] px-2.5 py-1 text-[10.5px] font-bold cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" /> Conjunto
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCampaign(camp.id, (c) => ({
+                          ...c,
+                          status: c.status === "activa" ? "pausada" : "activa",
+                        }))
+                      }
+                      title={camp.status === "activa" ? "Pausar campaña" : "Activar campaña"}
+                      className="p-1.5 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#141413] cursor-pointer"
+                    >
+                      {camp.status === "activa" ? (
+                        <PauseCircle className="w-3.5 h-3.5 text-[#5C5A55]" />
+                      ) : (
+                        <PlayCircle className="w-3.5 h-3.5 text-[#22C55E]" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChange(campaigns.filter((c) => c.id !== camp.id))}
+                      title="Eliminar campaña"
+                      className="p-1.5 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#EF4444] text-[#9A968E] hover:text-[#EF4444] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {expanded && (
+                  <div className="p-3.5 space-y-3 border-t border-[#E6E2D8]">
+                    {/* Form nuevo conjunto */}
+                    {addingAdSetFor === camp.id && (
+                      <form
+                        onSubmit={(e) => handleAddAdSet(camp.id, e)}
+                        className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-3 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end"
+                      >
+                        <div className="sm:col-span-4">
+                          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+                            Nombre del conjunto
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={asName}
+                            onChange={(e) => setAsName(e.target.value)}
+                            placeholder="Ej. Conjunto Intereses Frío"
+                            className="w-full rounded-lg bg-white border border-[#E6E2D8] px-2.5 py-1.5 text-xs"
+                          />
+                        </div>
+                        <div className="sm:col-span-4">
+                          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+                            Público
+                          </label>
+                          {audiences.length > 0 ? (
+                            <select
+                              value={asAudienceId}
+                              onChange={(e) => setAsAudienceId(e.target.value)}
+                              className="w-full rounded-lg bg-white border border-[#E6E2D8] px-2.5 py-1.5 text-xs"
+                            >
+                              <option value="">Elegir público guardado…</option>
+                              {audiences.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.name} ({a.type})
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type="text"
+                              value={asAudienceLabel}
+                              onChange={(e) => setAsAudienceLabel(e.target.value)}
+                              placeholder="Ej. Mujeres 25-45 CABA"
+                              className="w-full rounded-lg bg-white border border-[#E6E2D8] px-2.5 py-1.5 text-xs"
+                            />
+                          )}
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+                            Diario
+                          </label>
+                          <input
+                            type="text"
+                            value={asDaily}
+                            onChange={(e) => setAsDaily(e.target.value)}
+                            placeholder="$5.000"
+                            className="w-full rounded-lg bg-white border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono"
+                          />
+                        </div>
+                        <div className="sm:col-span-2 flex gap-1">
+                          <button
+                            type="submit"
+                            className="flex-1 rounded-lg bg-[#141413] text-white py-1.5 text-xs font-bold cursor-pointer"
+                          >
+                            Guardar
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
+                    {adSets.length === 0 ? (
+                      <p className="text-[11px] text-[#9A968E] px-1">
+                        Sin conjuntos de anuncios todavía. Usá «+ Conjunto» para cargar el árbol.
+                      </p>
+                    ) : (
+                      adSets.map((adSet) => {
+                        const isAddingHere =
+                          addingAdFor?.campaignId === camp.id &&
+                          addingAdFor?.adSetId === adSet.id;
+                        const audienceName =
+                          audiences.find((a) => a.id === adSet.audienceId)?.name ??
+                          adSet.audienceLabel;
+
+                        return (
+                          <div
+                            key={adSet.id}
+                            className="rounded-xl border border-[#E6E2D8] bg-[#FAF8F3]/50 p-3 space-y-2.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-bold text-[#141413]">
+                                  {adSet.name}
+                                </span>
+                                {audienceName && (
+                                  <span className="keep-light rounded-full bg-[#E5DEFF] text-[#4C1D95] px-2 py-0.2 text-[10px] font-bold">
+                                    Público: {audienceName}
+                                  </span>
+                                )}
+                                {adSet.dailyBudget && (
+                                  <span className="text-[10px] font-mono font-semibold text-[#5C5A55]">
+                                    {adSet.dailyBudget}
+                                  </span>
+                                )}
+                                <span
+                                  className={`keep-light rounded-full px-2 py-0.2 text-[10px] font-bold ${
+                                    adSet.status === "activo"
+                                      ? "bg-[#DCFCE7] text-[#14532D]"
+                                      : "bg-[#F2EFE9] text-[#5C5A55]"
+                                  }`}
+                                >
+                                  {adSet.status}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setAddingAdFor(
+                                      isAddingHere
+                                        ? null
+                                        : { campaignId: camp.id, adSetId: adSet.id }
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#E6E2D8] hover:border-[#141413] px-2 py-1 text-[10px] font-bold cursor-pointer"
+                                >
+                                  <Plus className="w-3 h-3" /> Anuncio
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateCampaign(camp.id, (c) => ({
+                                      ...c,
+                                      adSets: (c.adSets ?? []).map((as) =>
+                                        as.id === adSet.id
+                                          ? {
+                                              ...as,
+                                              status:
+                                                as.status === "activo" ? "pausado" : "activo",
+                                            }
+                                          : as
+                                      ),
+                                    }))
+                                  }
+                                  className="text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer px-1"
+                                >
+                                  {adSet.status === "activo" ? "Pausar" : "Activar"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateCampaign(camp.id, (c) => ({
+                                      ...c,
+                                      adSets: (c.adSets ?? []).filter((as) => as.id !== adSet.id),
+                                    }))
+                                  }
+                                  className="text-[#9A968E] hover:text-[#EF4444] cursor-pointer"
+                                  title="Eliminar conjunto"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Form nuevo anuncio + resultados */}
+                            {isAddingHere && (
+                              <form
+                                onSubmit={(e) => handleAddAd(camp.id, adSet.id, e)}
+                                className="rounded-xl bg-white border border-[#E6E2D8] p-3 space-y-2.5"
+                              >
+                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                  <input
+                                    type="text"
+                                    required
+                                    value={adName}
+                                    onChange={(e) => setAdName(e.target.value)}
+                                    placeholder="Nombre del anuncio"
+                                    className="sm:col-span-4 rounded-lg border border-[#E6E2D8] px-2.5 py-1.5 text-xs"
+                                  />
+                                  <select
+                                    value={adFormat}
+                                    onChange={(e) => setAdFormat(e.target.value as ClientAdFormat)}
+                                    className="sm:col-span-3 rounded-lg border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-semibold"
+                                  >
+                                    {AD_FORMATS.map((f) => (
+                                      <option key={f} value={f}>
+                                        {f}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <input
+                                    type="text"
+                                    value={adCta}
+                                    onChange={(e) => setAdCta(e.target.value)}
+                                    placeholder="CTA (ej. Comprar)"
+                                    className="sm:col-span-3 rounded-lg border border-[#E6E2D8] px-2.5 py-1.5 text-xs"
+                                  />
+                                  <select
+                                    value={adStatus}
+                                    onChange={(e) =>
+                                      setAdStatus(e.target.value as ClientAd["status"])
+                                    }
+                                    className="sm:col-span-2 rounded-lg border border-[#E6E2D8] px-2 py-1.5 text-xs font-semibold"
+                                  >
+                                    <option value="activo">Activo</option>
+                                    <option value="pausado">Pausado</option>
+                                    <option value="borrador">Borrador</option>
+                                  </select>
+                                  <input
+                                    type="text"
+                                    value={adHeadline}
+                                    onChange={(e) => setAdHeadline(e.target.value)}
+                                    placeholder="Título del anuncio"
+                                    className="sm:col-span-6 rounded-lg border border-[#E6E2D8] px-2.5 py-1.5 text-xs"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={adUrl}
+                                    onChange={(e) => setAdUrl(e.target.value)}
+                                    placeholder="URL destino"
+                                    className="sm:col-span-6 rounded-lg border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono"
+                                  />
+                                  <textarea
+                                    rows={2}
+                                    value={adPrimaryText}
+                                    onChange={(e) => setAdPrimaryText(e.target.value)}
+                                    placeholder="Texto principal / copy del anuncio..."
+                                    className="sm:col-span-7 rounded-lg border border-[#E6E2D8] px-2.5 py-1.5 text-xs"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={adUtm}
+                                    onChange={(e) => setAdUtm(e.target.value)}
+                                    placeholder="Parámetros UTM (utm_source=...)"
+                                    className="sm:col-span-5 rounded-lg border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono"
+                                  />
+                                </div>
+
+                                <div className="pt-1 border-t border-[#E6E2D8]">
+                                  <p className="text-[10px] font-bold uppercase text-[#5C5A55] mb-1.5">
+                                    Resultados (opcional)
+                                  </p>
+                                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={rPeriod}
+                                      onChange={(e) => setRPeriod(e.target.value)}
+                                      placeholder="Período (ej. Nov 26)"
+                                      className="rounded-lg border border-[#E6E2D8] px-2 py-1 text-[11px]"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={rSpend}
+                                      onChange={(e) => setRSpend(e.target.value)}
+                                      placeholder="Gasto"
+                                      className="rounded-lg border border-[#E6E2D8] px-2 py-1 text-[11px] font-mono"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={rImpressions}
+                                      onChange={(e) => setRImpressions(e.target.value)}
+                                      placeholder="Impresiones"
+                                      className="rounded-lg border border-[#E6E2D8] px-2 py-1 text-[11px] font-mono"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={rClicks}
+                                      onChange={(e) => setRClicks(e.target.value)}
+                                      placeholder="Clics"
+                                      className="rounded-lg border border-[#E6E2D8] px-2 py-1 text-[11px] font-mono"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={rCtr}
+                                      onChange={(e) => setRCtr(e.target.value)}
+                                      placeholder="CTR (%)"
+                                      className="rounded-lg border border-[#E6E2D8] px-2 py-1 text-[11px] font-mono"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={rPurchases}
+                                      onChange={(e) => setRPurchases(e.target.value)}
+                                      placeholder="Compras"
+                                      className="rounded-lg border border-[#E6E2D8] px-2 py-1 text-[11px] font-mono"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={rCpp}
+                                      onChange={(e) => setRCpp(e.target.value)}
+                                      placeholder="Costo/compra"
+                                      className="rounded-lg border border-[#E6E2D8] px-2 py-1 text-[11px] font-mono"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={rRoas}
+                                      onChange={(e) => setRRoas(e.target.value)}
+                                      placeholder="ROAS (ej. 4.2x)"
+                                      className="rounded-lg border border-[#E6E2D8] px-2 py-1 text-[11px] font-mono"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={rMessages}
+                                      onChange={(e) => setRMessages(e.target.value)}
+                                      placeholder="Mensajes"
+                                      className="rounded-lg border border-[#E6E2D8] px-2 py-1 text-[11px] font-mono"
+                                    />
+                                    <button
+                                      type="submit"
+                                      className="rounded-lg bg-[#141413] text-white py-1 text-[11px] font-bold cursor-pointer"
+                                    >
+                                      Guardar anuncio
+                                    </button>
+                                  </div>
+                                </div>
+                              </form>
+                            )}
+
+                            {/* Lista de anuncios del conjunto */}
+                            {adSet.ads.length > 0 && (
+                              <div className="space-y-2">
+                                {adSet.ads.map((ad) => (
+                                  <div
+                                    key={ad.id}
+                                    className="rounded-xl bg-white border border-[#E6E2D8] p-2.5 space-y-1.5"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="text-xs font-bold text-[#141413]">
+                                          {ad.name}
+                                        </span>
+                                        <span className="keep-light rounded-md bg-[#FEF3C7] text-[#92400E] px-1.5 py-0.2 text-[10px] font-bold">
+                                          {ad.format}
+                                        </span>
+                                        {ad.cta && (
+                                          <span className="rounded-md bg-[#FAF8F3] border border-[#E6E2D8] px-1.5 py-0.2 text-[10px] font-semibold text-[#5C5A55]">
+                                            CTA: {ad.cta}
+                                          </span>
+                                        )}
+                                        <span className="text-[10px] font-bold uppercase text-[#5C5A55]">
+                                          · {ad.status}
+                                        </span>
+                                      </div>
+
+                                      <div className="flex items-center gap-1.5">
+                                        {ad.primaryText && (
+                                          <button
+                                            type="button"
+                                            onClick={() => copyText(ad.id, ad.primaryText)}
+                                            className="inline-flex items-center gap-1 rounded-md border border-[#E6E2D8] px-2 py-0.5 text-[10px] font-bold cursor-pointer"
+                                          >
+                                            {copiedId === ad.id ? (
+                                              <>
+                                                <Check className="w-2.5 h-2.5 text-[#22C55E]" /> Copy
+                                              </>
+                                            ) : (
+                                              <>
+                                                <Copy className="w-2.5 h-2.5" /> Copy
+                                              </>
+                                            )}
+                                          </button>
+                                        )}
+                                        {ad.url && (
+                                          <a
+                                            href={
+                                              /^https?:\/\//i.test(ad.url)
+                                                ? ad.url
+                                                : `https://${ad.url}`
+                                            }
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            title={ad.url}
+                                            className="text-[#3B82F6] hover:opacity-80"
+                                          >
+                                            <ExternalLink className="w-3.5 h-3.5" />
+                                          </a>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            updateCampaign(camp.id, (c) => ({
+                                              ...c,
+                                              adSets: (c.adSets ?? []).map((as) =>
+                                                as.id === adSet.id
+                                                  ? {
+                                                      ...as,
+                                                      ads: as.ads.filter((item) => item.id !== ad.id),
+                                                    }
+                                                  : as
+                                              ),
+                                            }))
+                                          }
+                                          className="text-[#9A968E] hover:text-[#EF4444] cursor-pointer"
+                                          title="Eliminar anuncio"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    {ad.headline && (
+                                      <p className="text-[11px] font-bold text-[#141413]">
+                                        {ad.headline}
+                                      </p>
+                                    )}
+                                    {ad.primaryText && (
+                                      <p className="text-[11px] text-[#5C5A55] whitespace-pre-wrap">
+                                        {ad.primaryText}
+                                      </p>
+                                    )}
+                                    {ad.utmParams && (
+                                      <p className="text-[10px] font-mono text-[#9A968E] truncate">
+                                        UTM: {ad.utmParams}
+                                      </p>
+                                    )}
+
+                                    {ad.results && (
+                                      <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[#E6E2D8]/70 text-[10px] font-mono font-bold tabular-nums">
+                                        <span className="rounded bg-[#FAF8F3] border border-[#E6E2D8] px-1.5 py-0.5 text-[#5C5A55]">
+                                          {ad.results.period}
+                                        </span>
+                                        {ad.results.spend && (
+                                          <span className="keep-light rounded bg-[#DBEAFE] text-[#1E3A8A] px-1.5 py-0.5">
+                                            Gasto: {ad.results.spend}
+                                          </span>
+                                        )}
+                                        {ad.results.impressions && (
+                                          <span className="rounded bg-[#FAF8F3] px-1.5 py-0.5 text-[#141413]">
+                                            Imp: {ad.results.impressions}
+                                          </span>
+                                        )}
+                                        {ad.results.clicks && (
+                                          <span className="rounded bg-[#FAF8F3] px-1.5 py-0.5 text-[#141413]">
+                                            Clics: {ad.results.clicks}
+                                          </span>
+                                        )}
+                                        {ad.results.ctr && (
+                                          <span className="rounded bg-[#FAF8F3] px-1.5 py-0.5 text-[#141413]">
+                                            CTR: {ad.results.ctr}
+                                          </span>
+                                        )}
+                                        {ad.results.purchases && (
+                                          <span className="keep-light rounded bg-[#DCFCE7] text-[#14532D] px-1.5 py-0.5">
+                                            Compras: {ad.results.purchases}
+                                          </span>
+                                        )}
+                                        {ad.results.costPerPurchase && (
+                                          <span className="rounded bg-[#FAF8F3] px-1.5 py-0.5 text-[#141413]">
+                                            CPA: {ad.results.costPerPurchase}
+                                          </span>
+                                        )}
+                                        {ad.results.roas && (
+                                          <span className="keep-light rounded bg-[#FEF3C7] text-[#92400E] px-1.5 py-0.5">
+                                            ROAS: {ad.results.roas}
+                                          </span>
+                                        )}
+                                        {ad.results.messages && (
+                                          <span className="keep-light rounded bg-[#FCE7F3] text-[#831843] px-1.5 py-0.5">
+                                            Msgs: {ad.results.messages}
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

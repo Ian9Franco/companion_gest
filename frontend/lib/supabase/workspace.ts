@@ -119,6 +119,10 @@ function asDossier(value: unknown): ClientDossier {
     adsTracking: Array.isArray(raw.adsTracking) ? raw.adsTracking : [],
     webChangelog: Array.isArray(raw.webChangelog) ? raw.webChangelog : [],
     customTabs: Array.isArray(raw.customTabs) ? raw.customTabs : [],
+    services: Array.isArray(raw.services) ? raw.services : [],
+    messageTemplates: Array.isArray(raw.messageTemplates) ? raw.messageTemplates : [],
+    audiences: Array.isArray(raw.audiences) ? raw.audiences : [],
+    trackingLinks: Array.isArray(raw.trackingLinks) ? raw.trackingLinks : [],
   };
 }
 

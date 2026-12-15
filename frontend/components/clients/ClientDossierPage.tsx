@@ -20,6 +20,7 @@ import {
   MapPin,
   Megaphone,
   MessageCircle,
+  MessageSquareText,
   Pencil,
   Phone,
   Plus,
@@ -30,6 +31,10 @@ import { ClientDossierHistoryPanel } from "./ClientDossierHistoryPanel";
 import { ClientDigitalLinksPanel } from "./ClientDigitalLinksPanel";
 import { ClientServicesPanel } from "./ClientServicesPanel";
 import { ClientHistoryPanel } from "./ClientHistoryPanel";
+import { ClientBudgetIntegrationsPanel } from "./ClientBudgetIntegrationsPanel";
+import { ClientAudiencesPanel } from "./ClientAudiencesPanel";
+import { ClientMetaCampaignsPanel } from "./ClientMetaCampaignsPanel";
+import { ClientMessageTemplatesPanel } from "./ClientMessageTemplatesPanel";
 import { MonthlyReportModal } from "@/components/planner/MonthlyReportModal";
 import { computeLineDiff, DossierTextEditor } from "./DossierTextEditor";
 import { useAppStore } from "@/lib/store";
@@ -83,6 +88,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
   const router = useRouter();
 
   const [activeTab, setActiveTab] = useState<TabId>("contact");
+  const [adsSubTab, setAdsSubTab] = useState<"campaigns" | "budget" | "audiences" | "log">("campaigns");
   const dossierSnapshot = useMemo(() => ({ [clientId]: activeTab }), [clientId, activeTab]);
   usePersistView(
     selectedFlavorId,
@@ -821,7 +827,12 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             Icon: Briefcase,
           },
           { id: "strategy", label: "Brief, Promos & Presupuesto", Icon: Megaphone },
-          { id: "ads", label: "Ads & Mailing", Icon: TrendingUp },
+          { id: "ads", label: "Meta Ads & Performance", Icon: TrendingUp },
+          {
+            id: "templates",
+            label: `Plantillas (${(dossier.messageTemplates ?? []).filter((t) => t.active).length})`,
+            Icon: MessageSquareText,
+          },
           { id: "changelog", label: "Changelog Web", Icon: Globe },
           { id: "history", label: "Historial mensual", Icon: History },
           { id: "saved_notes", label: "Notas & Historial (Diff)", Icon: MessageCircle },
@@ -1168,7 +1179,91 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
       )}
 
       {activeTab === "ads" && (
-        <div className="space-y-5">
+        <div className="space-y-4">
+          {/* Sub-navegación limpia de Meta Ads & Performance */}
+          <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-white border border-[#E6E2D8] p-1.5">
+            {(
+              [
+                { id: "campaigns", label: `Campañas & Anuncios (${(dossier.activeCampaigns ?? []).length})` },
+                { id: "budget", label: "Presupuesto, Integraciones & UTM" },
+                { id: "audiences", label: `Públicos (${(dossier.audiences ?? []).length})` },
+                { id: "log", label: `Registro & Cambios (${(dossier.adsTracking ?? []).length})` },
+              ] as const
+            ).map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setAdsSubTab(sub.id)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                  adsSubTab === sub.id
+                    ? "bg-[#141413] text-white"
+                    : "text-[#5C5A55] hover:bg-[#FAF8F3] hover:text-[#141413]"
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+
+          {adsSubTab === "campaigns" && (
+            <ClientMetaCampaignsPanel
+              campaigns={dossier.activeCampaigns ?? []}
+              audiences={dossier.audiences ?? []}
+              onChange={(nextCampaigns) => {
+                updateClientDossier(client.id, {
+                  ...dossier,
+                  activeCampaigns: nextCampaigns,
+                });
+              }}
+            />
+          )}
+
+          {adsSubTab === "budget" && (
+            <ClientBudgetIntegrationsPanel
+              budget={dossier.budget}
+              legacyMarketingBudget={dossier.marketingBudget}
+              integrations={dossier.integrations}
+              trackingLinks={dossier.trackingLinks ?? []}
+              onChangeBudget={(nextBudget) => {
+                const formatted =
+                  nextBudget.totalAmount != null && nextBudget.totalAmount > 0
+                    ? `${nextBudget.currency} ${nextBudget.totalAmount.toLocaleString("es-AR")}`
+                    : dossier.marketingBudget;
+                updateClientDossier(client.id, {
+                  ...dossier,
+                  budget: nextBudget,
+                  marketingBudget: formatted,
+                });
+              }}
+              onChangeIntegrations={(nextIntegrations) => {
+                updateClientDossier(client.id, {
+                  ...dossier,
+                  integrations: nextIntegrations,
+                });
+              }}
+              onChangeTrackingLinks={(nextLinks) => {
+                updateClientDossier(client.id, {
+                  ...dossier,
+                  trackingLinks: nextLinks,
+                });
+              }}
+            />
+          )}
+
+          {adsSubTab === "audiences" && (
+            <ClientAudiencesPanel
+              audiences={dossier.audiences ?? []}
+              onChange={(nextAudiences) => {
+                updateClientDossier(client.id, {
+                  ...dossier,
+                  audiences: nextAudiences,
+                });
+              }}
+            />
+          )}
+
+          {adsSubTab === "log" && (
+          <div className="space-y-5">
           {/* Campañas Activas (Agregar, Editar presupuesto con diff histórico, Pausar, Eliminar) */}
           <div className="rounded-[24px] bg-white border border-[#E6E2D8] p-5 space-y-4">
             <div className="flex items-center justify-between">
@@ -1485,7 +1580,21 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
               );
             })}
           </div>
+          </div>
+          )}
         </div>
+      )}
+
+      {activeTab === "templates" && (
+        <ClientMessageTemplatesPanel
+          templates={dossier.messageTemplates ?? []}
+          onChange={(nextTemplates) => {
+            updateClientDossier(client.id, {
+              ...dossier,
+              messageTemplates: nextTemplates,
+            });
+          }}
+        />
       )}
 
       {activeTab === "changelog" && (

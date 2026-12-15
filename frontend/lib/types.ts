@@ -292,12 +292,160 @@ export const INDUSTRY_CATEGORIES = [
 
 export type IndustryCategory = string;
 
+export const MESSAGE_TEMPLATE_CHANNELS = [
+  "Email",
+  "WhatsApp",
+  "IG DM",
+  "Checkout",
+  "Web",
+] as const;
+
+export type MessageTemplateChannel = (typeof MESSAGE_TEMPLATE_CHANNELS)[number];
+
+export interface ClientMessageTemplate {
+  id: string;
+  name: string;
+  channel: MessageTemplateChannel;
+  trigger: string;
+  subject?: string;
+  body: string;
+  variables: string[];
+  active: boolean;
+}
+
+export const AUDIENCE_TYPES = [
+  { id: "amplio", label: "Amplio" },
+  { id: "intereses", label: "Intereses" },
+  { id: "custom", label: "Custom" },
+  { id: "lookalike", label: "Lookalike" },
+  { id: "guardado", label: "Guardado" },
+] as const;
+
+export type AudienceType = (typeof AUDIENCE_TYPES)[number]["id"];
+
+export interface ClientAudience {
+  id: string;
+  name: string;
+  type: AudienceType;
+  locations: string;
+  ageRange: string;
+  genders: string;
+  interests: string;
+  exclusions: string;
+  placements: string;
+  advantagePlus: boolean;
+  notes?: string;
+}
+
+export interface ClientAdResults {
+  period: string;
+  spend?: string;
+  impressions?: string;
+  clicks?: string;
+  ctr?: string;
+  purchases?: string;
+  costPerPurchase?: string;
+  roas?: string;
+  messages?: string;
+}
+
+export const AD_FORMATS = [
+  "Imagen",
+  "Video",
+  "Carrusel",
+  "Catálogo",
+  "Colección",
+  "Otro",
+] as const;
+
+export type ClientAdFormat = (typeof AD_FORMATS)[number];
+
+export interface ClientAd {
+  id: string;
+  name: string;
+  format: ClientAdFormat;
+  primaryText: string;
+  headline: string;
+  cta: string;
+  url: string;
+  utmParams: string;
+  status: "activo" | "pausado" | "borrador";
+  results?: ClientAdResults;
+}
+
+export interface ClientAdSet {
+  id: string;
+  name: string;
+  audienceId?: string;
+  audienceLabel?: string;
+  dailyBudget?: string;
+  status: "activo" | "pausado";
+  ads: ClientAd[];
+}
+
 export interface ClientCampaign {
   id: string;
   name: string;
   channel: "Meta Ads" | "Google Ads" | "Mailing" | "YouTube" | "TikTok Ads";
   monthlyBudget: string;
   status: "activa" | "pausada";
+  /** Campos extendidos para gestión estructurada de Meta Ads / Performance */
+  externalId?: string;
+  objective?: string;
+  dailyBudget?: string;
+  startDate?: string;
+  endDate?: string;
+  adSets?: ClientAdSet[];
+}
+
+export interface ClientStructuredBudget {
+  totalAmount?: number;
+  currency: "ARS" | "USD" | "EUR";
+  fromDate?: string;
+  toDate?: string;
+  dailyAmount?: number;
+  spentToDate?: number;
+  dataDate?: string;
+  confirmed: boolean;
+  notes?: string;
+}
+
+export interface ClientTrackingLink {
+  id: string;
+  label: string;
+  url: string;
+  source: string;
+  medium: string;
+  campaign: string;
+}
+
+export interface ClientIntegrations {
+  businessId?: string;
+  adAccountId?: string;
+  pixelId?: string;
+  catalogId?: string;
+  verifiedDomain?: string;
+  tiendanubeStoreId?: string;
+}
+
+export function buildTrackedUrl(link: Pick<ClientTrackingLink, "url" | "source" | "medium" | "campaign">): string {
+  const raw = link.url.trim();
+  if (!raw) return "";
+  try {
+    const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    if (link.source.trim()) u.searchParams.set("utm_source", link.source.trim());
+    if (link.medium.trim()) u.searchParams.set("utm_medium", link.medium.trim());
+    if (link.campaign.trim()) u.searchParams.set("utm_campaign", link.campaign.trim());
+    return u.toString();
+  } catch {
+    const params = [
+      link.source.trim() ? `utm_source=${encodeURIComponent(link.source.trim())}` : "",
+      link.medium.trim() ? `utm_medium=${encodeURIComponent(link.medium.trim())}` : "",
+      link.campaign.trim() ? `utm_campaign=${encodeURIComponent(link.campaign.trim())}` : "",
+    ].filter(Boolean);
+    if (params.length === 0) return raw;
+    return `${raw}${raw.includes("?") ? "&" : "?"}${params.join("&")}`;
+  }
 }
 
 export interface BudgetChangeEntry {
@@ -339,6 +487,16 @@ export interface ClientDossier {
   serviceFee?: string;
   /** Servicios contratados por el cliente con frecuencia y comisión personalizable */
   services?: ClientServiceItem[];
+  /** Presupuesto de pauta estructurado (reemplaza/complementa el texto libre de marketingBudget) */
+  budget?: ClientStructuredBudget;
+  /** Plantillas de mensajes multicanal (Email, WhatsApp, IG DM, Checkout, Web) */
+  messageTemplates?: ClientMessageTemplate[];
+  /** Públicos y segmentaciones (Meta Ads / Google Ads) */
+  audiences?: ClientAudience[];
+  /** Links con parámetros UTM listos para copiar */
+  trackingLinks?: ClientTrackingLink[];
+  /** IDs técnicos e integraciones (Meta Business, Pixel, Catálogo, Tiendanube) */
+  integrations?: ClientIntegrations;
   activeCampaigns: ClientCampaign[];
   budgetChangelog: BudgetChangeEntry[];
   adsTracking: AdsTrackingEntry[];
