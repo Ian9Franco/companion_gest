@@ -107,9 +107,21 @@ export function propagateSlotUrl(
   return updates;
 }
 
-export const PUBLISH_SLOT_SUGGESTIONS = [
-  { key: "mesas", label: "Mesas" },
-  { key: "anticipadas", label: "Anticipadas" },
-  { key: "publicas", label: "Públicas" },
-  { key: "reservas", label: "Reservas" },
-] as const;
+/** Clave estable para `{{slot:clave}}` a partir del nombre visible del enlace. */
+export function linkSlotKeyFromLabel(label: string, taken: string[]): string {
+  const base =
+    label
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "") || "enlace";
+  const used = new Set(taken.map((k) => k.toLowerCase()));
+  let key = base;
+  let n = 2;
+  while (used.has(key)) {
+    key = `${base}_${n}`;
+    n += 1;
+  }
+  return key;
+}
