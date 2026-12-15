@@ -130,6 +130,28 @@ export function monthlyPdfHeaderColors(
   return { bg, fg, muted, label: monthlyPdfBadgeToneLabel(flavor.id, tone) };
 }
 
+/** Motivo de rubro legible sobre el fondo de encabezado elegido. */
+export function monthlyPdfHeaderMotifPresentation(
+  headerBackground: string,
+  headerForeground: string,
+  industry: { motif: string; accent: string; textOnPastel: string }
+): { iconColor: string; iconOpacity: number; gradient: string } {
+  const lightHeader = relativeLuminance(headerBackground) > 0.52;
+  if (lightHeader) {
+    const ink = industry.textOnPastel;
+    return {
+      iconColor: ink,
+      iconOpacity: 0.26,
+      gradient: `linear-gradient(118deg, transparent 28%, color-mix(in srgb, ${industry.accent} 42%, ${ink}) 58%, color-mix(in srgb, ${headerForeground} 18%, ${ink}) 100%)`,
+    };
+  }
+  return {
+    iconColor: industry.motif,
+    iconOpacity: 0.16,
+    gradient: `linear-gradient(118deg, transparent 38%, ${industry.motif}55 72%, ${industry.accent}33 100%)`,
+  };
+}
+
 export function monthlyPdfCounterColors(
   flavor: AgencyFlavor,
   tone: MonthlyPdfBadgeTone,
