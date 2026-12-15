@@ -5,6 +5,7 @@ import { KeyRound, RefreshCw, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { FLAVORS } from "@/lib/flavors";
 
 const labels: Record<string, string> = {
   all: "Cliente completo",
@@ -15,7 +16,12 @@ const labels: Record<string, string> = {
 };
 
 type Assignment = { client_id: string; user_id: string; scopes: string[] };
-type Request = Assignment & { id: string; status: "pending" | "rejected"; created_at: string };
+type Request = Assignment & {
+  id: string;
+  status: "pending" | "rejected";
+  created_at: string;
+  flavor_id?: string;
+};
 type Directory = {
   flavor: string;
   admin: boolean;
@@ -165,7 +171,12 @@ export function ClientAccessPanel({ compact = false }: { compact?: boolean }) {
                   <p className="font-semibold">
                     {data.members.find((m) => m.id === row.user_id)?.name ?? "Cuenta inactiva"} · {data.clients.find((c) => c.id === row.client_id)?.name}
                   </p>
-                  <p className="text-xs">{describe(row.scopes)} · {new Date(row.created_at).toLocaleDateString("es-AR")}</p>
+                  <p className="text-xs">
+                    {describe(row.scopes)} · {new Date(row.created_at).toLocaleDateString("es-AR")}
+                    {row.flavor_id && row.flavor_id !== data.flavor ? (
+                      <> · {FLAVORS[row.flavor_id]?.agencyName ?? row.flavor_id}</>
+                    ) : null}
+                  </p>
                   <div className="flex gap-2">
                     <button type="button" className={action} onClick={() => void save("approve", row)}>Aceptar</button>
                     <button type="button" className="ui-row-control cursor-pointer rounded-full px-3 text-xs font-bold" onClick={() => void save("reject", row)}>Rechazar</button>

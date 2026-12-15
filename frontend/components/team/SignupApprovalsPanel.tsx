@@ -5,14 +5,37 @@ import { UserCheck, UserX } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { FLAVORS } from "@/lib/flavors";
 
+const CLIENT_SCOPE_LABELS: Record<string, string> = {
+  all: "Cliente completo",
+  IG: "Instagram",
+  FB: "Facebook",
+  TT: "TikTok",
+  LI: "LinkedIn",
+  YT: "YouTube",
+  EM: "Mail",
+  X: "X / Threads",
+  web: "Web",
+  dis: "Diseño",
+  pub: "Publicación",
+  vid: "Video",
+  ads: "Publicidad",
+  seo: "SEO",
+  marketing: "Marketing",
+  other: "Otro",
+};
+
 type PendingRow = {
   key: string;
-  kind: "signup" | "flavor_access";
+  kind: "signup" | "flavor_access" | "client_access";
   user_id: string;
   email: string;
   display_name: string;
   flavor_id: string;
   created_at: string;
+  request_id?: string;
+  client_id?: string;
+  client_name?: string;
+  scopes?: string[];
 };
 
 interface SignupApprovalsPanelProps {
@@ -30,9 +53,10 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
     if (!supabase || !isAdmin) return;
     setLoading(true);
     setError("");
-    const [signupsRes, flavorReqsRes] = await Promise.all([
+    const [signupsRes, flavorReqsRes, clientReqsRes] = await Promise.all([
       supabase.rpc("admin_list_pending_signups"),
       supabase.rpc("admin_list_pending_flavor_requests"),
+      supabase.rpc("admin_list_pending_client_access_requests"),
     ]);
     setLoading(false);
     if (signupsRes.error) {
@@ -56,7 +80,39 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
       key: `flavor:${r.user_id}:${r.flavor_id}`,
     }));
 
-    const combined = [...signupRows, ...flavorRows].sort(
+    if (clientReqsRes.error) {
+      setError(clientReqsRes.error.message);
+      return;
+    }
+
+    type ClientAccessRow = {
+      request_id: string;
+      client_id: string;
+      client_name: string;
+      user_id: string;
+      email: string;
+      display_name: string;
+      flavor_id: string;
+      scopes: string[];
+      created_at: string;
+    };
+    const clientRows: PendingRow[] = (
+      (clientReqsRes.data as ClientAccessRow[]) ?? []
+    ).map((r) => ({
+      kind: "client_access" as const,
+      key: `client:${r.request_id}`,
+      user_id: r.user_id,
+      email: r.email,
+      display_name: r.display_name,
+      flavor_id: r.flavor_id,
+      created_at: r.created_at,
+      request_id: r.request_id,
+      client_id: r.client_id,
+      client_name: r.client_name,
+      scopes: r.scopes,
+    }));
+
+    const combined = [...signupRows, ...flavorRows, ...clientRows].sort(
       (a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     );
@@ -75,22 +131,34 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
     if (!supabase) return;
     setBusyKey(row.key);
     const { data, error: rpcError } =
-      row.kind === "flavor_access"
-        ? await supabase.rpc("admin_apply_flavor_access", {
+      row.kind === "client_access"
+        ? await supabase.rpc("admin_set_client_access", {
+            p_client_id: row.client_id,
             p_user_id: row.user_id,
-            p_target_flavor: row.flavor_id,
-            p_decision: decision,
+            p_action: decision === "approved" ? "approve" : "reject",
+            p_request_id: row.request_id,
           })
-        : await supabase.rpc("admin_apply_signup_approval", {
-            p_user_id: row.user_id,
-            p_decision: decision,
-          });
+        : row.kind === "flavor_access"
+          ? await supabase.rpc("admin_apply_flavor_access", {
+              p_user_id: row.user_id,
+              p_target_flavor: row.flavor_id,
+              p_decision: decision,
+            })
+          : await supabase.rpc("admin_apply_signup_approval", {
+              p_user_id: row.user_id,
+              p_decision: decision,
+            });
     setBusyKey(null);
-    if (rpcError || !data?.ok) {
+    if (row.kind === "client_access") {
+      if (rpcError) {
+        setError(rpcError.message);
+        return;
+      }
+    } else if (rpcError || !data?.ok) {
       setError(rpcError?.message ?? "No se pudo actualizar la solicitud.");
       return;
     }
-    if (row.email) {
+    if (row.kind !== "client_access" && row.email) {
       void fetch("/api/signup-approval/notify-applicant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -112,7 +180,7 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
       <div>
         <h3 className="text-sm font-bold text-[var(--text-primary)]">Solicitudes de acceso</h3>
         <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-          Cuentas nuevas y solicitudes de acceso desde otras agencias.
+          Cuentas nuevas, acceso a otras agencias y pedidos de acceso a clientes.
         </p>
       </div>
       {error ? <p className="text-xs text-red-600">{error}</p> : null}
@@ -133,13 +201,25 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
                     {row.display_name || "Sin nombre"}
                   </p>
                   <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
-                    {row.kind === "flavor_access" ? "Otra agencia" : "Nueva cuenta"}
+                    {row.kind === "client_access"
+                      ? "Cliente"
+                      : row.kind === "flavor_access"
+                        ? "Otra agencia"
+                        : "Nueva cuenta"}
                   </span>
                 </div>
                 <p className="text-xs text-[var(--text-secondary)] truncate">{row.email}</p>
                 <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] mt-0.5">
                   {FLAVORS[row.flavor_id]?.agencyName ?? row.flavor_id}
+                  {row.kind === "client_access" && row.client_name
+                    ? ` · ${row.client_name}`
+                    : ""}
                 </p>
+                {row.kind === "client_access" && row.scopes?.length ? (
+                  <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    {row.scopes.map((code) => CLIENT_SCOPE_LABELS[code] ?? code).join(" · ")}
+                  </p>
+                ) : null}
               </div>
               <div className="flex gap-2 shrink-0">
                 <button
