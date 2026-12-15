@@ -7,6 +7,7 @@ import { GitCommitHorizontal, History, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { AppSection } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 
 function resolveSection(pathname: string): { id: AppSection; label: string } {
   if (pathname.startsWith("/planner")) return { id: "planner", label: "Planificador" };
@@ -46,19 +47,20 @@ function getActionTone(action: string): "deleted" | "added" | "updated" {
 
 const TONE_STYLES = {
   deleted: {
-    card: "bg-[#EF4444]/10 border-[#EF4444]/30 border-l-[#EF4444]",
-    dot: "bg-[#EF4444]",
+    card: "bg-[#EF4444]/10 border-[#EF4444]/30",
+    edge: "#EF4444",
     badge: "bg-[#EF4444]/15 text-[#EF4444]",
   },
   added: {
-    card: "bg-[#22C55E]/10 border-[#22C55E]/30 border-l-[#22C55E]",
-    dot: "bg-[#22C55E]",
+    card: "bg-[#22C55E]/10 border-[#22C55E]/30",
+    edge: "#22C55E",
     badge: "bg-[#22C55E]/15 text-[#16A34A]",
   },
   updated: {
-    card: "bg-[var(--bg-surface)] border-[var(--border-subtle)] border-l-[#3B82F6]",
-    dot: "bg-[#3B82F6]",
-    badge: "bg-[#3B82F6]/15 text-[#3B82F6]",
+    card: "bg-[var(--bg-surface)] border-[var(--border-subtle)]",
+    edge: "var(--accent-brand-alt, var(--accent-primary, #3B82F6))",
+    badge:
+      "bg-[color-mix(in_srgb,var(--accent-brand-alt,var(--accent-primary,#3B82F6))_15%,transparent)] text-[var(--accent-brand-alt,var(--accent-primary,#3B82F6))]",
   },
 } as const;
 
@@ -152,7 +154,9 @@ export function ActivityHistoryDrawer() {
                     return (
                       <div
                         key={entry.id}
-                        className={`relative rounded-xl border border-l-[3px] px-3 py-2.5 space-y-1 transition-colors ${tone.card}`}
+                        onPointerMove={trackButtonEdge}
+                        style={{ "--ui-action-bg": tone.edge } as React.CSSProperties}
+                        className={`ui-edge-light relative rounded-xl border px-3 py-2.5 space-y-1 transition-colors ${tone.card}`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)] min-w-0">
