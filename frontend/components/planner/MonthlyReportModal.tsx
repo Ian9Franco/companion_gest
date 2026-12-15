@@ -312,10 +312,10 @@ export function MonthlyReportModal({
           <div id="monthly-pdf-report" className="keep-light p-6 sm:p-8 print:p-0 space-y-5 print:space-y-3 bg-white text-[#141413]">
             {/* Encabezado de marca del flavor elegido */}
             <div
-              className="pdf-keep-together rounded-2xl p-5 sm:p-6 print:p-5 flex flex-wrap items-center justify-between gap-4"
+              className="pdf-report-header pdf-keep-together rounded-2xl p-5 sm:p-6 print:p-5 grid grid-cols-[minmax(0,1fr)_minmax(10.5rem,14rem)] gap-4 items-start"
               style={{ backgroundColor: theme.headerBg, color: theme.headerFg }}
             >
-              <div className="flex items-center gap-4 min-w-0">
+              <div className="pdf-report-header-brand flex items-center gap-4 min-w-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={activeFlavor.logoDarkBg}
@@ -329,7 +329,7 @@ export function MonthlyReportModal({
                   >
                     {activeFlavor.agencyName} · Informe Mensual de Entregables
                   </p>
-                  <h2 className="font-editorial text-2xl sm:text-3xl font-bold mt-0.5 leading-tight truncate">
+                  <h2 className="font-editorial text-2xl sm:text-3xl print:text-2xl font-bold mt-0.5 leading-tight line-clamp-2 print:line-clamp-none">
                     {reportSubject}
                   </h2>
                   <p className="text-xs mt-0.5" style={{ color: theme.headerMuted }}>
@@ -339,9 +339,9 @@ export function MonthlyReportModal({
                 </div>
               </div>
 
-              <div className="text-right shrink-0">
+              <div className="pdf-report-header-meta text-right min-w-0 justify-self-end w-full max-w-[14rem] print:max-w-[14rem]">
                 <span
-                  className="inline-block rounded-full px-3 py-1 text-xs font-extrabold tabular-nums"
+                  className="inline-block max-w-full rounded-full px-3 py-1 text-[11px] print:text-xs font-extrabold tabular-nums leading-snug text-right"
                   style={{ backgroundColor: theme.accentBg, color: theme.accentFg }}
                 >
                   {reportTasks.length} en informe · {completedCount} completada
@@ -350,7 +350,7 @@ export function MonthlyReportModal({
                 </span>
                 {activeClient && (
                   <p
-                    className="mt-2 max-w-[14rem] text-[10px] font-semibold leading-snug text-right"
+                    className="mt-2 text-[10px] font-semibold leading-snug text-right print:text-[9.5px]"
                     style={{ color: theme.headerMuted }}
                   >
                     Pauta: {clientMarketingBudgetLine(activeClient.dossier)}
