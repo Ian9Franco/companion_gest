@@ -375,9 +375,9 @@ export function MentionComposer({
           setOpenPopover(null);
           onSubmit(e);
         }}
-        className="flex items-center gap-1.5"
+        className="flex min-w-0 max-w-full items-center gap-1.5"
       >
-        <div className="flex-1 min-w-0 flex items-center gap-1 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus-within:border-[var(--ui-focus)] px-2 py-1 transition-colors">
+        <div className="flex-1 min-w-0 flex items-center gap-0.5 sm:gap-1 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus-within:border-[var(--ui-focus)] px-1.5 sm:px-2 py-1 transition-colors">
           <button
             type="button"
             disabled={disabled}
