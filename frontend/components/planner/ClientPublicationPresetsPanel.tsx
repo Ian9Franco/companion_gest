@@ -10,7 +10,15 @@ import type {
   ContentType,
 } from "@/lib/types";
 import { CONTENT_TYPES } from "@/lib/types";
-import { linkSlotKeyFromLabel, propagateSlotUrl } from "@/lib/publicationPresets";
+import {
+  ensureMinimalPublishLinkSlots,
+  linkSlotKeyFromLabel,
+  listMissingPresetDraftSlots,
+  presetTaskPatch,
+  propagateSlotUrl,
+  publicationReferenceTitle,
+  stripLegacyExampleLinkSlots,
+} from "@/lib/publicationPresets";
 import {
   clearClientPresetsDraft,
   getClientPresetsDraft,
@@ -28,12 +36,14 @@ function newId() {
 type PresetDraft = {
   publishLinkSlots: ClientPublishLinkSlot[];
   publicationPresets: ClientPublicationPreset[];
+  plannerAutoCreateDrafts: boolean;
 };
 
 function slicePresetDraft(dossier: ClientDossier): PresetDraft {
   return {
-    publishLinkSlots: dossier.publishLinkSlots ?? [],
+    publishLinkSlots: ensureMinimalPublishLinkSlots(dossier.publishLinkSlots ?? []),
     publicationPresets: dossier.publicationPresets ?? [],
+    plannerAutoCreateDrafts: Boolean(dossier.plannerAutoCreateDrafts),
   };
 }
 
@@ -46,20 +56,36 @@ export function ClientPublicationPresetsPanel({
   month: number;
   year: number;
 }) {
-  const { clients, tasks, patchClientDossier, updateTaskFields, selectedFlavorId } =
-    useAppStore();
+  const {
+    clients,
+    tasks,
+    patchClientDossier,
+    updateTaskFields,
+    selectedFlavorId,
+    activeFlavor,
+    addTask,
+  } = useAppStore();
   const client = clients.find((c) => c.id === clientId);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
-  const [draft, setDraft] = useState<PresetDraft>({ publishLinkSlots: [], publicationPresets: [] });
+  const [draft, setDraft] = useState<PresetDraft>({
+    publishLinkSlots: [],
+    publicationPresets: [],
+    plannerAutoCreateDrafts: false,
+  });
 
   const loadDraftFromStore = useCallback(() => {
     if (!client || !selectedFlavorId) return;
     const cached = getClientPresetsDraft(selectedFlavorId, clientId);
     if (cached) {
       setDraft({
-        publishLinkSlots: cached.publishLinkSlots,
+        publishLinkSlots: ensureMinimalPublishLinkSlots(
+          stripLegacyExampleLinkSlots(cached.publishLinkSlots)
+        ),
         publicationPresets: cached.publicationPresets,
+        plannerAutoCreateDrafts: Boolean(
+          cached.plannerAutoCreateDrafts ?? client.dossier.plannerAutoCreateDrafts
+        ),
       });
       return;
     }
@@ -82,14 +108,75 @@ export function ClientPublicationPresetsPanel({
     [clientId, selectedFlavorId]
   );
 
+  const createMissingDrafts = useCallback(
+    (presetSnap: ClientPublicationPreset[], slotSnap: ClientPublishLinkSlot[]) => {
+      const missing = listMissingPresetDraftSlots(
+        tasks,
+        clientId,
+        month,
+        year,
+        presetSnap
+      );
+      for (const { day, preset } of missing) {
+        const jsDay = new Date(year, month, day).getDay();
+        const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
+        const presetFields = presetTaskPatch(preset, slotSnap, {
+          year,
+          month,
+          day,
+          dayIndex,
+        });
+        addTask({
+          clientId,
+          itemType: "publication",
+          title: publicationReferenceTitle({ year, month, day }, preset),
+          description: "",
+          status: "borrador",
+          priority: "media",
+          category: activeFlavor.services[0] ?? "Gestión de Redes",
+          contentType: preset.contentType ?? "Flyer",
+          platforms: ["IG"],
+          platformStatuses: { IG: "pendiente" },
+          pubCount: 0,
+          disCount: 0,
+          vidCount: 0,
+          progress: 0,
+          notes: "",
+          internalNotes: "",
+          planYear: year,
+          planMonth: month,
+          planDay: day,
+          dayIndex,
+          durationDays: 1,
+          startTime: "10:00",
+          endTime: "11:00",
+          dueDate: `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+          assigneeIds: [],
+          tags: [],
+          localPaths: [],
+          subtasks: [],
+          ...presetFields,
+        });
+      }
+      return missing.length;
+    },
+    [activeFlavor.services, addTask, clientId, month, tasks, year]
+  );
+
   const saveToServer = useCallback(() => {
+    const slots = stripLegacyExampleLinkSlots(draft.publishLinkSlots);
+    const normalizedSlots = ensureMinimalPublishLinkSlots(slots);
     patchClientDossier(clientId, (d) => ({
       ...d,
-      publishLinkSlots: draft.publishLinkSlots,
+      publishLinkSlots: normalizedSlots,
       publicationPresets: draft.publicationPresets,
+      plannerAutoCreateDrafts: draft.plannerAutoCreateDrafts,
     }));
     if (selectedFlavorId) clearClientPresetsDraft(selectedFlavorId, clientId);
-  }, [clientId, draft, patchClientDossier, selectedFlavorId]);
+    if (draft.plannerAutoCreateDrafts && draft.publicationPresets.length > 0) {
+      createMissingDrafts(draft.publicationPresets, normalizedSlots);
+    }
+  }, [clientId, createMissingDrafts, draft, patchClientDossier, selectedFlavorId]);
 
   const discardLocal = useCallback(() => {
     if (selectedFlavorId) clearClientPresetsDraft(selectedFlavorId, clientId);
@@ -100,7 +187,15 @@ export function ClientPublicationPresetsPanel({
 
   if (!client) return null;
 
-  const { publishLinkSlots: slots, publicationPresets: presets } = draft;
+  const { publishLinkSlots: slots, publicationPresets: presets, plannerAutoCreateDrafts } =
+    draft;
+
+  const runCreateDraftsNow = () => {
+    if (presets.length === 0) return;
+    const slotSnap = ensureMinimalPublishLinkSlots(stripLegacyExampleLinkSlots(slots));
+    const n = createMissingDrafts(presets, slotSnap);
+    if (n === 0) window.alert("No hay borradores nuevos que crear para este mes.");
+  };
 
   const copyText = (key: string, value: string) => {
     if (!value.trim()) return;
@@ -288,7 +383,7 @@ export function ClientPublicationPresetsPanel({
                   <input
                     value={slot.label}
                     onChange={(e) => updateSlot(slot.id, { label: e.target.value })}
-                    placeholder="Nombre (ej. Públicas, Mesas VIP)"
+                    placeholder="Nombre (ej. Reservas)"
                     className="w-full rounded-lg border border-[#E6E2D8] bg-white px-2 py-1 text-[10px] font-bold"
                   />
                   <p className="text-[9px] font-mono text-[#9A968E] px-0.5">{`{{slot:${slot.key}}}`}</p>
@@ -333,6 +428,35 @@ export function ClientPublicationPresetsPanel({
                 Actualizar enlaces del mes
               </button>
             )}
+          </div>
+
+          <div className="rounded-lg border border-[#E6E2D8] bg-white p-2 space-y-2">
+            <label className="flex items-start gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={plannerAutoCreateDrafts}
+                onChange={(e) =>
+                  persistLocal((prev) => ({
+                    ...prev,
+                    plannerAutoCreateDrafts: e.target.checked,
+                  }))
+                }
+                className="mt-0.5"
+              />
+              <span className="text-[10px] leading-snug text-[#5C5A55]">
+                <strong className="text-[#141413]">Crear borradores al guardar</strong> — genera
+                entradas en estado <em>borrador</em> para cada día del mes que coincida con una
+                rutina (findes, etc.), solo donde aún no exista esa rutina.
+              </span>
+            </label>
+            <button
+              type="button"
+              onClick={runCreateDraftsNow}
+              disabled={presets.length === 0}
+              className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-[#E6E2D8] bg-[#F2EFE9] px-2 py-1.5 text-[10px] font-bold text-[#141413] hover:border-[#141413] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+            >
+              Crear borradores de este mes ahora
+            </button>
           </div>
 
           <div className="space-y-1.5 border-t border-[#E6E2D8] pt-2">
