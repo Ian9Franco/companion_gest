@@ -15,6 +15,7 @@ import {
   TASK_STATUS_META,
   TaskItem,
   TaskStatus,
+  ClientPublicationPreset,
 } from "@/lib/types";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import type { PresencePeer } from "@/lib/supabase/useWorkspacePresence";
@@ -27,6 +28,10 @@ import {
 } from "@/lib/plannerTaskScope";
 import { looksLikeLocalPath, openLocalPath } from "@/lib/openLocalPath";
 import { presetTaskPatch, presetsForWeekday } from "@/lib/publicationPresets";
+import {
+  PublicationPresetPickerModal,
+  type PresetPickerMode,
+} from "./PublicationPresetPickerModal";
 
 interface ClientAgendaPlannerProps {
   clientId: string;
@@ -91,6 +96,10 @@ export function ClientAgendaPlanner({
     window.setTimeout(() => setCopiedNoteId((c) => (c === id ? null : c)), 1500);
   };
   const [agendaFilter, setAgendaFilter] = useState<AgendaFilter>("all");
+  const [presetPicker, setPresetPicker] = useState<{
+    day: number;
+    mode: PresetPickerMode;
+  } | null>(null);
 
   // Posiciona automáticamente la vista en el día actual al entrar o al tocar "Hoy"
   useEffect(() => {
@@ -145,10 +154,28 @@ export function ClientAgendaPlanner({
 
   const clientDossier = clients.find((c) => c.id === clientId)?.dossier;
 
-  const handleQuickAddOnDay = (day: number) => {
+  const dayPresetsFor = (day: number) =>
+    presetsForWeekday(
+      clientDossier?.publicationPresets,
+      new Date(year, month, day).getDay()
+    );
+
+  const beginAddWithPresets = (day: number, mode: PresetPickerMode) => {
+    const options = dayPresetsFor(day);
+    if (options.length > 1) {
+      setPresetPicker({ day, mode });
+      return;
+    }
+    if (mode === "draft") {
+      createDraftOnDay(day, options[0] ?? null);
+    } else {
+      createInternalNoteOnDay(day, options[0] ?? null);
+    }
+  };
+
+  const createDraftOnDay = (day: number, preset: ClientPublicationPreset | null) => {
     const jsDay = new Date(year, month, day).getDay();
     const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
-    const preset = presetsForWeekday(clientDossier?.publicationPresets, jsDay)[0];
     const slots = clientDossier?.publishLinkSlots ?? [];
     const presetFields = preset
       ? presetTaskPatch(preset, slots, { year, month, day, dayIndex })
@@ -185,15 +212,13 @@ export function ClientAgendaPlanner({
       ...presetFields,
     });
     onSelectTask(taskId);
+    setPresetPicker(null);
   };
 
   /** Crea una nota interna (instructivo/fix) que NO entra en el PDF y se puede tildar para tachar */
-  const handleAddInternalNoteOnDay = (day: number) => {
+  const createInternalNoteOnDay = (day: number, preset: ClientPublicationPreset | null) => {
     const jsDay = new Date(year, month, day).getDay();
     const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
-    const preset = presetsForWeekday(clientDossier?.publicationPresets, jsDay).find((p) =>
-      Boolean(p.internalNotes.trim())
-    );
     const presetFields = preset
       ? presetTaskPatch(preset, clientDossier?.publishLinkSlots ?? [], {
           year,
@@ -237,6 +262,7 @@ export function ClientAgendaPlanner({
       startTime: presetFields.startTime ?? "10:00",
     });
     onSelectTask(taskId);
+    setPresetPicker(null);
   };
 
   const openFirstLocalPath = async (task: TaskItem, e: React.MouseEvent) => {
@@ -249,8 +275,28 @@ export function ClientAgendaPlanner({
     }
   };
 
+  const pickerPresets = presetPicker ? dayPresetsFor(presetPicker.day) : [];
+
   return (
     <div className="flex flex-col gap-2.5 lg:h-full lg:min-h-0" onDragOver={handleContainerDragOver}>
+      <PublicationPresetPickerModal
+        open={presetPicker != null}
+        day={presetPicker?.day ?? 1}
+        month={month}
+        year={year}
+        mode={presetPicker?.mode ?? "draft"}
+        presets={pickerPresets}
+        slots={clientDossier?.publishLinkSlots ?? []}
+        onClose={() => setPresetPicker(null)}
+        onPick={(preset) => {
+          if (!presetPicker) return;
+          if (presetPicker.mode === "draft") {
+            createDraftOnDay(presetPicker.day, preset);
+          } else {
+            createInternalNoteOnDay(presetPicker.day, preset);
+          }
+        }}
+      />
       {/* Barra compacta de filtro rápido */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 bg-white border border-[#E6E2D8] rounded-xl px-3 py-1.5">
         <div className="flex flex-wrap items-center gap-1">
@@ -790,7 +836,7 @@ export function ClientAgendaPlanner({
               <div className="col-start-3 order-2 md:order-3 flex items-center justify-end gap-1 pt-0.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => handleAddInternalNoteOnDay(day)}
+                  onClick={() => beginAddWithPresets(day, "internal_note")}
                   title="Agregar nota interna / instructivo / fix (no sale en PDF)"
                   className="inline-flex items-center gap-1 rounded-md hover:bg-[#FEF3C7] text-[var(--text-secondary)] hover:text-[#92400E] px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer"
                 >
@@ -799,8 +845,12 @@ export function ClientAgendaPlanner({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleQuickAddOnDay(day)}
-                  title="Crear borrador en este día"
+                  onClick={() => beginAddWithPresets(day, "draft")}
+                  title={
+                    dayPresetsFor(day).length > 1
+                      ? "Elegir preset o borrador vacío"
+                      : "Crear borrador en este día"
+                  }
                   className="inline-flex items-center gap-1 rounded-md hover:bg-[#E0F2FE] text-[var(--text-secondary)] hover:text-[#0369A1] px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
