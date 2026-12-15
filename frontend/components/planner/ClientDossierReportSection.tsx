@@ -23,7 +23,7 @@ function ReportSubheading({ children }: { children: React.ReactNode }) {
 
 function TextBlock({ title, body }: { title: string; body: string }) {
   return (
-    <div className="rounded-xl border border-[#E6E2D8] bg-[#FAF8F3] p-3 space-y-1">
+    <div className="pdf-allow-break rounded-xl border border-[#E6E2D8] bg-[#FAF8F3] p-3 space-y-1">
       <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#9A968E]">{title}</p>
       <p className="text-[11.5px] leading-relaxed text-[#141413] whitespace-pre-wrap">{body}</p>
     </div>
@@ -61,11 +61,11 @@ export function ClientDossierReportSection({
   }
 
   return (
-    <div className="pdf-keep-together space-y-5">
-      <div>
+    <div className="space-y-4 print:space-y-3">
+      <div className="pdf-allow-break">
         <ReportSubheading>Resumen de cuenta (ficha 360)</ReportSubheading>
         <div
-          className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-3 rounded-2xl border p-4"
+          className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-3 rounded-2xl border p-3 sm:p-4"
           style={{ borderColor: theme.border, backgroundColor: "#FAF8F3" }}
         >
           <div className="space-y-2 text-[11.5px]">
@@ -112,7 +112,7 @@ export function ClientDossierReportSection({
       </div>
 
       {showNarrative && (
-        <div className="space-y-2">
+        <div className="pdf-allow-break space-y-2">
           <ReportSubheading>Estrategia y foco del período</ReportSubheading>
           <div className="grid grid-cols-1 gap-2.5">
             {d.brief?.trim() && <TextBlock title="Brief" body={d.brief.trim()} />}
@@ -127,13 +127,13 @@ export function ClientDossierReportSection({
       )}
 
       {services.length > 0 && (
-        <div>
+        <div className="pdf-allow-break">
           <ReportSubheading>Servicios contratados ({services.length})</ReportSubheading>
           <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-2.5">
             {services.map((service) => (
               <div
                 key={service.id}
-                className="rounded-xl border p-3 space-y-1"
+                className="pdf-keep-together rounded-xl border p-3 space-y-1"
                 style={{ borderColor: theme.border, backgroundColor: "#FFFFFF" }}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -163,7 +163,7 @@ export function ClientDossierReportSection({
       )}
 
       {campaigns.length > 0 && (
-        <div>
+        <div className="pdf-allow-break">
           <ReportSubheading>Campañas de pauta activas</ReportSubheading>
           <div className="overflow-x-auto print:overflow-visible">
             <table className="w-full text-left text-[11px] border-collapse">
