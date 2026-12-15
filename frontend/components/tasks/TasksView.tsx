@@ -132,6 +132,7 @@ export function TasksView() {
   const finalizedEnd = useRef<HTMLButtonElement>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | "task" | "publication">("task");
   const [priorityFilter, setPriorityFilter] = useState<"all" | TaskPriority>("all");
+  const [pendingOnly, setPendingOnly] = useState(false);
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
   const clientDropdownRef = useRef<HTMLDivElement>(null);
@@ -196,11 +197,23 @@ export function TasksView() {
 
   useEffect(() => {
     const fromUrl = parseTaskAssigneeScope(searchParams.get(TASK_ASSIGNEE_QUERY));
-    if (!fromUrl) return;
-    setAssigneeScope(fromUrl);
-    if (fromUrl === "unassigned") {
-      setOnlyToday(false);
-      setPreferredMode((current) => current ?? "list");
+    const allDates = searchParams.get("allDates") === "1";
+    const typeParam = searchParams.get("type");
+    const pendingParam = searchParams.get("pendingOnly") === "1";
+
+    if (fromUrl) {
+      setAssigneeScope(fromUrl);
+      if (fromUrl === "unassigned") {
+        setOnlyToday(false);
+        setPreferredMode((current) => current ?? "list");
+      }
+    }
+    if (allDates) setOnlyToday(false);
+    if (typeParam === "all" || typeParam === "task" || typeParam === "publication") {
+      setTypeFilter(typeParam);
+    }
+    if (pendingParam) {
+      setPendingOnly(true);
     }
   }, [searchParams]);
 
@@ -263,6 +276,10 @@ export function TasksView() {
           : activeClientFilter === "all" || task.clientId === activeClientFilter;
       return (typeFilter === "all" || itemKind === typeFilter)
         && (priorityFilter === "all" || normalizeTaskPriority(task.priority) === priorityFilter)
+        && (!pendingOnly ||
+          (task.status !== "completada" &&
+            task.status !== "descartada" &&
+            task.status !== "finalizada"))
         && matchClient
         && matchAssignee
         && (!onlyToday || isTaskForDate(task, date, localDateKey))
@@ -276,7 +293,7 @@ export function TasksView() {
       return diff !== 0 ? diff : compareTasksByPriorityAndDate(a, b);
     });
   }, [tasks, mode, activeClientFilter, selectedClientIdSet, assigneeScope, onlyToday, currentUserId, searchQuery,
-    archivedClientIds, unreadFirst, taskReads, typeFilter, priorityFilter, localDateKey, requestedTask]);
+    archivedClientIds, unreadFirst, taskReads, typeFilter, priorityFilter, pendingOnly, localDateKey, requestedTask]);
 
   const { columns, finalized } = useMemo(() => {
     const grouped = Object.fromEntries(
@@ -506,6 +523,17 @@ export function TasksView() {
               );
             })}
           </div>
+
+          <motion.button
+            type="button"
+            aria-pressed={pendingOnly}
+            onClick={() => changeFilter(() => setPendingOnly((v) => !v))}
+            title="Ocultar completadas, descartadas y finalizadas"
+            className="ui-option inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs font-bold cursor-pointer"
+          >
+            <span className="relative z-10 w-2 h-2 rounded-full bg-[#F59E0B]" />
+            <span className="relative z-10">Solo pendientes</span>
+          </motion.button>
 
           <motion.button
             type="button"

@@ -18,6 +18,7 @@ import {
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { APP_VERSION, useAppStore } from "@/lib/store";
 import { patchLastView, readLastViews } from "@/lib/viewCache";
+import { TASK_ASSIGNEE_QUERY } from "@/lib/taskAssignees";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
@@ -94,6 +95,10 @@ export function SidebarIsland() {
       : activePending.length;
     return { myPendingCount: mine, teamPendingCount: activePending.length };
   }, [tasks, archivedClientIds, currentUser]);
+
+  const pendingBadgeHref = `/tasks?${TASK_ASSIGNEE_QUERY}=${
+    myPendingCount > 0 ? "mine" : "team"
+  }&allDates=1&type=all&pendingOnly=1&prioritize=alta`;
 
   const navItems = activeFlavor.features.commissions
     ? [...NAV_ITEMS, { href: "/commissions", label: "Comisiones", Icon: Coins }]
@@ -228,7 +233,7 @@ export function SidebarIsland() {
           <SidebarMediaWidget expanded={expanded} />
 
           <Link
-            href="/tasks"
+            href={pendingBadgeHref}
             title={
               isBusy
                 ? "Modo ocupado activo — clic para ver tareas"
