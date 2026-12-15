@@ -765,17 +765,22 @@ export function TeamView() {
                   Mensajes directos
                 </p>
               </div>
+              <p className="px-2 pb-1 text-[10px] text-[#9A968E]">
+                Brillo rosa = mensajes sin leer. Verde = en línea. Rosa pulsante = en llamada.
+              </p>
               <div className="space-y-0.5">
                 {sortedDirectMembers.map((member) => {
                     const existing = directChats.find((channel) =>
                       channel.participantIds.includes(member.id)
                     );
                     const active = existing ? channelId === existing.id : false;
-                    const unread =
+                    const unread = Boolean(
                       existing &&
-                      channelHasUnread(existing.id, messages, channelReads, currentUser?.id);
-                    const live =
-                      member.status === "online" || member.status === "meeting";
+                        channelHasUnread(existing.id, messages, channelReads, currentUser?.id)
+                    );
+                    const onCall = member.status === "meeting";
+                    const online =
+                      !onCall && (member.status === "online" || member.status === "focus");
                     return (
                       <button
                         key={member.id}
@@ -794,10 +799,17 @@ export function TeamView() {
                             avatarUrl={member.avatarUrl}
                             size="xs"
                           />
-                          {live ? (
+                          {onCall ? (
                             <span
                               aria-hidden
-                              className="absolute -right-0.5 -bottom-0.5 h-1.5 w-1.5 rounded-full bg-[#22C55E] ring-1 ring-white"
+                              title="En llamada"
+                              className="presence-dot presence-dot--call absolute -right-0.5 -bottom-0.5"
+                            />
+                          ) : online ? (
+                            <span
+                              aria-hidden
+                              title="En línea"
+                              className="presence-dot presence-dot--online absolute -right-0.5 -bottom-0.5"
                             />
                           ) : null}
                         </span>

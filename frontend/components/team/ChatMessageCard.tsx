@@ -2,6 +2,7 @@
 
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { BookmarkPlus, CheckCheck, MessageCircle, Reply, Video } from "lucide-react";
 import { Client, TaskItem, TeamMember, TeamMessage } from "@/lib/types";
@@ -357,10 +358,17 @@ export function ChatMessageCard({
           <ChatMessageBody text={msg.content} isOwn={isOwn} onToast={onToast} />
 
           {linkedTask && (
-            <div className="keep-light mt-2 inline-flex items-center gap-2 rounded-lg bg-white/95 border border-black/10 px-2.5 py-1 text-[11px] font-semibold text-[#141413]">
+            <Link
+              href={
+                (linkedTask.itemType ?? "publication") === "task"
+                  ? `/tasks?task=${encodeURIComponent(linkedTask.id)}`
+                  : `/planner?task=${encodeURIComponent(linkedTask.id)}`
+              }
+              className="keep-light mt-2 inline-flex items-center gap-2 rounded-lg bg-white/95 border border-black/10 px-2.5 py-1 text-[11px] font-semibold text-[#141413] hover:border-[#3B82F6]"
+            >
               <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
               <span>{linkedTask.title}</span>
-            </div>
+            </Link>
           )}
 
           {msg.isMeetingInvite && (

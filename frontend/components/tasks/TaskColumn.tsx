@@ -16,6 +16,7 @@ import {
 import { EXPAND_PANEL_VARIANTS, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
+import { ShareTaskToTeamChat } from "@/components/team/ShareTaskToTeamChat";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
@@ -492,6 +493,7 @@ export const TaskCard = React.memo(function TaskCard({
                   .join(", ")}
               </p>
             )}
+            <ShareTaskToTeamChat task={task} />
             <TaskThread taskId={task.id} highlightComment={highlightComment} />
           </motion.div>
         )}
