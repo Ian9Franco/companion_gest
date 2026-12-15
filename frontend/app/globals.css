@@ -1076,6 +1076,21 @@ select {
   overflow: visible;
 }
 
+.week-planner-card {
+  box-shadow: var(--ui-shadow-card);
+  transition: box-shadow 280ms var(--ui-ease), border-color 220ms var(--ui-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .week-planner-card:hover {
+    box-shadow: var(--ui-shadow-hover);
+  }
+
+  .week-planner-card[data-open="true"] {
+    box-shadow: var(--ui-shadow-hover);
+  }
+}
+
 .ui-edge-light {
   position: relative;
   isolation: isolate;
