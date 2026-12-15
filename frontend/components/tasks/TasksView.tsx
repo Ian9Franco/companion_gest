@@ -1,6 +1,7 @@
 "use client";
 
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, Eye, Search, UserCheck, UserPlus } from "lucide-react";
@@ -29,6 +30,7 @@ import {
   TASK_ASSIGNEE_QUERY,
   type TaskAssigneeScope,
 } from "@/lib/taskAssignees";
+import { useAnchoredFloatingPanel } from "@/lib/useAnchoredFloatingPanel";
 
 const FINALIZED_BATCH = 20;
 const FINALIZED_MONTHS = [
@@ -136,6 +138,14 @@ export function TasksView() {
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
   const clientDropdownRef = useRef<HTMLDivElement>(null);
+  const clientPickerTriggerRef = useRef<HTMLButtonElement>(null);
+  const clientPickerPanelRef = useRef<HTMLDivElement>(null);
+  const { style: clientPickerPanelStyle, sync: syncClientPickerPanel } = useAnchoredFloatingPanel({
+    open: clientDropdownOpen,
+    anchorRef: clientPickerTriggerRef,
+    width: 288,
+    gap: 6,
+  });
 
   const activeClients = useMemo(
     () => clients.filter((client) => !client.archivedAt),
@@ -173,9 +183,10 @@ export function TasksView() {
   useEffect(() => {
     if (mode !== "client" || !clientDropdownOpen) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (clientDropdownRef.current && !clientDropdownRef.current.contains(e.target as Node)) {
-        setClientDropdownOpen(false);
-      }
+      const target = e.target as Node;
+      if (clientDropdownRef.current?.contains(target)) return;
+      if (clientPickerPanelRef.current?.contains(target)) return;
+      setClientDropdownOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setClientDropdownOpen(false);
@@ -584,10 +595,17 @@ export function TasksView() {
           {mode === "client" && (
             <div ref={clientDropdownRef} className="relative min-w-0 w-full sm:w-auto">
               <button
+                ref={clientPickerTriggerRef}
                 type="button"
                 aria-expanded={clientDropdownOpen}
                 aria-haspopup="listbox"
-                onClick={() => setClientDropdownOpen((open) => !open)}
+                onClick={() => {
+                  setClientDropdownOpen((open) => {
+                    const next = !open;
+                    if (next) queueMicrotask(() => syncClientPickerPanel());
+                    return next;
+                  });
+                }}
                 className="inline-flex min-h-10 w-full min-w-0 items-center gap-1.5 rounded-xl border border-[#E6E2D8] bg-white px-2 py-2 text-xs font-bold shadow-2xs cursor-pointer sm:w-auto sm:max-w-xs sm:gap-2.5 sm:px-3.5 hover:border-[#141413]"
               >
                 <span
@@ -610,87 +628,93 @@ export function TasksView() {
                 )}
                 <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#5C5A55]" />
               </button>
-              <AnimatePresence>
-                {clientDropdownOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 4 }}
-                    transition={MOTION_SPRINGS.snappy}
-                    role="listbox"
-                    aria-label="Filtrar por cliente"
-                    aria-multiselectable
-                    className="absolute left-0 right-0 z-40 mt-1.5 max-w-[calc(100vw-2rem)] space-y-2 rounded-2xl border border-[#E6E2D8] bg-white p-2.5 shadow-[var(--shadow-float)] sm:right-auto sm:w-72"
-                  >
-                    <div className="flex items-center gap-2 rounded-xl border border-[#E6E2D8] bg-[var(--bg-canvas)] px-2.5 py-1.5">
-                      <Search className="h-3.5 w-3.5 text-[#9A968E]" />
-                      <input
-                        type="search"
-                        autoFocus
-                        value={clientSearch}
-                        onChange={(e) => setClientSearch(e.target.value)}
-                        placeholder="Buscar cliente o rubro..."
-                        className="w-full bg-transparent text-xs focus:outline-none"
-                      />
-                    </div>
-                    <div className="max-h-56 space-y-1 overflow-y-auto">
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={isAllTasksClients}
-                        onClick={() => changeFilter(() => setSelectedClientIds([]))}
-                        className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold ${
-                          isAllTasksClients
-                            ? "bg-[#141413] text-white"
-                            : "text-[#141413] hover:bg-[var(--bg-canvas)]"
-                        }`}
+              {typeof document !== "undefined" &&
+                createPortal(
+                  <AnimatePresence>
+                    {clientDropdownOpen && (
+                      <motion.div
+                        ref={clientPickerPanelRef}
+                        style={clientPickerPanelStyle}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 4 }}
+                        transition={MOTION_SPRINGS.snappy}
+                        role="listbox"
+                        aria-label="Filtrar por cliente"
+                        aria-multiselectable
+                        className="space-y-2 rounded-2xl border border-[#E6E2D8] bg-white p-2.5 shadow-[var(--shadow-float)]"
                       >
-                        <span>Todos los clientes</span>
-                        <span className="text-[10px] opacity-65">{activeClients.length}</span>
-                      </button>
-                      {matchingTaskClients.map((c) => {
-                        const pal = CLIENT_PALETTES[c.palette];
-                        const selected = selectedClientIdSet.has(c.id);
-                        return (
+                        <div className="flex items-center gap-2 rounded-xl border border-[#E6E2D8] bg-[var(--bg-canvas)] px-2.5 py-1.5">
+                          <Search className="h-3.5 w-3.5 text-[#9A968E]" />
+                          <input
+                            type="search"
+                            autoFocus
+                            value={clientSearch}
+                            onChange={(e) => setClientSearch(e.target.value)}
+                            placeholder="Buscar cliente o rubro..."
+                            className="w-full bg-transparent text-xs focus:outline-none"
+                          />
+                        </div>
+                        <div className="max-h-56 space-y-1 overflow-y-auto overscroll-contain">
                           <button
-                            key={c.id}
                             type="button"
                             role="option"
-                            aria-selected={selected}
-                            onClick={() => toggleTasksClient(c.id)}
+                            aria-selected={isAllTasksClients}
+                            onClick={() => changeFilter(() => setSelectedClientIds([]))}
                             className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold ${
-                              selected
+                              isAllTasksClients
                                 ? "bg-[#141413] text-white"
                                 : "text-[#141413] hover:bg-[var(--bg-canvas)]"
                             }`}
                           >
-                            <span className="flex min-w-0 items-center gap-2 truncate">
-                              <span
-                                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                                  selected ? "border-white/40 bg-white/15" : "border-[#D8D4CB] bg-white"
+                            <span>Todos los clientes</span>
+                            <span className="text-[10px] opacity-65">{activeClients.length}</span>
+                          </button>
+                          {matchingTaskClients.map((c) => {
+                            const pal = CLIENT_PALETTES[c.palette];
+                            const selected = selectedClientIdSet.has(c.id);
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                role="option"
+                                aria-selected={selected}
+                                onClick={() => toggleTasksClient(c.id)}
+                                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold ${
+                                  selected
+                                    ? "bg-[#141413] text-white"
+                                    : "text-[#141413] hover:bg-[var(--bg-canvas)]"
                                 }`}
                               >
-                                {selected && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
-                              </span>
-                              <span
-                                className="h-2.5 w-2.5 shrink-0 rounded-sm"
-                                style={{ backgroundColor: pal.bg }}
-                              />
-                              <span className="truncate">{c.name}</span>
-                            </span>
-                            <span className="shrink-0 text-[10px] opacity-65">{c.industryCategory}</span>
-                          </button>
-                        );
-                      })}
-                      {matchingTaskClients.length === 0 && (
-                        <p className="px-2 py-3 text-center text-[11px] text-[#9A968E]">
-                          Sin coincidencias
-                        </p>
-                      )}
-                    </div>
-                  </motion.div>
+                                <span className="flex min-w-0 items-center gap-2 truncate">
+                                  <span
+                                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                      selected ? "border-white/40 bg-white/15" : "border-[#D8D4CB] bg-white"
+                                    }`}
+                                  >
+                                    {selected && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                                  </span>
+                                  <span
+                                    className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                                    style={{ backgroundColor: pal.bg }}
+                                  />
+                                  <span className="truncate">{c.name}</span>
+                                </span>
+                                <span className="shrink-0 text-[10px] opacity-65">{c.industryCategory}</span>
+                              </button>
+                            );
+                          })}
+                          {matchingTaskClients.length === 0 && (
+                            <p className="px-2 py-3 text-center text-[11px] text-[#9A968E]">
+                              Sin coincidencias
+                            </p>
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>,
+                  document.body
                 )}
-              </AnimatePresence>
             </div>
           )}
         </div>

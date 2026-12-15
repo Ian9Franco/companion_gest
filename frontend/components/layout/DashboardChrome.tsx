@@ -10,6 +10,7 @@ import { GlobalTopbar } from "./GlobalTopbar";
 import { NewItemModal } from "./NewItemModal";
 import { FloatingMediaPlayer } from "./FloatingMediaPlayer";
 import { RouteBody } from "./RouteBody";
+import { SectionPreloadEffect } from "./SectionPreloadEffect";
 import { MobileScrollChromeProvider } from "./MobileScrollChromeContext";
 import { applyFlavorFavicon, flavorFaviconHref } from "@/lib/flavorFavicon";
 
@@ -104,6 +105,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
 
   return (
     <MobileScrollChromeProvider enabled>
+      <SectionPreloadEffect />
       <div
         className="app-shell-root flex h-dvh w-full max-w-[100vw] gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:p-3.5"
       >

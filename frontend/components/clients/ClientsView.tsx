@@ -2,6 +2,8 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { warmClientDossierRoute } from "@/lib/sectionPreload";
 import { AnimatePresence, motion } from "framer-motion";
 import { ExternalLink, FileDown, FolderOpen, Layers, Plus, Settings2, X } from "lucide-react";
 import { getIndustryMotifIcon } from "@/lib/industryMotif";
@@ -34,6 +36,8 @@ const CLIENTS_INDUSTRY_FILTER_LAYOUT = "clients-industry-filter";
  * (o manualmente con el toggle "Por rubro").
  */
 export function ClientsView() {
+  const router = useRouter();
+  const warmDossier = (clientId: string) => warmClientDossierRoute(clientId, router.prefetch.bind(router));
   const {
     clients,
     tasks,
@@ -617,7 +621,13 @@ export function ClientsView() {
 
                 {client.archivedAt ? (
                   <span className="inline-flex items-center gap-2">
-                    <Link href={`/clients/${client.id}`} className="text-[11px] font-bold text-[#5C5A55] underline">
+                    <Link
+                      href={`/clients/${client.id}`}
+                      prefetch={false}
+                      onPointerEnter={() => warmDossier(client.id)}
+                      onTouchStart={() => warmDossier(client.id)}
+                      className="text-[11px] font-bold text-[#5C5A55] underline"
+                    >
                       Ficha
                     </Link>
                     {currentUser && client.memberIds.includes(currentUser.id) && <button
@@ -641,6 +651,9 @@ export function ClientsView() {
                     </button>
                     <Link
                       href={`/clients/${client.id}`}
+                      prefetch={false}
+                      onPointerEnter={() => warmDossier(client.id)}
+                      onTouchStart={() => warmDossier(client.id)}
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-3 py-1.5 text-xs font-bold hover:bg-[#2A2A28] transition-colors"
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
