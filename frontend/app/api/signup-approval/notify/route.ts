@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSignupApprovalWebhookSecret } from "@/lib/signupApproval/config";
-import { notifyAdminForPendingUser } from "@/lib/signupApproval/notifyAdmin";
+import {
+  notifyAdminForFlavorAccess,
+  notifyAdminForPendingUser,
+} from "@/lib/signupApproval/notifyAdmin";
 import { createClient } from "@supabase/supabase-js";
 import { ENV_CONFIG } from "@/lib/supabase/config";
 
 type NotifyBody = {
   kind?: string;
   user_id?: string;
+  target_flavor_id?: string;
   token?: string;
   email?: string;
   display_name?: string;
@@ -56,6 +60,37 @@ export async function POST(request: NextRequest) {
     }
 
     const mail = await notifyAdminForPendingUser(uid, origin);
+    return NextResponse.json(
+      { sent: mail.ok, reason: mail.ok ? null : mail.reason },
+      { status: mail.ok ? 200 : 502 }
+    );
+  }
+
+  if (body.kind === "flavor_access_request") {
+    const jwt = (request.headers.get("authorization") ?? "")
+      .replace(/^Bearer\s+/i, "")
+      .trim();
+    if (!jwt) {
+      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    }
+
+    const adminCfg = ENV_CONFIG.supabaseUrl;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    if (!adminCfg || !serviceKey) {
+      return NextResponse.json({ error: "server_misconfigured" }, { status: 503 });
+    }
+
+    const verifier = createClient(adminCfg, serviceKey, {
+      auth: { persistSession: false },
+    });
+    const { data: userData, error: userError } = await verifier.auth.getUser(jwt);
+    const uid = userData.user?.id;
+    const targetFlavor = String(body.target_flavor_id || "").trim();
+    if (userError || !uid || !targetFlavor) {
+      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    }
+
+    const mail = await notifyAdminForFlavorAccess(uid, targetFlavor, origin);
     return NextResponse.json(
       { sent: mail.ok, reason: mail.ok ? null : mail.reason },
       { status: mail.ok ? 200 : 502 }

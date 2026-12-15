@@ -79,6 +79,7 @@ import {
   approvalBlockMessage,
   approvalGateFromStatus,
   fetchOwnApprovalStatus,
+  requestFlavorAccessNotify,
   requestSignupApprovalNotify,
 } from "./supabase/signupApproval";
 import { AgencyFlavor, getFlavorById } from "./flavors";
@@ -312,7 +313,17 @@ interface AppContextValue extends AppState {
   loginWithEmail: (
     email: string,
     password: string
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<{
+    ok: boolean;
+    error?: string;
+    canRequestFlavorAccess?: boolean;
+    targetFlavorId?: string;
+  }>;
+  requestFlavorAccessWithCredentials: (
+    email: string,
+    password: string,
+    targetFlavorId: string
+  ) => Promise<{ ok: boolean; error?: string; notice?: string }>;
   registerMember: (input: {
     name: string;
     email: string;
@@ -1602,10 +1613,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       target_flavor: desiredFlavor,
     });
     if (switchError) {
+      const agencyName = getFlavorById(desiredFlavor).agencyName;
+      const { data: pendingReq } = await supabase
+        .from("flavor_access_requests")
+        .select("id")
+        .eq("user_id", data.user.id)
+        .eq("target_flavor_id", desiredFlavor)
+        .eq("status", "pending")
+        .maybeSingle();
+
       await supabase.auth.signOut().catch(() => {});
+
+      if (pendingReq) {
+        return {
+          ok: false,
+          error: `Ya tenés una solicitud pendiente para ingresar a ${agencyName}. Te avisaremos por email cuando el administrador la apruebe.`,
+        };
+      }
+
       return {
         ok: false,
-        error: `Tu cuenta no pertenece a ${getFlavorById(desiredFlavor).agencyName}. Elegí tu agencia o creá una cuenta nueva en este espacio.`,
+        canRequestFlavorAccess: true,
+        targetFlavorId: desiredFlavor,
+        error: `Tu cuenta está activa en otra agencia y todavía no tiene acceso a ${agencyName}.`,
       };
     }
 
@@ -1614,6 +1644,73 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     writeCachedFlavor(desiredFlavor);
     setFlavorEpoch((n) => n + 1);
     return { ok: true };
+  };
+
+  /**
+   * Permite a una cuenta ya aprobada en otro flavor solicitar acceso a una nueva agencia
+   * (dispara el mismo flujo de aprobación por email al administrador).
+   */
+  const requestFlavorAccessWithCredentials = async (
+    email: string,
+    password: string,
+    targetFlavorId: string
+  ): Promise<{ ok: boolean; error?: string; notice?: string }> => {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      return { ok: false, error: "Supabase no está configurado." };
+    }
+    const agencyName = getFlavorById(targetFlavorId).agencyName;
+    signingIn.current = true;
+    const { data, error } = await supabase.auth
+      .signInWithPassword({ email: email.trim(), password })
+      .finally(() => {
+        signingIn.current = false;
+      });
+
+    if (error || !data.user) {
+      return {
+        ok: false,
+        error: error?.message ?? "No se pudieron verificar tus credenciales.",
+      };
+    }
+
+    try {
+      const { data: rpcData, error: rpcError } = await supabase.rpc(
+        "request_flavor_access",
+        { p_target_flavor: targetFlavorId }
+      );
+      if (rpcError || !rpcData?.ok) {
+        return {
+          ok: false,
+          error:
+            rpcError?.message ??
+            "No se pudo enviar la solicitud de acceso a esta agencia.",
+        };
+      }
+
+      if (rpcData.already_member) {
+        return {
+          ok: true,
+          notice: `Tu cuenta ya tiene acceso a ${agencyName}. Podés iniciar sesión normalmente.`,
+        };
+      }
+
+      await requestFlavorAccessNotify(supabase, targetFlavorId);
+
+      if (rpcData.already_pending) {
+        return {
+          ok: true,
+          notice: `Ya tenías una solicitud pendiente para ${agencyName}. Reenviamos el aviso al administrador.`,
+        };
+      }
+
+      return {
+        ok: true,
+        notice: `Solicitud enviada para ingresar a ${agencyName}. El administrador recibirá un email para aprobarla.`,
+      };
+    } finally {
+      await supabase.auth.signOut().catch(() => {});
+    }
   };
 
   const logout = () => {
@@ -1670,10 +1767,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }).finally(() => { signingIn.current = false; });
 
       if (error || !data.user) {
-        return {
-          ok: false,
-          error: error?.message ?? "No se pudo registrar en Supabase Auth.",
-        };
+        const msg = error?.message ?? "No se pudo registrar en Supabase Auth.";
+        if (/already registered|already exists/i.test(msg)) {
+          return {
+            ok: false,
+            error:
+              "Este email ya tiene una cuenta en Companion. Pasá a «Iniciar sesión» con tu contraseña para solicitar acceso a esta agencia.",
+          };
+        }
+        return { ok: false, error: msg };
       }
 
       if (data.session && !await ensureOwnProfile(supabase, data.user, flavorKey)) {
@@ -3100,6 +3202,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         clearFlavor,
         loginAs,
         loginWithEmail,
+        requestFlavorAccessWithCredentials,
         registerMember,
         updateOwnProfile,
         updateOwnAvatar,

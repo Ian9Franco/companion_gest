@@ -65,3 +65,37 @@ export async function requestSignupApprovalNotify(
     console.warn("[signupApproval] notify fallback", err);
   }
 }
+
+/** Notifica al administrador por email cuando una cuenta existente solicita acceso a otro flavor. */
+export async function requestFlavorAccessNotify(
+  supabase: SupabaseClient,
+  targetFlavorId: string
+): Promise<boolean> {
+  try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    if (!token) return false;
+
+    const res = await fetch("/api/signup-approval/notify", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        kind: "flavor_access_request",
+        target_flavor_id: targetFlavorId,
+      }),
+    });
+    if (!res.ok) {
+      console.warn("[signupApproval] flavor access notify", await res.text());
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn("[signupApproval] flavor access notify", err);
+    return false;
+  }
+}

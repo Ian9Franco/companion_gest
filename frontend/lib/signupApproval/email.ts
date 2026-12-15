@@ -27,6 +27,7 @@ export async function sendAdminSignupNotification(input: {
   token: string;
   createdAt?: string;
   origin?: string;
+  existingFlavorIds?: string[];
 }): Promise<{ ok: boolean; reason?: string }> {
   const resend = getResend();
   if (!resend) {
@@ -48,18 +49,28 @@ export async function sendAdminSignupNotification(input: {
           timeStyle: "short",
         }).format(new Date());
 
+  const existingFlavorsLabel =
+    input.existingFlavorIds && input.existingFlavorIds.length > 0
+      ? input.existingFlavorIds.map(flavorLabel).join(", ")
+      : undefined;
+  const targetAgency = flavorLabel(input.flavorId);
+  const subject = existingFlavorsLabel
+    ? `[Companion] Solicitud de acceso a ${targetAgency} — ${input.name}`
+    : `[Companion] Nueva solicitud de acceso — ${input.name}`;
+
   try {
     const { error } = await resend.emails.send({
       from: getResendFromAddress(),
       to: [getSignupApprovalAdminEmail()],
-      subject: `[Companion] Nueva solicitud de acceso — ${input.name}`,
+      subject,
       html: adminSignupEmailHtml({
         name: input.name,
         email: input.email,
-        flavorLabel: flavorLabel(input.flavorId),
+        flavorLabel: targetAgency,
         requestedAt,
         approveUrl,
         rejectUrl,
+        existingFlavorsLabel,
       }),
     });
     if (error) {

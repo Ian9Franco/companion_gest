@@ -32,6 +32,7 @@ export function LoginGate() {
     members,
     loginAs,
     loginWithEmail,
+    requestFlavorAccessWithCredentials,
     registerMember,
   } = useAppStore();
   const hasSupabase = isSupabaseConfigured();
@@ -53,6 +54,8 @@ export function LoginGate() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
+  const [flavorAccessOffer, setFlavorAccessOffer] = useState<string | null>(null);
+  const [requestingAccess, setRequestingAccess] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -155,13 +158,36 @@ export function LoginGate() {
     e.preventDefault();
     setError("");
     setNotice("");
+    setFlavorAccessOffer(null);
     setLoading(true);
     const res = await loginWithEmail(email, password);
     setLoading(false);
-    if (!res.ok && res.error) {
-      setError(res.error);
+    if (!res.ok) {
+      if (res.canRequestFlavorAccess && res.targetFlavorId) {
+        setFlavorAccessOffer(res.targetFlavorId);
+      }
+      if (res.error) setError(res.error);
       return;
     }
+  };
+
+  const handleRequestFlavorAccess = async () => {
+    if (!flavorAccessOffer || !email.trim() || !password) return;
+    setError("");
+    setNotice("");
+    setRequestingAccess(true);
+    const res = await requestFlavorAccessWithCredentials(
+      email,
+      password,
+      flavorAccessOffer
+    );
+    setRequestingAccess(false);
+    if (!res.ok) {
+      if (res.error) setError(res.error);
+      return;
+    }
+    setFlavorAccessOffer(null);
+    if (res.notice) setNotice(res.notice);
   };
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -335,6 +361,31 @@ export function LoginGate() {
 
               {error && (
                 <p className="text-xs font-semibold text-[#EF4444]">{error}</p>
+              )}
+
+              {flavorAccessOffer && (
+                <div className="rounded-xl border border-[#E6E2D8] bg-[#FAF8F3] p-3 space-y-2">
+                  <p className="text-[11px] text-[#5C5A55] leading-relaxed">
+                    Podés pedir acceso a <strong>{activeFlavor.agencyName}</strong> con esta misma cuenta. El administrador recibirá un email para aprobarlo.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={requestingAccess}
+                    onClick={() => void handleRequestFlavorAccess()}
+                    style={{ backgroundColor: activeFlavor.colors.primary }}
+                    className="w-full rounded-lg text-white py-2 text-xs font-bold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                  >
+                    {requestingAccess
+                      ? "Enviando solicitud..."
+                      : `Solicitar acceso a ${activeFlavor.agencyName}`}
+                  </button>
+                </div>
+              )}
+
+              {notice && (
+                <p className="text-xs font-semibold text-[#15803D] bg-[#DCFCE7] rounded-xl p-2.5">
+                  {notice}
+                </p>
               )}
 
               <button

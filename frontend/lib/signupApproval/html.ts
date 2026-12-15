@@ -38,9 +38,15 @@ export function adminSignupEmailHtml(input: {
   requestedAt: string;
   approveUrl: string;
   rejectUrl: string;
+  existingFlavorsLabel?: string;
 }) {
+  const existingNote = input.existingFlavorsLabel
+    ? `<p style="color:#555;font-size:14px">Cuenta ya activa en: <strong>${escapeHtml(input.existingFlavorsLabel)}</strong>. Si rechazás esta solicitud, mantendrá su acceso actual.</p>`
+    : "";
+
   return `
     <p><strong>${escapeHtml(input.name)}</strong> (${escapeHtml(input.email)}) solicitó acceso al espacio <strong>${escapeHtml(input.flavorLabel)}</strong>.</p>
+    ${existingNote}
     <p style="color:#777;font-size:14px">Fecha: ${escapeHtml(input.requestedAt)}</p>
     <p style="margin-top:1.5rem">
       <a href="${input.approveUrl}" style="display:inline-block;background:#2d6a4f;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;margin-right:8px">Aceptar</a>
