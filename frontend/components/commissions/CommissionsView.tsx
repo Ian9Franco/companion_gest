@@ -189,7 +189,9 @@ export function CommissionsView() {
         (s, t) => s + (t.vidCount ?? (t.contentType === "Video" ? 1 : 0)),
         0
       );
-      const mailing = rows.filter((t) => t.contentType === "Mailing").length;
+      const mailing = rows.filter(
+        (t) => t.contentType === "Emailing" || t.contentType === ("Mailing" as string)
+      ).length;
       const webDev = rows.filter((t) => t.contentType === "Web").length;
       const otro = rows.filter((t) => t.contentType === "Otro").length;
 
