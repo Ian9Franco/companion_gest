@@ -2825,8 +2825,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ? "#General del equipo"
         : `#${clients.find((client) => client.id === (channel?.clientId || channelId))?.name || channel?.name || "Cliente"}`;
 
-    if (options?.isMeetingInvite) {
-      // Meet automático: si es DM notifica solo a esa persona; si es grupo/cliente/general notifica a todos sus participantes.
+    if (options?.isMeetingInvite && useMocks) {
+      // En mocks el aviso es local; en producción lo envía task-push (push + email + notificación).
       const meetRecipients =
         channel?.kind === "dm"
           ? members.filter(

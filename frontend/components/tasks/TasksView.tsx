@@ -31,6 +31,7 @@ import {
   type TaskAssigneeScope,
 } from "@/lib/taskAssignees";
 import { useAnchoredFloatingPanel } from "@/lib/useAnchoredFloatingPanel";
+import { flashTaskCard } from "@/lib/flashHighlight";
 
 const FINALIZED_BATCH = 20;
 const FINALIZED_MONTHS = [
@@ -250,11 +251,7 @@ export function TasksView() {
   useEffect(() => {
     if (!requestedTask) return;
     markNotificationsMatching(`task=${requestedTask}`);
-    const timer = window.setTimeout(() => {
-      const element = document.getElementById(`task-${requestedTask}`);
-      element?.classList.add("task-flash");
-      window.setTimeout(() => element?.classList.remove("task-flash"), 1800);
-    }, 220);
+    const timer = window.setTimeout(() => flashTaskCard(requestedTask), 220);
     return () => window.clearTimeout(timer);
     // markNotificationsMatching is recreated every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps

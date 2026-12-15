@@ -13,6 +13,65 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const ICON = "/flavors/paloalto/Monograma%20PA%20en%20marfil%20sobre%20borgo%C3%B1a.png";
+const MEET_JOIN_URL = "https://meet.google.com/new";
+const RESEND_FROM =
+  Deno.env.get("RESEND_FROM") ??
+  Deno.env.get("SIGNUP_APPROVAL_FROM_EMAIL") ??
+  "Companion <onboarding@resend.dev>";
+
+function appOrigin(): string {
+  const direct =
+    Deno.env.get("PUBLIC_APP_URL")?.trim() ||
+    Deno.env.get("NEXT_PUBLIC_APP_URL")?.trim();
+  if (direct) return direct.replace(/\/$/, "");
+  const vercel = Deno.env.get("VERCEL_URL")?.trim();
+  if (vercel) return `https://${vercel.replace(/\/$/, "")}`;
+  return "https://companion-gest.vercel.app";
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+async function sendResendEmail(input: { to: string; subject: string; html: string }) {
+  const key = Deno.env.get("RESEND_API_KEY");
+  if (!key) return { ok: false, reason: "RESEND_API_KEY missing" };
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: RESEND_FROM,
+      to: [input.to],
+      subject: input.subject,
+      html: input.html,
+    }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    return { ok: false, reason: text || res.statusText };
+  }
+  return { ok: true };
+}
+
+function meetInviteEmailHtml(input: {
+  title: string;
+  preview: string;
+  chatUrl: string;
+}) {
+  return `<!doctype html><html lang="es"><body style="font-family:system-ui,sans-serif;color:#141413;line-height:1.5">
+<p style="font-size:15px;font-weight:700">${escapeHtml(input.title)}</p>
+<p style="color:#5C5A55">${escapeHtml(input.preview)}</p>
+<p><a href="${escapeHtml(MEET_JOIN_URL)}" style="display:inline-block;background:#FACC15;color:#141413;font-weight:700;padding:10px 16px;border-radius:999px;text-decoration:none">Unirme al Meet</a></p>
+<p style="font-size:13px;color:#5C5A55"><a href="${escapeHtml(input.chatUrl)}">Abrir el chat en Companion</a></p>
+</body></html>`;
+}
 
 function mentions(content: string, name: string) {
   const trimmed = name.trim();
@@ -233,18 +292,29 @@ Deno.serve(async (request) => {
       members = client?.member_ids ?? [];
     }
 
+    const isMeetingInvite = Boolean(body.is_meeting_invite);
+    const { data: flavorProfiles } = await admin
+      .from("profiles")
+      .select("id, display_name, email, is_agent")
+      .eq("flavor_id", body.flavor_id);
+
     const recipients = new Set<string>();
     if (channel?.kind === "dm") {
       for (const id of [channel.participant_low, channel.participant_high]) {
         if (id && id !== body.author_id) recipients.add(String(id));
       }
-    } else {
-      const { data: profiles } = await admin
-        .from("profiles")
-        .select("id, display_name")
-        .eq("flavor_id", body.flavor_id);
+    } else if (isMeetingInvite) {
       const allowed = members ? new Set(members.map(String)) : null;
-      for (const profile of profiles ?? []) {
+      const channelMemberIds = channel?.member_ids?.length ? channel.member_ids : null;
+      for (const profile of flavorProfiles ?? []) {
+        if (profile.id === body.author_id) continue;
+        if (channelMemberIds && !channelMemberIds.includes(profile.id)) continue;
+        if (allowed && !allowed.has(String(profile.id))) continue;
+        recipients.add(String(profile.id));
+      }
+    } else {
+      const allowed = members ? new Set(members.map(String)) : null;
+      for (const profile of flavorProfiles ?? []) {
         if (profile.id === body.author_id) continue;
         if (channel?.member_ids && !channel.member_ids.includes(profile.id)) continue;
         if (allowed && !allowed.has(String(profile.id))) continue;
@@ -270,21 +340,43 @@ Deno.serve(async (request) => {
         const { data: named } = await admin.from("clients").select("name").eq("id", clientId).maybeSingle();
         if (named?.name) label = named.name;
       }
-      place = `#${label} (cliente)`;
+      place = `#${label}`;
+      if (clientId) place += " (cliente)";
     }
-    const title = place ? `${who} en ${place}` : `${who} · Mensaje directo`;
+    const title = isMeetingInvite
+      ? channel?.kind === "dm"
+        ? `${who} · Invitación a Meet directo`
+        : `${who} inició un Meet en ${place}`
+      : place
+        ? `${who} en ${place}`
+        : `${who} · Mensaje directo`;
+    const chatPath = `/team?channel=${encodeURIComponent(String(body.channel_id))}&message=${encodeURIComponent(String(body.message_id))}`;
     const sent = await deliver(admin, [...recipients], {
       flavorId: body.flavor_id,
       actorId: body.author_id ?? null,
-      kind: "team_message",
+      kind: isMeetingInvite ? "meet_invite" : "team_message",
       title,
       body: preview,
-      href: `/team?channel=${encodeURIComponent(String(body.channel_id))}&message=${encodeURIComponent(String(body.message_id))}`,
-      tag: `message:${body.message_id}`,
+      href: chatPath,
+      tag: isMeetingInvite ? `meet:${body.message_id}` : `message:${body.message_id}`,
       sourceMessageId: body.message_id,
     });
+    const emailResults: { to: string; ok: boolean; reason?: string }[] = [];
+    if (isMeetingInvite && recipients.size > 0) {
+      const origin = appOrigin();
+      const chatUrl = `${origin}${chatPath}`;
+      const html = meetInviteEmailHtml({ title, preview, chatUrl });
+      const subject = title;
+      for (const profile of flavorProfiles ?? []) {
+        if (!recipients.has(String(profile.id))) continue;
+        const to = String(profile.email || "").trim();
+        if (!to) continue;
+        const result = await sendResendEmail({ to, subject, html });
+        emailResults.push({ to, ok: result.ok, reason: result.reason });
+      }
+    }
     const failed = sent.some((item) => item.status >= 400);
-    return json({ sent }, failed ? 502 : 200);
+    return json({ sent, emails: emailResults }, failed ? 502 : 200);
   }
 
   if (body.kind === "comment") {

@@ -381,14 +381,16 @@ html.keyboard-open .mobile-bottom-nav-dock {
 }
 
 .message-flash,
-.task-flash {
-  animation: message-flash 1.8s ease;
+.task-flash,
+.target-flash {
+  animation: target-flash 1.8s ease;
 }
 
-@keyframes message-flash {
+@keyframes target-flash {
   0%,
   35% {
-    box-shadow: 0 0 0 3px #ec4899;
+    box-shadow: 0 0 0 3px
+      color-mix(in srgb, var(--accent-primary, #ec4899) 82%, transparent);
   }
   100% {
     box-shadow: 0 0 0 0 transparent;

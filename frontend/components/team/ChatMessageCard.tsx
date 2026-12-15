@@ -418,6 +418,7 @@ export function ChatMessageCard({
 
         {/* Burbuja principal */}
         <div
+          data-message-bubble
           className={`relative w-fit max-w-[min(82%,calc(100vw-5.5rem))] sm:max-w-[72%] min-w-0 transition-colors ${bubbleRadius} ${
             isFramelessEmoji
               ? "px-1 py-0.5 bg-transparent"
