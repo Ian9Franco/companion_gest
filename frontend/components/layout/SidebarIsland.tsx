@@ -18,7 +18,7 @@ import {
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { APP_VERSION, useAppStore } from "@/lib/store";
 import { patchLastView, readLastViews } from "@/lib/viewCache";
-import { TASK_ASSIGNEE_QUERY } from "@/lib/taskAssignees";
+import { isPlannerPublication, TASK_ASSIGNEE_QUERY } from "@/lib/taskAssignees";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
@@ -82,7 +82,7 @@ export function SidebarIsland() {
     () => new Set(clients.filter((c) => c.archivedAt).map((c) => c.id)),
     [clients]
   );
-  const { myPendingCount, teamPendingCount } = React.useMemo(() => {
+  const { myPendingCount, myPlannerCount, myTaskCount, teamPendingCount } = React.useMemo(() => {
     const activePending = tasks.filter(
       (t) =>
         (!t.clientId || !archivedClientIds.has(t.clientId)) &&
@@ -91,14 +91,27 @@ export function SidebarIsland() {
         t.status !== "finalizada"
     );
     const mine = currentUser
-      ? activePending.filter((t) => t.assigneeIds.includes(currentUser.id)).length
-      : activePending.length;
-    return { myPendingCount: mine, teamPendingCount: activePending.length };
+      ? activePending.filter((t) => t.assigneeIds.includes(currentUser.id))
+      : activePending;
+    const myPendingCount = mine.length;
+    const myPlannerCount = currentUser
+      ? mine.filter((t) => isPlannerPublication(t)).length
+      : 0;
+    const myTaskCount = myPendingCount - myPlannerCount;
+    return {
+      myPendingCount,
+      myPlannerCount,
+      myTaskCount,
+      teamPendingCount: activePending.length,
+    };
   }, [tasks, archivedClientIds, currentUser]);
 
-  const pendingBadgeHref = `/tasks?${TASK_ASSIGNEE_QUERY}=${
-    myPendingCount > 0 ? "mine" : "team"
-  }&allDates=1&type=all&pendingOnly=1&prioritize=alta`;
+  const pendingBadgeHref =
+    myPlannerCount > 0
+      ? `/planner?${TASK_ASSIGNEE_QUERY}=mine`
+      : `/tasks?${TASK_ASSIGNEE_QUERY}=${
+          myPendingCount > 0 ? "mine" : "team"
+        }&allDates=1&type=all&pendingOnly=1&prioritize=alta`;
 
   const navItems = activeFlavor.features.commissions
     ? [...NAV_ITEMS, { href: "/commissions", label: "Comisiones", Icon: Coins }]
@@ -237,7 +250,9 @@ export function SidebarIsland() {
             title={
               isBusy
                 ? "Modo ocupado activo — clic para ver tareas"
-                : `${myPendingCount} tareas pendientes tuyas · ${teamPendingCount} del equipo`
+                : myPlannerCount > 0
+                  ? `${myPlannerCount} planificación${myPlannerCount === 1 ? "" : "es"} tuya${myTaskCount > 0 ? ` · ${myTaskCount} tarea${myTaskCount === 1 ? "" : "s"}` : ""}`
+                  : `${myPendingCount} tareas pendientes tuyas · ${teamPendingCount} del equipo`
             }
             className={`flex items-center gap-2.5 rounded-xl bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] px-2.5 py-2 transition-colors ${
               expanded ? "" : "justify-center"
@@ -251,9 +266,11 @@ export function SidebarIsland() {
                   ? "bg-[#EC4899]"
                   : pendingMutations > 0
                   ? "bg-[#3B82F6] animate-pulse"
-                  : myPendingCount > 0
+                  : myPlannerCount > 0
                   ? "bg-[#F59E0B]"
-                  : "bg-[#22C55E]"
+                  : myPendingCount > 0
+                    ? "bg-[#3B82F6]"
+                    : "bg-[#22C55E]"
               }`}
             />
             {expanded && (
@@ -265,9 +282,11 @@ export function SidebarIsland() {
                     ? "En llamada · Ocupado"
                     : pendingMutations > 0
                     ? "Sincronizando..."
-                    : myPendingCount === 0
-                    ? "Al día"
-                    : `${myPendingCount} ${myPendingCount === 1 ? "pendiente" : "pendientes"}`}
+                    : myPlannerCount > 0
+                      ? `${myPlannerCount} planif. pendiente${myPlannerCount === 1 ? "" : "s"}`
+                      : myPendingCount === 0
+                        ? "Al día"
+                        : `${myPendingCount} ${myPendingCount === 1 ? "pendiente" : "pendientes"}`}
                 </p>
                 <p className="text-[10px] text-[var(--text-sidebar-muted)] truncate tabular-nums">
                   {isBusy

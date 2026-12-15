@@ -20,6 +20,10 @@ export function parseTaskAssigneeScope(
   return null;
 }
 
+export function isPlannerPublication(task: TaskItem): boolean {
+  return (task.itemType ?? "publication") !== "task";
+}
+
 export function isActiveOpenTask(
   task: TaskItem,
   archivedClientIds: Set<string>

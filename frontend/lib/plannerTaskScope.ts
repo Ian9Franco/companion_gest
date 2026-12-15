@@ -7,6 +7,8 @@ export interface PlannerTaskScopeInput {
   selectedClient: Client | undefined;
   archivedClientIds: Set<string>;
   onlyUnassigned: boolean;
+  onlyMine?: boolean;
+  currentUserId?: string | null;
 }
 
 /** Publicaciones y notas internas visibles en el planificador (sin tareas operativas sueltas). */
@@ -14,8 +16,15 @@ export function filterPlannerScopedTasks(
   tasks: TaskItem[],
   scope: PlannerTaskScopeInput
 ): TaskItem[] {
-  const { selectedClientId, isAllClients, selectedClient, archivedClientIds, onlyUnassigned } =
-    scope;
+  const {
+    selectedClientId,
+    isAllClients,
+    selectedClient,
+    archivedClientIds,
+    onlyUnassigned,
+    onlyMine,
+    currentUserId,
+  } = scope;
 
   return tasks.filter((t) => {
     if (t.status === "finalizada") return false;
@@ -26,7 +35,9 @@ export function filterPlannerScopedTasks(
       : isAllClients
         ? true
         : Boolean(selectedClient && t.clientId === selectedClient.id);
-    const matchAssignee = !onlyUnassigned || isTaskUnassigned(t.assigneeIds);
+    const matchAssignee = onlyMine && currentUserId
+      ? t.assigneeIds.includes(currentUserId)
+      : !onlyUnassigned || isTaskUnassigned(t.assigneeIds);
     return matchClient && matchAssignee;
   });
 }

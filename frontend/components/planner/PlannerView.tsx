@@ -126,6 +126,7 @@ export function PlannerView() {
   const qpDay = searchParams.get("day");
   const qpAssignee = searchParams.get(TASK_ASSIGNEE_QUERY);
   const [onlyUnassigned, setOnlyUnassigned] = useState(false);
+  const [onlyMine, setOnlyMine] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState("");
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
@@ -220,10 +221,16 @@ export function PlannerView() {
   });
 
   useEffect(() => {
-    if (parseTaskAssigneeScope(qpAssignee) === "unassigned") {
+    const scope = parseTaskAssigneeScope(qpAssignee);
+    if (scope === "unassigned") {
       setOnlyUnassigned(true);
+      setOnlyMine(false);
+    } else if (scope === "mine") {
+      setOnlyMine(true);
+      setOnlyUnassigned(false);
+      if (!selectedClientId) setSelectedClientId("all");
     }
-  }, [qpAssignee]);
+  }, [qpAssignee, selectedClientId]);
 
   // Cierra el selector de clientes al clickear afuera o presionar Escape
   useEffect(() => {
@@ -277,8 +284,18 @@ export function PlannerView() {
       selectedClient,
       archivedClientIds,
       onlyUnassigned,
+      onlyMine,
+      currentUserId: currentUser?.id ?? null,
     }),
-    [selectedClientId, isAllClients, selectedClient, archivedClientIds, onlyUnassigned]
+    [
+      selectedClientId,
+      isAllClients,
+      selectedClient,
+      archivedClientIds,
+      onlyUnassigned,
+      onlyMine,
+      currentUser?.id,
+    ]
   );
 
   // Sin filtro de búsqueda global: el topbar no debe ocultar borradores recién creados en Agenda.

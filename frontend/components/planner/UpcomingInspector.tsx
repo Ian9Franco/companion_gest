@@ -23,6 +23,7 @@ import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import type { PresencePeer } from "@/lib/supabase/useWorkspacePresence";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
+import { ShareTaskToTeamChat } from "@/components/team/ShareTaskToTeamChat";
 
 /**
  * Configurador completo del contenido seleccionado (columna derecha en Semana/Mes):
@@ -746,6 +747,10 @@ export function UpcomingInspector({
             placeholder="Indicaciones internas, correcciones o links de trabajo..."
             className="w-full rounded-xl bg-[#FCE694]/30 border border-[#EED06B] p-2.5 text-xs focus:outline-none focus:border-[#141413]"
           />
+        </div>
+
+        <div className="pt-2 border-t border-[#E6E2D8]">
+          <ShareTaskToTeamChat task={task} className="w-full" />
         </div>
 
         {/* Responsable */}
