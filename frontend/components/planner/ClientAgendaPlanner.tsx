@@ -33,6 +33,12 @@ import {
   publicationReferenceTitle,
 } from "@/lib/publicationPresets";
 import {
+  getClientPresetsDraft,
+  getTaskDraftPatch,
+  mergeTaskWithDraft,
+  setTaskDraftPatch,
+} from "@/lib/plannerDraftCache";
+import {
   PublicationPresetPickerModal,
   type PresetPickerMode,
 } from "./PublicationPresetPickerModal";
@@ -75,19 +81,39 @@ export function ClientAgendaPlanner({
     members,
     currentUser,
     activeFlavor,
+    selectedFlavorId,
     tasks: storeTasks,
-    updateTaskFields,
-    updateTaskStatus,
     duplicateTask,
     deleteTask,
     addTask,
     moveTaskToDayOfMonth,
   } = useAppStore();
 
-  const tasks = useMemo(
-    () => filterPlannerMonthTasks(filterPlannerScopedTasks(storeTasks, plannerScope), month, year),
-    [storeTasks, plannerScope, month, year]
-  );
+  const [plannerDraftTick, setPlannerDraftTick] = useState(0);
+
+  useEffect(() => {
+    const onDraft = () => setPlannerDraftTick((n) => n + 1);
+    window.addEventListener("companion-planner-draft", onDraft);
+    return () => window.removeEventListener("companion-planner-draft", onDraft);
+  }, []);
+
+  const patchPlannerTaskDraft = (taskId: string, patch: Partial<TaskItem>) => {
+    if (!selectedFlavorId) return;
+    setTaskDraftPatch(selectedFlavorId, taskId, patch);
+  };
+
+  const tasks = useMemo(() => {
+    const filtered = filterPlannerMonthTasks(
+      filterPlannerScopedTasks(storeTasks, plannerScope),
+      month,
+      year
+    );
+    void plannerDraftTick;
+    if (!selectedFlavorId) return filtered;
+    return filtered.map((t) =>
+      mergeTaskWithDraft(t, getTaskDraftPatch(selectedFlavorId, t.id))
+    );
+  }, [storeTasks, plannerScope, month, year, selectedFlavorId, plannerDraftTick]);
 
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [overDay, setOverDay] = useState<number | null>(null);
@@ -150,19 +176,22 @@ export function ClientAgendaPlanner({
     }
 
     const nextPlatforms = (Object.keys(map) as PublishPlatform[]).filter((k) => Boolean(map[k]));
-    updateTaskFields(task.id, {
+    patchPlannerTaskDraft(task.id, {
       platforms: nextPlatforms,
       platformStatuses: map,
     });
   };
 
   const clientDossier = clients.find((c) => c.id === clientId)?.dossier;
+  const cachedPresets =
+    clientId && selectedFlavorId ? getClientPresetsDraft(selectedFlavorId, clientId) : null;
+  const effectiveSlots =
+    cachedPresets?.publishLinkSlots ?? clientDossier?.publishLinkSlots ?? [];
+  const effectivePresets =
+    cachedPresets?.publicationPresets ?? clientDossier?.publicationPresets;
 
   const dayPresetsFor = (day: number) =>
-    presetsForWeekday(
-      clientDossier?.publicationPresets,
-      new Date(year, month, day).getDay()
-    );
+    presetsForWeekday(effectivePresets, new Date(year, month, day).getDay());
 
   const beginAddWithPresets = (day: number, mode: PresetPickerMode) => {
     const options = dayPresetsFor(day);
@@ -180,7 +209,7 @@ export function ClientAgendaPlanner({
   const createDraftOnDay = (day: number, preset: ClientPublicationPreset | null) => {
     const jsDay = new Date(year, month, day).getDay();
     const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
-    const slots = clientDossier?.publishLinkSlots ?? [];
+    const slots = effectiveSlots;
     const presetFields = preset
       ? presetTaskPatch(preset, slots, { year, month, day, dayIndex })
       : {};
@@ -224,7 +253,7 @@ export function ClientAgendaPlanner({
     const jsDay = new Date(year, month, day).getDay();
     const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
     const presetFields = preset
-      ? presetTaskPatch(preset, clientDossier?.publishLinkSlots ?? [], {
+      ? presetTaskPatch(preset, effectiveSlots, {
           year,
           month,
           day,
@@ -290,7 +319,7 @@ export function ClientAgendaPlanner({
         year={year}
         mode={presetPicker?.mode ?? "draft"}
         presets={pickerPresets}
-        slots={clientDossier?.publishLinkSlots ?? []}
+        slots={effectiveSlots}
         onClose={() => setPresetPicker(null)}
         onPick={(preset) => {
           if (!presetPicker) return;
@@ -480,7 +509,7 @@ export function ClientAgendaPlanner({
                             type="text"
                             value={task.title}
                             onChange={(e) =>
-                              updateTaskFields(task.id, { title: e.target.value })
+                              patchPlannerTaskDraft(task.id, { title: e.target.value })
                             }
                             placeholder="Instructivo / fix interno..."
                             className="min-w-[140px] flex-1 bg-transparent text-xs font-bold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:bg-[var(--bg-surface)] rounded-md px-2 py-1 transition-colors"
@@ -490,7 +519,9 @@ export function ClientAgendaPlanner({
                             value={task.status}
                             onClick={(e) => e.stopPropagation()}
                             onChange={(e) =>
-                              updateTaskStatus(task.id, e.target.value as TaskStatus)
+                              patchPlannerTaskDraft(task.id, {
+                                status: e.target.value as TaskStatus,
+                              })
                             }
                             style={{
                               backgroundColor: statusMeta.bg,
@@ -524,7 +555,7 @@ export function ClientAgendaPlanner({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                updateTaskFields(task.id, {
+                                patchPlannerTaskDraft(task.id, {
                                   tags: (task.tags ?? []).filter((t) => t !== "nota_interna"),
                                   itemType: "publication",
                                 });
@@ -766,7 +797,9 @@ export function ClientAgendaPlanner({
                             value={task.status}
                             onClick={(e) => e.stopPropagation()}
                             onChange={(e) =>
-                              updateTaskStatus(task.id, e.target.value as TaskStatus)
+                              patchPlannerTaskDraft(task.id, {
+                                status: e.target.value as TaskStatus,
+                              })
                             }
                             style={{
                               backgroundColor: statusMeta.bg,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Copy, Link2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import type {
@@ -11,9 +11,15 @@ import type {
 } from "@/lib/types";
 import { CONTENT_TYPES } from "@/lib/types";
 import { linkSlotKeyFromLabel, propagateSlotUrl } from "@/lib/publicationPresets";
+import {
+  clearClientPresetsDraft,
+  getClientPresetsDraft,
+  hasClientPresetsDraft,
+  setClientPresetsDraft,
+} from "@/lib/plannerDraftCache";
+import { PlannerLocalDraftBar } from "./PlannerLocalDraftBar";
 
 const WEEKDAY_LABELS = ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sa"];
-const SAVE_DEBOUNCE_MS = 650;
 
 function newId() {
   return crypto.randomUUID();
@@ -40,77 +46,57 @@ export function ClientPublicationPresetsPanel({
   month: number;
   year: number;
 }) {
-  const { clients, tasks, patchClientDossier, updateTaskFields } = useAppStore();
+  const { clients, tasks, patchClientDossier, updateTaskFields, selectedFlavorId } =
+    useAppStore();
   const client = clients.find((c) => c.id === clientId);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
-
   const [draft, setDraft] = useState<PresetDraft>({ publishLinkSlots: [], publicationPresets: [] });
-  const draftRef = useRef(draft);
-  const editingRef = useRef(false);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const flushSave = useCallback(() => {
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
+  const loadDraftFromStore = useCallback(() => {
+    if (!client || !selectedFlavorId) return;
+    const cached = getClientPresetsDraft(selectedFlavorId, clientId);
+    if (cached) {
+      setDraft({
+        publishLinkSlots: cached.publishLinkSlots,
+        publicationPresets: cached.publicationPresets,
+      });
+      return;
     }
-    const snap = draftRef.current;
-    patchClientDossier(clientId, (d) => ({
-      ...d,
-      publishLinkSlots: snap.publishLinkSlots,
-      publicationPresets: snap.publicationPresets,
-    }));
-    editingRef.current = false;
-  }, [clientId, patchClientDossier]);
+    setDraft(slicePresetDraft(client.dossier));
+  }, [client, clientId, selectedFlavorId]);
 
-  const scheduleSave = useCallback(() => {
-    editingRef.current = true;
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
-  }, [flushSave]);
+  useEffect(() => {
+    loadDraftFromStore();
+  }, [loadDraftFromStore]);
 
-  const applyDraft = useCallback(
-    (updater: (prev: PresetDraft) => PresetDraft, options?: { immediate?: boolean }) => {
+  const persistLocal = useCallback(
+    (updater: (prev: PresetDraft) => PresetDraft) => {
+      if (!selectedFlavorId) return;
       setDraft((prev) => {
         const next = updater(prev);
-        draftRef.current = next;
+        setClientPresetsDraft(selectedFlavorId, clientId, next);
         return next;
       });
-      if (options?.immediate) {
-        queueMicrotask(() => flushSave());
-      } else {
-        scheduleSave();
-      }
     },
-    [flushSave, scheduleSave]
+    [clientId, selectedFlavorId]
   );
 
-  useEffect(() => {
-    editingRef.current = false;
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    if (!client) return;
-    const next = slicePresetDraft(client.dossier);
-    draftRef.current = next;
-    setDraft(next);
-  }, [clientId, client]);
+  const saveToServer = useCallback(() => {
+    patchClientDossier(clientId, (d) => ({
+      ...d,
+      publishLinkSlots: draft.publishLinkSlots,
+      publicationPresets: draft.publicationPresets,
+    }));
+    if (selectedFlavorId) clearClientPresetsDraft(selectedFlavorId, clientId);
+  }, [clientId, draft, patchClientDossier, selectedFlavorId]);
 
-  useEffect(() => {
-    if (!client || editingRef.current || saveTimerRef.current) return;
-    const next = slicePresetDraft(client.dossier);
-    draftRef.current = next;
-    setDraft(next);
-  }, [client?.dossier, client]);
+  const discardLocal = useCallback(() => {
+    if (selectedFlavorId) clearClientPresetsDraft(selectedFlavorId, clientId);
+    loadDraftFromStore();
+  }, [clientId, loadDraftFromStore, selectedFlavorId]);
 
-  useEffect(
-    () => () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    },
-    []
-  );
+  const isDirty = Boolean(selectedFlavorId && hasClientPresetsDraft(selectedFlavorId, clientId));
 
   if (!client) return null;
 
@@ -125,25 +111,22 @@ export function ClientPublicationPresetsPanel({
 
   const addLinkSlot = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    applyDraft(
-      (prev) => {
-        const label = "Nuevo enlace";
-        const key = linkSlotKeyFromLabel(
-          label,
-          prev.publishLinkSlots.map((s) => s.key)
-        );
-        return {
-          ...prev,
-          publishLinkSlots: [...prev.publishLinkSlots, { id: newId(), key, label, url: "" }],
-        };
-      },
-      { immediate: true }
-    );
+    persistLocal((prev) => {
+      const label = "Nuevo enlace";
+      const key = linkSlotKeyFromLabel(
+        label,
+        prev.publishLinkSlots.map((s) => s.key)
+      );
+      return {
+        ...prev,
+        publishLinkSlots: [...prev.publishLinkSlots, { id: newId(), key, label, url: "" }],
+      };
+    });
     setOpen(true);
   };
 
   const updateSlot = (id: string, patch: { label?: string; url?: string }) => {
-    applyDraft((prev) => ({
+    persistLocal((prev) => ({
       ...prev,
       publishLinkSlots: prev.publishLinkSlots.map((s) => {
         if (s.id !== id) return s;
@@ -158,17 +141,14 @@ export function ClientPublicationPresetsPanel({
   };
 
   const removeSlot = (id: string) => {
-    applyDraft(
-      (prev) => ({
-        ...prev,
-        publishLinkSlots: prev.publishLinkSlots.filter((s) => s.id !== id),
-      }),
-      { immediate: true }
-    );
+    persistLocal((prev) => ({
+      ...prev,
+      publishLinkSlots: prev.publishLinkSlots.filter((s) => s.id !== id),
+    }));
   };
 
   const propagateLinks = () => {
-    flushSave();
+    if (isDirty) saveToServer();
     const batch = propagateSlotUrl(tasks, clientId, month, year, presets, slots);
     for (const row of batch) {
       updateTaskFields(row.id, { internalNotes: row.internalNotes, notes: row.notes });
@@ -178,29 +158,26 @@ export function ClientPublicationPresetsPanel({
   const addPreset = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     const slotKey = slots[0]?.key ?? "enlace";
-    applyDraft(
-      (prev) => ({
-        ...prev,
-        publicationPresets: [
-          ...prev.publicationPresets,
-          {
-            id: newId(),
-            name: "Publicación recurrente",
-            weekdays: [5],
-            startTime: "19:30",
-            internalNotes: `Subir con link a {{slot:${slotKey}}}\n{{hora}} hs`,
-            platforms: ["IG", "IH"],
-            contentType: "Video" as ContentType,
-          },
-        ],
-      }),
-      { immediate: true }
-    );
+    persistLocal((prev) => ({
+      ...prev,
+      publicationPresets: [
+        ...prev.publicationPresets,
+        {
+          id: newId(),
+          name: "Publicación recurrente",
+          weekdays: [5],
+          startTime: "19:30",
+          internalNotes: `Subir con link a {{slot:${slotKey}}}\n{{hora}} hs`,
+          platforms: ["IG", "IH"],
+          contentType: "Video" as ContentType,
+        },
+      ],
+    }));
     setOpen(true);
   };
 
   const updatePreset = (id: string, patch: Partial<ClientPublicationPreset>) => {
-    applyDraft((prev) => ({
+    persistLocal((prev) => ({
       ...prev,
       publicationPresets: prev.publicationPresets.map((p) =>
         p.id === id ? { ...p, ...patch } : p
@@ -209,30 +186,24 @@ export function ClientPublicationPresetsPanel({
   };
 
   const togglePresetWeekday = (presetId: string, day: number) => {
-    applyDraft(
-      (prev) => ({
-        ...prev,
-        publicationPresets: prev.publicationPresets.map((p) => {
-          if (p.id !== presetId) return p;
-          const active = p.weekdays.includes(day);
-          const weekdays = active
-            ? p.weekdays.filter((d) => d !== day)
-            : [...p.weekdays, day].sort((a, b) => a - b);
-          return { ...p, weekdays };
-        }),
+    persistLocal((prev) => ({
+      ...prev,
+      publicationPresets: prev.publicationPresets.map((p) => {
+        if (p.id !== presetId) return p;
+        const active = p.weekdays.includes(day);
+        const weekdays = active
+          ? p.weekdays.filter((d) => d !== day)
+          : [...p.weekdays, day].sort((a, b) => a - b);
+        return { ...p, weekdays };
       }),
-      { immediate: true }
-    );
+    }));
   };
 
   const removePreset = (id: string) => {
-    applyDraft(
-      (prev) => ({
-        ...prev,
-        publicationPresets: prev.publicationPresets.filter((p) => p.id !== id),
-      }),
-      { immediate: true }
-    );
+    persistLocal((prev) => ({
+      ...prev,
+      publicationPresets: prev.publicationPresets.filter((p) => p.id !== id),
+    }));
   };
 
   const summary = useMemo(() => {
@@ -245,17 +216,7 @@ export function ClientPublicationPresetsPanel({
     : "{{slot:tu_enlace}}";
 
   return (
-    <section
-      className="shrink-0 rounded-xl border border-[#E6E2D8] bg-[#FAF8F3]/80 text-xs"
-      onFocusCapture={() => {
-        editingRef.current = true;
-      }}
-      onBlurCapture={(e) => {
-        const next = e.relatedTarget as Node | null;
-        if (next && e.currentTarget.contains(next)) return;
-        flushSave();
-      }}
-    >
+    <section className="shrink-0 rounded-xl border border-[#E6E2D8] bg-[#FAF8F3]/80 text-xs">
       <div className="flex w-full items-center gap-1.5 px-2.5 py-1.5">
         <button
           type="button"
@@ -294,6 +255,11 @@ export function ClientPublicationPresetsPanel({
 
       {open && (
         <div className="border-t border-[#E6E2D8] px-2.5 pb-2.5 pt-1.5 max-h-[min(38vh,300px)] overflow-y-auto overscroll-y-contain space-y-2">
+          <PlannerLocalDraftBar
+            isDirty={isDirty}
+            onSave={saveToServer}
+            onDiscard={discardLocal}
+          />
           <p className="text-[10px] text-[#9A968E] leading-snug">
             Al pulsar <strong>Entrada</strong> elegís rutina. En el instructivo:{" "}
             <code className="font-mono">{slotPlaceholder}</code>,{" "}

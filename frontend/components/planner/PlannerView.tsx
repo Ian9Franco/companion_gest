@@ -808,6 +808,7 @@ export function PlannerView() {
                     />
                     <UpcomingInspector
                       task={selectedTask}
+                      flavorId={selectedFlavorId}
                       lockedBy={selectedTask ? (taskEditors[selectedTask.id] ?? null) : null}
                     />
                   </div>
@@ -862,6 +863,7 @@ export function PlannerView() {
                   ) : null}
                   <UpcomingInspector
                     task={selectedTask}
+                    flavorId={selectedFlavorId}
                     lockedBy={selectedTask ? (taskEditors[selectedTask.id] ?? null) : null}
                     pickerDay={pickerDay}
                     dayTasks={dayTasksForPicker}
