@@ -77,6 +77,7 @@ import {
 } from "./supabase/roadmapSync";
 import {
   approvalBlockMessage,
+  approvalGateFromStatus,
   fetchOwnApprovalStatus,
   requestSignupApprovalNotify,
 } from "./supabase/signupApproval";
@@ -299,6 +300,8 @@ interface AppState {
   channelReads: ChannelReadMap;
   /** Flavors/agencias a los que tiene acceso la cuenta autenticada */
   allowedFlavorIds: string[];
+  /** Bloqueo por aprobación manual de registro */
+  accountApprovalGate: "pending" | "rejected" | null;
 }
 
 interface AppContextValue extends AppState {
@@ -588,6 +591,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(
     () => shouldUseMockData() || !isSupabaseConfigured()
   );
+  const [accountApprovalGate, setAccountApprovalGate] = useState<
+    "pending" | "rejected" | null
+  >(null);
   const remoteAuthoritative = useRef(false);
   const cacheIdentity = useRef<{ userId: string; flavorId: string } | null>(null);
   const signingOut = useRef(false);
@@ -700,6 +706,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     remoteAuthoritative.current = false;
     loadedFlavorRef.current = null;
     setCurrentUserId(null);
+    setAccountApprovalGate(null);
     setAllowedFlavorIds([]);
     setMembers([]);
     setClients([]);
@@ -817,14 +824,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!cancelled && token === requestSeq) setCurrentUserId(null);
           return;
         }
-        const approvalBlock = approvalBlockMessage(
-          await fetchOwnApprovalStatus(supabase, user.id)
-        );
-        if (approvalBlock) {
-          await supabase.auth.signOut().catch(() => {});
-          if (!cancelled && token === requestSeq) setCurrentUserId(null);
+        const approvalStatus = await fetchOwnApprovalStatus(supabase, user.id);
+        const approvalGate = approvalGateFromStatus(approvalStatus);
+        if (approvalGate) {
+          if (!cancelled && token === requestSeq) {
+            setAccountApprovalGate(approvalGate);
+            setCurrentUserId(user.id);
+            initialDone = true;
+          }
           return;
         }
+        if (!cancelled && token === requestSeq) setAccountApprovalGate(null);
         if (cancelled || token !== requestSeq) return;
 
         // Intentar activar el flavor elegido por el usuario (validado en Postgres contra user_flavors)
@@ -1575,13 +1585,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, error: "Tu cuenta necesita una invitación para ingresar a esta agencia." };
     }
 
-    const loginApprovalBlock = approvalBlockMessage(
-      await fetchOwnApprovalStatus(supabase, data.user.id)
-    );
-    if (loginApprovalBlock) {
-      await supabase.auth.signOut().catch(() => {});
-      return { ok: false, error: loginApprovalBlock };
+    const loginApprovalStatus = await fetchOwnApprovalStatus(supabase, data.user.id);
+    const loginApprovalGate = approvalGateFromStatus(loginApprovalStatus);
+    if (loginApprovalGate) {
+      setAccountApprovalGate(loginApprovalGate);
+      setCurrentUserId(data.user.id);
+      return {
+        ok: false,
+        error: approvalBlockMessage(loginApprovalStatus) ?? "Acceso pendiente.",
+      };
     }
+    setAccountApprovalGate(null);
 
     // Validar que esta cuenta pertenezca a la agencia elegida (aislamiento estricto)
     const { error: switchError } = await supabase.rpc("switch_active_flavor", {
@@ -3080,6 +3094,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         taskReads,
         channelReads,
         allowedFlavorIds,
+        accountApprovalGate,
         selectFlavor,
         switchAgency,
         clearFlavor,

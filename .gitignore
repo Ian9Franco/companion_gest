@@ -54,7 +54,8 @@ target/
 # Supabase local (futuro)
 .branches
 .temp
-/supabase/
+/supabase/*
+!/supabase/migrations/
 
 # Inspiración / referencias visuales locales
 /inspo/

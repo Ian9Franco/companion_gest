@@ -1,8 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const ADMIN_EMAIL = Deno.env.get("SIGNUP_ADMIN_EMAIL") ?? "ian9franco@gmail.com";
+const ADMIN_EMAIL =
+  Deno.env.get("SIGNUP_APPROVAL_EMAIL") ??
+  Deno.env.get("SIGNUP_ADMIN_EMAIL") ??
+  "pontornoian@gmail.com";
 const FROM_EMAIL =
-  Deno.env.get("SIGNUP_APPROVAL_FROM_EMAIL") ?? "Companion Gest <onboarding@resend.dev>";
+  Deno.env.get("RESEND_FROM") ??
+  Deno.env.get("SIGNUP_APPROVAL_FROM_EMAIL") ??
+  "Companion <onboarding@resend.dev>";
 
 function htmlPage(title: string, body: string, status = 200) {
   return new Response(

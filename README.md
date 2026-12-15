@@ -122,8 +122,13 @@ Abrir [http://localhost:3000](http://localhost:3000). Si antes usaste mocks y ah
 
 ```bash
 npm --prefix frontend run lint
+npm --prefix frontend run typecheck
 npm --prefix frontend run build
 ```
+
+### Aprobación de nuevos registros
+
+Ver [docs/SIGNUP-APPROVAL.md](./docs/SIGNUP-APPROVAL.md). En Vercel, además de las variables públicas de Supabase, configurá `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `SIGNUP_APPROVAL_SECRET` y opcionalmente `SIGNUP_APPROVAL_EMAIL` / `RESEND_FROM`.
 
 ---
 

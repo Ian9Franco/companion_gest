@@ -125,7 +125,11 @@ Deno.serve(async (request) => {
     return new Response("vapid missing", { status: 500 });
   }
 
-  webpush.setVapidDetails("mailto:ian9franco@gmail.com", config.vapid_public, config.vapid_private);
+  webpush.setVapidDetails(
+    "mailto:pontornoian@gmail.com",
+    config.vapid_public,
+    config.vapid_private
+  );
 
   const body = await request.json();
   if (body.kind === "test") {

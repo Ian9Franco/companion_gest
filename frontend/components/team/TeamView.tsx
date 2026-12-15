@@ -29,6 +29,7 @@ import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { ChatMessageCard } from "@/components/team/ChatMessageCard";
 import { MentionComposer } from "@/components/team/MentionComposer";
 import { TeamMembersPanel } from "@/components/team/TeamMembersPanel";
+import { SignupApprovalsPanel } from "@/components/team/SignupApprovalsPanel";
 import {
   ChatParticipantsButton,
   ChatParticipantsPicker,
@@ -840,6 +841,7 @@ export function TeamView() {
             {chatError && <p className="px-2 text-[11px] font-semibold text-[#EF4444]">{chatError}</p>}
           </div>
 
+          <SignupApprovalsPanel isAdmin={currentUser?.appRole === "admin"} />
           <TeamMembersPanel
             agencyName={activeFlavor.agencyName}
             members={members}

@@ -1,4 +1,5 @@
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { ENV_CONFIG, isSupabaseConfigured } from "./config";
 
 let cachedClient: SupabaseClient | null = null;
@@ -10,14 +11,10 @@ let cachedClient: SupabaseClient | null = null;
 export function getSupabaseClient(): SupabaseClient | null {
   if (!isSupabaseConfigured()) return null;
   if (!cachedClient) {
-    cachedClient = createClient(ENV_CONFIG.supabaseUrl, ENV_CONFIG.supabaseAnonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-        ...(typeof window !== "undefined" ? { storage: window.localStorage } : {}),
-      },
-    });
+    cachedClient = createBrowserClient(
+      ENV_CONFIG.supabaseUrl,
+      ENV_CONFIG.supabaseAnonKey
+    );
   }
   return cachedClient;
 }

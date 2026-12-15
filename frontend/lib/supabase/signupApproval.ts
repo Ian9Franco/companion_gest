@@ -22,23 +22,45 @@ export async function fetchOwnApprovalStatus(
 
 export function approvalBlockMessage(status: ProfileApprovalStatus | null): string | null {
   if (status === "pending") {
-    return "Solicitud enviada, esperá aprobación del administrador.";
+    return "Tu cuenta está pendiente de aprobación. Te avisaremos por email cuando esté lista.";
   }
   if (status === "rejected") {
-    return "Tu solicitud fue rechazada. Contactá al administrador.";
+    return "Tu solicitud fue rechazada. Contactá al administrador de la agencia.";
   }
   return null;
 }
 
-/** Fallback when DB webhook / pg_net is not configured yet. */
+export function approvalGateFromStatus(
+  status: ProfileApprovalStatus | null
+): "pending" | "rejected" | null {
+  if (status === "pending") return "pending";
+  if (status === "rejected") return "rejected";
+  return null;
+}
+
+/** Fallback when el webhook de pg_net aún no está configurado en Supabase. */
 export async function requestSignupApprovalNotify(
   supabase: SupabaseClient,
   userId: string
 ): Promise<void> {
   try {
-    await supabase.functions.invoke("signup-approval", {
-      body: { kind: "client_notify", user_id: userId },
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    if (!token) return;
+
+    const res = await fetch("/api/signup-approval/notify", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ kind: "client_notify", user_id: userId }),
     });
+    if (!res.ok) {
+      console.warn("[signupApproval] notify fallback", await res.text());
+    }
   } catch (err) {
     console.warn("[signupApproval] notify fallback", err);
   }

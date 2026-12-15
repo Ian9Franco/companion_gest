@@ -1,65 +1,64 @@
-# Aprobación manual de registros (Supabase)
+# Aprobación manual de registros
 
-Cuando alguien crea cuenta en la app, queda en `profiles.approval_status = pending` y **no puede usar el workspace** hasta que el administrador apruebe desde el email.
+Cuando alguien crea cuenta, queda en `profiles.approval_status = pending` y **no puede usar el workspace** hasta que un administrador apruebe (email o panel en **Equipo** para `app_role = admin`).
 
 ## Flujo
 
 1. El usuario completa **Crear cuenta y solicitar acceso**.
-2. Se crea el usuario en Supabase Auth y una fila en `public.profiles` (pendiente).
-3. Un trigger encola un correo al admin con enlaces **Aprobar** / **Rechazar**.
-4. Hasta `approved`, `current_user_flavor()` devuelve `NULL` (RLS bloquea datos) y el cliente cierra la sesión con el mensaje: *Solicitud enviada, esperá aprobación del administrador.*
+2. Supabase Auth crea el usuario y `public.profiles` (pendiente).
+3. Un trigger inserta un token de un solo uso y llama (vía `pg_net`) a `POST /api/signup-approval/notify` en Vercel.
+4. Resend envía un correo al admin con botones **Aceptar** / **Rechazar** (enlaces firmados por token en DB).
+5. Hasta `approved`, `current_user_flavor()` devuelve `NULL` (RLS) y la app muestra *Tu cuenta está pendiente de aprobación*.
 
-## Migración SQL
+## Migraciones SQL
 
-Aplicar en el SQL Editor (o CLI) del proyecto Supabase:
+Aplicar en orden en el proyecto Supabase `ealoanvogcbyrgdoimje`:
 
-`db/migrations/20261214180000_signup_approval.sql`
+1. `db/migrations/20261214180000_signup_approval.sql` (o `supabase/migrations/…`)
+2. `db/migrations/20261215140000_signup_approval_vercel_admin.sql`
 
-## Edge Function `signup-approval`
+La segunda actualiza el webhook hacia Vercel y agrega RPCs `admin_list_pending_signups` / `admin_apply_signup_approval`.
 
-Desplegar el contenido de `edge/signup-approval/` como función Supabase (mismo patrón que `task-push`).
-
-### Secrets en Supabase (Edge Function → Settings → Secrets)
+## Variables en Vercel (proyecto `companion-gest`)
 
 | Variable | Obligatorio | Descripción |
 |----------|-------------|-------------|
-| `SUPABASE_URL` | Auto | Inyectado por Supabase |
-| `SUPABASE_SERVICE_ROLE_KEY` | Auto | Inyectado por Supabase |
-| `RESEND_API_KEY` | Sí | API key de [Resend](https://resend.com) para enviar el mail al admin |
-| `SIGNUP_ADMIN_EMAIL` | Recomendado | Destino (default: `ian9franco@gmail.com`) |
-| `SIGNUP_APPROVAL_FROM_EMAIL` | Opcional | Remitente verificado en Resend (default: `Companion Gest <onboarding@resend.dev>`) |
+| `NEXT_PUBLIC_SUPABASE_URL` | Sí | URL del proyecto |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Sí | Clave anónima |
+| `SUPABASE_SERVICE_ROLE_KEY` | Sí | Para aplicar decisiones desde rutas API (no exponer al cliente) |
+| `RESEND_API_KEY` | Sí* | Envío de correos (*signup no falla si falta; solo se registra warning) |
+| `RESEND_FROM` | Opcional | Remitente (default `Companion <onboarding@resend.dev>`) |
+| `SIGNUP_APPROVAL_EMAIL` | Opcional | Admin destino (default `pontornoian@gmail.com`) |
+| `SIGNUP_APPROVAL_SECRET` | Sí** | Secreto compartido con Vault para webhook `pg_net` |
+| `NEXT_PUBLIC_APP_URL` | Recomendado | Origen público (ej. `https://companion-gest-two.vercel.app`) para enlaces del mail |
 
-### Vault (Database → Vault), mismos nombres que push
+\** Sin secreto, el trigger no llama a Vercel; el cliente intenta `POST /api/signup-approval/notify` tras registrarse.
 
-Crear secretos para el trigger `pg_net`:
+## Vault (Supabase → Database → Vault)
 
-| Nombre en Vault | Descripción |
-|-----------------|-------------|
-| `signup_approval_webhook_secret` | String largo aleatorio; debe coincidir con el header `x-signup-approval-secret` |
-| `signup_approval_function_url` | Opcional. URL completa de la función, p. ej. `https://<ref>.supabase.co/functions/v1/signup-approval`. Si falta, usa el ref de Fanger en la migración. |
+| Nombre | Descripción |
+|--------|-------------|
+| `signup_approval_webhook_secret` | Mismo valor que `SIGNUP_APPROVAL_SECRET` en Vercel |
+| `signup_approval_notify_url` | URL completa, ej. `https://<tu-app>.vercel.app/api/signup-approval/notify` |
 
-Sin `signup_approval_webhook_secret` el trigger no llama a la función; el cliente intenta un fallback `functions.invoke` tras registrarse (requiere función desplegada y JWT del usuario).
+Opcional legacy: `signup_approval_function_url` ya no se usa tras la migración `20261215140000`.
 
-## Panel Supabase Auth
+## Rutas API (Next.js)
 
-- Podés dejar **Sign ups** habilitados; el control fino es `approval_status`.
-- Opcional: exigir **Confirm email** además de la aprobación manual.
+| Ruta | Uso |
+|------|-----|
+| `GET /api/signup-approval/decision?token=&action=approve\|reject` | Enlaces del email al admin |
+| `POST /api/signup-approval/notify` | Webhook del trigger o fallback del cliente |
+| `POST /api/signup-approval/notify-applicant` | Email al solicitante tras decisión in-app |
 
-## Vercel
+## Edge Function legacy
 
-No hace falta `SUPABASE_SERVICE_ROLE_KEY` en Vercel para este flujo: la aprobación ocurre en la Edge Function.
+`edge/signup-approval/` sigue disponible como respaldo en Supabase Functions; el flujo recomendado es Vercel + Resend SDK.
 
-Variables habituales del frontend:
+## Prueba end-to-end
 
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-
-## Aprobar desde el email
-
-El admin abre **Aprobar acceso** → la Edge Function ejecuta `apply_signup_approval_decision`, marca el perfil como `approved`, inserta `user_flavors` y el usuario ya puede iniciar sesión.
-
-**Rechazar** deja `rejected`; el login muestra que la solicitud fue rechazada.
-
-## Invitaciones legacy
-
-La tabla `agency_profile_invitations` dejó de ser obligatoria para el alta: el trigger `enroll_profile_flavor` ahora asigna `pending` en registros autenticados. Las invitaciones manuales vía service role siguen siendo posibles para casos especiales.
+1. Aplicar migraciones y configurar Vault + Vercel envs.
+2. Registrarse con un email de prueba en un flavor.
+3. Verificar correo al admin y probar **Aceptar**.
+4. Iniciar sesión con la cuenta aprobada.
+5. (Opcional) Admin en **Equipo → Solicitudes de acceso** para otra cuenta pendiente.
