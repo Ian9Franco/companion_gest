@@ -334,17 +334,16 @@ export function WeekGrid({
                         setOverCol(null);
                       }}
                       onClick={() => onSelect(task.id)}
-                      onPointerMove={isSelected ? trackButtonEdge : undefined}
-                      whileHover={isSelected ? undefined : { y: -2 }}
+                      onPointerMove={trackButtonEdge}
+                      whileHover={{ y: -3, scale: 1.01 }}
+                      whileTap={{ scale: 0.99 }}
                       transition={MOTION_SPRINGS.snappy}
-                      className={`pastel-surface group relative w-full min-w-0 overflow-hidden text-left rounded-xl [--task-detail-radius:0.75rem] p-2.5 sm:p-3 border transition-shadow cursor-grab active:cursor-grabbing task-detail-card ${
-                        isSelected ? "ui-edge-light shadow-md" : ""
-                      } ${
+                      className={`pastel-surface week-planner-card group relative w-full min-w-0 text-left rounded-xl [--task-detail-radius:0.75rem] p-2.5 sm:p-3 border cursor-grab active:cursor-grabbing task-detail-card ui-edge-light ${
                         isSelected
-                          ? "border-transparent"
+                          ? "border-[color-mix(in_srgb,var(--ui-action-bg)_35%,transparent)]"
                           : task.status === "borrador"
                           ? "border-dashed border-[#0EA5E9]"
-                          : "border-black/5 hover:shadow-sm"
+                          : "border-black/8"
                       } ${task.status === "descartada" ? "opacity-60" : ""}`}
                       style={{
                         backgroundColor:
@@ -353,7 +352,9 @@ export function WeekGrid({
                           task.status === "borrador"
                             ? "#0369A1"
                             : palette.textOnPastel,
-                      }}
+                        "--ui-action-bg":
+                          task.status === "borrador" ? "#0EA5E9" : palette.accent,
+                      } as React.CSSProperties}
                     >
                       <div className="flex items-center justify-between gap-1 mb-1">
                         <span className="keep-light rounded-md bg-white/80 px-1.5 py-0.5 text-[9.5px] font-bold text-[#141413]">
