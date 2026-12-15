@@ -122,7 +122,7 @@ function getFlavorReportTheme(flavorId: string): ReportTheme {
     border: "#E6E2D8",
     kpiCards: [
       { bg: "#FCE694", fg: "#452E04" },
-      { bg: "#F6C8E4", fg: "#4A1533" },
+      { bg: "#EAE9E4", fg: "#141413" },
       { bg: "#C3D7F7", fg: "#102A54" },
       { bg: "#B3C48A", fg: "#1B2E0D" },
     ],

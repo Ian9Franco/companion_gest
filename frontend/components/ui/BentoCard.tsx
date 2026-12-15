@@ -8,7 +8,7 @@ import { BENTO_ITEM_VARIANTS, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion
 export type MotifType = "cross" | "heart" | "triangle" | "star";
 
 interface BentoCardProps {
-  palette: PaletteKey;
+  palette: PaletteKey | "accent";
   motif: MotifType;
   title: string;
   value: string | number;
@@ -30,14 +30,16 @@ export function BentoCard({
   badge,
   children,
 }: BentoCardProps) {
-  const colors = CLIENT_PALETTES[palette];
+  const colors = palette === "accent"
+    ? { bg: "var(--ui-accent)", textOnPastel: "var(--ui-on-accent)", motif: "var(--ui-on-accent)" }
+    : CLIENT_PALETTES[palette];
 
   return (
     <motion.div
       variants={BENTO_ITEM_VARIANTS}
       className="dashboard-stat-card pastel-surface relative overflow-hidden rounded-[22px] p-4 border border-black/5 flex flex-col justify-between min-h-[148px] cursor-default"
       style={{
-        backgroundColor: colors.bg,
+        backgroundColor: palette === "amber" ? "var(--dashboard-work-bg, #FCE694)" : colors.bg,
         color: colors.textOnPastel,
       }}
     >
@@ -48,7 +50,7 @@ export function BentoCard({
         className="pointer-events-none absolute -right-4 -bottom-4"
         style={{ color: colors.motif }}
       >
-        <div className="dashboard-stat-motif opacity-50" data-motif={motif} aria-hidden="true">
+        <div className={palette === "accent" ? "dashboard-stat-motif opacity-10" : "dashboard-stat-motif opacity-50"} data-motif={motif} aria-hidden="true">
           <MotifShape type={motif} />
         </div>
       </motion.div>
@@ -78,7 +80,7 @@ export function BentoCard({
           </motion.div>
         </AnimatePresence>
         {subtitle && (
-          <p className="mt-1 text-xs font-semibold opacity-75">{subtitle}</p>
+          <p className="mt-1 text-xs font-semibold opacity-90">{subtitle}</p>
         )}
       </div>
 

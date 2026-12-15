@@ -10,7 +10,7 @@ import {
 } from "@/lib/types";
 
 const PLATFORM_OPTIONS = [
-  { id: "Instagram", bg: "#FCE7F3", fg: "#9D174D" },
+  { id: "Instagram", bg: "var(--ui-accent-soft)", fg: "var(--ui-accent-ink)" },
   { id: "Facebook", bg: "#DBEAFE", fg: "#1E40AF" },
   { id: "LinkedIn", bg: "#E0F2FE", fg: "#075985" },
   { id: "TikTok", bg: "#F4F4F5", fg: "#18181B" },

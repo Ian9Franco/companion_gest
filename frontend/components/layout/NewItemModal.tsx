@@ -163,7 +163,7 @@ export function NewItemModal() {
                   Programar nueva tarea
                 </h2>
                 {parsedDateBadge && (
-                  <p className="text-[11px] font-semibold text-[#EC4899] mt-0.5">
+                  <p className="text-[11px] font-semibold text-[var(--ui-accent-ink)] mt-0.5">
                     Fecha elegida: {parsedDateBadge}
                   </p>
                 )}
@@ -436,7 +436,7 @@ export function NewItemModal() {
                 <button
                   type="button"
                   onClick={() => setNewModalOpen(false)}
-                  className="rounded-full px-4 py-2 text-xs font-semibold text-[#5C5A55] hover:bg-[#F2EFE9] cursor-pointer"
+                  className="rounded-full px-4 py-2 text-xs font-semibold text-[#5C5A55] hover:bg-[var(--ui-hover)] cursor-pointer"
                 >
                   Cancelar
                 </button>

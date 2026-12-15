@@ -273,7 +273,7 @@ export function ChatMessageCard({
               }}
               className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-bold text-[#141413] hover:bg-[#FAF8F3] cursor-pointer transition-colors"
             >
-              <MessageCircle className="w-3.5 h-3.5 text-[#EC4899] shrink-0" />
+              <MessageCircle className="w-3.5 h-3.5 text-[var(--ui-accent-ink)] shrink-0" />
               <span className="min-w-0 break-words">Responder por DM a {author.name}</span>
             </button>
           </div>

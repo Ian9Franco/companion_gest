@@ -85,6 +85,16 @@ interface ProfileAvatarProps {
   size?: "xs" | "sm" | "md" | "lg";
 }
 
+// El fondo del avatar lo elige cada persona y no cambia al invertir el tema.
+function avatarInk(background: string) {
+  if (!/^#[a-f0-9]{6}$/i.test(background)) return "#141413";
+  const [r, g, b] = [1, 3, 5].map((start) => {
+    const channel = parseInt(background.slice(start, start + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
+}
+
 const SIZE_MAP = {
   xs: { box: "w-6 h-6", icon: "w-3 h-3" },
   sm: { box: "w-7 h-7", icon: "w-3.5 h-3.5" },
@@ -113,7 +123,7 @@ export function ProfileAvatar({
         src={avatarUrl}
         alt={name ?? "Avatar"}
         title={name}
-        className={`${dims.box} rounded-full border-2 border-white object-cover shadow-xs shrink-0`}
+        className={`${dims.box} rounded-full border border-black/10 object-cover shadow-xs shrink-0`}
       />
     );
   }
@@ -121,8 +131,8 @@ export function ProfileAvatar({
   return (
     <span
       title={name}
-      className={`profile-avatar-mark keep-light ${dims.box} rounded-full border-2 border-white flex items-center justify-center text-[#141413] shadow-xs shrink-0`}
-      style={{ backgroundColor: color }}
+      className={`${dims.box} rounded-full border border-black/10 flex items-center justify-center shadow-xs shrink-0`}
+      style={{ backgroundColor: color, color: avatarInk(color) }}
     >
       <Icon className={`${dims.icon} stroke-[2.2]`} />
     </span>

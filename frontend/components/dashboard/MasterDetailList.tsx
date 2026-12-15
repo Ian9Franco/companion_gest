@@ -1,5 +1,7 @@
 "use client";
 
+import { sparkleOnCompletion } from "@/lib/seasonalEvents";
+
 import React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
@@ -102,16 +104,12 @@ export function ActiveTasksListPanel({
 
               <div className="relative z-10 min-w-0 flex-1">
                 <p
-                  className={`text-[13px] font-bold truncate ${
-                    isSelected ? "text-[#141413]" : "text-[var(--text-primary)]"
-                  }`}
+                  className="text-[13px] font-bold truncate text-[var(--text-primary)]"
                 >
                   {task.title}
                 </p>
                 <p
-                  className={`text-[11px] truncate ${
-                    isSelected ? "text-[#4A4742]" : "text-[var(--text-secondary)]"
-                  }`}
+                  className="text-[11px] truncate text-[var(--text-secondary)]"
                 >
                   {client?.name} · {task.category}
                 </p>
@@ -189,7 +187,7 @@ export function TaskInspectorPanel({
           <div>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider opacity-70">
+                <span className="text-[11px] font-bold uppercase tracking-wider opacity-90">
                   {selectedClient?.name ?? "Cliente"} ·{" "}
                   {TASK_STATUS_META[selectedTask.status].label}
                 </span>
@@ -219,7 +217,7 @@ export function TaskInspectorPanel({
 
             <div className="mt-4">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider opacity-70 inline-flex items-center gap-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider opacity-90 inline-flex items-center gap-1">
                   <UserPlus className="w-3 h-3" />
                   {currentUser && selectedTask.createdBy === currentUser.id
                     ? "Asignado a (clic para asignar/quitar)"
@@ -283,7 +281,7 @@ export function TaskInspectorPanel({
 
             {selectedTask.subtasks.length > 0 && (
               <div className="mt-4 space-y-1.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider opacity-70">
+                <p className="text-[11px] font-bold uppercase tracking-wider opacity-90">
                   Subtareas
                 </p>
                 {selectedTask.subtasks.map((sub) => (
@@ -343,12 +341,11 @@ export function TaskInspectorPanel({
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() =>
-                  updateTaskStatus(
-                    selectedTask.id,
-                    selectedTask.status === "completada" ? "en_progreso" : "completada"
-                  )
-                }
+                onClick={(event) => {
+                  const status = selectedTask.status === "completada" ? "en_progreso" : "completada";
+                  updateTaskStatus(selectedTask.id, status);
+                  sparkleOnCompletion(event.currentTarget, status);
+                }}
                 className={`keep-light inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold border transition-colors cursor-pointer ${
                   selectedTask.status === "completada"
                     ? "bg-[#DCFCE7] border-[#86EFAC] text-[#14532D]"

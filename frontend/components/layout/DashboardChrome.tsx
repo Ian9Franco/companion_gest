@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAppStore } from "@/lib/store";
 import { EXPAND_PANEL_VARIANTS } from "@/lib/motion/presets";
+import { useSeasonalEvent } from "@/lib/seasonalEvents";
 import { SidebarIsland } from "./SidebarIsland";
 import { GlobalTopbar } from "./GlobalTopbar";
 import { NewItemModal } from "./NewItemModal";
@@ -39,6 +40,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   } = useAppStore();
   const router = useRouter();
   const pathname = usePathname();
+  const season = useSeasonalEvent();
   const fillsViewport =
     pathname === "/tasks" || pathname === "/team" || pathname === "/planner";
 
@@ -107,9 +109,10 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
     <MobileScrollChromeProvider enabled>
       <SectionPreloadEffect />
       <div
+        data-season={season}
         className="app-shell-root flex h-dvh w-full max-w-[100vw] gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:p-3.5"
       >
-        <SidebarIsland />
+        <SidebarIsland season={season} />
         <div
           id="app-scroll-capture-root"
           className="app-main-column relative flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden"

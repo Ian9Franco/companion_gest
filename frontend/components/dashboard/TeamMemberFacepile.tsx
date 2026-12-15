@@ -6,7 +6,7 @@ import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 
 const PRESENCE_RING: Record<string, string> = {
   online: "bg-[#22C55E]",
-  meeting: "bg-[#EC4899]",
+  meeting: "bg-[var(--ui-accent-ink)]",
   focus: "bg-[#F59E0B]",
 };
 

@@ -1,0 +1,161 @@
+/* Copo, sombra de la nieve y destellos. La barra se vuelve clara de noche. */
+:root, [data-theme="morning"] {
+  --holiday-flake: #e3f1ff;
+  --holiday-bank: #b4cee8;
+  --holiday-spark: #397ba9;
+  --holiday-glow: #4fffc0;
+  --holiday-hat: #ed3848;
+}
+[data-theme="afternoon"] {
+  --holiday-flake: #fff1d9;
+  --holiday-bank: #dec4aa;
+  --holiday-spark: #b57224;
+  --holiday-glow: #99efac;
+  --holiday-hat: #e44037;
+}
+[data-theme="night"] {
+  --holiday-flake: #597289;
+  --holiday-bank: #637e9b;
+  --holiday-spark: #abdfff;
+  --holiday-glow: #008452;
+  --holiday-hat: #ce2349;
+}
+[data-flavor="palo-alto"][data-theme="morning"] {
+  --holiday-flake: #fff0dc;
+  --holiday-bank: #e0afa9;
+  --holiday-spark: #a74a66;
+  --holiday-hat: #ed576d;
+}
+[data-flavor="palo-alto"][data-theme="afternoon"] {
+  --holiday-flake: #ffe1ea;
+  --holiday-bank: #d89ab6;
+  --holiday-spark: #95436a;
+  --holiday-hat: #f05265;
+}
+[data-flavor="palo-alto"][data-theme="night"] {
+  --holiday-flake: #844261;
+  --holiday-bank: #b48291;
+  --holiday-spark: #f4b9c2;
+  --holiday-hat: #a52247;
+}
+[data-flavor="fanger"][data-theme="morning"] {
+  --holiday-flake: #ebf6ff;
+  --holiday-bank: #8cb6f8;
+  --holiday-spark: #225dc2;
+}
+[data-flavor="fanger"][data-theme="afternoon"] {
+  --holiday-flake: #fff9e2;
+  --holiday-bank: #c1cbe0;
+  --holiday-spark: #ad7613;
+}
+[data-flavor="fanger"][data-theme="night"] {
+  --holiday-flake: #34588f;
+  --holiday-bank: #6487b9;
+  --holiday-spark: #facc15;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-season] .season-search:focus-within > span:first-child {
+    position: relative;
+  }
+  [data-season] .season-search:focus-within > span:first-child::after {
+    content: "✦";
+    position: absolute;
+    pointer-events: none;
+    top: -6px;
+    right: -3px;
+    font-size: 15px;
+    color: var(--holiday-spark);
+    animation: holiday-twinkle 650ms ease-out both;
+  }
+
+  [data-season] .season-create:is(:hover, :focus-visible) svg {
+    animation: holiday-turn 500ms ease-out;
+  }
+}
+
+@keyframes holiday-twinkle {
+  from { opacity: 0; transform: scale(.4) rotate(-40deg); }
+  35% { opacity: 1; transform: scale(1.1); }
+  to { opacity: 0; transform: translateY(-5px) scale(.65) rotate(35deg); }
+}
+@keyframes holiday-turn {
+  45% { transform: rotate(45deg) scale(1.24); }
+  to { transform: rotate(90deg); }
+}
+
+/* Colores de la fiesta sobre la barra, que en modo noche pasa a ser clara. */
+:root {
+  --party-gold: #ffda68;
+  --party-light: #fff1bd;
+  --party-color: #7ce0da;
+  --snow-front: #f7fbff;
+}
+[data-flavor="palo-alto"] { --party-color: #e3e490; }
+[data-flavor="fanger"] { --party-color: #93c8ff; }
+[data-theme="night"] {
+  --party-gold: #ad6800;
+  --party-light: #d08c11;
+  --party-color: #00796e;
+  --snow-front: #c5dbf4;
+}
+[data-flavor="palo-alto"][data-theme="night"] {
+  --party-color: #692044;
+  --snow-front: #ead1d2;
+}
+[data-flavor="fanger"][data-theme="night"] { --party-color: #174988; }
+[data-theme="night"] .holiday-hat { filter: drop-shadow(0 1px 1.5px #243d6666); }
+
+.year-badge {
+  position: absolute;
+  z-index: 1;
+  left: -5px;
+  top: -12px;
+  padding: 2px 5px;
+  border: 1px solid #c48c20;
+  background: linear-gradient(115deg, #f3b939, #fff1af 46%, #ffce51);
+  border-radius: 5px;
+  color: #432700;
+  font: 850 10px/1.1 var(--font-ui), system-ui, sans-serif;
+  letter-spacing: .05em;
+  box-shadow: 0 2px 4px #34250030;
+  transform: rotate(-12deg);
+  pointer-events: none;
+}
+
+/* El único espacio que puede ocupar el efecto es el hueco entre menú y pie. */
+.party-sky {
+  flex: 1 1 0px;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+}
+.party-burst {
+  position: absolute;
+  width: min(78px, 80cqh, 78cqw);
+  top: 48%;
+  left: 35%;
+  color: var(--party-gold);
+  opacity: 0;
+}
+.party-burst + .party-burst {
+  left: 69%;
+  top: 54%;
+  width: min(57px, 68cqh, 65cqw);
+  color: var(--party-color);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @container (min-height: 42px) {
+    .party-burst { animation: new-year-burst 16s linear 1s infinite; }
+    .party-burst + .party-burst { animation-delay: 1.65s; }
+    .party-sky[data-paused="true"] .party-burst { animation-play-state: paused; }
+  }
+}
+@keyframes new-year-burst {
+  0% { transform: translate(-50%, -50%) scale(.06); opacity: 0; }
+  1% { transform: translate(-50%, -50%) scale(.38); opacity: .95; }
+  4% { transform: translate(-50%, -48%) scale(.85); opacity: .85; }
+  9%, 100% { transform: translate(-50%, -36%) scale(1); opacity: 0; }
+}

@@ -112,7 +112,7 @@ export function ClientServicesPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-editorial text-lg font-bold text-[#141413] flex items-center gap-2">
-              <Briefcase className="w-4 h-4 text-[#EC4899]" />
+              <Briefcase className="w-4 h-4 text-[var(--ui-accent-ink)]" />
               Servicios contratados ({activeCount} activos)
             </h2>
             <p className="text-xs text-[#5C5A55]">

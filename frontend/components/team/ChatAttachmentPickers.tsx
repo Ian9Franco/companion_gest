@@ -99,7 +99,7 @@ export function EmojiPickerPopover({ onSelect, onClose }: EmojiPickerPopoverProp
           type="button"
           onClick={onClose}
           aria-label="Cerrar emojis"
-          className="w-6 h-6 rounded-full hover:bg-[#F2EFE9] flex items-center justify-center text-[#5C5A55] cursor-pointer"
+          className="w-6 h-6 rounded-full hover:bg-[var(--ui-hover)] flex items-center justify-center text-[#5C5A55] cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -115,7 +115,7 @@ export function EmojiPickerPopover({ onSelect, onClose }: EmojiPickerPopoverProp
             key={`${current.id}-${emoji}`}
             type="button"
             onClick={() => onSelect(emoji)}
-            className="h-8 w-8 rounded-lg text-lg hover:bg-[#F2EFE9] flex items-center justify-center cursor-pointer transition-transform active:scale-90"
+            className="h-8 w-8 rounded-lg text-lg hover:bg-[var(--ui-hover)] flex items-center justify-center cursor-pointer transition-transform active:scale-90"
           >
             {emoji}
           </button>
@@ -203,7 +203,7 @@ export function GifPickerPopover({ onSelectGif, onClose }: GifPickerPopoverProps
           type="button"
           onClick={onClose}
           aria-label="Cerrar GIFs"
-          className="w-7 h-7 rounded-full hover:bg-[#F2EFE9] flex items-center justify-center text-[#5C5A55] cursor-pointer shrink-0"
+          className="w-7 h-7 rounded-full hover:bg-[var(--ui-hover)] flex items-center justify-center text-[#5C5A55] cursor-pointer shrink-0"
         >
           <X className="w-3.5 h-3.5" />
         </button>

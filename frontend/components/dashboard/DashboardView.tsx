@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, animate, motion, useMotionValue } from "framer-motion";
+import React, { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { ArrowUpRight, Layers, Sparkles, UserCheck, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
@@ -16,7 +16,6 @@ import { TaskTypeBadge } from "@/components/tasks/TaskTypeBadge";
 import {
   BENTO_CONTAINER_VARIANTS,
   BENTO_ITEM_VARIANTS,
-  MOTION_EASING,
 } from "@/lib/motion/presets";
 import { BentoCard } from "@/components/ui/BentoCard";
 import { PillFilter } from "@/components/ui/PillFilter";
@@ -39,39 +38,20 @@ import {
   type DashboardMemberFilter,
 } from "@/lib/taskAssignees";
 
-const HEART_LINE = "M2 20 C 20 6, 35 22, 52 10 C 68 2, 85 16, 118 6";
+const HEART_LINE = "M5 21 C32 4 62 25 91 13 S148 23 195 6";
 
 function HeartTrace() {
-  const progress = useMotionValue(0);
-
-  useEffect(() => {
-    const controls = animate(progress, [0, 1, 0], {
-      duration: 7.2,
-      repeat: Infinity,
-      ease: "easeInOut",
-    });
-    return () => controls.stop();
-  }, [progress]);
-
   return (
-    <svg viewBox="0 0 120 28" className="w-full h-7 overflow-visible" aria-hidden>
-      <path
-        d={HEART_LINE}
-        fill="none"
-        stroke="#141413"
-        strokeWidth={2.4}
-        strokeLinecap="butt"
-        strokeOpacity={0.2}
-      />
-      <motion.path
-        d={HEART_LINE}
-        fill="none"
-        stroke="#141413"
-        strokeWidth={2.4}
-        strokeLinecap="butt"
-        strokeLinejoin="round"
-        style={{ pathLength: progress }}
-      />
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 200 28"
+      className="dashboard-route"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+    >
+      <path d={HEART_LINE} pathLength="100" strokeWidth="2.5" className="route-line" />
+      <path d={HEART_LINE} pathLength="100" strokeWidth="7" className="route-tip" />
     </svg>
   );
 }
@@ -323,7 +303,7 @@ export function DashboardView() {
         {/* Saludo Editorial Dinámico + Prompt Asistente */}
         <motion.div
           variants={BENTO_ITEM_VARIANTS}
-          className="flex flex-wrap items-end justify-between gap-3"
+          className="flex flex-wrap items-center justify-between gap-4"
         >
           <div>
             <h1 className="font-editorial text-2xl md:text-3xl font-bold tracking-tight text-[#141413]">
@@ -336,10 +316,10 @@ export function DashboardView() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.2 }}
-                className="mt-1.5 inline-flex items-center gap-2 rounded-full bg-white border border-[#E6E2D8] px-3.5 py-1 shadow-2xs"
+                className="mt-2 flex items-center gap-2 text-[var(--text-secondary)]"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[var(--accent-brand-alt)] shrink-0" />
-                <span className="text-xs font-semibold text-[#141413]">
+                <Sparkles className="w-3.5 h-3.5 text-[var(--ui-accent-ink)] shrink-0" />
+                <span className="text-[13px] font-medium leading-snug">
                   {activePrompt}
                 </span>
               </motion.div>
@@ -347,12 +327,12 @@ export function DashboardView() {
           </div>
 
           {/* Toggle Mis Tareas / Todo el Equipo con píldora animada */}
-          <div className="inline-flex items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
+          <div className="inline-flex max-w-full items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)]">
             <button
               type="button"
               onClick={() => setOnlyMyTasks(false)}
               aria-pressed={!onlyMyTasks}
-              className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer"
+              className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-2 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
             >
               <span className="relative z-10">Todo el equipo ({activeTasks.length})</span>
             </button>
@@ -360,7 +340,7 @@ export function DashboardView() {
               type="button"
               onClick={() => setOnlyMyTasks(true)}
               aria-pressed={onlyMyTasks}
-              className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer"
+              className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-2 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
             >
               <UserCheck className="w-3 h-3 relative z-10" />
               <span className="relative z-10">
@@ -383,7 +363,7 @@ export function DashboardView() {
           <PillFilter
             label="Todos los clientes"
             active={clientFilter === "all"}
-            iconBg="#FAD4C0"
+            iconBg="var(--ui-accent-soft)"
             icon={<Layers className="w-3.5 h-3.5" />}
             onClick={() => setActiveClientFilter("all")}
           />
@@ -410,7 +390,7 @@ export function DashboardView() {
             <button
               type="button"
               onClick={() => setShowAllClientPills((prev) => !prev)}
-              className="rounded-full border border-[#E6E2D8] bg-white hover:border-[#141413] px-3 py-1.5 text-xs font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer transition-colors"
+              className="rounded-xl px-3 py-2.5 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--ui-accent-soft)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
             >
               {showAllClientPills
                 ? "Mostrar menos"
@@ -422,13 +402,13 @@ export function DashboardView() {
         {/* Pulso del Equipo Hoy (carga y filtro rápido por integrante) */}
         <motion.div
           variants={BENTO_CONTAINER_VARIANTS}
-          className="flex flex-wrap items-center gap-3"
+          className="dashboard-team flex flex-wrap items-center gap-x-1.5 gap-y-2"
         >
           <motion.span
             variants={BENTO_ITEM_VARIANTS}
             className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E] shrink-0"
           >
-            Equipo hoy:
+            Equipo hoy
           </motion.span>
           <motion.div variants={BENTO_ITEM_VARIANTS} className="flex flex-wrap items-center gap-2 min-w-0">
             <button
@@ -475,38 +455,19 @@ export function DashboardView() {
             subtitle={`${inProgressTasks} en progreso · ${filteredTasks.length} visibles`}
             badge={tasksDelta}
           >
-            <div className="flex items-end gap-1.5 h-7 pt-1">
-              {[45, 75, 55, 95, 65, 85].map((h, i) => (
-                <motion.span
-                  key={i}
-                  initial={{ scaleY: 0 }}
-                  animate={{ scaleY: 1 }}
-                  transition={{
-                    duration: 0.45,
-                    delay: 0.12 + i * 0.05,
-                    ease: MOTION_EASING.editorial,
-                  }}
-                  style={{ height: `${h}%`, transformOrigin: "bottom" }}
-                  className="flex-1"
-                >
-                  <motion.span
-                    animate={{ scaleY: [1, 0.9, 1] }}
-                    transition={{
-                      duration: 3.6,
-                      delay: 0.7 + i * 0.16,
-                      repeat: Infinity,
-                      ease: "easeInOut",
-                    }}
-                    style={{ transformOrigin: "bottom" }}
-                    className="block h-full w-full rounded-full bg-[#141413]/75"
-                  />
-                </motion.span>
+            <div aria-hidden="true" className="flex items-end gap-1.5 h-7 pt-1">
+              {[45, 75, 55, 95, 65, 85].map((height, i) => (
+                <span
+                  key={height}
+                  className="dashboard-work flex-1 rounded-full bg-current opacity-80"
+                  style={{ height: height + "%", animationDelay: i * 140 + "ms" }}
+                />
               ))}
             </div>
           </BentoCard>
 
           <BentoCard
-            palette="rose"
+            palette="accent"
             motif="heart"
             title={`Entregas (${MONTHS[statsMonth].slice(0, 3)})`}
             value={`${monthDone}/${monthTasks.length}`}
@@ -523,19 +484,12 @@ export function DashboardView() {
             value={visibleClients.length}
             subtitle="Dossiers al día"
           >
-            <div className="flex items-end gap-2 h-7 pt-1">
+            <div aria-hidden="true" className="flex items-end gap-2 h-7 pb-1">
               {[0, 1, 2, 3, 4].map((i) => (
-                <motion.span
+                <span
                   key={i}
-                  className="h-2.5 w-2.5 rounded-full bg-[#141413]/80"
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: [0.3, 1, 0.3], y: [2, -2, 2] }}
-                  transition={{
-                    duration: 2.8,
-                    delay: 0.2 + i * 0.28,
-                    repeat: Infinity,
-                    ease: "easeInOut",
-                  }}
+                  className="dashboard-client h-2.5 w-2.5 rounded-full bg-current"
+                  style={{ animationDelay: 1200 + i * 180 + "ms" }}
                 />
               ))}
             </div>
@@ -548,19 +502,12 @@ export function DashboardView() {
             value={activeResources}
             subtitle="Links y guías internas"
           >
-            <div className="flex flex-col justify-end gap-1.5 h-7 pt-1">
-              {[78, 100, 52].map((width, i) => (
-                <div key={width} className="h-1.5 w-full rounded-full bg-[#141413]/12 overflow-hidden">
-                  <motion.div
-                    className="h-full rounded-full bg-[#141413]/70"
-                    initial={{ width: 0 }}
-                    animate={{ width: ["18%", `${width}%`, "18%"] }}
-                    transition={{
-                      duration: 4.4,
-                      delay: 0.25 + i * 0.35,
-                      repeat: Infinity,
-                      ease: "easeInOut",
-                    }}
+            <div aria-hidden="true" className="flex flex-col justify-end gap-1.5 h-7">
+              {[78, 95, 52].map((width, i) => (
+                <div key={width} className="h-1 w-full rounded-full bg-current/15">
+                  <div
+                    className="dashboard-resource h-full rounded-full bg-current opacity-80"
+                    style={{ width: width + "%", animationDelay: 2400 + i * 220 + "ms" }}
                   />
                 </div>
               ))}

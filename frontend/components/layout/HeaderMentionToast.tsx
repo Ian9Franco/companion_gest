@@ -88,7 +88,7 @@ export function HeaderMentionToast() {
                 isMeet
                   ? "bg-[#DCFCE7] text-[#14532D]"
                   : isDm
-                    ? "bg-[#FCE7F3] text-[#9D174D]"
+                    ? "ui-accent-soft"
                     : "bg-[#FCE694] text-[#452E04]"
               }`}
             >

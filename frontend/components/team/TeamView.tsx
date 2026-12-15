@@ -588,7 +588,7 @@ export function TeamView() {
           }
           className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-3.5 py-2 text-xs font-bold cursor-pointer"
         >
-          <Mail className="w-3.5 h-3.5 text-[#EC4899]" />
+          <Mail className="w-3.5 h-3.5 text-[var(--ui-accent-ink)]" />
           <span className="hidden sm:inline">Probar aviso de mail entrante</span>
           <span className="sm:hidden">Probar mail</span>
         </button>
@@ -1022,7 +1022,7 @@ export function TeamView() {
                 <button
                   type="button"
                   onClick={handleInstantMeet}
-                  className="keep-light inline-flex items-center gap-1.5 rounded-xl bg-[#F6C8E4] hover:bg-[#E5A7CD] text-[#141413] px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-xl ui-accent hover:brightness-95 px-3.5 py-2 text-xs font-bold cursor-pointer transition-[filter]"
                 >
                   <Video className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden min-[380px]:inline">Meet automático</span>

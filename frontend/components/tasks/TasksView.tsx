@@ -839,7 +839,7 @@ export function TasksView() {
                 ref={finalizedEnd}
                 type="button"
                 onClick={() => setFinalizedLimit((limit) => limit + FINALIZED_BATCH)}
-                className="w-full rounded-lg px-3 py-2 text-xs font-bold text-[#141413] hover:bg-[#F2EFE9]"
+                className="w-full rounded-lg px-3 py-2 text-xs font-bold text-[#141413] hover:bg-[var(--ui-hover)]"
               >
                 Cargar más finalizadas ({visibleFinalized.length - finalizedLimit})
               </button>
