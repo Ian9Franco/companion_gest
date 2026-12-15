@@ -483,6 +483,17 @@ body {
   color: #4A1426 !important;
 }
 
+/* Garantizar contraste de botones con bg-[var(--accent-primary)] en modo noche (acento claro + texto oscuro) */
+[data-flavor="palo-alto"][data-theme="night"] .bg-\[var\(--accent-primary\)\] {
+  color: #4A1426 !important;
+}
+
+[data-flavor="palo-alto"][data-theme="night"] select:not(.keep-light):not(.keep-light *):not(.pastel-surface *),
+[data-flavor="palo-alto"][data-theme="night"] select:not(.keep-light):not(.keep-light *):not(.pastel-surface *) option {
+  background-color: #2B0D18;
+  color: #EFE8D2;
+}
+
 [data-flavor="palo-alto"] .text-\[\#141413\]:not(.pastel-surface):not(.pastel-surface *):not(.keep-light):not(.keep-light *) {
   color: var(--text-primary);
 }
@@ -524,6 +535,20 @@ body {
 [data-flavor="fanger"][data-theme="night"] .bg-\[\#141413\]:not(.pastel-surface *):not(.keep-dark) {
   background-color: #FACC15 !important;
   color: #0D0D0F !important;
+}
+
+[data-flavor="fanger"][data-theme="night"] .bg-\[var\(--accent-primary\)\] {
+  color: #0D0D0F !important;
+}
+
+[data-theme="night"]:not([data-flavor="palo-alto"]):not([data-flavor="fanger"]) .bg-\[var\(--accent-primary\)\] {
+  color: #141413 !important;
+}
+
+[data-theme="night"]:not([data-flavor="palo-alto"]):not([data-flavor="fanger"]) select:not(.keep-light):not(.keep-light *):not(.pastel-surface *),
+[data-theme="night"]:not([data-flavor="palo-alto"]):not([data-flavor="fanger"]) select:not(.keep-light):not(.keep-light *):not(.pastel-surface *) option {
+  background-color: #18181D;
+  color: #FAFAFA;
 }
 
 [data-flavor="fanger"] .text-\[\#141413\]:not(.pastel-surface):not(.pastel-surface *):not(.keep-light):not(.keep-light *) {

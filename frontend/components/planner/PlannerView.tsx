@@ -23,6 +23,8 @@ import { WeekGrid } from "./WeekGrid";
 import { MonthGrid } from "./MonthGrid";
 import { UpcomingInspector } from "./UpcomingInspector";
 import { MonthlyReportModal } from "./MonthlyReportModal";
+import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import { useWorkspacePresence, type PresencePeer } from "@/lib/supabase/useWorkspacePresence";
 import { parseTaskAssigneeScope, TASK_ASSIGNEE_QUERY } from "@/lib/taskAssignees";
 import {
   filterPlannerMonthTasks,
@@ -72,6 +74,7 @@ export function PlannerView() {
   const {
     clients,
     tasks,
+    currentUser,
     touchRecentClient,
     selectedFlavorId,
     hydrated,
@@ -374,6 +377,40 @@ export function PlannerView() {
     ? CLIENT_PALETTES[selectedClient.palette]
     : CLIENT_PALETTES.rose;
 
+  // Presencia en vivo por Supabase Realtime Presence (0 queries a Postgres)
+  const presenceClientKey = isAllClients ? "all" : (selectedClient?.id ?? null);
+  const plannerPeers = useWorkspacePresence({
+    flavorId: selectedFlavorId,
+    room: "planner",
+    currentUser,
+    state: {
+      clientId: presenceClientKey,
+      taskId: selectedTask?.id ?? null,
+      editing: Boolean(selectedTask),
+    },
+  });
+
+  const peersHere = useMemo(
+    () =>
+      plannerPeers.filter(
+        (p) =>
+          isAllClients ||
+          p.clientId === "all" ||
+          (presenceClientKey && p.clientId === presenceClientKey)
+      ),
+    [plannerPeers, isAllClients, presenceClientKey]
+  );
+
+  const taskEditors = useMemo(() => {
+    const map: Record<string, PresencePeer> = {};
+    for (const peer of plannerPeers) {
+      if (peer.taskId && !map[peer.taskId]) {
+        map[peer.taskId] = peer;
+      }
+    }
+    return map;
+  }, [plannerPeers]);
+
   return (
     <>
     <RevealStack
@@ -613,6 +650,28 @@ export function PlannerView() {
           <span className="rounded-lg bg-white border border-[#E6E2D8] px-3 py-1.5 tabular-nums">
             Completadas: {doneCount}/{clientMonthTasks.length}
           </span>
+          {peersHere.length > 0 && (
+            <span
+              title={`En este planificador ahora: ${peersHere.map((p) => p.name).join(", ")}`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="flex -space-x-1.5">
+                {peersHere.slice(0, 4).map((peer) => (
+                  <ProfileAvatar
+                    key={peer.userId}
+                    icon={peer.icon}
+                    color={peer.color}
+                    avatarUrl={peer.avatarUrl}
+                    size="xs"
+                  />
+                ))}
+              </span>
+              <span className="hidden sm:inline">
+                {peersHere.length === 1 ? peersHere[0].name : `${peersHere.length} viendo`}
+              </span>
+            </span>
+          )}
           <button
             type="button"
             aria-pressed={onlyUnassigned}
@@ -695,11 +754,15 @@ export function PlannerView() {
                     plannerScope={plannerScope}
                     selectedId={selectedId}
                     onSelectTask={setSelectedId}
+                    taskEditors={taskEditors}
                   />
                 </div>
                 {selectedTask && (
                   <div className={PLANNER_SIDE_COL}>
-                    <UpcomingInspector task={selectedTask} />
+                    <UpcomingInspector
+                      task={selectedTask}
+                      lockedBy={taskEditors[selectedTask.id] ?? null}
+                    />
                   </div>
                 )}
               </div>
@@ -745,6 +808,7 @@ export function PlannerView() {
                 <div className={PLANNER_SIDE_COL}>
                   <UpcomingInspector
                     task={selectedTask}
+                    lockedBy={selectedTask ? (taskEditors[selectedTask.id] ?? null) : null}
                     pickerDay={pickerDay}
                     dayTasks={dayTasksForPicker}
                     onSelectFromDay={(id) => {

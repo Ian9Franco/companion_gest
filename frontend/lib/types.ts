@@ -293,22 +293,33 @@ export const INDUSTRY_CATEGORIES = [
 export type IndustryCategory = string;
 
 export const MESSAGE_TEMPLATE_CHANNELS = [
-  "Email",
+  "WhatsApp + IG DM",
   "WhatsApp",
   "IG DM",
+  "Email",
   "Checkout",
   "Web",
 ] as const;
 
 export type MessageTemplateChannel = (typeof MESSAGE_TEMPLATE_CHANNELS)[number];
 
+export interface ClientMessageTemplateFaq {
+  id: string;
+  question: string;
+  autoReply?: string;
+}
+
 export interface ClientMessageTemplate {
   id: string;
   name: string;
   channel: MessageTemplateChannel;
+  /** Campaña o evento al que pertenece (ej. "20% OFF + 3 cuotas", "Hot Sale") */
+  campaignOrEvent?: string;
   trigger: string;
   subject?: string;
   body: string;
+  /** Preguntas frecuentes sugeridas (hasta 80 caracteres en Meta Ads) + respuesta automática opcional */
+  faqs?: ClientMessageTemplateFaq[];
   variables: string[];
   active: boolean;
 }

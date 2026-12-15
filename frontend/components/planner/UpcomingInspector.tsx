@@ -18,6 +18,7 @@ import {
 import { EXPAND_PANEL_VARIANTS, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import type { PresencePeer } from "@/lib/supabase/useWorkspacePresence";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 
@@ -28,11 +29,13 @@ import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
  */
 export function UpcomingInspector({
   task,
+  lockedBy,
   pickerDay,
   dayTasks = [],
   onSelectFromDay,
 }: {
   task?: TaskItem;
+  lockedBy?: PresencePeer | null;
   pickerDay?: number | null;
   dayTasks?: TaskItem[];
   onSelectFromDay?: (id: string) => void;
@@ -41,6 +44,7 @@ export function UpcomingInspector({
     clients,
     members,
     currentUser,
+    activeFlavor,
     tasks,
     toggleSubtask,
     updateTaskStatus,
@@ -55,6 +59,8 @@ export function UpcomingInspector({
   );
   const [newPath, setNewPath] = useState("");
   const [pathNotice, setPathNotice] = useState("");
+  const [overriddenTaskId, setOverriddenTaskId] = useState<string | null>(null);
+  const isSoftLocked = Boolean(lockedBy && task && overriddenTaskId !== task.id);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -267,6 +273,31 @@ export function UpcomingInspector({
           </div>
         </div>
 
+        {isSoftLocked && lockedBy && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <ProfileAvatar
+                icon={lockedBy.icon}
+                color={lockedBy.color}
+                avatarUrl={lockedBy.avatarUrl}
+                size="xs"
+              />
+              <p className="text-[11px] font-bold text-amber-800 dark:text-amber-200 leading-snug">
+                {lockedBy.name} está editando esta pieza
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOverriddenTaskId(task.id)}
+              className="shrink-0 rounded-lg bg-amber-600 text-white px-2.5 py-1 text-[10px] font-bold hover:bg-amber-700 cursor-pointer"
+            >
+              Tomar edición
+            </button>
+          </div>
+        )}
+
+        <div className={isSoftLocked ? "pointer-events-none opacity-60 select-none space-y-3.5" : "space-y-3.5"}>
+
         {/* Convertir Publicación ↔ Nota interna (funciona en Semana y Mes) */}
         <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] p-1">
           <button
@@ -416,6 +447,43 @@ export function UpcomingInspector({
             </select>
           </div>
         </div>
+
+        {/* Contadores de producción (Publicaciones / Diseños / Videos) */}
+        {activeFlavor.features.productionCounters && !(task.tags ?? []).includes("nota_interna") && (
+          <div>
+            <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+              Cantidades (PUB / DIS / VID)
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { key: "pubCount", label: "PUB" },
+                  { key: "disCount", label: "DIS" },
+                  { key: "vidCount", label: "VID" },
+                ] as const
+              ).map(({ key, label }) => (
+                <label
+                  key={key}
+                  className="flex items-center justify-between rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5 text-[10px] font-bold text-[#5C5A55]"
+                >
+                  <span>{label}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={99}
+                    value={task[key] ?? 0}
+                    onChange={(e) =>
+                      updateTaskFields(task.id, {
+                        [key]: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="w-9 bg-transparent text-right font-mono text-xs font-extrabold text-[var(--text-primary)] focus:outline-none"
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Plataformas */}
         <div>
@@ -598,6 +666,7 @@ export function UpcomingInspector({
             ))}
           </div>
         )}
+        </div>
       </div>
 
       {/* Estado del Espacio */}

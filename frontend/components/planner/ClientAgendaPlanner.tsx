@@ -17,6 +17,7 @@ import {
   TaskStatus,
 } from "@/lib/types";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import type { PresencePeer } from "@/lib/supabase/useWorkspacePresence";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import type { SimpleDate } from "./PlannerView";
 import {
@@ -34,6 +35,7 @@ interface ClientAgendaPlannerProps {
   plannerScope: PlannerTaskScopeInput;
   selectedId: string;
   onSelectTask: (id: string) => void;
+  taskEditors?: Record<string, PresencePeer>;
 }
 
 type AgendaFilter = "all" | "with_tasks" | "drafts" | "pending";
@@ -55,6 +57,7 @@ export function ClientAgendaPlanner({
   plannerScope,
   selectedId,
   onSelectTask,
+  taskEditors,
 }: ClientAgendaPlannerProps) {
   const {
     clients,
@@ -488,6 +491,20 @@ export function ClientAgendaPlanner({
                       (task.disCount ?? 0) === 0 &&
                       (task.vidCount ?? 0) === 0;
 
+                    const activePlatforms = PUBLISH_PLATFORMS.filter(
+                      (pl) =>
+                        Boolean(task.platformStatuses?.[pl.id]) ||
+                        task.platforms.includes(pl.id)
+                    );
+                    const assignee =
+                      members.find((m) => m.id === task.assigneeIds?.[0]) ?? creator;
+                    const hasAnyNotes = Boolean(
+                      task.notes?.trim() || task.internalNotes?.trim()
+                    );
+                    const clientObj = task.clientId
+                      ? clients.find((c) => c.id === task.clientId)
+                      : undefined;
+
                     return (
                       <div
                         key={task.id}
@@ -505,8 +522,10 @@ export function ClientAgendaPlanner({
                             ? "Atención: Publicaciones, Diseños y Videos están todos en 0"
                             : undefined
                         }
-                        className={`relative rounded-xl [--task-detail-radius:0.75rem] px-2.5 py-2 sm:py-1.5 flex flex-wrap items-center gap-2 border max-w-full transition-colors task-detail-card ${
-                          isSelected ? "ui-edge-light" : ""
+                        className={`group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex items-center gap-2.5 border max-w-full transition-colors cursor-pointer task-detail-card ${
+                          isSelected
+                            ? "ui-edge-light ring-1 ring-[var(--accent-primary)]/40"
+                            : "hover:border-[var(--border-strong)]"
                         } ${
                           allCountsZero
                             ? isDraft
@@ -514,240 +533,202 @@ export function ClientAgendaPlanner({
                               : "border-[#EF4444]/55 bg-[#EF4444]/10"
                             : isDraft
                             ? "border-dashed border-[#0EA5E9] bg-[#E0F2FE]/45"
-                            : "border-[#E6E2D8] bg-[var(--bg-canvas)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
                         }`}
                       >
-                        <span className="cursor-grab active:cursor-grabbing text-[#9A968E] hover:text-[#141413]">
+                        {/* Drag handle */}
+                        <span
+                          className="cursor-grab active:cursor-grabbing text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
+                          title="Arrastrar a otro día"
+                        >
                           <GripVertical className="w-3.5 h-3.5" />
                         </span>
 
+                        {/* Cliente (solo en vista "Todos los clientes") */}
                         {!clientId && (
                           <span
                             title={
-                              task.clientId
-                                ? `Cliente: ${clients.find((c) => c.id === task.clientId)?.name ?? "Cliente"}`
-                                : "Tarea interna de la agencia / personal (sin cliente asignado)"
+                              clientObj
+                                ? `Cliente: ${clientObj.name}`
+                                : "Tarea interna de la agencia"
                             }
-                            className="keep-light rounded-md px-1.5 py-0.5 text-[10px] font-bold shrink-0"
+                            className="keep-light rounded-md px-2 py-0.5 text-[10px] font-bold shrink-0 max-w-[120px] truncate"
                             style={{
-                              backgroundColor: task.clientId
-                                ? CLIENT_PALETTES[
-                                    clients.find((c) => c.id === task.clientId)?.palette ?? "amber"
-                                  ].bg
+                              backgroundColor: clientObj
+                                ? CLIENT_PALETTES[clientObj.palette ?? "amber"].bg
                                 : "#F2EFE9",
                               color: "#141413",
                             }}
                           >
-                            {clients.find((c) => c.id === task.clientId)?.name ?? "Interna"}
+                            {clientObj?.name ?? "Interna"}
                           </span>
                         )}
 
-                        <input
-                          type="text"
-                          value={task.title}
-                          onChange={(e) =>
-                            updateTaskFields(task.id, { title: e.target.value })
-                          }
-                          className="min-w-0 w-full sm:w-auto sm:min-w-[10rem] sm:flex-1 basis-full sm:basis-auto bg-transparent text-xs font-bold text-[#141413] focus:outline-none focus:bg-white rounded px-1.5 py-0.5"
-                        />
-
-                        <div className="flex max-w-full shrink-0 flex-wrap gap-0.5">
-                          {PUBLISH_PLATFORMS.map((pl) => {
-                            const st: PlatformPublishStatus | undefined =
-                              task.platformStatuses?.[pl.id] ??
-                              (task.platforms.includes(pl.id) ? "pendiente" : undefined);
-                            const meta = st ? PLATFORM_STATUS_META[st] : null;
-                            return (
-                              <button
-                                key={pl.id}
-                                type="button"
-                                title={
-                                  meta
-                                    ? `${pl.label}: ${meta.label} (clic para cambiar)`
-                                    : `${pl.label}: Inactivo (clic para activar)`
-                                }
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  cyclePlatformStatus(task, pl.id);
-                                }}
-                                style={
-                                  meta
-                                    ? {
-                                        backgroundColor: meta.bg,
-                                        color: meta.fg,
-                                        borderColor: meta.border,
-                                      }
-                                    : undefined
-                                }
-                                className={`rounded px-1.5 py-0.5 text-[9.5px] font-extrabold border cursor-pointer transition-colors ${
-                                  meta
-                                    ? ""
-                                    : "bg-white/80 text-[#9A968E] border-transparent hover:text-[#141413]"
-                                }`}
-                              >
-                                {pl.id}
-                              </button>
-                            );
-                          })}
+                        {/* Título amplio y legible */}
+                        <div className="flex-1 min-w-0 flex items-center gap-2">
+                          <span
+                            className={`text-[12.5px] font-bold truncate ${
+                              task.title?.trim()
+                                ? "text-[var(--text-primary)]"
+                                : "text-[var(--text-muted)] italic"
+                            }`}
+                          >
+                            {task.title?.trim() || "Sin título (clic para editar)"}
+                          </span>
+                          {hasAnyNotes && (
+                            <span
+                              title={[
+                                task.notes?.trim() ? `Nota: ${task.notes.trim()}` : "",
+                                task.internalNotes?.trim()
+                                  ? `Instructivo: ${task.internalNotes.trim()}`
+                                  : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                              className="hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-subtle)] shrink-0 max-w-[160px] truncate"
+                            >
+                              <StickyNote className="w-2.5 h-2.5 shrink-0" />
+                              <span className="truncate">
+                                {task.notes?.trim() || task.internalNotes?.trim()}
+                              </span>
+                            </span>
+                          )}
                         </div>
 
-                        {activeFlavor.features.productionCounters && (
-                          <div
-                            className="inline-flex max-w-full shrink-0 flex-wrap items-center gap-1"
+                        {/* Bloque derecho compacto: solo redes activas + P/D/V + Tipo + Estado + Avatar */}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {taskEditors?.[task.id] && (
+                            <span
+                              title={`${taskEditors[task.id].name} está editando esta pieza ahora`}
+                              className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 shrink-0"
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                              <span className="hidden sm:inline">
+                                {taskEditors[task.id].name}
+                              </span>
+                            </span>
+                          )}
+                          {/* Solo redes activas (clic para rotar estado) */}
+                          {activePlatforms.length > 0 && (
+                            <div className="flex items-center gap-0.5">
+                              {activePlatforms.map((pl) => {
+                                const st: PlatformPublishStatus =
+                                  task.platformStatuses?.[pl.id] ?? "pendiente";
+                                const meta = PLATFORM_STATUS_META[st];
+                                return (
+                                  <button
+                                    key={pl.id}
+                                    type="button"
+                                    title={`${pl.label}: ${meta.label} (clic para rotar)`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      cyclePlatformStatus(task, pl.id);
+                                    }}
+                                    style={{
+                                      backgroundColor: meta.bg,
+                                      color: meta.fg,
+                                      borderColor: meta.border,
+                                    }}
+                                    className="keep-light rounded px-1.5 py-0.5 text-[9.5px] font-extrabold border cursor-pointer transition-transform active:scale-95"
+                                  >
+                                    {pl.id}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {/* Contadores compactos (solo lectura; se editan en la columna derecha) */}
+                          {activeFlavor.features.productionCounters && (
+                            <span
+                              title={`Publicaciones: ${task.pubCount ?? 0} · Diseños: ${task.disCount ?? 0} · Videos: ${task.vidCount ?? 0} (editar a la derecha)`}
+                              className={`hidden md:inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold border ${
+                                allCountsZero
+                                  ? "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                              }`}
+                            >
+                              {(task.pubCount ?? 0) > 0 && <span>P{task.pubCount}</span>}
+                              {(task.disCount ?? 0) > 0 && <span>D{task.disCount}</span>}
+                              {(task.vidCount ?? 0) > 0 && <span>V{task.vidCount}</span>}
+                              {allCountsZero && <span>0</span>}
+                            </span>
+                          )}
+
+                          {/* Tipo (pill compacta) */}
+                          <span className="hidden lg:inline-flex rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
+                            {task.contentType}
+                          </span>
+
+                          {/* Estado rápido (1 clic) */}
+                          <select
+                            value={task.status}
                             onClick={(e) => e.stopPropagation()}
+                            onChange={(e) =>
+                              updateTaskStatus(task.id, e.target.value as TaskStatus)
+                            }
+                            style={{
+                              backgroundColor: statusMeta.bg,
+                              color: statusMeta.fg,
+                            }}
+                            className="keep-light rounded-md px-2 py-0.5 text-[10.5px] font-bold cursor-pointer focus:outline-none border border-black/10"
                           >
-                            {(
-                              [
-                                { key: "pubCount", label: "P", title: "Publicaciones" },
-                                { key: "disCount", label: "D", title: "Diseños" },
-                                { key: "vidCount", label: "V", title: "Videos" },
-                              ] as const
-                            ).map(({ key, label, title }) => (
-                              <label
-                                key={key}
-                                title={title}
-                                className="inline-flex items-center gap-0.5 rounded-md bg-white border border-[#E6E2D8] px-1 py-0.5 text-[9.5px] font-bold text-[#5C5A55]"
-                              >
-                                <span>{label}</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={99}
-                                  value={task[key] ?? 0}
-                                  onChange={(e) =>
-                                    updateTaskFields(task.id, {
-                                      [key]: Math.max(0, Number(e.target.value) || 0),
-                                    })
-                                  }
-                                  className="w-6 bg-transparent text-center font-mono text-[10px] font-extrabold text-[#141413] focus:outline-none"
-                                />
-                              </label>
-                            ))}
-                          </div>
-                        )}
-
-                        <select
-                          value={task.contentType}
-                          onChange={(e) =>
-                            updateTaskFields(task.id, {
-                              contentType: e.target.value as ContentType,
-                            })
-                          }
-                          className="max-w-full shrink-0 rounded-md bg-white border border-[#E6E2D8] px-1.5 py-0.5 text-[11px] font-bold cursor-pointer focus:outline-none"
-                        >
-                          {CONTENT_TYPES.map((ct) => (
-                            <option key={ct} value={ct}>
-                              {ct}
-                            </option>
-                          ))}
-                        </select>
-
-                        <select
-                          value={task.status}
-                          onChange={(e) =>
-                            updateTaskStatus(
-                              task.id,
-                              e.target.value as TaskStatus
-                            )
-                          }
-                          style={{
-                            backgroundColor: statusMeta.bg,
-                            color: statusMeta.fg,
-                          }}
-                          className="max-w-full shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold cursor-pointer focus:outline-none"
-                        >
-                          {(Object.keys(TASK_STATUS_META) as TaskStatus[]).map(
-                            (st) => (
+                            {(Object.keys(TASK_STATUS_META) as TaskStatus[]).map((st) => (
                               <option key={st} value={st}>
                                 {TASK_STATUS_META[st].label}
                               </option>
-                            )
+                            ))}
+                          </select>
+
+                          {/* Avatar responsable (compacto) */}
+                          {assignee && (
+                            <span
+                              title={`Responsable: ${assignee.name}`}
+                              className="inline-flex items-center shrink-0"
+                            >
+                              <ProfileAvatar
+                                icon={assignee.icon}
+                                color={assignee.color}
+                                avatarUrl={assignee.avatarUrl}
+                                size="xs"
+                              />
+                            </span>
                           )}
-                        </select>
 
-                        <span
-                          title={`Creado por ${creator?.name ?? "Equipo"}`}
-                          className="inline-flex items-center gap-1 rounded-md bg-white border border-[#E6E2D8] px-1.5 py-0.5 text-[10px] font-semibold text-[#5C5A55]"
-                        >
-                          {creator && (
-                            <ProfileAvatar
-                              icon={creator.icon}
-                              color={creator.color}
-                              avatarUrl={creator.avatarUrl}
-                              size="xs"
-                            />
-                          )}
-                          <span className="hidden sm:inline">
-                            {creator?.name}
-                          </span>
-                        </span>
-
-                        <input
-                          type="text"
-                          value={task.notes}
-                          placeholder="Nota..."
-                          onChange={(e) =>
-                            updateTaskFields(task.id, { notes: e.target.value })
-                          }
-                          className="min-w-0 w-full sm:w-36 rounded-md bg-white border border-[#E6E2D8] px-2 py-0.5 text-[11px] focus:outline-none"
-                        />
-
-                        <input
-                          type="text"
-                          value={task.internalNotes}
-                          placeholder="Instructivo..."
-                          onChange={(e) =>
-                            updateTaskFields(task.id, {
-                              internalNotes: e.target.value,
-                            })
-                          }
-                          className="min-w-0 w-full sm:w-36 rounded-md bg-white border border-[#E6E2D8] px-2 py-0.5 text-[11px] focus:outline-none"
-                        />
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateTaskFields(task.id, {
-                              tags: Array.from(new Set([...(task.tags ?? []), "nota_interna"])),
-                              pubCount: 0,
-                              disCount: 0,
-                              vidCount: 0,
-                              platforms: [],
-                              platformStatuses: {},
-                            });
-                          }}
-                          title="Convertir a Nota interna (no sale en PDF)"
-                          className="w-6 h-6 rounded-md bg-white border border-[#E6E2D8] hover:bg-[#FEF3C7] text-[#92400E] flex items-center justify-center cursor-pointer shrink-0"
-                        >
-                          <StickyNote className="w-3 h-3" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            duplicateTask(task.id);
-                          }}
-                          title="Duplicar"
-                          className="w-6 h-6 rounded-md bg-white border border-[#E6E2D8] hover:bg-[#C3D7F7] flex items-center justify-center cursor-pointer shrink-0"
-                        >
-                          <Copy className="w-3 h-3" />
-                        </button>
-
-                        {canDelete && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              deleteTask(task.id);
-                            }}
-                            title="Eliminar (solo creador)"
-                            className="w-6 h-6 rounded-md bg-white border border-[#E6E2D8] hover:bg-[#FAD4C0] text-[#7C2D12] flex items-center justify-center cursor-pointer shrink-0"
+                          {/* Acciones rápidas sutiles (visibles en hover o cuando está seleccionada) */}
+                          <div
+                            className={`flex items-center gap-0.5 transition-opacity ${
+                              isSelected
+                                ? "opacity-100"
+                                : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                            }`}
                           >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                duplicateTask(task.id);
+                              }}
+                              title="Duplicar"
+                              className="w-6 h-6 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" />
+                            </button>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  deleteTask(task.id);
+                                }}
+                                title="Eliminar (solo creador)"
+                                className="w-6 h-6 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:bg-rose-500/15 hover:border-rose-500/40 text-rose-500 flex items-center justify-center cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     );
                   })}
