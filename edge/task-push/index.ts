@@ -41,7 +41,15 @@ async function deliver(
     sourceCommentId?: string | null;
   }
 ): Promise<PushResult[]> {
-  const ids = [...new Set(recipients.filter(Boolean))];
+  let ids = [...new Set(recipients.filter(Boolean))];
+  if (notice.sourceTaskId && ids.length) {
+    const { data, error } = await admin.rpc("task_push_recipients", {
+      p_task_id: notice.sourceTaskId,
+      p_candidates: ids,
+    });
+    if (error) return [{ status: 500, reason: error.message }];
+    ids = data ?? [];
+  }
   if (ids.length === 0) return [];
 
   const inserted = await admin.from("notifications").insert(
@@ -200,7 +208,7 @@ Deno.serve(async (request) => {
   if (body.kind === "message") {
     const { data: channel } = await admin
       .from("chat_channels")
-      .select("kind, name, client_id, participant_low, participant_high")
+      .select("kind, name, client_id, participant_low, participant_high, member_ids")
       .eq("id", body.channel_id)
       .maybeSingle();
 
@@ -238,6 +246,7 @@ Deno.serve(async (request) => {
       const allowed = members ? new Set(members.map(String)) : null;
       for (const profile of profiles ?? []) {
         if (profile.id === body.author_id) continue;
+        if (channel?.member_ids && !channel.member_ids.includes(profile.id)) continue;
         if (allowed && !allowed.has(String(profile.id))) continue;
         if (mentions(String(body.content || ""), String(profile.display_name || ""))) {
           recipients.add(String(profile.id));

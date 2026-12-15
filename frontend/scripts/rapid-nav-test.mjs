@@ -40,9 +40,11 @@ function seedReturningUser(page, flavorId = "palo-alto") {
         {
           id: "c1",
           name: "Cliente Demo",
-          category: "General",
+          industry: "General",
+          industryCategory: "Otros",
+          dossier: { services: [], contacts: [], locations: [] },
           memberIds: ["m1"],
-          palette: "slate",
+          palette: "stone",
         },
       ],
       tasks: [],

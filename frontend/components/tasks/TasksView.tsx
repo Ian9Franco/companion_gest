@@ -97,7 +97,7 @@ export function TasksView() {
   const [preferredMode, setPreferredMode] = useState<TasksMode>();
   const mobile = useSyncExternalStore(subscribeToViewport, readMobile, readServerMobile);
   const mode = preferredMode ?? (mobile ? "list" : "board");
-  const [assigneeScope, setAssigneeScope] = useState<TaskAssigneeScope>("mine");
+  const [assigneeScope, setAssigneeScope] = useState<TaskAssigneeScope>("team");
   const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
   const viewSnapshot = useMemo(
     () => ({
@@ -111,7 +111,7 @@ export function TasksView() {
   usePersistView(selectedFlavorId, "tasks", viewSnapshot, (saved) => {
     if (typeof saved.tasks?.unreadFirst === "boolean") setUnreadFirst(saved.tasks.unreadFirst);
     setPreferredMode(TASK_MODES.find(({ id }) => id === saved.tasks?.mode)?.id);
-    const scope = saved.tasks?.assigneeScope ?? (saved.tasks?.onlyMyTasks === false ? "team" : "mine");
+    const scope = saved.tasks?.assigneeScope ?? (saved.tasks?.onlyMyTasks === true ? "mine" : "team");
     setAssigneeScope(scope);
     setSelectedClientIds(restoreTasksClientIds(saved.tasks));
   });
@@ -124,13 +124,13 @@ export function TasksView() {
     setSelection({ request: requestedTask, id });
   }, [requestedTask]);
   const [boardSelection, setBoardSelection] = useState<{ request: string; status: TaskStatus }>();
-  const [onlyToday, setOnlyToday] = useState(true);
+  const [onlyToday, setOnlyToday] = useState(false);
   const [finalizedLimit, setFinalizedLimit] = useState(FINALIZED_BATCH);
   const [finalizedPeriod, setFinalizedPeriod] = useState<string>("all");
   const [restoredNotice, setRestoredNotice] = useState("");
   const finalizedList = useRef<HTMLDivElement>(null);
   const finalizedEnd = useRef<HTMLButtonElement>(null);
-  const [typeFilter, setTypeFilter] = useState<"all" | "task" | "publication">("task");
+  const [typeFilter, setTypeFilter] = useState<"all" | "task" | "publication">(clients.length ? "task" : "all");
   const [priorityFilter, setPriorityFilter] = useState<"all" | TaskPriority>("all");
   const [pendingOnly, setPendingOnly] = useState(false);
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);

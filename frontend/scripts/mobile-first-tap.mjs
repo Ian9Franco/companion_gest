@@ -18,7 +18,7 @@ function seed(page) {
     const ws = {
       members: [{ id: "m1", name: "T", icon: "star", color: "#2563eb", role: "admin" }],
       currentUserId: "m1",
-      clients: [{ id: "c1", name: "Demo", category: "General", memberIds: ["m1"], palette: "slate" }],
+      clients: [], // Approved member without client assignments.
       tasks: [],
       resources: [],
       messages: [],

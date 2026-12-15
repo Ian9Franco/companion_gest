@@ -120,7 +120,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     resources: number;
   } | null>(null);
 
-  const customTabs = client?.dossier.customTabs ?? [];
+  const customTabs = useMemo(() => client?.dossier.customTabs ?? [], [client?.dossier.customTabs]);
   const customTabIds = useMemo(() => customTabs.map((t) => t.id), [customTabs]);
 
   const dossierSnapshot = useMemo(() => ({ [clientId]: activeTab }), [clientId, activeTab]);
@@ -416,50 +416,52 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             <span className="hidden sm:inline">Informe PDF</span>
           </button>
 
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setMoreMenuOpen((v) => !v)}
-              aria-label="Más acciones del cliente"
-              className="keep-light inline-flex items-center justify-center rounded-full bg-white/80 hover:bg-white border border-black/10 w-8 h-8 text-[#141413] cursor-pointer"
-            >
-              <MoreHorizontal className="w-4 h-4" />
-            </button>
-            {moreMenuOpen && (
-              <div className="absolute right-0 mt-1.5 w-48 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xl p-1.5 z-30 text-[var(--text-primary)]">
-                {client.archivedAt ? (
+          {currentUser && client.memberIds.includes(currentUser.id) && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                aria-label="Más acciones del cliente"
+                className="keep-light inline-flex items-center justify-center rounded-full bg-white/80 hover:bg-white border border-black/10 w-8 h-8 text-[#141413] cursor-pointer"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+              {moreMenuOpen && (
+                <div className="absolute right-0 mt-1.5 w-48 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xl p-1.5 z-30 text-[var(--text-primary)]">
+                  {client.archivedAt ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        void restoreClient(client.id);
+                      }}
+                      className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold hover:bg-[var(--bg-canvas)] cursor-pointer text-left"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Restaurar cliente
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setArchiveOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold hover:bg-[var(--bg-canvas)] cursor-pointer text-left"
+                    >
+                      <Archive className="w-3.5 h-3.5" /> Archivar cliente
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      void restoreClient(client.id);
-                    }}
-                    className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold hover:bg-[var(--bg-canvas)] cursor-pointer text-left"
+                    onClick={() => void handleOpenDelete()}
+                    className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/10 cursor-pointer text-left"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" /> Restaurar cliente
+                    <Trash2 className="w-3.5 h-3.5" /> Eliminar cliente
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      setArchiveOpen(true);
-                    }}
-                    className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold hover:bg-[var(--bg-canvas)] cursor-pointer text-left"
-                  >
-                    <Archive className="w-3.5 h-3.5" /> Archivar cliente
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void handleOpenDelete()}
-                  className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/10 cursor-pointer text-left"
-                >
-                  <Trash2 className="w-3.5 h-3.5" /> Eliminar cliente
-                </button>
-              </div>
-            )}
-          </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
