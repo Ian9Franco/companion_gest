@@ -11,6 +11,7 @@ const STORAGE_PREFIX = "companion_planner_draft_v1_";
 export type ClientPresetsDraft = {
   publishLinkSlots: ClientPublishLinkSlot[];
   publicationPresets: ClientPublicationPreset[];
+  plannerAutoCreateDrafts?: boolean;
   savedAt: number;
 };
 

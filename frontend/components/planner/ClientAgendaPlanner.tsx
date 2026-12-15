@@ -28,9 +28,11 @@ import {
 } from "@/lib/plannerTaskScope";
 import { looksLikeLocalPath, openLocalPath } from "@/lib/openLocalPath";
 import {
+  ensureMinimalPublishLinkSlots,
   presetTaskPatch,
   presetsForWeekday,
   publicationReferenceTitle,
+  stripLegacyExampleLinkSlots,
 } from "@/lib/publicationPresets";
 import {
   getClientPresetsDraft,
@@ -185,8 +187,11 @@ export function ClientAgendaPlanner({
   const clientDossier = clients.find((c) => c.id === clientId)?.dossier;
   const cachedPresets =
     clientId && selectedFlavorId ? getClientPresetsDraft(selectedFlavorId, clientId) : null;
-  const effectiveSlots =
-    cachedPresets?.publishLinkSlots ?? clientDossier?.publishLinkSlots ?? [];
+  const effectiveSlots = ensureMinimalPublishLinkSlots(
+    stripLegacyExampleLinkSlots(
+      cachedPresets?.publishLinkSlots ?? clientDossier?.publishLinkSlots ?? []
+    )
+  );
   const effectivePresets =
     cachedPresets?.publicationPresets ?? clientDossier?.publicationPresets;
 

@@ -7,6 +7,81 @@ import type {
 
 const SLOT_RE = /\{\{slot:([a-z0-9_-]+)\}\}/gi;
 
+const WEEKDAY_LABELS = ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sa"];
+
+/** Enlaces de ejemplo heredados (fngest); se quitan si están vacíos al cargar el panel. */
+export const LEGACY_EXAMPLE_LINK_KEYS = new Set([
+  "mesas",
+  "mesas_vip",
+  "anticipadas",
+  "publicas",
+  "publica",
+]);
+
+export function formatPresetWeekdaySummary(weekdays: number[]): string {
+  if (weekdays.length === 0) return "Sin día";
+  return [...weekdays]
+    .sort((a, b) => a - b)
+    .map((d) => WEEKDAY_LABELS[d] ?? "?")
+    .join(", ");
+}
+
+export function stripLegacyExampleLinkSlots(
+  slots: ClientPublishLinkSlot[]
+): ClientPublishLinkSlot[] {
+  return slots.filter((slot) => {
+    const key = slot.key.toLowerCase();
+    if (!LEGACY_EXAMPLE_LINK_KEYS.has(key)) return true;
+    return slot.url.trim().length > 0;
+  });
+}
+
+export function ensureMinimalPublishLinkSlots(
+  slots: ClientPublishLinkSlot[]
+): ClientPublishLinkSlot[] {
+  const cleaned = stripLegacyExampleLinkSlots(slots);
+  if (cleaned.length > 0) return cleaned;
+  return [
+    {
+      id: "reservas-default",
+      key: "reservas",
+      label: "Reservas",
+      url: "",
+    },
+  ];
+}
+
+export function taskHasPresetTag(task: TaskItem, presetId: string): boolean {
+  return Boolean(task.tags?.includes(`preset:${presetId}`));
+}
+
+/** Crea filas borrador para días del mes que coinciden con rutinas y aún no tienen entrada con ese preset. */
+export function listMissingPresetDraftSlots(
+  tasks: TaskItem[],
+  clientId: string,
+  month: number,
+  year: number,
+  presets: ClientPublicationPreset[]
+): { day: number; preset: ClientPublicationPreset }[] {
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const slots: { day: number; preset: ClientPublicationPreset }[] = [];
+  for (let day = 1; day <= daysInMonth; day++) {
+    const jsWeekday = new Date(year, month, day).getDay();
+    for (const preset of presetsForWeekday(presets, jsWeekday)) {
+      const exists = tasks.some(
+        (t) =>
+          t.clientId === clientId &&
+          t.planYear === year &&
+          t.planMonth === month &&
+          t.planDay === day &&
+          taskHasPresetTag(t, preset.id)
+      );
+      if (!exists) slots.push({ day, preset });
+    }
+  }
+  return slots;
+}
+
 export function expandPublicationTemplate(
   template: string,
   slots: ClientPublishLinkSlot[],

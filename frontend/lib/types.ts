@@ -532,6 +532,8 @@ export interface ClientDossier {
   publishLinkSlots?: ClientPublishLinkSlot[];
   /** Horarios e instructivos recurrentes del planificador por cliente */
   publicationPresets?: ClientPublicationPreset[];
+  /** Si está activo, al guardar presets se generan borradores faltantes del mes visible. */
+  plannerAutoCreateDrafts?: boolean;
   /** Públicos y segmentaciones (Meta Ads / Google Ads) */
   audiences?: ClientAudience[];
   /** Links con parámetros UTM listos para copiar */

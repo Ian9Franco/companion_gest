@@ -2,7 +2,15 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { openLocalPath } from "@/lib/openLocalPath";
-import { presetTaskPatch, presetsForWeekday } from "@/lib/publicationPresets";
+import {
+  formatPresetWeekdaySummary,
+  presetTaskPatch,
+  presetsForWeekday,
+  publicationReferenceTitle,
+  stripLegacyExampleLinkSlots,
+  ensureMinimalPublishLinkSlots,
+} from "@/lib/publicationPresets";
+import { getClientPresetsDraft } from "@/lib/plannerDraftCache";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, ExternalLink, FolderOpen, Plus, StickyNote, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
@@ -94,23 +102,37 @@ export function UpcomingInspector({
     return () => clearTimeout(t);
   }, [task]);
 
-  const dayPresets = useMemo(() => {
-    if (!task) return [];
+  const clientPresetBundle = useMemo(() => {
+    if (!task) return null;
     const taskClient = clients.find((c) => c.id === task.clientId);
-    if (!taskClient) return [];
+    if (!taskClient) return null;
+    const cached = flavorKey ? getClientPresetsDraft(flavorKey, task.clientId) : null;
+    const slots = ensureMinimalPublishLinkSlots(
+      stripLegacyExampleLinkSlots(
+        cached?.publishLinkSlots ?? taskClient.dossier.publishLinkSlots ?? []
+      )
+    );
+    const publicationPresets =
+      cached?.publicationPresets ?? taskClient.dossier.publicationPresets ?? [];
     const jsWeekday = new Date(task.planYear, task.planMonth, task.planDay).getDay();
-    return presetsForWeekday(taskClient.dossier.publicationPresets, jsWeekday);
-  }, [task, clients]);
+    const forThisDay = presetsForWeekday(publicationPresets, jsWeekday);
+    return { slots, publicationPresets, forThisDay, jsWeekday };
+  }, [task, clients, flavorKey]);
+
+  const clientPresets = clientPresetBundle?.publicationPresets ?? [];
+  const dayPresets = clientPresetBundle?.forThisDay ?? [];
 
   useEffect(() => {
-    if (dayPresets.length === 0) {
+    if (clientPresets.length === 0) {
       setSelectedPresetId("");
       return;
     }
-    setSelectedPresetId((prev) =>
-      dayPresets.some((p) => p.id === prev) ? prev : dayPresets[0].id
-    );
-  }, [task?.id, dayPresets]);
+    setSelectedPresetId((prev) => {
+      if (clientPresets.some((p) => p.id === prev)) return prev;
+      if (dayPresets.length > 0) return dayPresets[0].id;
+      return clientPresets[0].id;
+    });
+  }, [task?.id, clientPresets, dayPresets]);
 
   const totalSubtasks = tasks.reduce((acc, t) => acc + t.subtasks.length, 0);
   const doneSubtasks = tasks.reduce(
@@ -259,21 +281,31 @@ export function UpcomingInspector({
     if (!result.ok) setPathNotice(result.message);
   };
 
-  const applyDayPreset = () => {
-    if (!client) return;
-    const preset = dayPresets.find((p) => p.id === selectedPresetId) ?? dayPresets[0];
+  const applySelectedPreset = () => {
+    if (!client || !clientPresetBundle) return;
+    const preset =
+      clientPresets.find((p) => p.id === selectedPresetId) ?? clientPresets[0];
     if (!preset) {
-      setPathNotice("No hay preset para este día de la semana.");
+      setPathNotice("Guardá al menos una rutina en Presets del cliente.");
       return;
     }
-    const patch = presetTaskPatch(preset, client.dossier.publishLinkSlots ?? [], {
+    const patch = presetTaskPatch(preset, clientPresetBundle.slots, {
       year: view.planYear,
       month: view.planMonth,
       day: view.planDay,
       dayIndex: view.dayIndex,
     });
-    patchDraft(patch);
-    setPathNotice(`Preset en borrador: ${preset.name} (tocá Guardar)`);
+    patchDraft({
+      ...patch,
+      title:
+        view.title?.trim() && !view.title.endsWith("-")
+          ? view.title
+          : publicationReferenceTitle(
+              { year: view.planYear, month: view.planMonth, day: view.planDay },
+              preset
+            ),
+    });
+    setPathNotice(`Rutina en borrador: ${preset.name} (tocá Guardar)`);
   };
 
   return (
@@ -744,28 +776,32 @@ export function UpcomingInspector({
             <label className="text-[10px] font-bold uppercase text-[#9A968E]">
               Instructivo / Revisión (Nota interna)
             </label>
-            {dayPresets.length > 0 && (
-              <div className="flex items-center gap-1">
-                {dayPresets.length > 1 && (
-                  <select
-                    value={selectedPresetId}
-                    onChange={(e) => setSelectedPresetId(e.target.value)}
-                    className="max-w-[8.5rem] rounded-lg border border-[#E6E2D8] px-1.5 py-0.5 text-[10px] font-bold cursor-pointer truncate"
-                    aria-label="Preset del día"
-                  >
-                    {dayPresets.map((p) => (
+            {clientPresets.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1 max-w-full justify-end">
+                <select
+                  value={selectedPresetId}
+                  onChange={(e) => setSelectedPresetId(e.target.value)}
+                  className="max-w-[min(11rem,42vw)] rounded-lg border border-[#E6E2D8] px-1.5 py-0.5 text-[10px] font-bold cursor-pointer truncate"
+                  aria-label="Rutina guardada"
+                >
+                  {clientPresets.map((p) => {
+                    const forToday = p.weekdays.includes(
+                      clientPresetBundle?.jsWeekday ?? -1
+                    );
+                    const days = formatPresetWeekdaySummary(p.weekdays);
+                    return (
                       <option key={p.id} value={p.id}>
-                        {p.name}
+                        {forToday ? `★ ${p.name}` : `${p.name} (${days})`}
                       </option>
-                    ))}
-                  </select>
-                )}
+                    );
+                  })}
+                </select>
                 <button
                   type="button"
-                  onClick={applyDayPreset}
+                  onClick={applySelectedPreset}
                   className="rounded-lg border border-[#E6E2D8] px-2 py-0.5 text-[10px] font-bold hover:border-[#141413] cursor-pointer shrink-0"
                 >
-                  {dayPresets.length > 1 ? "Aplicar" : "Aplicar preset del día"}
+                  Aplicar rutina
                 </button>
               </div>
             )}
