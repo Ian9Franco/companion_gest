@@ -468,6 +468,7 @@ export function ChatMessageCard({
                   : `/planner?task=${encodeURIComponent(linkedTask.id)}`
               }
               onPointerMove={trackButtonEdge}
+              onClick={(e) => flashHighlightElement(e.currentTarget, 900)}
               data-chat-task-link
               className={`chat-task-link ui-edge-light relative mt-2 block w-full min-w-0 text-left rounded-xl px-2.5 py-1.5 text-[11px] transition-opacity hover:opacity-90 ${
                 isOwn ? "chat-bubble-own-quote" : "chat-bubble-other-quote"
