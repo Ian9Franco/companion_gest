@@ -883,6 +883,20 @@ select {
     page-break-inside: auto !important;
   }
 
+  /* Misma grilla que el modal: la columna de contadores/pauta no baja en impresión. */
+  body.printing-report #monthly-pdf-report .pdf-report-header {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(10.5rem, 14rem) !important;
+    align-items: start !important;
+    column-gap: 1rem !important;
+  }
+
+  body.printing-report #monthly-pdf-report .pdf-report-header-meta {
+    justify-self: end !important;
+    width: 100% !important;
+    max-width: 14rem !important;
+  }
+
   body.printing-report #monthly-pdf-report table {
     width: 100% !important;
     border-collapse: collapse !important;
