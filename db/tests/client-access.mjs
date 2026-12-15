@@ -84,7 +84,9 @@ await db.exec(`
   insert into resources(client_id) values(null),('${client}');
 `);
 const migration = readFileSync(new URL("../migrations/20261215170000_client_access.sql",import.meta.url),"utf8");
+const crossFlavor = readFileSync(new URL("../migrations/20261215180000_client_access_admin_cross_flavor.sql",import.meta.url),"utf8");
 await db.exec(migration);
+await db.exec(crossFlavor);
 await db.exec("set role authenticated");
 await as(pending);
 await assert.rejects(run("select task_push_recipients(null,null)"), {code:"42501"});
@@ -112,6 +114,10 @@ await assert.rejects(run("insert into tasks(client_id,title) values($1,'Protecte
 await request(["IG","EM"]);
 await assert.rejects(request(["web"]), {code:"23505"});
 const rid = (await list()).requests[0].id;
+await as(admin);
+await run("update profiles set active_flavor_id='palo-alto' where id=$1", [admin]);
+assert.equal((await list()).requests.find((r) => r.id === rid)?.id, rid);
+await run("update profiles set active_flavor_id='fanger' where id=$1", [admin]);
 await as(foreign);
 await assert.rejects(decide(rid,"approve"), {code:"42501"});
 await as(admin);

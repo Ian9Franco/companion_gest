@@ -3,8 +3,8 @@
 ## Uso
 
 - En **Clientes** o **Equipo → Acceso a clientes**, elegí **Solicitar acceso**. Buscá un cliente activo de tu agencia y elegí el cliente completo o varias plataformas y servicios. Hay un pedido pendiente por persona y cliente. Si lo rechazan, podés volver a pedirlo.
-- Como admin, abrí **Gestionar accesos**. Aceptar suma los permisos solicitados. Rechazar conserva los actuales. Para asignar sin pedido, elegí cliente e integrante. **Guardar accesos** reemplaza los permisos anteriores y cierra el pedido pendiente. Desmarcá todo para quitar el acceso. Ser admin permite gestionar permisos sin tener acceso automático a las fichas.
-- Usá **Actualizar lista** para ver decisiones y sincronizar el espacio. El panel no envía correos ni avisos de solicitudes.
+- Como admin, en **Equipo → Solicitudes de acceso** o en **Gestionar accesos** vas a ver pedidos pendientes de todas las agencias que administrás, aunque tu agencia activa sea otra. Aceptar suma los permisos solicitados. Rechazar conserva los actuales. Para asignar sin pedido, elegí cliente e integrante en la agencia activa. **Guardar accesos** reemplaza los permisos anteriores y cierra el pedido pendiente. Desmarcá todo para quitar el acceso. Ser admin permite gestionar permisos sin tener acceso automático a las fichas.
+- Usá **Actualizar lista** en el panel de accesos para ver decisiones y sincronizar el espacio. No se envían correos por estos pedidos.
 
 ## Alcance
 
@@ -18,7 +18,7 @@ Las tablas nuevas tienen RLS y no admiten acceso directo desde el navegador. `li
 
 ## Puesta en marcha
 
-1. Después de revisar, ejecutá **una sola vez** `supabase/migrations/20261215170000_client_access.sql` en `ealoanvogcbyrgdoimje`, después de las migraciones hasta `20261215160000`. La copia de `db/migrations` es idéntica.
+1. Después de revisar, ejecutá en `ealoanvogcbyrgdoimje` (en orden) `supabase/migrations/20261215170000_client_access.sql` y, si corresponde, `20261215180000_client_access_admin_cross_flavor.sql`, después de las migraciones hasta `20261215160000`. Las copias en `db/migrations` son idénticas.
 2. Actualizá la Edge Function `task-push` desde `edge/task-push/index.ts` junto con el despliegue del frontend. La función usa `task_push_recipients` para filtrar avisos de tareas y comentarios antes de enviarlos. No hay variables nuevas.
 3. Probá con dos cuentas de la misma agencia. Pedí Instagram, aceptá y comprobá que una tarea exclusiva de Web siga oculta. Asigná Web, revocá y actualizá el espacio. Verificá también una cuenta de otra agencia.
 
