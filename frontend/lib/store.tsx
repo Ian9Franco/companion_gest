@@ -44,12 +44,10 @@ import {
   deleteClientChat as deleteClientChatRemote,
   deleteClientNote,
   ensureOwnProfile,
-  isUserCreatedLocalId,
   loadWorkspace,
   markAllNotificationsReadRemote,
   markNotificationReadRemote,
   openDirectMessage as openDirectMessageRemote,
-  reconcileLocalWorkspace,
   removeResource,
   removeTask,
   saveAudit,
@@ -150,23 +148,6 @@ function mergeServerMessages(prev: TeamMessage[], server: TeamMessage[]): TeamMe
   const serverIds = new Set(server.map((message) => message.id));
   const pending = prev.filter((message) => !serverIds.has(message.id));
   return [...server, ...pending];
-}
-
-/** Conserva tareas creadas en este navegador que aún no figuran en un snapshot remoto. */
-function mergeServerTasks(prev: TaskItem[], server: TaskItem[]): TaskItem[] {
-  const serverIds = new Set(server.map((task) => task.id));
-  const localPending = prev.filter(
-    (task) => !serverIds.has(task.id) && isUserCreatedLocalId(task.id)
-  );
-  if (localPending.length === 0) return server;
-  const mergedIds = new Set(serverIds);
-  const prepend: TaskItem[] = [];
-  for (const task of localPending) {
-    if (mergedIds.has(task.id)) continue;
-    mergedIds.add(task.id);
-    prepend.push(task);
-  }
-  return [...prepend, ...server];
 }
 
 function mergeTaskRow(
@@ -631,6 +612,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     chatChannelsRef.current = chatChannels;
   }, [chatChannels]);
 
+  const prunePrivateContent = useCallback((snap: WorkspaceData) => {
+    if (!snap.clients || !snap.chatChannels) return;
+    const accessible = new Set(snap.clients.map((c) => c.id));
+    const channels = new Set(["general", ...accessible, ...snap.chatChannels.map((c) => c.id)]);
+    setMessages((prev) => prev.filter((m) => channels.has(m.channelId)));
+    setClientNotes((prev) => prev.filter((n) => accessible.has(n.clientId)));
+  }, []);
+
   const purgeClient = (id: string) => {
     deletedClientIds.current.add(id);
     rememberDeletedClient(id);
@@ -747,6 +736,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let subscribed = false;
 
     const applyRemote = (snap: WorkspaceData) => {
+      if (snap.flavorId !== flavorIdRef.current) return;
       if (cancelled) return;
       remoteAuthoritative.current = true;
       flavorIdRef.current = snap.flavorId;
@@ -760,7 +750,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const serverTasks = snap.tasks.filter(
           (task) => !deletedClientIds.current.has(task.clientId)
         );
-        setTasks((prev) => mergeServerTasks(prev, serverTasks));
+        setTasks(serverTasks);
       }
       if (snap.resources) {
         setResources(
@@ -768,43 +758,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
       }
       if (snap.messages) setMessages((prev) => mergeServerMessages(prev, snap.messages!));
+      prunePrivateContent(snap);
       if (snap.notifications) setNotifications(snap.notifications);
       if (snap.auditLog) setAuditLog(snap.auditLog);
       if (snap.chatChannels) setChatChannels(snap.chatChannels);
     };
 
-    const readLocalSeed = (userId: string, flavorId: string): {
-      clients: Client[];
-      tasks: TaskItem[];
-      resources: ResourceItem[];
-      messages: TeamMessage[];
-      notifications: NotificationItem[];
-      auditLog: AuditEntry[];
-    } => {
-      const empty = {
-        clients: [] as Client[],
-        tasks: [] as TaskItem[],
-        resources: [] as ResourceItem[],
-        messages: [] as TeamMessage[],
-        notifications: [] as NotificationItem[],
-        auditLog: [] as AuditEntry[],
-      };
+    const readLocalMessages = (userId: string, flavorId: string): TeamMessage[] => {
       try {
         const raw = localStorage.getItem(accountStorageKey(userId, flavorId))
           ?? localStorage.getItem(storageKeyFor(flavorId));
-        if (!raw) return empty;
+        if (!raw) return [];
         const parsed = JSON.parse(raw);
-        if (parsed.currentUserId !== userId) return empty;
-        return {
-          clients: Array.isArray(parsed.clients) ? parsed.clients : [],
-          tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
-          resources: Array.isArray(parsed.resources) ? parsed.resources : [],
-          messages: Array.isArray(parsed.messages) ? parsed.messages : [],
-          notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
-          auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog : [],
-        };
+        return parsed.currentUserId === userId && Array.isArray(parsed.messages) ? parsed.messages : [];
       } catch {
-        return empty;
+        return [];
       }
     };
 
@@ -916,77 +884,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         deletedClientIds.current.add(String(row.id));
       }
 
-      const localSeed = readLocalSeed(user.id, flavorIdRef.current);
-
-      let snap = await loadWorkspace(supabase, flavorIdRef.current);
-      if (!snap || cancelled || token !== requestSeq) return;
-
-      const localHasWork =
-        localSeed.clients.some((client) => isUserCreatedLocalId(client.id)) ||
-        localSeed.tasks.some((task) => isUserCreatedLocalId(task.id)) ||
-        localSeed.resources.some((resource) => isUserCreatedLocalId(resource.id)) ||
-        localSeed.messages.some((message) =>
-          message.authorId === user.id &&
-          (message.sendState === "sending" || (message.sendState === "failed" && message.pendingSync))
-        );
-      const serverIsEmpty = (current: WorkspaceData) =>
-        (current.clients?.length ?? 0) === 0 &&
-        (current.tasks?.length ?? 0) === 0 &&
-        (current.resources?.length ?? 0) === 0 &&
-        (current.messages?.length ?? 0) === 0;
-
-      if (localHasWork && serverIsEmpty(snap)) {
-        const uploaded = await reconcileLocalWorkspace(
-          supabase,
-          snap.flavorId,
-          user.id,
-          localSeed
-        );
-        if (!uploaded) {
-          console.warn("[workspace] la copia local no se pudo subir; se conserva en este navegador");
-        }
-        const reloaded = await loadWorkspace(supabase, snap.flavorId);
-        if (cancelled || token !== requestSeq) return;
-        if (reloaded) snap = reloaded;
-      }
-
-      const normalizedEmpty =
-        (snap.clients?.length ?? 0) === 0 &&
-        (snap.tasks?.length ?? 0) === 0 &&
-        (snap.messages?.length ?? 0) === 0;
-
-      // Solo consultamos workspace_snapshots si la base normalizada está vacía (ahorra 1 query por carga)
-      if (mode === "full" && normalizedEmpty) {
-        const { data: blob, error: snapError } = await supabase
-          .from("workspace_snapshots")
-          .select("*")
-          .eq("flavor_id", snap.flavorId)
-          .maybeSingle();
-        if (snapError) console.warn("[Supabase workspace_snapshots]", snapError.message);
-
-        const snapshotHasWork =
-          !!blob &&
-          ((Array.isArray(blob.clients) && blob.clients.length > 0) ||
-            (Array.isArray(blob.tasks) && blob.tasks.length > 0) ||
-            (Array.isArray(blob.messages) && blob.messages.length > 0));
-
-        if (snapshotHasWork && blob) {
-          await reconcileLocalWorkspace(supabase, snap.flavorId, user.id, {
-            clients: Array.isArray(blob.clients) ? blob.clients : [],
-            tasks: Array.isArray(blob.tasks) ? blob.tasks : [],
-            resources: Array.isArray(blob.resources) ? blob.resources : [],
-            messages: [],
-            notifications: [],
-            auditLog: Array.isArray(blob.audit_log) ? blob.audit_log : [],
-          });
-          const reloaded = await loadWorkspace(supabase, snap.flavorId);
-          if (reloaded) snap = reloaded;
-        }
-      }
-
-      if (cancelled || token !== requestSeq || signingOut.current) return;
+      // Empty RLS results are authoritative. Never re-import previously visible rows.
+      const snap = await loadWorkspace(supabase, flavorIdRef.current);
+      if (!snap || cancelled || token !== requestSeq || signingOut.current) return;
       const drafts = sanitizeOutboundMessages(
-        localSeed.messages.filter((message) => message.authorId === user.id &&
+        readLocalMessages(user.id, snap.flavorId).filter((message) => message.authorId === user.id &&
           (message.sendState === "sending" || message.sendState === "failed")),
         user.id
       );
@@ -1180,6 +1082,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Cooldown de 20s para no disparar consultas repetidas al cambiar rápido de pestaña
       if (now - lastVisibleSyncRef.current < 20_000) return;
       lastVisibleSyncRef.current = now;
+      void boot("refresh");
       void ensureRealtimeAuth(supabase).then(() => backfillRef.current(openChannelRef.current));
     };
     const onNetOnline = () => setIsOffline(false);
@@ -1199,7 +1102,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("online", onNetOnline);
       window.removeEventListener("offline", onNetOffline);
     };
-  }, [useMocks, flavorEpoch, clearAuthenticatedWorkspace]);
+  }, [useMocks, flavorEpoch, clearAuthenticatedWorkspace, prunePrivateContent]);
 
   useEffect(() => {
     if (!hydrated || !selectedFlavorId) return;
@@ -1215,7 +1118,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         localStorage.setItem(
           cacheKey,
-          JSON.stringify({
+          JSON.stringify(authenticated ? {
+            currentUserId,
+            messages: messagesForLocalPersistence(messages.filter((message) =>
+              message.authorId === currentUserId &&
+              (message.sendState === "sending" || message.sendState === "failed")
+            ), currentUserId),
+          } : {
             members,
             currentUserId,
             clients,
@@ -1924,7 +1833,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const supabase = remote();
     if (!supabase) return;
     void loadWorkspace(supabase, flavorKey()).then((snap) => {
-      if (!snap) return;
+      if (!snap || snap.flavorId !== flavorIdRef.current || cacheIdentity.current?.userId !== currentUserId) return;
       remoteAuthoritative.current = true;
       if (snap.members.length > 0) setMembers(snap.members);
       if (snap.clients) {
@@ -1934,7 +1843,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const serverTasks = snap.tasks.filter(
           (task) => !deletedClientIds.current.has(task.clientId)
         );
-        setTasks((prev) => mergeServerTasks(prev, serverTasks));
+        setTasks(serverTasks);
       }
       if (snap.resources) {
         setResources(
@@ -1942,6 +1851,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
       }
       if (snap.messages) setMessages((prev) => mergeServerMessages(prev, snap.messages!));
+      prunePrivateContent(snap);
       if (snap.notifications) setNotifications(snap.notifications);
       if (snap.auditLog) setAuditLog(snap.auditLog);
       if (snap.chatChannels) {
@@ -1981,13 +1891,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return;
     const existing = clientSaveTimers.current.get(client.id);
     if (existing) clearTimeout(existing);
-    const ensuredMemberIds = Array.from(
-      new Set([...(client.memberIds ?? []), ...(currentUserId ? [currentUserId] : [])])
-    );
-    const payload: Client = { ...client, memberIds: ensuredMemberIds };
     const run = () => {
       clientSaveTimers.current.delete(client.id);
-      void saveClient(supabase, flavorKey(), payload).then((err) =>
+      void saveClient(supabase, flavorKey(), client).then((err) =>
         reportSaveError("guardar cliente", err)
       );
     };
@@ -2881,7 +2787,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const direct = chatChannels.some(
       (channel) => channel.id === channelId && channel.kind === "dm"
     );
-    teamRealtimeRef.current?.publish(newMsg, direct ? "direct" : "shared");
+    // Client channels use RLS-filtered Postgres Changes, never agency broadcast.
+    if (direct || channelId === "general") {
+      teamRealtimeRef.current?.publish(newMsg, direct ? "direct" : "shared");
+    }
     void deliverMessage(newMsg);
 
     const channel = chatChannels.find((item) => item.id === channelId);

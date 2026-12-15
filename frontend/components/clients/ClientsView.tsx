@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Cpu, DraftingCompass, ExternalLink, FileDown, FolderOpen, HeartPulse, House, Layers, Plus, Settings2, Shapes, Shirt, ShoppingBag, Utensils, X } from "lucide-react";
+import { ClientAccessPanel } from "@/components/team/ClientAccessPanel";
 import { MonthlyReportModal } from "@/components/planner/MonthlyReportModal";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
@@ -177,6 +178,7 @@ export function ClientsView() {
         </h1>
 
         <div className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-1.5 lg:gap-2">
+          <ClientAccessPanel key={[selectedFlavorId, currentUser?.id].join(":")} compact />
           <motion.button
             type="button"
             transition={MOTION_SPRINGS.snappy}
@@ -483,7 +485,7 @@ export function ClientsView() {
               Integrantes asignados
             </p>
             <div className="flex flex-wrap gap-2">
-              {members.map((member) => {
+              {members.filter((member) => currentUser?.appRole === "admin" || member.id === currentUser?.id).map((member) => {
                 const checked = memberIds.includes(member.id) || member.id === currentUser?.id;
                 return (
                   <label key={member.id} className="inline-flex items-center gap-1.5 rounded-full bg-[#FAF8F3] border border-[#E6E2D8] px-2.5 py-1 text-[11px] font-semibold">
@@ -633,13 +635,13 @@ export function ClientsView() {
                     <Link href={`/clients/${client.id}`} className="text-[11px] font-bold text-[#5C5A55] underline">
                       Ficha
                     </Link>
-                    <button
+                    {currentUser && client.memberIds.includes(currentUser.id) && <button
                       type="button"
                       onClick={() => void restoreClient(client.id)}
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-3.5 py-1.5 text-xs font-bold cursor-pointer"
                     >
                       Reactivar
-                    </button>
+                    </button>}
                   </span>
                 ) : (
                   <div className="inline-flex items-center gap-1.5 shrink-0">

@@ -37,25 +37,23 @@ export function ClientHistoryPanel({
   clientTasks,
   onOpenPdfForPeriod,
 }: ClientHistoryPanelProps) {
-  const { activeFlavor, syncNow } = useAppStore();
+  const { activeFlavor, syncNow, currentUser } = useAppStore();
+  const canClose = currentUser && client.memberIds.includes(currentUser.id);
   const [archives, setArchives] = useState<ClientMonthlyArchive[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedId, setLoadedId] = useState<string>();
+  const loading = Boolean(getSupabaseClient()) && loadedId !== client.id;
   const [closingKey, setClosingKey] = useState<string | null>(null);
   const [finalizeOnClose, setFinalizeOnClose] = useState(false);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
     const supabase = getSupabaseClient();
-    if (!supabase) {
-      setLoading(false);
-      return;
-    }
+    if (!supabase) return;
     let cancelled = false;
-    setLoading(true);
     void fetchClientArchives(supabase, client.id).then((rows) => {
       if (cancelled) return;
       setArchives(rows);
-      setLoading(false);
+      setLoadedId(client.id);
     });
     return () => {
       cancelled = true;
@@ -175,7 +173,7 @@ export function ClientHistoryPanel({
           </p>
         </div>
 
-        <label className="inline-flex items-center gap-2 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1.5 text-[11px] font-semibold text-[#5C5A55] cursor-pointer">
+        {canClose && <label className="inline-flex items-center gap-2 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-1.5 text-[11px] font-semibold text-[#5C5A55] cursor-pointer">
           <input
             type="checkbox"
             checked={finalizeOnClose}
@@ -183,7 +181,7 @@ export function ClientHistoryPanel({
             className="rounded accent-[#141413]"
           />
           <span>Al cerrar mes, pasar completadas a Finalizadas</span>
-        </label>
+        </label>}
       </div>
 
       {notice && (
@@ -249,7 +247,7 @@ export function ClientHistoryPanel({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <button
+                  {canClose && <button
                     type="button"
                     disabled={isClosing}
                     onClick={() => void handleCloseMonth(p.year, p.month)}
@@ -261,7 +259,7 @@ export function ClientHistoryPanel({
                       <Archive className="w-3 h-3" />
                     )}
                     <span>{isClosing ? "Guardando…" : p.saved ? "Actualizar cierre" : "Cerrar mes"}</span>
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     onClick={() => onOpenPdfForPeriod(p.year, p.month)}

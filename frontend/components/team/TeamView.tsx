@@ -20,7 +20,7 @@ import { useAppStore } from "@/lib/store";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { usePersistView } from "@/lib/viewCache";
 import { CLIENT_PALETTES, TeamMember, TeamMessage } from "@/lib/types";
-import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { ClientAccessPanel } from "@/components/team/ClientAccessPanel";
 import {
   buildMessageWithMedia,
   ChatMediaAttachment,
@@ -674,17 +674,8 @@ export function TeamView() {
                         aria-pressed={active}
                         onPointerMove={trackButtonEdge}
                         onClick={() => void openDirectWithMember(member.id)}
-                        className={`ui-edge-light ui-row-control relative w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer ${
-                          active ? "!bg-transparent text-white" : ""
-                        }`}
+                        className="ui-edge-light ui-row-control relative w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer"
                       >
-                        {active && (
-                          <motion.span
-                            layoutId="team-active-channel"
-                            transition={MOTION_SPRINGS.snappy}
-                            className="absolute inset-0 rounded-xl bg-[#141413]"
-                          />
-                        )}
                         <span className="relative z-10 inline-flex">
                           <ProfileAvatar
                             icon={member.icon}
@@ -841,6 +832,7 @@ export function TeamView() {
             {chatError && <p className="px-2 text-[11px] font-semibold text-[#EF4444]">{chatError}</p>}
           </div>
 
+          <ClientAccessPanel key={[selectedFlavorId, currentUser?.id].join(":")} />
           <SignupApprovalsPanel isAdmin={currentUser?.appRole === "admin"} />
           <TeamMembersPanel
             agencyName={activeFlavor.agencyName}
