@@ -245,12 +245,28 @@ export function UpcomingInspector({
         className="relative overflow-hidden rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3.5 task-detail-card ui-edge-light [--task-detail-radius:1rem]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span
-            className="keep-light rounded-lg px-2.5 py-0.5 text-[11px] font-bold text-[#141413]"
-            style={{ backgroundColor: palette.bg }}
+          <select
+            aria-label="Cliente de la planificación"
+            title="Asignar o cambiar cliente (o dejar como Planificación interna)"
+            value={task.clientId || ""}
+            onChange={(e) =>
+              updateTaskFields(task.id, { clientId: e.target.value })
+            }
+            className="keep-light rounded-lg px-2.5 py-1 text-[11px] font-bold text-[#141413] border border-black/10 cursor-pointer focus:outline-none max-w-[190px] truncate"
+            style={{
+              backgroundColor: client ? palette.bg : "#F2EFE9",
+            }}
           >
-            {client?.name}
-          </span>
+            <option value="">Planificación interna (Agencia)</option>
+            {clients
+              .filter((c) => !c.archivedAt || c.id === task.clientId)
+              .sort((a, b) => a.name.localeCompare(b.name, "es"))
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
           <div className="flex items-center gap-1">
             <button
               type="button"

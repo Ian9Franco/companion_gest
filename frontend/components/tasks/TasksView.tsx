@@ -130,7 +130,7 @@ export function TasksView() {
   const [restoredNotice, setRestoredNotice] = useState("");
   const finalizedList = useRef<HTMLDivElement>(null);
   const finalizedEnd = useRef<HTMLButtonElement>(null);
-  const [typeFilter, setTypeFilter] = useState<"all" | "task" | "publication">("all");
+  const [typeFilter, setTypeFilter] = useState<"all" | "task" | "publication">("task");
   const [priorityFilter, setPriorityFilter] = useState<"all" | TaskPriority>("all");
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
@@ -461,9 +461,9 @@ export function TasksView() {
           <div className="inline-flex min-h-10 items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
             {(
               [
+                { id: "task", label: "Tareas internas" },
+                { id: "publication", label: "Planificaciones" },
                 { id: "all", label: "Todas" },
-                { id: "task", label: "Tareas" },
-                { id: "publication", label: "Publicaciones" },
               ] as const
             ).map((opt) => (
               <button
