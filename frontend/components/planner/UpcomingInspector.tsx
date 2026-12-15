@@ -1,7 +1,8 @@
 "use client";
 
-import { fetchNativeTool } from "@/lib/nativeFetch";
 import React, { useEffect, useState } from "react";
+import { openLocalPath } from "@/lib/openLocalPath";
+import { presetTaskPatch, presetsForWeekday } from "@/lib/publicationPresets";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, ExternalLink, FolderOpen, Plus, StickyNote, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
@@ -221,27 +222,27 @@ export function UpcomingInspector({
 
   const handleOpenLocalPath = async (targetPath: string) => {
     setPathNotice("");
-    try {
-      const res = await fetchNativeTool("/api/open-path", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetPath }),
-      });
-      const data = (await res.json()) as { ok: boolean; error?: string };
-      if (!data.ok) {
-        if (navigator.clipboard) {
-          await navigator.clipboard.writeText(targetPath);
-        }
-        setPathNotice(
-          `${data.error ?? "No se pudo abrir"}. Ruta copiada al portapapeles.`
-        );
-      }
-    } catch {
-      if (navigator.clipboard) {
-        await navigator.clipboard.writeText(targetPath);
-      }
-      setPathNotice("Ruta copiada al portapapeles.");
+    const result = await openLocalPath(targetPath);
+    if (!result.ok) setPathNotice(result.message);
+  };
+
+  const applyDayPreset = () => {
+    if (!client) return;
+    const jsDay = new Date(task.planYear, task.planMonth, task.planDay).getDay();
+    const presets = presetsForWeekday(client.dossier.publicationPresets, jsDay);
+    const preset = presets[0];
+    if (!preset) {
+      setPathNotice("No hay preset para este día de la semana.");
+      return;
     }
+    const patch = presetTaskPatch(preset, client.dossier.publishLinkSlots ?? [], {
+      year: task.planYear,
+      month: task.planMonth,
+      day: task.planDay,
+      dayIndex: task.dayIndex,
+    });
+    updateTaskFields(task.id, patch);
+    setPathNotice(`Preset aplicado: ${preset.name}`);
   };
 
   return (
@@ -704,10 +705,19 @@ export function UpcomingInspector({
 
         {/* Instructivo / Revisión (Nota interna) */}
         <div>
-          <div className="flex items-center justify-between gap-2 mb-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
             <label className="text-[10px] font-bold uppercase text-[#9A968E]">
               Instructivo / Revisión (Nota interna)
             </label>
+            {client && (client.dossier.publicationPresets?.length ?? 0) > 0 && (
+              <button
+                type="button"
+                onClick={applyDayPreset}
+                className="rounded-lg border border-[#E6E2D8] px-2 py-0.5 text-[10px] font-bold hover:border-[#141413] cursor-pointer"
+              >
+                Aplicar preset del día
+              </button>
+            )}
             {task.internalNotes?.trim() && (
               <div className="flex items-center gap-2">
                 {extractFirstUrl(task.internalNotes) && (

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeftRight, Check, Copy, GripVertical, Plus, StickyNote, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Check, Copy, FolderOpen, GripVertical, Plus, StickyNote, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -25,6 +25,8 @@ import {
   filterPlannerScopedTasks,
   type PlannerTaskScopeInput,
 } from "@/lib/plannerTaskScope";
+import { looksLikeLocalPath, openLocalPath } from "@/lib/openLocalPath";
+import { presetTaskPatch, presetsForWeekday } from "@/lib/publicationPresets";
 
 interface ClientAgendaPlannerProps {
   clientId: string;
@@ -141,9 +143,16 @@ export function ClientAgendaPlanner({
     });
   };
 
+  const clientDossier = clients.find((c) => c.id === clientId)?.dossier;
+
   const handleQuickAddOnDay = (day: number) => {
     const jsDay = new Date(year, month, day).getDay();
     const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
+    const preset = presetsForWeekday(clientDossier?.publicationPresets, jsDay)[0];
+    const slots = clientDossier?.publishLinkSlots ?? [];
+    const presetFields = preset
+      ? presetTaskPatch(preset, slots, { year, month, day, dayIndex })
+      : {};
     const taskId = addTask({
       clientId,
       itemType: "publication",
@@ -173,6 +182,7 @@ export function ClientAgendaPlanner({
       tags: [],
       localPaths: [],
       subtasks: [],
+      ...presetFields,
     });
     onSelectTask(taskId);
   };
@@ -181,37 +191,62 @@ export function ClientAgendaPlanner({
   const handleAddInternalNoteOnDay = (day: number) => {
     const jsDay = new Date(year, month, day).getDay();
     const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
+    const preset = presetsForWeekday(clientDossier?.publicationPresets, jsDay).find((p) =>
+      Boolean(p.internalNotes.trim())
+    );
+    const presetFields = preset
+      ? presetTaskPatch(preset, clientDossier?.publishLinkSlots ?? [], {
+          year,
+          month,
+          day,
+          dayIndex,
+        })
+      : {};
+    const internalTitle = presetFields.internalNotes
+      ? presetFields.internalNotes.split("\n")[0].slice(0, 64)
+      : "Instructivo / fix interno...";
     const taskId = addTask({
       clientId,
       itemType: "publication",
-      title: "Instructivo / fix interno...",
+      title: internalTitle,
       description: "",
       status: "planificada",
       priority: "media",
       category: "Nota interna",
       contentType: "Otro",
-      platforms: [],
-      platformStatuses: {},
       pubCount: 0,
       disCount: 0,
       vidCount: 0,
       progress: 0,
-      notes: "",
-      internalNotes: "",
+      notes: presetFields.notes ?? "",
+      internalNotes: presetFields.internalNotes ?? "",
       planYear: year,
       planMonth: month,
       planDay: day,
       dayIndex,
       durationDays: 1,
-      startTime: "10:00",
       endTime: "10:30",
       dueDate: `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
       assigneeIds: [],
-      tags: ["nota_interna"],
       localPaths: [],
       subtasks: [],
+      ...presetFields,
+      platforms: [],
+      platformStatuses: {},
+      tags: Array.from(new Set(["nota_interna", ...(presetFields.tags ?? [])])),
+      startTime: presetFields.startTime ?? "10:00",
     });
     onSelectTask(taskId);
+  };
+
+  const openFirstLocalPath = async (task: TaskItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const path = task.localPaths?.[0]?.trim() || task.title.trim();
+    if (!path) return;
+    const result = await openLocalPath(path);
+    if (!result.ok) {
+      window.alert(result.message);
+    }
   };
 
   return (
@@ -568,6 +603,16 @@ export function ClientAgendaPlanner({
                           >
                             {task.title?.trim() || "Sin título (clic para editar)"}
                           </span>
+                          {(task.localPaths?.[0] || looksLikeLocalPath(task.title)) && (
+                            <button
+                              type="button"
+                              title="Abrir carpeta en el Explorador"
+                              onClick={(e) => void openFirstLocalPath(task, e)}
+                              className="inline-flex items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 text-[var(--text-secondary)] hover:border-[var(--text-primary)] cursor-pointer shrink-0"
+                            >
+                              <FolderOpen className="w-3 h-3" />
+                            </button>
+                          )}
                           {hasAnyNotes && (() => {
                             const notePreview =
                               task.internalNotes?.trim() || task.notes?.trim() || "";
