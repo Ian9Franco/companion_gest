@@ -1,7 +1,7 @@
 "use client";
 
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { BookmarkPlus, CheckCheck, MessageCircle, Reply, Video } from "lucide-react";
@@ -34,6 +34,17 @@ interface ChatMessageCardProps {
   onRetry: (messageId: string) => void;
   onSaveToClient: (messageId: string, clientId: string) => Promise<boolean>;
   onToast: (text: string) => void;
+}
+
+function listRefAncestor(node: HTMLElement | null): HTMLElement | null {
+  let el: HTMLElement | null = node?.parentElement ?? null;
+  while (el) {
+    if (el.hasAttribute("data-mobile-chrome-scroller")) return el;
+    const style = window.getComputedStyle(el);
+    if (/(auto|scroll)/.test(style.overflowY)) return el;
+    el = el.parentElement;
+  }
+  return null;
 }
 
 function formatFullTimestamp(iso?: string, fallback?: string): string {
@@ -85,7 +96,19 @@ export function ChatMessageCard({
   const [memberMenuOpen, setMemberMenuOpen] = useState(false);
   const [noteClientId, setNoteClientId] = useState(defaultClientId);
   const replyMenuRef = useRef<HTMLDivElement>(null);
+  const replyBtnRef = useRef<HTMLButtonElement>(null);
   const memberMenuRef = useRef<HTMLDivElement>(null);
+  const memberBtnRef = useRef<HTMLButtonElement>(null);
+  const [replyMenuFixed, setReplyMenuFixed] = useState<{
+    left: number;
+    top: number;
+    width: number;
+  } | null>(null);
+  const [memberMenuFixed, setMemberMenuFixed] = useState<{
+    left: number;
+    top: number;
+    width: number;
+  } | null>(null);
   const activeClients = clients.filter((c) => !c.archivedAt);
   const canDirectAuthor = Boolean(
     !isOwn && author && !author.isAgent && onDirectMessage && !isDirect
@@ -117,6 +140,64 @@ export function ChatMessageCard({
     };
   }, [replyMenuOpen, memberMenuOpen]);
 
+  useLayoutEffect(() => {
+    if (!replyMenuOpen) {
+      setReplyMenuFixed(null);
+      return;
+    }
+    const btn = replyBtnRef.current;
+    if (!btn) return;
+
+    const placeMenu = () => {
+      const rect = btn.getBoundingClientRect();
+      const width = Math.min(220, window.innerWidth - 16);
+      let left = isOwn ? rect.left : rect.right - width;
+      left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+      const top = Math.max(12, rect.top - 6);
+      setReplyMenuFixed({ left, top, width });
+    };
+
+    placeMenu();
+    window.addEventListener("resize", placeMenu);
+    const scrollRoot = listRefAncestor(btn);
+    scrollRoot?.addEventListener("scroll", placeMenu, { passive: true });
+    window.addEventListener("scroll", placeMenu, { passive: true });
+    return () => {
+      window.removeEventListener("resize", placeMenu);
+      scrollRoot?.removeEventListener("scroll", placeMenu);
+      window.removeEventListener("scroll", placeMenu);
+    };
+  }, [replyMenuOpen, isOwn]);
+
+  useLayoutEffect(() => {
+    if (!memberMenuOpen) {
+      setMemberMenuFixed(null);
+      return;
+    }
+    const btn = memberBtnRef.current;
+    if (!btn) return;
+
+    const placeMenu = () => {
+      const rect = btn.getBoundingClientRect();
+      const width = Math.min(220, window.innerWidth - 16);
+      let left = rect.left;
+      left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+      const top = Math.max(12, rect.top - 6);
+      setMemberMenuFixed({ left, top, width });
+    };
+
+    placeMenu();
+    window.addEventListener("resize", placeMenu);
+    const scrollRoot = listRefAncestor(btn);
+    scrollRoot?.addEventListener("scroll", placeMenu, { passive: true });
+    window.addEventListener("scroll", placeMenu, { passive: true });
+    return () => {
+      window.removeEventListener("resize", placeMenu);
+      scrollRoot?.removeEventListener("scroll", placeMenu);
+      window.removeEventListener("scroll", placeMenu);
+    };
+  }, [memberMenuOpen]);
+
   const parsed = parseChatMedia(msg.content);
   const hasOnlyMedia = parsed.media.length > 0 && !parsed.text;
   const isFramelessEmoji =
@@ -137,7 +218,7 @@ export function ChatMessageCard({
 
   const actionControls = (
     <div
-      className={`chat-message-actions relative flex flex-wrap items-center gap-1 shrink-0 transition-opacity ${
+      className={`chat-message-actions relative flex flex-nowrap items-center gap-1 shrink-0 transition-opacity ${
         savingOpen || replyMenuOpen
           ? "opacity-100"
           : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
@@ -145,10 +226,12 @@ export function ChatMessageCard({
     >
       <div ref={replyMenuRef} className="relative">
         <button
+          ref={replyBtnRef}
           type="button"
           onClick={() => {
             if (canReplyInDirect) {
               setReplyMenuOpen((open) => !open);
+              setMemberMenuOpen(false);
               setSavingOpen(false);
             } else {
               onReply(msg);
@@ -161,8 +244,15 @@ export function ChatMessageCard({
         >
           <Reply className="w-3.5 h-3.5" />
         </button>
-        {canReplyInDirect && replyMenuOpen && author && (
-          <div className="keep-light absolute left-0 sm:left-auto sm:right-0 bottom-9 z-30 w-52 rounded-xl border border-[#E6E2D8] bg-white p-1.5 shadow-[var(--shadow-float)] space-y-0.5">
+        {canReplyInDirect && replyMenuOpen && author && replyMenuFixed && (
+          <div
+            className="keep-light fixed z-[80] rounded-xl border border-[#E6E2D8] bg-white p-1.5 shadow-[var(--shadow-float)] space-y-0.5 -translate-y-full"
+            style={{
+              left: replyMenuFixed.left,
+              top: replyMenuFixed.top,
+              width: replyMenuFixed.width,
+            }}
+          >
             <button
               type="button"
               onClick={() => {
@@ -172,7 +262,7 @@ export function ChatMessageCard({
               className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-bold text-[#141413] hover:bg-[#FAF8F3] cursor-pointer transition-colors"
             >
               <Reply className="w-3.5 h-3.5 text-[#5C5A55] shrink-0" />
-              <span>Responder en este canal</span>
+              <span className="min-w-0">Responder en este canal</span>
             </button>
             <button
               type="button"
@@ -183,7 +273,7 @@ export function ChatMessageCard({
               className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-bold text-[#141413] hover:bg-[#FAF8F3] cursor-pointer transition-colors"
             >
               <MessageCircle className="w-3.5 h-3.5 text-[#EC4899] shrink-0" />
-              <span className="truncate">Responder por DM a {author.name}</span>
+              <span className="min-w-0 break-words">Responder por DM a {author.name}</span>
             </button>
           </div>
         )}
@@ -226,7 +316,7 @@ export function ChatMessageCard({
       animate={{ opacity: 1, y: 0, x: 0, scale: 1 }}
       transition={popupTransition}
       style={{ transformOrigin: isOwn ? "bottom right" : "bottom left" }}
-      className={`group flex flex-col ${isGroupedWithPrev ? "mt-1" : "mt-3"} ${
+      className={`group flex max-w-full min-w-0 flex-col overflow-x-clip ${isGroupedWithPrev ? "mt-1" : "mt-3"} ${
         isOwn ? "items-end" : "items-start"
       }`}
     >
@@ -245,7 +335,7 @@ export function ChatMessageCard({
       )}
 
       <div
-        className={`flex items-end gap-2 w-full ${
+        className={`flex min-w-0 max-w-full items-end gap-1.5 sm:gap-2 w-full ${
           isOwn ? "justify-end" : "justify-start"
         }`}
       >
@@ -256,8 +346,12 @@ export function ChatMessageCard({
               canDirectAuthor && author ? (
                 <>
                   <button
+                    ref={memberBtnRef}
                     type="button"
-                    onClick={() => setMemberMenuOpen((open) => !open)}
+                    onClick={() => {
+                      setMemberMenuOpen((open) => !open);
+                      setReplyMenuOpen(false);
+                    }}
                     title={`Opciones de ${author.name}`}
                     aria-label={`Enviar mensaje directo a ${author.name}`}
                     aria-expanded={memberMenuOpen}
@@ -270,8 +364,15 @@ export function ChatMessageCard({
                       size="sm"
                     />
                   </button>
-                  {memberMenuOpen && (
-                    <div className="keep-light absolute left-0 bottom-10 z-30 w-52 rounded-xl border border-[#E6E2D8] bg-white p-2 shadow-[var(--shadow-float)] space-y-1.5">
+                  {memberMenuOpen && memberMenuFixed && (
+                    <div
+                      className="keep-light fixed z-[80] rounded-xl border border-[#E6E2D8] bg-white p-2 shadow-[var(--shadow-float)] space-y-1.5 -translate-y-full"
+                      style={{
+                        left: memberMenuFixed.left,
+                        top: memberMenuFixed.top,
+                        width: memberMenuFixed.width,
+                      }}
+                    >
                       <div className="flex items-center gap-2 px-1">
                         <ProfileAvatar
                           icon={author.icon}
@@ -317,7 +418,7 @@ export function ChatMessageCard({
 
         {/* Burbuja principal */}
         <div
-          className={`relative w-fit max-w-[82%] sm:max-w-[72%] min-w-0 transition-colors ${bubbleRadius} ${
+          className={`relative w-fit max-w-[min(82%,calc(100vw-5.5rem))] sm:max-w-[72%] min-w-0 transition-colors ${bubbleRadius} ${
             isFramelessEmoji
               ? "px-1 py-0.5 bg-transparent"
               : hasOnlyMedia && !replyTo && !msg.replyToId && !linkedTask && !msg.isMeetingInvite

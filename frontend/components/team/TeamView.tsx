@@ -973,11 +973,11 @@ export function TeamView() {
         {/* Hilo */}
         <section className={`order-2 min-w-0 flex-col overflow-hidden rounded-2xl ui-panel p-3 sm:p-5 max-lg:h-[calc(100dvh-11rem)] max-lg:min-h-[420px] lg:min-h-0 lg:col-span-7 lg:flex ${mobilePanel === "chat" ? "flex" : "hidden"}`}>
           <div className="flex min-h-0 flex-1 flex-col gap-3">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E2D8] pb-3">
-              <h2 className="font-editorial text-lg font-bold text-[#141413]">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E2D8] pb-3 min-w-0">
+              <h2 className="font-editorial text-lg font-bold text-[#141413] min-w-0 truncate">
                 {isDirect ? channelTitle() : `# ${channelTitle().replace(/^# /, "")}`}
               </h2>
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex max-w-full flex-wrap items-center justify-end gap-1.5">
                 {isClientChat && (
                   <ChatParticipantsButton
                     members={members}
@@ -1030,8 +1030,9 @@ export function TeamView() {
                   onClick={handleInstantMeet}
                   className="keep-light inline-flex items-center gap-1.5 rounded-xl bg-[#F6C8E4] hover:bg-[#E5A7CD] text-[#141413] px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors"
                 >
-                  <Video className="w-3.5 h-3.5" />
-                  <span>Meet automático</span>
+                  <Video className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden min-[380px]:inline">Meet automático</span>
+                  <span className="min-[380px]:hidden">Meet</span>
                 </button>
               </div>
             </div>
@@ -1115,7 +1116,7 @@ export function TeamView() {
                   });
                 });
               }}
-              className="min-h-0 flex-1 overflow-y-auto pr-1 lg:overscroll-y-contain"
+              className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 lg:overscroll-y-contain"
             >
               <motion.div
                 key={channelId}
