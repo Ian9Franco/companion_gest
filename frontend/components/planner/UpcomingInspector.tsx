@@ -9,6 +9,8 @@ import {
   CLIENT_PALETTES,
   CONTENT_TYPES,
   ContentType,
+  PLATFORM_STATUS_META,
+  PlatformPublishStatus,
   PUBLISH_PLATFORMS,
   PublishPlatform,
   TASK_STATUS_META,
@@ -515,8 +517,8 @@ export function UpcomingInspector({
         )}
 
         {/* Plataformas */}
-        <div>
-          <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1.5">
+        <div className="space-y-2">
+          <label className="block text-[10px] font-bold uppercase text-[#9A968E]">
             Dónde se sube
           </label>
           <div className="flex flex-wrap gap-1">
@@ -540,6 +542,50 @@ export function UpcomingInspector({
               );
             })}
           </div>
+
+          {task.platforms.length > 0 && (
+            <div className="space-y-1 pt-0.5">
+              <p className="text-[10px] font-semibold text-[#9A968E]">
+                Estado por red (clic para cambiar):
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {task.platforms.map((plId) => {
+                  const current: PlatformPublishStatus =
+                    task.platformStatuses?.[plId] ?? "pendiente";
+                  const meta = PLATFORM_STATUS_META[current];
+                  const nextStatus: PlatformPublishStatus =
+                    current === "pendiente"
+                      ? "programado"
+                      : current === "programado"
+                        ? "publicado"
+                        : "pendiente";
+                  return (
+                    <button
+                      key={plId}
+                      type="button"
+                      onClick={() =>
+                        updateTaskFields(task.id, {
+                          platformStatuses: {
+                            ...(task.platformStatuses ?? {}),
+                            [plId]: nextStatus,
+                          },
+                        })
+                      }
+                      style={{
+                        backgroundColor: meta.bg,
+                        color: meta.fg,
+                        borderColor: meta.border,
+                      }}
+                      title={`${plId}: ${meta.label} — clic para pasar a ${PLATFORM_STATUS_META[nextStatus].label}`}
+                      className="keep-light rounded-lg border px-2 py-0.5 text-[10px] font-extrabold cursor-pointer transition-transform active:scale-95"
+                    >
+                      {plId} · {meta.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Rutas locales (1 o más) para abrir Explorador/Finder en 1 clic */}

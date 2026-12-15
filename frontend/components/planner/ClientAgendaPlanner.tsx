@@ -252,7 +252,7 @@ export function ClientAgendaPlanner({
             <span className="w-2.5 h-2.5 rounded-sm bg-[#22C55E]" /> Publicado
           </span>
           <span className="hidden md:inline text-[#9A968E] font-medium">
-            · Clic en cada red para rotar estado
+            · Clic en cada red para cambiar estado (A realizar → Programado → Publicado)
           </span>
         </div>
       </div>
@@ -262,6 +262,21 @@ export function ClientAgendaPlanner({
         id="planner-agenda-scroll"
         className="rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain"
       >
+        {/* Renglón base fijo para identificar cada columna */}
+        <div className="hidden md:grid sticky top-0 z-10 grid-cols-[78px_minmax(0,1fr)_168px] items-center gap-x-2.5 px-3 py-2 bg-[var(--bg-surface)]/95 backdrop-blur-xs border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+          <span>Fecha</span>
+          <div className="flex items-center justify-between gap-2 min-w-0 pr-1">
+            <span>Contenido / Título</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span>Redes</span>
+              {activeFlavor.features.productionCounters && <span>P·D·V</span>}
+              <span>Tipo</span>
+              <span className="w-[88px] text-center">Estado</span>
+              <span>Resp.</span>
+            </div>
+          </div>
+          <span className="text-right">Acciones</span>
+        </div>
         <div className="divide-y divide-[#E6E2D8]">
         {days.map((day, index) => {
           const jsDay = new Date(year, month, day).getDay();
