@@ -36,7 +36,7 @@ const REPORT_TYPE_ORDER = [
   "Album",
 ] as string[];
 
-/** Conteo de piezas completadas por tipo, ordenado para el PDF. */
+/** Conteo de piezas del informe PDF por tipo, ordenado para el PDF. */
 export function buildContentTypeReportKpis(
   tasks: TaskItem[]
 ): { label: string; count: number }[] {

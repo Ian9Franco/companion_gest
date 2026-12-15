@@ -8,13 +8,17 @@ import { useAppStore } from "@/lib/store";
 import {
   Client,
   PUBLISH_PLATFORMS,
+  TASK_STATUS_META,
   TaskItem,
   formatServiceFrequency,
 } from "@/lib/types";
+import { filterTasksForMonthlyPdf } from "@/lib/monthlyReport";
 import {
   buildContentTypeReportKpis,
   contentTypeClientLabel,
 } from "@/lib/contentTypes";
+import { clientMarketingBudgetLine } from "@/lib/clientReportDossier";
+import { ClientDossierReportSection } from "./ClientDossierReportSection";
 
 function formatPlatformsForClient(platformIds: string[]): string {
   if (platformIds.length === 0) return "—";
@@ -188,9 +192,9 @@ export function MonthlyReportModal({
       .sort((a, b) => a.planDay - b.planDay);
   }, [allMonthTasks, activeClient, reportMonthIndex, year]);
 
-  /** Solo entregables listos para el cliente (no borradores ni planificados). */
+  /** Completadas y planificadas (sin borradores ni en curso). */
   const reportTasks = useMemo(
-    () => scopedTasks.filter((t) => t.status === "completada"),
+    () => filterTasksForMonthlyPdf(scopedTasks),
     [scopedTasks]
   );
 
@@ -216,7 +220,8 @@ export function MonthlyReportModal({
 
   const theme = getFlavorReportTheme(activeFlavor.id);
 
-  const completedCount = reportTasks.length;
+  const completedCount = reportTasks.filter((t) => t.status === "completada").length;
+  const plannedCount = reportTasks.filter((t) => t.status === "planificada").length;
 
   const handlePrintPdf = () => {
     document.title = suggestedFilename;
@@ -339,19 +344,36 @@ export function MonthlyReportModal({
                   className="inline-block rounded-full px-3 py-1 text-xs font-extrabold tabular-nums"
                   style={{ backgroundColor: theme.accentBg, color: theme.accentFg }}
                 >
-                  {completedCount} entregable{completedCount === 1 ? "" : "s"} completado
-                  {completedCount === 1 ? "" : "s"} en el período
+                  {reportTasks.length} en informe · {completedCount} completada
+                  {completedCount === 1 ? "" : "s"} · {plannedCount} planificada
+                  {plannedCount === 1 ? "" : "s"}
                 </span>
                 {activeClient && (
-                  <div className="mt-1.5 space-y-0.5 text-[11px] font-semibold" style={{ color: theme.headerFg }}>
-                    <p>Inversión: {activeClient.dossier.marketingBudget || "Sin definir"}</p>
-                    <p>
-                      Servicio {activeFlavor.agencyName}: {activeClient.dossier.serviceFee || "Sin definir"}
-                    </p>
-                  </div>
+                  <p
+                    className="mt-2 max-w-[14rem] text-[10px] font-semibold leading-snug text-right"
+                    style={{ color: theme.headerMuted }}
+                  >
+                    Pauta: {clientMarketingBudgetLine(activeClient.dossier)}
+                  </p>
                 )}
               </div>
             </div>
+
+            <p className="text-[11px] text-[#5C5A55] -mt-2">
+              Incluye entregables <strong className="text-[#141413]">Completada</strong> y{" "}
+              <strong className="text-[#141413]">Planificada</strong>. No se listan borradores,
+              en curso ni descartadas.
+            </p>
+
+            {activeClient && (
+              <ClientDossierReportSection
+                client={activeClient}
+                agencyName={activeFlavor.agencyName}
+                monthLabel={monthLabel}
+                year={year}
+                theme={theme}
+              />
+            )}
 
             {/* KPIs por tipo de pieza (nombres para el cliente) */}
             <div className="pdf-keep-together">
@@ -360,7 +382,7 @@ export function MonthlyReportModal({
               </h3>
               {contentTypeKpis.length === 0 ? (
                 <p className="text-xs text-[#9A968E]">
-                  No hay piezas completadas en este período para mostrar al cliente.
+                  No hay piezas completadas ni planificadas en este período.
                 </p>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 print:grid-cols-4 gap-3">
@@ -386,8 +408,8 @@ export function MonthlyReportModal({
               )}
             </div>
 
-            {/* Servicios contratados y frecuencia */}
-            {activeClientServices.length > 0 && (
+            {/* Servicios (solo resumen global multi-cliente) */}
+            {!activeClient && activeClientServices.length > 0 && (
               <div className="pdf-keep-together">
                 <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
                   Servicios Contratados y Frecuencia ({activeClientServices.length})
@@ -469,21 +491,23 @@ export function MonthlyReportModal({
                     <th className="py-2.5 pr-3">Pieza / Entregable</th>
                     <th className="py-2.5 pr-3">Tipo</th>
                     <th className="py-2.5 pr-3">Canales</th>
+                    <th className="py-2.5">Estado</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y" style={{ borderColor: theme.border }}>
                   {reportTasks.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={activeClient ? 4 : 5}
+                        colSpan={activeClient ? 5 : 6}
                         className="py-8 text-center text-xs text-[#9A968E]"
                       >
-                        No hay entregables completados para {reportSubject} en {monthLabel}{" "}
-                        {year}.
+                        No hay entregables completados ni planificados para {reportSubject} en{" "}
+                        {monthLabel} {year}.
                       </td>
                     </tr>
                   ) : (
                     reportTasks.map((t) => {
+                      const st = TASK_STATUS_META[t.status];
                       const taskClient = clients.find((c) => c.id === t.clientId);
                       return (
                         <tr key={t.id} className="break-inside-avoid">
@@ -504,6 +528,14 @@ export function MonthlyReportModal({
                           </td>
                           <td className="py-2.5 pr-3 text-[11px] align-top break-words text-[#141413]">
                             {formatPlatformsForClient(t.platforms)}
+                          </td>
+                          <td className="py-2.5 whitespace-nowrap align-top">
+                            <span
+                              className="inline-block rounded-md px-2 py-0.5 text-[10px] font-bold"
+                              style={{ backgroundColor: st.bg, color: st.fg }}
+                            >
+                              {st.label}
+                            </span>
                           </td>
                         </tr>
                       );
