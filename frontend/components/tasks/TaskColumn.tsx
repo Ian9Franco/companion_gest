@@ -126,7 +126,7 @@ function TaskThread({
           key={comment.id}
           id={`comment-${comment.id}`}
           className={`rounded-xl bg-[#FAF8F3] px-2.5 py-2 ${
-            comment.id === highlightComment ? "task-flash" : ""
+            comment.id === highlightComment ? "target-flash" : ""
           }`}
         >
           <p className="text-[11px] font-bold text-[#141413]">

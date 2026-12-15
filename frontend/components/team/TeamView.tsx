@@ -28,6 +28,7 @@ import {
 } from "@/lib/chatMedia";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { ChatMessageCard } from "@/components/team/ChatMessageCard";
+import { flashChatMessage } from "@/lib/flashHighlight";
 import { MentionComposer } from "@/components/team/MentionComposer";
 import { TeamMembersPanel } from "@/components/team/TeamMembersPanel";
 import { SignupApprovalsPanel } from "@/components/team/SignupApprovalsPanel";
@@ -424,14 +425,7 @@ export function TeamView() {
   const totalClientChannels =
     clientChannels.length + linkedChats.length + namedChats.length;
 
-  const flashMessage = (messageId: string) => {
-    const element = document.getElementById(`msg-${messageId}`);
-    if (!element) return false;
-    element.scrollIntoView({ behavior: "smooth", block: "center" });
-    element.classList.add("message-flash");
-    window.setTimeout(() => element.classList.remove("message-flash"), 1800);
-    return true;
-  };
+  const flashMessage = (messageId: string) => flashChatMessage(messageId);
 
   const jumpToMessage = (messageId: string) => {
     if (flashMessage(messageId)) return;
