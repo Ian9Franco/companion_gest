@@ -27,6 +27,7 @@ import {
   type PlannerTaskScopeInput,
 } from "@/lib/plannerTaskScope";
 import { looksLikeLocalPath, openLocalPath } from "@/lib/openLocalPath";
+import { canDeleteTask } from "@/lib/taskPermissions";
 import {
   ensureMinimalPublishLinkSlots,
   presetTaskPatch,
@@ -474,8 +475,7 @@ export function ClientAgendaPlanner({
                     const creator = members.find(
                       (m) => m.id === task.createdBy
                     );
-                    const canDelete =
-                      !currentUser || task.createdBy === currentUser.id;
+                    const canDelete = canDeleteTask(task, currentUser);
                     const isDraft = task.status === "borrador";
                     const isInternalNote = task.tags?.includes("nota_interna");
 

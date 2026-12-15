@@ -2195,8 +2195,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteTask = (taskId: string) => {
     const target = tasks.find((t) => t.id === taskId);
-    // Regla de negocio: solo el creador de la tarea puede eliminarla
-    if (!target || (currentUserId && target.createdBy !== currentUserId)) {
+    const actor = members.find((m) => m.id === currentUserId);
+    const allowed =
+      target &&
+      currentUserId &&
+      (target.createdBy === currentUserId || actor?.appRole === "admin");
+    if (!allowed) {
       return;
     }
     recordMutation();

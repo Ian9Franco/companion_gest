@@ -9,6 +9,7 @@ import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import type { SimpleDate } from "./PlannerView";
+import { canDeleteTask } from "@/lib/taskPermissions";
 
 const DAY_LABELS = ["LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM"];
 const MONTH_SHORT = [
@@ -370,7 +371,7 @@ export function WeekGrid({
                           >
                             <Copy className="w-2.5 h-2.5" />
                           </button>
-                          {(!currentUser || task.createdBy === currentUser.id) && (
+                          {canDeleteTask(task, currentUser) && (
                             <button
                               type="button"
                               onClick={(e) => {
