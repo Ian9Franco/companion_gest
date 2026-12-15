@@ -116,8 +116,10 @@ export function ClientPublicationPresetsPanel({
       {open && (
         <>
           <p className="text-[#5C5A55] leading-relaxed">
-            Horarios e instructivos por día de la semana. Podés tener varios presets el mismo día
-            (ej. reel 19:30 y YouTube 22:30); al agregar pieza elegís cuál usar. Placeholders:{" "}
+            Las rutinas <strong>no crean filas solas</strong>: configurás plantillas aquí y, al pulsar{" "}
+            <strong>Entrada</strong> en un día de la agenda, elegís preset (si hay varios) y recién
+            ahí nace la pieza con estado <em>borrador</em>. Podés tener varios presets el mismo día.
+            Placeholders:{" "}
             <code className="font-mono text-[10px]">{`{{slot:publicas}}`}</code>,{" "}
             <code className="font-mono text-[10px]">{`{{hora}}`}</code>.
           </p>
@@ -249,6 +251,26 @@ export function ClientPublicationPresetsPanel({
                     </select>
                   </label>
                 </div>
+                <label className="block text-[10px] font-bold text-[#9A968E]">
+                  Referencia en título (después de la fecha)
+                  <input
+                    value={preset.referenceSuffix ?? ""}
+                    onChange={(e) =>
+                      updatePreset(preset.id, { referenceSuffix: e.target.value })
+                    }
+                    placeholder="Ej. Clip_Blessed-V1.0"
+                    className="mt-0.5 w-full rounded-lg border border-[#E6E2D8] px-2 py-1.5 font-mono text-[11px]"
+                  />
+                </label>
+                <label className="block text-[10px] font-bold text-[#9A968E]">
+                  Carpeta local (opcional)
+                  <input
+                    value={preset.localPath ?? ""}
+                    onChange={(e) => updatePreset(preset.id, { localPath: e.target.value })}
+                    placeholder="\\\\servidor\\carpeta\\Reels"
+                    className="mt-0.5 w-full rounded-lg border border-[#E6E2D8] px-2 py-1.5 font-mono text-[11px]"
+                  />
+                </label>
                 <label className="block text-[10px] font-bold text-[#9A968E]">
                   Instructivo interno
                   <textarea

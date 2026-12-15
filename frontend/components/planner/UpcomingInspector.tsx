@@ -392,7 +392,7 @@ export function UpcomingInspector({
         {/* Título */}
         <div>
           <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
-            Título del contenido / tarea
+            Referencia / archivo (visible en agenda)
           </label>
           <input
             type="text"

@@ -146,7 +146,7 @@ export function WeekGrid({
     addTask({
       clientId,
       itemType: "publication",
-      title: "Borrador sin título",
+      title: `${col.year}-${String(col.month + 1).padStart(2, "0")}-${String(col.day).padStart(2, "0")}-`,
       description: "",
       status: "borrador",
       priority: "media",

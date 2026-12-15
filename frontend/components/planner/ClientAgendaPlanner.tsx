@@ -27,7 +27,11 @@ import {
   type PlannerTaskScopeInput,
 } from "@/lib/plannerTaskScope";
 import { looksLikeLocalPath, openLocalPath } from "@/lib/openLocalPath";
-import { presetTaskPatch, presetsForWeekday } from "@/lib/publicationPresets";
+import {
+  presetTaskPatch,
+  presetsForWeekday,
+  publicationReferenceTitle,
+} from "@/lib/publicationPresets";
 import {
   PublicationPresetPickerModal,
   type PresetPickerMode,
@@ -183,7 +187,7 @@ export function ClientAgendaPlanner({
     const taskId = addTask({
       clientId,
       itemType: "publication",
-      title: "Borrador sin título",
+      title: publicationReferenceTitle({ year, month, day }, preset),
       description: "",
       status: "borrador",
       priority: "media",
@@ -304,7 +308,7 @@ export function ClientAgendaPlanner({
             [
               { id: "all", label: "Todos los días (01–31)" },
               { id: "with_tasks", label: "Solo con contenido" },
-              { id: "drafts", label: "Solo borradores" },
+              { id: "drafts", label: "Estado: borrador" },
               { id: "pending", label: "Pendientes" },
             ] as const
           ).map((f) => (
@@ -832,7 +836,7 @@ export function ClientAgendaPlanner({
                 </div>
               )}
 
-              {/* Col 3: Acciones del día (Nota interna + Borrador) alineadas a la derecha */}
+              {/* Col 3: Acciones del día (Nota interna + Entrada) alineadas a la derecha */}
               <div className="col-start-3 order-2 md:order-3 flex items-center justify-end gap-1 pt-0.5 shrink-0">
                 <button
                   type="button"
@@ -848,13 +852,13 @@ export function ClientAgendaPlanner({
                   onClick={() => beginAddWithPresets(day, "draft")}
                   title={
                     dayPresetsFor(day).length > 1
-                      ? "Elegir preset o borrador vacío"
-                      : "Crear borrador en este día"
+                      ? "Nueva entrada: elegir preset o vacía"
+                      : "Nueva entrada en este día (estado borrador)"
                   }
                   className="inline-flex items-center gap-1 rounded-md hover:bg-[#E0F2FE] text-[var(--text-secondary)] hover:text-[#0369A1] px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
-                  <span className="hidden sm:inline">Borrador</span>
+                  <span className="hidden sm:inline">Entrada</span>
                 </button>
               </div>
             </motion.div>

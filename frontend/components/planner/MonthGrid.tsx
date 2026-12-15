@@ -57,7 +57,7 @@ export function MonthGrid({
     addTask({
       clientId,
       itemType: "publication",
-      title: "Borrador sin título",
+      title: `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}-`,
       description: "",
       status: "borrador",
       priority: "media",
@@ -165,7 +165,7 @@ export function MonthGrid({
                     e.stopPropagation();
                     handleAddOnDay(day);
                   }}
-                  title={`Agregar borrador el día ${day}`}
+                  title={`Nueva entrada (borrador) el día ${day}`}
                   className="opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-white border border-[#E6E2D8] hover:bg-[#141413] hover:text-white flex items-center justify-center transition-opacity cursor-pointer shrink-0"
                 >
                   <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />

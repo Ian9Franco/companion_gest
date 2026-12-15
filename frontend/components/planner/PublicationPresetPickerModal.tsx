@@ -69,7 +69,7 @@ export function PublicationPresetPickerModal({
                   {title}
                 </h2>
                 <p className="text-[10px] text-[#9A968E]">
-                  Varios presets este día — elegí uno o creá vacío
+                  Se creará una entrada en la agenda (estado borrador) con ese preset
                 </p>
               </div>
               <button
@@ -125,7 +125,7 @@ export function PublicationPresetPickerModal({
                 onClick={() => onPick(null)}
                 className="w-full rounded-xl border border-dashed border-[#CFC9BC] px-3 py-2.5 text-xs font-bold text-[#5C5A55] hover:border-[#141413] hover:text-[#141413] cursor-pointer"
               >
-                {mode === "draft" ? "Borrador sin preset" : "Nota interna vacía"}
+                {mode === "draft" ? "Entrada sin preset (solo fecha/hora base)" : "Nota interna vacía"}
               </button>
               {mode === "internal_note" && (
                 <p className="text-[10px] text-[#9A968E] px-1 inline-flex items-center gap-1">
