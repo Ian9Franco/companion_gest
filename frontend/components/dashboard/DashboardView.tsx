@@ -338,7 +338,7 @@ export function DashboardView() {
                 transition={{ duration: 0.2 }}
                 className="mt-1.5 inline-flex items-center gap-2 rounded-full bg-white border border-[#E6E2D8] px-3.5 py-1 shadow-2xs"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#EC4899] shrink-0" />
+                <Sparkles className="w-3.5 h-3.5 text-[var(--accent-brand-alt)] shrink-0" />
                 <span className="text-xs font-semibold text-[#141413]">
                   {activePrompt}
                 </span>
@@ -571,7 +571,7 @@ export function DashboardView() {
         {unassignedActiveCount > 0 && (
           <motion.section
             variants={BENTO_ITEM_VARIANTS}
-            className="rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
+            className="rounded-[22px] border border-[var(--border-subtle)] border-l-4 border-l-[var(--accent-brand-alt)] bg-[var(--bg-surface)] p-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[var(--text-primary)]">
@@ -580,13 +580,13 @@ export function DashboardView() {
               <div className="flex flex-wrap items-center gap-3">
                 <Link
                   href="/planner?assignee=unassigned&client=all"
-                  className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#5C5A55] hover:text-[#141413]"
+                  className="link-accent-alt inline-flex items-center gap-0.5 text-xs font-semibold"
                 >
                   Planificador <ArrowUpRight className="w-3.5 h-3.5" />
                 </Link>
                 <Link
                   href="/tasks?assignee=unassigned"
-                  className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#5C5A55] hover:text-[#141413]"
+                  className="link-accent-alt inline-flex items-center gap-0.5 text-xs font-semibold"
                 >
                   Tareas <ArrowUpRight className="w-3.5 h-3.5" />
                 </Link>

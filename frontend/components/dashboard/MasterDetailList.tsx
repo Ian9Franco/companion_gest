@@ -59,7 +59,7 @@ export function ActiveTasksListPanel({
         </h3>
         <Link
           href="/tasks"
-          className="text-xs font-semibold text-[#5C5A55] hover:text-[#141413] inline-flex items-center gap-0.5"
+          className="link-accent-alt text-xs font-semibold inline-flex items-center gap-0.5"
         >
           Ver tablero <ArrowUpRight className="w-3.5 h-3.5" />
         </Link>

@@ -33,6 +33,10 @@
   --chat-other-muted: #69645A;
   --chat-other-border: #E6E2D8;
   --chat-other-quote-bg: rgba(255, 255, 255, 0.75);
+
+  --accent-primary: #141413;
+  --accent-secondary: #2563EB;
+  --accent-alt: #B3C48A;
 }
 
 [data-theme="afternoon"] {
@@ -67,6 +71,10 @@
   --chat-other-muted: #645649;
   --chat-other-border: #DFD4C3;
   --chat-other-quote-bg: rgba(255, 255, 255, 0.65);
+
+  --accent-primary: #1B1714;
+  --accent-secondary: #1D4ED8;
+  --accent-alt: #C3D7F7;
 }
 
 [data-theme="night"] {
@@ -101,6 +109,10 @@
   --chat-other-muted: #9E9B94;
   --chat-other-border: #343440;
   --chat-other-quote-bg: rgba(255, 255, 255, 0.08);
+
+  --accent-primary: #93C5FD;
+  --accent-secondary: #F4F1EA;
+  --accent-alt: #B3C48A;
 }
 
 /* ============================================================================
@@ -170,8 +182,11 @@
 
   --accent-primary: #6B1F42;
   --accent-secondary: #4A1426;
+  --accent-alt: #A09C3E;
   --accent-olive: #A09C3E;
   --accent-rose: #D9A7A8;
+
+  --ui-hover: color-mix(in srgb, #A09C3E 8%, #F7F2E4);
 
   --chat-own-bg: #6B1F42;
   --chat-own-text: #EFE8D2;
@@ -205,8 +220,11 @@
 
   --accent-primary: #EFE8D2;
   --accent-secondary: #D9A7A8;
+  --accent-alt: #A09C3E;
   --accent-olive: #A09C3E;
   --accent-rose: #D9A7A8;
+
+  --ui-hover: color-mix(in srgb, #A09C3E 10%, #33101E);
 
   --chat-own-bg: #8F2654;
   --chat-own-text: #FFF8EC;
@@ -288,8 +306,11 @@
 
   --accent-primary: #0D0D0F;
   --accent-secondary: #FACC15;
+  --accent-alt: #12367A;
   --accent-olive: #FACC15;
   --accent-rose: #FEF08A;
+
+  --ui-hover: color-mix(in srgb, #12367A 6%, #FAFAFA);
 
   --chat-own-bg: #0D0D0F;
   --chat-own-text: #FFFFFF;
@@ -328,6 +349,16 @@
   --accent-alt: #B3C48A;
   --ui-action-bg: #1D4ED8;
   --ui-action-text: #FFFFFF;
+  --ui-hover: color-mix(in srgb, #B3C48A 10%, #FCF9F4);
+}
+
+[data-flavor="companion"][data-theme="night"] {
+  --accent-primary: #93C5FD;
+  --accent-secondary: #F4F1EA;
+  --accent-alt: #B3C48A;
+  --ui-action-bg: #2563EB;
+  --ui-action-text: #FFFFFF;
+  --ui-hover: color-mix(in srgb, #B3C48A 11%, #1C1C21);
 }
 
 [data-flavor="fanger"][data-theme="night"] {
@@ -356,8 +387,11 @@
 
   --accent-primary: #FACC15;
   --accent-secondary: #FFFFFF;
+  --accent-alt: #93C5FD;
   --accent-olive: #FACC15;
   --accent-rose: #FACC15;
+
+  --ui-hover: color-mix(in srgb, #93C5FD 9%, #18181D);
 
   --chat-own-bg: #FACC15;
   --chat-own-text: #0D0D0F;
@@ -399,11 +433,16 @@
 
 /* Shared surfaces and action colors follow each active theme. */
 :root {
+  --accent-brand-alt: var(--accent-alt, var(--accent-secondary, var(--accent-olive)));
+  --accent-soft: color-mix(in srgb, var(--accent-brand-alt) 15%, var(--bg-surface));
+  --accent-soft-strong: color-mix(in srgb, var(--accent-brand-alt) 26%, var(--bg-surface));
+  --accent-line: color-mix(in srgb, var(--accent-brand-alt) 40%, transparent);
+
   --ui-action-bg: var(--accent-primary, var(--text-primary));
   --ui-action-text: var(--bg-surface);
-  --ui-control-border: color-mix(in srgb, var(--text-muted) 42%, var(--bg-surface));
+  --ui-control-border: color-mix(in srgb, var(--accent-brand-alt) 20%, var(--border-subtle));
   --ui-hover: color-mix(in srgb, var(--text-primary) 7%, var(--bg-surface));
-  --ui-focus: var(--text-secondary);
+  --ui-focus: var(--accent-brand-alt);
   --ui-shadow-card: 0 1px 2px rgb(18 16 14 / 0.045), 0 5px 16px -10px rgb(18 16 14 / 0.2);
   --ui-shadow-hover: 0 2px 4px rgb(18 16 14 / 0.065), 0 12px 24px -13px rgb(18 16 14 / 0.26);
   --ui-ease: cubic-bezier(0.2, 0.65, 0.3, 1);

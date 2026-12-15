@@ -318,7 +318,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           </button>
 
           <div className="flex items-center gap-1.5">
-            <span className="keep-light rounded-full bg-[color-mix(in_srgb,var(--accent-primary)_20%,var(--bg-surface))] px-3.5 py-1.5 text-xs font-extrabold tracking-tight text-[var(--text-primary)]">
+            <span className="keep-light ui-accent-chip rounded-full px-3.5 py-1.5 text-xs font-extrabold tracking-tight text-[var(--text-primary)]">
               {MONTH_NAMES[viewMonth]} {viewYear}
             </span>
             {showTodayButton && (
@@ -376,7 +376,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                       active
                         ? "bg-[var(--accent-primary)] text-[var(--ui-action-text)] font-bold shadow-[0_2px_10px_color-mix(in_srgb,var(--accent-primary)_35%,transparent)]"
                         : isTodayCell
-                        ? "ring-2 ring-[color-mix(in_srgb,var(--accent-primary)_55%,transparent)] text-[var(--text-primary)] font-extrabold hover:bg-[var(--ui-hover)]"
+                        ? "ring-2 ring-[color-mix(in_srgb,var(--accent-brand-alt)_58%,transparent)] text-[var(--text-primary)] font-extrabold hover:bg-[var(--accent-soft)]"
                         : cell.inMonth
                         ? "text-[var(--text-primary)] hover:bg-[var(--ui-hover)]"
                         : "text-[var(--text-muted)]/55 hover:bg-[var(--ui-hover)]/60"
@@ -389,7 +389,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                           active
                             ? "bg-[var(--ui-action-text)]"
                             : cell.inMonth
-                            ? "bg-[var(--accent-primary)]"
+                            ? "bg-[var(--accent-brand-alt)]"
                             : "bg-[var(--text-muted)]/60"
                         }`}
                       />
@@ -397,7 +397,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                   </motion.button>
                 );
               })}
-              <span className="text-[10px] font-semibold text-[var(--text-muted)] tabular-nums">
+              <span className="text-[10px] font-semibold text-[color-mix(in_srgb,var(--accent-brand-alt)_52%,var(--text-muted))] tabular-nums">
                 W{week.isoWeek}
               </span>
             </div>
@@ -489,11 +489,11 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
         <div className="relative min-w-0 space-y-2.5 max-h-[420px] overflow-y-auto overflow-x-hidden p-1">
           {isSelectedToday && clockLabel && (
             <div className="flex items-center gap-2 my-1">
-              <span className="keep-light inline-flex items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--accent-primary)_18%,var(--bg-surface))] px-2.5 py-0.5 text-[10px] font-bold text-[var(--text-primary)] tabular-nums">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-pulse" />
+              <span className="keep-light ui-accent-chip inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold text-[var(--text-primary)] tabular-nums">
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-brand-alt)] animate-pulse" />
                 {clockLabel}
               </span>
-              <div className="flex-1 border-t border-dashed border-[color-mix(in_srgb,var(--accent-primary)_50%,transparent)]" />
+              <div className="flex-1 border-t border-dashed border-[var(--accent-line)]" />
             </div>
           )}
 
