@@ -3,10 +3,15 @@
 import React from "react";
 import { useAppStore } from "@/lib/store";
 import { LoginGate } from "@/components/auth/LoginGate";
+import {
+  AccountPendingScreen,
+  AccountRejectedScreen,
+} from "@/components/auth/AccountApprovalScreens";
 
 /** Si no hay sesión, login; si hay, deja pasar el árbol (layout servidor + slot de página). */
 export function LoginOrApp({ children }: { children: React.ReactNode }) {
-  const { currentUser, currentUserId, hydrated, authReady } = useAppStore();
+  const { currentUser, currentUserId, hydrated, authReady, accountApprovalGate } =
+    useAppStore();
 
   if (!hydrated || !authReady) {
     return (
@@ -17,6 +22,9 @@ export function LoginOrApp({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
+
+  if (accountApprovalGate === "pending") return <AccountPendingScreen />;
+  if (accountApprovalGate === "rejected") return <AccountRejectedScreen />;
 
   const sessionReady = Boolean(currentUser || currentUserId);
   if (!sessionReady) return <LoginGate />;
