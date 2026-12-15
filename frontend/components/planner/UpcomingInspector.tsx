@@ -26,6 +26,7 @@ import { AvatarStack } from "@/components/ui/AvatarStack";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { ShareTaskToTeamChat } from "@/components/team/ShareTaskToTeamChat";
 import { usePlannerTaskDraft } from "@/lib/usePlannerTaskDraft";
+import { canDeleteTask } from "@/lib/taskPermissions";
 import { clearTaskDraft } from "@/lib/plannerDraftCache";
 import { PlannerLocalDraftBar } from "./PlannerLocalDraftBar";
 
@@ -212,7 +213,7 @@ export function UpcomingInspector({
     ? CLIENT_PALETTES[client.palette]
     : CLIENT_PALETTES.violet;
   const creator = members.find((m) => m.id === view.createdBy);
-  const canDelete = !currentUser || view.createdBy === currentUser.id;
+  const canDelete = canDeleteTask(view, currentUser);
   const localPaths = view.localPaths ?? [];
 
   const commitDayDraft = () => {
