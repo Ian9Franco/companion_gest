@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeftRight, Copy, GripVertical, Plus, StickyNote, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Check, Copy, GripVertical, Plus, StickyNote, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -80,6 +80,14 @@ export function ClientAgendaPlanner({
 
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [overDay, setOverDay] = useState<number | null>(null);
+  const [copiedNoteId, setCopiedNoteId] = useState<string | null>(null);
+
+  const copyNoteText = (id: string, text: string) => {
+    if (!text) return;
+    void navigator.clipboard?.writeText(text);
+    setCopiedNoteId(id);
+    window.setTimeout(() => setCopiedNoteId((c) => (c === id ? null : c)), 1500);
+  };
   const [agendaFilter, setAgendaFilter] = useState<AgendaFilter>("all");
 
   // Posiciona automáticamente la vista en el día actual al entrar o al tocar "Hoy"
@@ -545,24 +553,37 @@ export function ClientAgendaPlanner({
                           >
                             {task.title?.trim() || "Sin título (clic para editar)"}
                           </span>
-                          {hasAnyNotes && (
-                            <span
-                              title={[
-                                task.notes?.trim() ? `Nota: ${task.notes.trim()}` : "",
-                                task.internalNotes?.trim()
-                                  ? `Instructivo: ${task.internalNotes.trim()}`
-                                  : "",
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                              className="hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-subtle)] shrink-0 max-w-[160px] truncate"
-                            >
-                              <StickyNote className="w-2.5 h-2.5 shrink-0" />
-                              <span className="truncate">
-                                {task.notes?.trim() || task.internalNotes?.trim()}
-                              </span>
-                            </span>
-                          )}
+                          {hasAnyNotes && (() => {
+                            const notePreview =
+                              task.internalNotes?.trim() || task.notes?.trim() || "";
+                            const fullCopy = [
+                              task.notes?.trim(),
+                              task.internalNotes?.trim(),
+                            ]
+                              .filter(Boolean)
+                              .join("\n");
+                            const isCopied = copiedNoteId === task.id;
+                            return (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  copyNoteText(task.id, fullCopy);
+                                }}
+                                title={`Clic para copiar: ${fullCopy}`}
+                                className="hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] shrink-0 max-w-[180px] truncate cursor-pointer transition-colors"
+                              >
+                                {isCopied ? (
+                                  <Check className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
+                                ) : (
+                                  <StickyNote className="w-2.5 h-2.5 shrink-0" />
+                                )}
+                                <span className="truncate">
+                                  {isCopied ? "Copiado" : notePreview}
+                                </span>
+                              </button>
+                            );
+                          })()}
                         </div>
 
                         {/* Bloque derecho compacto: solo redes activas + P/D/V + Tipo + Estado + Avatar */}

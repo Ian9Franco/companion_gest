@@ -130,7 +130,7 @@ export function MonthGrid({
                 setDragId(null);
                 setOverDay(null);
               }}
-              className={`group h-14 sm:h-[104px] rounded-xl p-1 sm:p-2 border transition-colors cursor-pointer flex flex-col justify-between overflow-hidden ${
+              className={`group min-w-0 h-14 sm:h-[104px] rounded-xl p-1 sm:p-2 border transition-colors cursor-pointer flex flex-col justify-between overflow-hidden ${
                 isOver
                   ? "bg-[#FCE694]/45 border-[#141413] border-dashed"
                   : isSelectedDay
@@ -204,7 +204,7 @@ export function MonthGrid({
               </div>
 
               {/* Tablet y Desktop (sm+): píldoras completas con Drag & Drop */}
-              <div className="hidden sm:block space-y-1">
+              <div className="hidden sm:block space-y-1 min-w-0 w-full">
                 {dayTasks.slice(0, 2).map((task) => {
                   const isInternalNote = task.tags?.includes("nota_interna");
                   const statusMeta = TASK_STATUS_META[task.status];
@@ -230,7 +230,7 @@ export function MonthGrid({
                           ? { backgroundColor: "#FEF3C7", color: "#78350F" }
                           : { backgroundColor: statusMeta.bg, color: statusMeta.fg }
                       }
-                      className={`keep-light relative w-full text-left truncate rounded-md [--task-detail-radius:0.375rem] px-1.5 py-0.5 text-[10px] font-bold cursor-grab active:cursor-grabbing hover:opacity-85 task-detail-card ${
+                      className={`keep-light block relative w-full max-w-full overflow-hidden text-left truncate rounded-md [--task-detail-radius:0.375rem] px-1.5 py-0.5 text-[10px] font-bold cursor-grab active:cursor-grabbing hover:opacity-85 task-detail-card ${
                         isSelected ? "ui-edge-light ring-1 ring-[var(--ui-control-border)]" : ""
                       } ${isInternalNote ? "border-l-2 border-[#D97706]" : ""}`}
                     >

@@ -3,7 +3,7 @@
 import { fetchNativeTool } from "@/lib/nativeFetch";
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Copy, FolderOpen, Plus, StickyNote, Trash2, X } from "lucide-react";
+import { Check, Copy, ExternalLink, FolderOpen, Plus, StickyNote, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -59,8 +59,21 @@ export function UpcomingInspector({
   );
   const [newPath, setNewPath] = useState("");
   const [pathNotice, setPathNotice] = useState("");
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [overriddenTaskId, setOverriddenTaskId] = useState<string | null>(null);
   const isSoftLocked = Boolean(lockedBy && task && overriddenTaskId !== task.id);
+
+  const copyInspectorText = (key: string, value: string) => {
+    if (!value.trim()) return;
+    void navigator.clipboard?.writeText(value.trim());
+    setCopiedKey(key);
+    window.setTimeout(() => setCopiedKey((c) => (c === key ? null : c)), 1500);
+  };
+
+  const extractFirstUrl = (text: string): string | null => {
+    const match = text.match(/https?:\/\/[^\s]+/i);
+    return match ? match[0] : null;
+  };
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -569,6 +582,18 @@ export function UpcomingInspector({
                   </button>
                   <button
                     type="button"
+                    onClick={() => copyInspectorText(`path:${i}`, p)}
+                    title="Copiar ruta"
+                    className="text-[#9A968E] hover:text-[#141413] cursor-pointer shrink-0"
+                  >
+                    {copiedKey === `path:${i}` ? (
+                      <Check className="w-3 h-3 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleRemoveLocalPath(i)}
                     className="text-[#9A968E] hover:text-[#EF4444] cursor-pointer shrink-0"
                   >
@@ -585,9 +610,40 @@ export function UpcomingInspector({
 
         {/* Notas cliente */}
         <div>
-          <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
-            Nota para el cliente
-          </label>
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label className="text-[10px] font-bold uppercase text-[#9A968E]">
+              Nota para el cliente
+            </label>
+            {task.notes?.trim() && (
+              <div className="flex items-center gap-2">
+                {extractFirstUrl(task.notes) && (
+                  <a
+                    href={extractFirstUrl(task.notes)!}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#3B82F6] hover:underline"
+                  >
+                    <ExternalLink className="w-2.5 h-2.5" /> Abrir
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => copyInspectorText("notes", task.notes)}
+                  className="inline-flex items-center gap-1 text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                >
+                  {copiedKey === "notes" ? (
+                    <>
+                      <Check className="w-2.5 h-2.5 text-emerald-500" /> Copiado
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-2.5 h-2.5" /> Copiar
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
           <textarea
             rows={2}
             value={task.notes}
@@ -601,9 +657,40 @@ export function UpcomingInspector({
 
         {/* Instructivo / Revisión (Nota interna) */}
         <div>
-          <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
-            Instructivo / Revisión (Nota interna)
-          </label>
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label className="text-[10px] font-bold uppercase text-[#9A968E]">
+              Instructivo / Revisión (Nota interna)
+            </label>
+            {task.internalNotes?.trim() && (
+              <div className="flex items-center gap-2">
+                {extractFirstUrl(task.internalNotes) && (
+                  <a
+                    href={extractFirstUrl(task.internalNotes)!}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#3B82F6] hover:underline"
+                  >
+                    <ExternalLink className="w-2.5 h-2.5" /> Abrir
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => copyInspectorText("internalNotes", task.internalNotes)}
+                  className="inline-flex items-center gap-1 text-[10px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                >
+                  {copiedKey === "internalNotes" ? (
+                    <>
+                      <Check className="w-2.5 h-2.5 text-emerald-500" /> Copiado
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-2.5 h-2.5" /> Copiar
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
           <textarea
             rows={2}
             value={task.internalNotes}
