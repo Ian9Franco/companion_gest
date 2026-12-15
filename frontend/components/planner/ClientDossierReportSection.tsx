@@ -2,6 +2,7 @@
 
 import type { Client } from "@/lib/types";
 import { formatServiceFrequency } from "@/lib/types";
+import type { MonthlyPdfDossierSection } from "@/lib/monthlyReport";
 import {
   adsTrackingForReportPeriod,
   clientMarketingBudgetLine,
@@ -39,12 +40,14 @@ export function ClientDossierReportSection({
   monthLabel,
   year,
   theme,
+  sections,
 }: {
   client: Client;
   agencyName: string;
   monthLabel: string;
   year: number;
   theme: ThemeBorder;
+  sections: Record<MonthlyPdfDossierSection, boolean>;
 }) {
   const d = client.dossier;
   const links = clientPublicLinks(d);
@@ -55,13 +58,34 @@ export function ClientDossierReportSection({
 
   const showCommercial = hasClientDossierCommercialBlock(client);
   const showNarrative = hasClientDossierNarrative(d);
+  const serviceFeeLabel = d.serviceFee?.trim();
+  const showAgencyServiceFeeLine = Boolean(serviceFeeLabel) && services.length === 0;
 
-  if (!showCommercial && !showNarrative && services.length === 0 && campaigns.length === 0) {
+  const showSummaryBlock =
+    sections.accountSummary &&
+    (client.industryCategory ||
+      (d.locations?.length ?? 0) > 0 ||
+      Boolean(d.marketingBudget?.trim()) ||
+      Boolean(formatStructuredBudgetSummary(d.budget)) ||
+      links.length > 0 ||
+      showAgencyServiceFeeLine);
+
+  const showStrategyBlock =
+    sections.strategy &&
+    showNarrative &&
+    (d.brief?.trim() || d.communicationStrategy?.trim() || d.activePromos?.trim());
+
+  const showServicesBlock = sections.contractedServices && services.length > 0;
+  const showCampaignsBlock = sections.adCampaigns && campaigns.length > 0;
+  const showAdsBlock = sections.adPerformance && adsRows.length > 0;
+
+  if (!showSummaryBlock && !showStrategyBlock && !showServicesBlock && !showCampaignsBlock && !showAdsBlock) {
     return null;
   }
 
   return (
     <div className="space-y-4 print:space-y-3">
+      {showSummaryBlock && (
       <div className="pdf-allow-break">
         <ReportSubheading>Resumen de cuenta (ficha 360)</ReportSubheading>
         <div
@@ -86,10 +110,12 @@ export function ClientDossierReportSection({
             {structuredBudget && d.marketingBudget?.trim() && (
               <p className="text-[10.5px] text-[#5C5A55]">Detalle presupuesto: {structuredBudget}</p>
             )}
-            <p>
-              <span className="font-extrabold text-[#141413]">Servicio {agencyName}: </span>
-              <span className="text-[#5C5A55]">{d.serviceFee?.trim() || "Sin definir"}</span>
-            </p>
+            {showAgencyServiceFeeLine && (
+              <p>
+                <span className="font-extrabold text-[#141413]">Servicio {agencyName}: </span>
+                <span className="text-[#5C5A55]">{serviceFeeLabel}</span>
+              </p>
+            )}
           </div>
           <div className="space-y-1.5 text-[11px]">
             {links.length > 0 ? (
@@ -110,8 +136,9 @@ export function ClientDossierReportSection({
           </div>
         </div>
       </div>
+      )}
 
-      {showNarrative && (
+      {showStrategyBlock && (
         <div className="pdf-allow-break space-y-2">
           <ReportSubheading>Estrategia y foco del período</ReportSubheading>
           <div className="grid grid-cols-1 gap-2.5">
@@ -126,7 +153,7 @@ export function ClientDossierReportSection({
         </div>
       )}
 
-      {services.length > 0 && (
+      {showServicesBlock && (
         <div className="pdf-allow-break">
           <ReportSubheading>Servicios contratados ({services.length})</ReportSubheading>
           <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-2.5">
@@ -162,7 +189,7 @@ export function ClientDossierReportSection({
         </div>
       )}
 
-      {campaigns.length > 0 && (
+      {showCampaignsBlock && (
         <div className="pdf-allow-break">
           <ReportSubheading>Campañas de pauta activas</ReportSubheading>
           <div className="overflow-x-auto print:overflow-visible">
@@ -192,7 +219,7 @@ export function ClientDossierReportSection({
         </div>
       )}
 
-      {adsRows.length > 0 && (
+      {showAdsBlock && (
         <div>
           <ReportSubheading>Inversión y rendimiento en pauta</ReportSubheading>
           <div className="space-y-2">

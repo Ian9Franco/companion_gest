@@ -12,7 +12,17 @@ import {
   TaskItem,
   formatServiceFrequency,
 } from "@/lib/types";
-import { filterTasksForMonthlyPdf } from "@/lib/monthlyReport";
+import {
+  DEFAULT_MONTHLY_PDF_SECTIONS,
+  MONTHLY_PDF_DELIVERABLE_SECTIONS,
+  MONTHLY_PDF_DOSSIER_SECTIONS,
+  MONTHLY_PDF_SECTION_LABELS,
+  filterTasksForMonthlyPdf,
+  loadMonthlyPdfSections,
+  saveMonthlyPdfSections,
+  type MonthlyPdfDossierSection,
+  type MonthlyPdfSectionKey,
+} from "@/lib/monthlyReport";
 import {
   buildContentTypeReportKpis,
   contentTypeClientLabel,
@@ -122,6 +132,7 @@ export function MonthlyReportModal({
 }: MonthlyReportModalProps) {
   const { activeFlavor } = useAppStore();
   const [selectedClientId, setSelectedClientId] = useState(initialClientId);
+  const [pdfSections, setPdfSections] = useState(DEFAULT_MONTHLY_PDF_SECTIONS);
 
   // Sincroniza el cliente preseleccionado cada vez que se abre desde el Planificador
   useEffect(() => {
@@ -129,6 +140,31 @@ export function MonthlyReportModal({
     const t = window.setTimeout(() => setSelectedClientId(initialClientId), 0);
     return () => window.clearTimeout(t);
   }, [open, initialClientId]);
+
+  useEffect(() => {
+    if (!open) return;
+    setPdfSections(loadMonthlyPdfSections(activeFlavor.id));
+  }, [open, activeFlavor.id]);
+
+  const setPdfSectionEnabled = (key: MonthlyPdfSectionKey, enabled: boolean) => {
+    setPdfSections((prev) => {
+      const next = { ...prev, [key]: enabled };
+      saveMonthlyPdfSections(activeFlavor.id, next);
+      return next;
+    });
+  };
+
+  const dossierSectionFlags = useMemo(
+    () =>
+      MONTHLY_PDF_DOSSIER_SECTIONS.reduce(
+        (acc, key) => {
+          acc[key] = pdfSections[key];
+          return acc;
+        },
+        {} as Record<MonthlyPdfDossierSection, boolean>
+      ),
+    [pdfSections]
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -308,45 +344,91 @@ export function MonthlyReportModal({
             </div>
           </div>
 
+          <div className="px-5 py-3 border-b border-[#E6E2D8] bg-[#FAF8F3] print:hidden">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
+              Secciones en el PDF
+            </p>
+            <motion.div layout className="flex flex-wrap gap-x-4 gap-y-2">
+              {activeClient &&
+                MONTHLY_PDF_DOSSIER_SECTIONS.map((key) => (
+                  <label
+                    key={key}
+                    className="inline-flex items-center gap-2 text-xs font-semibold text-[#141413] cursor-pointer select-none"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={pdfSections[key]}
+                      onChange={(e) => setPdfSectionEnabled(key, e.target.checked)}
+                      className="rounded border-[#C9C4B8] accent-[#4A1426]"
+                    />
+                    {MONTHLY_PDF_SECTION_LABELS[key]}
+                  </label>
+                ))}
+              {MONTHLY_PDF_DELIVERABLE_SECTIONS.map((key) => (
+                <label
+                  key={key}
+                  className="inline-flex items-center gap-2 text-xs font-semibold text-[#141413] cursor-pointer select-none"
+                >
+                  <input
+                    type="checkbox"
+                    checked={pdfSections[key]}
+                    onChange={(e) => setPdfSectionEnabled(key, e.target.checked)}
+                    className="rounded border-[#C9C4B8] accent-[#4A1426]"
+                  />
+                  {MONTHLY_PDF_SECTION_LABELS[key]}
+                </label>
+              ))}
+              {!activeClient && (
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#141413] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={pdfSections.agencyServices}
+                    onChange={(e) => setPdfSectionEnabled("agencyServices", e.target.checked)}
+                    className="rounded border-[#C9C4B8] accent-[#4A1426]"
+                  />
+                  {MONTHLY_PDF_SECTION_LABELS.agencyServices}
+                </label>
+              )}
+            </motion.div>
+          </div>
+
           {/* Documento imprimible con identidad y tipografía de Companion + Flavor */}
           <div id="monthly-pdf-report" className="keep-light p-6 sm:p-8 print:p-0 space-y-5 print:space-y-3 bg-white text-[#141413]">
             {/* Encabezado de marca del flavor elegido */}
             <div
-              className="pdf-report-header pdf-keep-together rounded-2xl p-5 sm:p-6 print:p-5 grid grid-cols-[minmax(0,1fr)_minmax(10.5rem,14rem)] gap-4 items-start"
+              className="pdf-report-header pdf-keep-together rounded-2xl p-5 sm:p-6 print:p-5 grid grid-cols-[3rem_minmax(0,1fr)_minmax(10.5rem,14rem)] gap-x-4 gap-y-2 items-start"
               style={{ backgroundColor: theme.headerBg, color: theme.headerFg }}
             >
-              <div className="pdf-report-header-brand flex items-center gap-4 min-w-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={activeFlavor.logoDarkBg}
-                  alt={activeFlavor.agencyName}
-                  className="h-12 w-12 rounded-xl object-cover bg-white/10 shrink-0"
-                />
-                <div className="min-w-0">
-                  <p
-                    className="text-[10px] font-bold uppercase tracking-[0.18em]"
-                    style={{ color: theme.headerMuted }}
-                  >
-                    {activeFlavor.agencyName} · Informe Mensual de Entregables
-                  </p>
-                  <h2 className="font-editorial text-2xl sm:text-3xl print:text-2xl font-bold mt-0.5 leading-tight line-clamp-2 print:line-clamp-none">
-                    {reportSubject}
-                  </h2>
-                  <p className="text-xs mt-0.5" style={{ color: theme.headerMuted }}>
-                    Período: {monthLabel} {year}
-                    {activeClient ? ` · ${activeClient.industryCategory}` : ` · ${clients.length} cuentas activas`}
-                  </p>
-                </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={activeFlavor.logoDarkBg}
+                alt={activeFlavor.agencyName}
+                className="pdf-report-header-logo h-12 w-12 rounded-xl object-cover bg-white/10 shrink-0 col-start-1 row-start-1"
+              />
+              <div className="pdf-report-header-center col-start-2 row-start-1 min-w-0 text-center px-1 sm:px-2">
+                <p
+                  className="text-[10px] font-bold uppercase tracking-[0.18em]"
+                  style={{ color: theme.headerMuted }}
+                >
+                  {activeFlavor.agencyName} · Informe Mensual de Entregables
+                </p>
+                <h2 className="font-editorial text-2xl sm:text-3xl print:text-2xl font-bold mt-0.5 leading-tight">
+                  {reportSubject}
+                </h2>
+                <p className="text-xs mt-0.5" style={{ color: theme.headerMuted }}>
+                  Período: {monthLabel} {year}
+                  {activeClient ? ` · ${activeClient.industryCategory}` : ` · ${clients.length} cuentas activas`}
+                </p>
               </div>
 
-              <div className="pdf-report-header-meta text-right min-w-0 justify-self-end w-full max-w-[14rem] print:max-w-[14rem]">
+              <div className="pdf-report-header-meta col-start-3 row-start-1 text-right min-w-0 justify-self-end w-full max-w-[14rem] print:max-w-[14rem]">
                 <span
                   className="inline-block max-w-full rounded-full px-3 py-1 text-[11px] print:text-xs font-extrabold tabular-nums leading-snug text-right"
                   style={{ backgroundColor: theme.accentBg, color: theme.accentFg }}
                 >
-                  {reportTasks.length} en informe · {completedCount} completada
-                  {completedCount === 1 ? "" : "s"} · {plannedCount} planificada
-                  {plannedCount === 1 ? "" : "s"}
+                  {reportTasks.length} entregable{reportTasks.length === 1 ? "" : "s"} ·{" "}
+                  {completedCount} completado{completedCount === 1 ? "" : "s"} · {plannedCount}{" "}
+                  planificado{plannedCount === 1 ? "" : "s"}
                 </span>
                 {activeClient && (
                   <p
@@ -366,10 +448,11 @@ export function MonthlyReportModal({
                 monthLabel={monthLabel}
                 year={year}
                 theme={theme}
+                sections={dossierSectionFlags}
               />
             )}
 
-            {contentTypeKpis.length > 0 && (
+            {pdfSections.contentTypeKpis && contentTypeKpis.length > 0 && (
               <div>
                 <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
                   Entregables por tipo
@@ -398,7 +481,7 @@ export function MonthlyReportModal({
             )}
 
             {/* Servicios (solo resumen global multi-cliente) */}
-            {!activeClient && activeClientServices.length > 0 && (
+            {!activeClient && pdfSections.agencyServices && activeClientServices.length > 0 && (
               <div className="pdf-keep-together">
                 <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
                   Servicios Contratados y Frecuencia ({activeClientServices.length})
@@ -438,9 +521,8 @@ export function MonthlyReportModal({
               </div>
             )}
 
-            {PUBLISH_PLATFORMS.some((pl) =>
-              reportTasks.some((t) => t.platforms.includes(pl.id))
-            ) && (
+            {pdfSections.platformDistribution &&
+            PUBLISH_PLATFORMS.some((pl) => reportTasks.some((t) => t.platforms.includes(pl.id))) && (
               <div>
                 <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
                   Distribución por Plataforma
@@ -463,7 +545,7 @@ export function MonthlyReportModal({
               </div>
             )}
 
-            {reportTasks.length > 0 && (
+            {pdfSections.deliverableTable && reportTasks.length > 0 && (
               <div className="overflow-x-auto print:overflow-visible">
                 <h3 className="font-editorial text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] mb-2">
                   Detalle de entregables
