@@ -51,6 +51,7 @@ export function presetTaskPatch(
     endTime: preset.endTime || preset.startTime || "11:00",
     internalNotes,
     notes,
+    ...(preset.contentType ? { contentType: preset.contentType } : {}),
     platforms,
     platformStatuses,
     planYear: ctx.year,

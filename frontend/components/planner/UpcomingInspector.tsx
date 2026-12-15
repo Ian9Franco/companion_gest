@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { openLocalPath } from "@/lib/openLocalPath";
 import { presetTaskPatch, presetsForWeekday } from "@/lib/publicationPresets";
 import { AnimatePresence, motion } from "framer-motion";
@@ -64,6 +64,7 @@ export function UpcomingInspector({
   const [newPath, setNewPath] = useState("");
   const [pathNotice, setPathNotice] = useState("");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [selectedPresetId, setSelectedPresetId] = useState("");
   const [overriddenTaskId, setOverriddenTaskId] = useState<string | null>(null);
   const isSoftLocked = Boolean(lockedBy && task && overriddenTaskId !== task.id);
 
@@ -85,6 +86,24 @@ export function UpcomingInspector({
     }, 0);
     return () => clearTimeout(t);
   }, [task]);
+
+  const dayPresets = useMemo(() => {
+    if (!task) return [];
+    const taskClient = clients.find((c) => c.id === task.clientId);
+    if (!taskClient) return [];
+    const jsWeekday = new Date(task.planYear, task.planMonth, task.planDay).getDay();
+    return presetsForWeekday(taskClient.dossier.publicationPresets, jsWeekday);
+  }, [task, clients]);
+
+  useEffect(() => {
+    if (dayPresets.length === 0) {
+      setSelectedPresetId("");
+      return;
+    }
+    setSelectedPresetId((prev) =>
+      dayPresets.some((p) => p.id === prev) ? prev : dayPresets[0].id
+    );
+  }, [task?.id, dayPresets]);
 
   const totalSubtasks = tasks.reduce((acc, t) => acc + t.subtasks.length, 0);
   const doneSubtasks = tasks.reduce(
@@ -228,9 +247,7 @@ export function UpcomingInspector({
 
   const applyDayPreset = () => {
     if (!client) return;
-    const jsDay = new Date(task.planYear, task.planMonth, task.planDay).getDay();
-    const presets = presetsForWeekday(client.dossier.publicationPresets, jsDay);
-    const preset = presets[0];
+    const preset = dayPresets.find((p) => p.id === selectedPresetId) ?? dayPresets[0];
     if (!preset) {
       setPathNotice("No hay preset para este día de la semana.");
       return;
@@ -709,14 +726,30 @@ export function UpcomingInspector({
             <label className="text-[10px] font-bold uppercase text-[#9A968E]">
               Instructivo / Revisión (Nota interna)
             </label>
-            {client && (client.dossier.publicationPresets?.length ?? 0) > 0 && (
-              <button
-                type="button"
-                onClick={applyDayPreset}
-                className="rounded-lg border border-[#E6E2D8] px-2 py-0.5 text-[10px] font-bold hover:border-[#141413] cursor-pointer"
-              >
-                Aplicar preset del día
-              </button>
+            {dayPresets.length > 0 && (
+              <div className="flex items-center gap-1">
+                {dayPresets.length > 1 && (
+                  <select
+                    value={selectedPresetId}
+                    onChange={(e) => setSelectedPresetId(e.target.value)}
+                    className="max-w-[8.5rem] rounded-lg border border-[#E6E2D8] px-1.5 py-0.5 text-[10px] font-bold cursor-pointer truncate"
+                    aria-label="Preset del día"
+                  >
+                    {dayPresets.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  onClick={applyDayPreset}
+                  className="rounded-lg border border-[#E6E2D8] px-2 py-0.5 text-[10px] font-bold hover:border-[#141413] cursor-pointer shrink-0"
+                >
+                  {dayPresets.length > 1 ? "Aplicar" : "Aplicar preset del día"}
+                </button>
+              </div>
             )}
             {task.internalNotes?.trim() && (
               <div className="flex items-center gap-2">

@@ -327,6 +327,8 @@ export interface ClientPublicationPreset {
   internalNotes: string;
   notes?: string;
   platforms?: PublishPlatform[];
+  /** Tipo de pieza (Reel, Video, Flyer…) al crear desde el preset */
+  contentType?: ContentType;
 }
 
 export interface ClientMessageTemplate {

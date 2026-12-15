@@ -3,10 +3,12 @@
 import { useMemo, useState } from "react";
 import { Check, Copy, Link2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import type {
-  Client,
-  ClientDossier,
-  ClientPublicationPreset,
+import {
+  CONTENT_TYPES,
+  type Client,
+  type ClientDossier,
+  type ClientPublicationPreset,
+  type ContentType,
 } from "@/lib/types";
 import {
   expandPublicationTemplate,
@@ -78,6 +80,7 @@ export function ClientPublicationPresetsPanel({
       startTime: "19:30",
       internalNotes: "Subir con link a {{slot:publicas}}\n{{hora}} hs",
       platforms: ["IG", "IH"],
+      contentType: "Video",
     };
     saveDossier({ publicationPresets: [...presets, row] });
   };
@@ -113,8 +116,8 @@ export function ClientPublicationPresetsPanel({
       {open && (
         <>
           <p className="text-[#5C5A55] leading-relaxed">
-            Horarios e instructivos por día de la semana. Al agregar una pieza en la agenda se
-            aplican solos. Placeholders:{" "}
+            Horarios e instructivos por día de la semana. Podés tener varios presets el mismo día
+            (ej. reel 19:30 y YouTube 22:30); al agregar pieza elegís cuál usar. Placeholders:{" "}
             <code className="font-mono text-[10px]">{`{{slot:publicas}}`}</code>,{" "}
             <code className="font-mono text-[10px]">{`{{hora}}`}</code>.
           </p>
@@ -216,15 +219,36 @@ export function ClientPublicationPresetsPanel({
                     );
                   })}
                 </div>
-                <label className="block text-[10px] font-bold text-[#9A968E]">
-                  Horario
-                  <input
-                    type="time"
-                    value={preset.startTime}
-                    onChange={(e) => updatePreset(preset.id, { startTime: e.target.value })}
-                    className="mt-0.5 w-full rounded-lg border border-[#E6E2D8] px-2 py-1"
-                  />
-                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block text-[10px] font-bold text-[#9A968E]">
+                    Horario
+                    <input
+                      type="time"
+                      value={preset.startTime}
+                      onChange={(e) => updatePreset(preset.id, { startTime: e.target.value })}
+                      className="mt-0.5 w-full rounded-lg border border-[#E6E2D8] px-2 py-1"
+                    />
+                  </label>
+                  <label className="block text-[10px] font-bold text-[#9A968E]">
+                    Tipo de pieza
+                    <select
+                      value={preset.contentType ?? ""}
+                      onChange={(e) =>
+                        updatePreset(preset.id, {
+                          contentType: (e.target.value || undefined) as ContentType | undefined,
+                        })
+                      }
+                      className="mt-0.5 w-full rounded-lg border border-[#E6E2D8] px-2 py-1 text-[11px] font-bold cursor-pointer"
+                    >
+                      <option value="">(por defecto)</option>
+                      {CONTENT_TYPES.map((ct) => (
+                        <option key={ct} value={ct}>
+                          {ct}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 <label className="block text-[10px] font-bold text-[#9A968E]">
                   Instructivo interno
                   <textarea
