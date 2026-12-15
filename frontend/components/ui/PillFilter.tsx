@@ -30,8 +30,8 @@ export function PillFilter({
       transition={MOTION_SPRINGS.snappy}
       className={`inline-flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-[13px] font-semibold border transition-colors cursor-pointer shrink-0 ${
         active
-          ? "bg-[#141413] text-[#FAF8F3] border-[#141413] shadow-sm"
-          : "bg-white text-[#141413] border-[#E6E2D8] hover:border-[#CFC9BC]"
+          ? "ui-action border-transparent shadow-sm"
+          : "bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-[color-mix(in_srgb,var(--accent-brand-alt)_48%,var(--border-subtle))] hover:bg-[var(--accent-soft)]"
       }`}
     >
       <motion.span

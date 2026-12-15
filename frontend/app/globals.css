@@ -390,7 +390,11 @@ html.keyboard-open .mobile-bottom-nav-dock {
   0%,
   35% {
     box-shadow: 0 0 0 3px
-      color-mix(in srgb, var(--accent-primary, #ec4899) 82%, transparent);
+      color-mix(
+        in srgb,
+        var(--accent-brand-alt, var(--accent-primary, #ec4899)) 62%,
+        var(--accent-primary, #ec4899) 22%
+      );
   }
   100% {
     box-shadow: 0 0 0 0 transparent;
@@ -941,9 +945,24 @@ select {
 
 .ui-panel {
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid color-mix(in srgb, var(--accent-line) 28%, var(--border-subtle));
   color: var(--text-primary);
   box-shadow: var(--ui-shadow-card);
+}
+
+.ui-accent-chip {
+  background-color: var(--accent-soft);
+  color: var(--text-primary);
+  border: 1px solid color-mix(in srgb, var(--accent-brand-alt) 34%, var(--border-subtle));
+}
+
+.link-accent-alt {
+  color: var(--text-secondary);
+  transition: color 170ms var(--ui-ease);
+}
+
+.link-accent-alt:hover {
+  color: var(--accent-brand-alt);
 }
 
 .ui-card-interaction,
@@ -992,6 +1011,21 @@ select {
   color: var(--text-primary);
 }
 
+/* Tarjetas claras (.keep-light): hover legible en noche — sin fondo grafito + texto oscuro */
+.keep-light.ui-row-control:hover,
+.keep-light.ui-selectable-surface:hover {
+  background-color: color-mix(in srgb, var(--ui-action-bg, var(--text-primary)) 6%, #ffffff) !important;
+  color: #141413;
+  border-color: color-mix(in srgb, var(--ui-action-bg, var(--border-subtle)) 28%, #e6e2d8) !important;
+}
+
+[data-theme="night"] .keep-light.ui-row-control:hover,
+[data-theme="night"] .keep-light.ui-selectable-surface:hover {
+  background-color: #f7f5f0 !important;
+  color: #141413;
+  box-shadow: var(--ui-shadow-hover);
+}
+
 .ui-row-control[aria-pressed="true"],
 .ui-selectable-surface[aria-pressed="true"] {
   background-color: var(--ui-hover);
@@ -1038,7 +1072,7 @@ select {
     border-radius: inherit;
     padding: 1px;
     background: radial-gradient(72px circle at var(--edge-x, 50%) var(--edge-y, 50%),
-      color-mix(in srgb, var(--ui-action-bg) 58%, transparent), transparent);
+      color-mix(in srgb, var(--accent-brand-alt) 42%, var(--ui-action-bg) 28%), transparent);
     -webkit-mask:
       linear-gradient(#fff 0 0) content-box,
       linear-gradient(#fff 0 0);
