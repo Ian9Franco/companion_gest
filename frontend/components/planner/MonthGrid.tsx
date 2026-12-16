@@ -1,4 +1,5 @@
 "use client";
+import { productionLabel, publicationOf, publishing } from "@/lib/taskWorkflow";
 
 import React, { useState } from "react";
 import { motion } from "framer-motion";
@@ -207,6 +208,7 @@ export function MonthGrid({
                     <button
                       key={task.id}
                       type="button"
+                      title={isInternalNote ? task.title : task.title+" · Producción: "+productionLabel(task.status)+" · Publicación: "+publishing[publicationOf(task)].label}
                       data-open={isSelected}
                       draggable
                       onDragStart={() => setDragId(task.id)}

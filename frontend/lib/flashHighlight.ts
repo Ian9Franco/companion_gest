@@ -23,7 +23,18 @@ export function flashChatMessage(messageId: string): boolean {
   return true;
 }
 
-export function flashTaskCard(taskId: string, durationMs = DEFAULT_MS) {
+export function flashTaskCard(taskId: string, durationMs = DEFAULT_MS): boolean {
   const element = document.getElementById(`task-${taskId}`);
+  if (!element) return false;
+  const reduce =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const tall = element.getBoundingClientRect().height > window.innerHeight * 0.7;
+  element.scrollIntoView({
+    behavior: reduce ? "instant" : "smooth",
+    block: tall ? "start" : "center",
+    inline: "center",
+  });
   flashHighlightElement(element, durationMs);
+  return true;
 }

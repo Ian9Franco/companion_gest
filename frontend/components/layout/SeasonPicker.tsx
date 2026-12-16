@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Pause, Play, CalendarClock, Check, CircleOff, PartyPopper, Snowflake, Sparkles } from "lucide-react";
+import { Pause, Play, CalendarClock, Check, CircleOff, PartyPopper, Snowflake } from "lucide-react";
 import { setSeasonPreference, useSeasonalEvent, useSeasonPreference, type SeasonPreference } from "@/lib/seasonalEvents";
 
 const options = [
@@ -11,7 +11,7 @@ const options = [
   { id: "off", label: "Desactivado", note: "Sin efectos de temporada", Icon: CircleOff },
 ] as const;
 
-export function SeasonPicker({ paused, onPause }: { paused: boolean; onPause: (value: boolean) => void }) {
+export function SeasonPicker({ paused, onPause, sidebar = false }: { sidebar?: boolean; paused: boolean; onPause: (value: boolean) => void }) {
   const season = useSeasonalEvent();
   const preference = useSeasonPreference();
   const [open, setOpen] = useState(false);
@@ -19,7 +19,30 @@ export function SeasonPicker({ paused, onPause }: { paused: boolean; onPause: (v
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const selected = options.find((option) => option.id === preference) ?? options[0];
-  const Icon = preference === "auto" ? Sparkles : selected.Icon;
+  const active = options.find(option=>option.id===season);
+  const Icon = active?.Icon ?? selected.Icon;
+  const description = preference === "auto" && active ? selected.label + " · " + active.label : selected.label;
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sidebar || !open) return;
+    const el = panel.current;
+    if (!el) return;
+    const position = () => {
+      const anchor = trigger.current?.getBoundingClientRect();
+      if (!anchor || !anchor.width) { setOpen(false); return; }
+      el.style.left = Math.max(12, anchor.right - 256) + "px";
+      el.style.bottom = Math.max(12, window.innerHeight - anchor.top + 8) + "px";
+      el.style.maxHeight = Math.max(80, anchor.top - 24) + "px";
+    };
+    position();
+    el.showPopover?.();
+    window.addEventListener("resize",position);
+    window.addEventListener("scroll",position,true);
+    return () => {
+      window.removeEventListener("resize",position);
+      window.removeEventListener("scroll",position,true);
+    };
+  },[open,sidebar]);
 
   useEffect(() => {
     if (!open) return;
@@ -44,7 +67,7 @@ export function SeasonPicker({ paused, onPause }: { paused: boolean; onPause: (v
   return (
     <div
       ref={container}
-      className="shrink-0 lg:relative"
+      className={sidebar ? "shrink-0" : "shrink-0 lg:hidden"}
       onKeyDown={(event) => {
         if (open && event.key === "Escape") {
           setOpen(false);
@@ -55,21 +78,23 @@ export function SeasonPicker({ paused, onPause }: { paused: boolean; onPause: (v
       <button
         ref={trigger}
         type="button"
-        aria-label={`Animaciones de temporada · ${selected.label}`}
-        title={`Animaciones de temporada · ${selected.label}`}
+        aria-label={`Animaciones de temporada · ${description}`}
+        title={`Animaciones de temporada · ${description}`}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((visible) => !visible)}
-        className="grid size-10 lg:size-8 cursor-pointer place-items-center rounded-full text-[var(--ui-accent-ink)] hover:bg-[var(--ui-hover)] aria-expanded:bg-[var(--ui-accent-soft)]"
+        className={`grid size-10 lg:size-8 cursor-pointer place-items-center rounded-full transition-colors ${sidebar?"text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)]":"text-[var(--ui-accent-ink)] hover:bg-[var(--ui-hover)]"}`}
       >
         {paused && season ? <Play className="size-4" /> : <Icon className="size-4" aria-hidden="true" />}
       </button>
       {open && (
         <div
+          ref={panel}
+          popover={sidebar ? "manual" : undefined}
           id={panelId}
           role="group"
           aria-label="Animaciones de temporada"
-          className="ui-panel absolute right-0 lg:right-auto lg:left-0 max-h-[65dvh] overflow-y-auto top-full z-50 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5 shadow-[var(--shadow-float)]"
+          className={`ui-panel text-[var(--text-primary)] max-h-[65dvh] overflow-y-auto z-50 w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5 shadow-[var(--shadow-float)] ${sidebar?"fixed inset-auto m-0":"absolute right-0 top-full mt-2"}`}
         >
           <p className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
             Animaciones de temporada

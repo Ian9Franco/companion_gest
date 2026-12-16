@@ -1,4 +1,5 @@
 "use client";
+import { productionLabel, publishing, type PublicationState } from "@/lib/taskWorkflow";
 
 import { DriveLinks } from "@/components/team/DriveLinks";
 
@@ -42,6 +43,7 @@ export function NewItemModal() {
   const [clientId, setClientId] = useState<string>("__internal__");
   const [category, setCategory] = useState("");
   const [contentType, setContentType] = useState<ContentType>("Diseño");
+  const [publication, setPublication] = useState<PublicationState>("pendiente");
   const [status, setStatus] = useState<TaskStatus>("a_planificar");
   const [priority, setPriority] = useState<TaskPriority>("media");
   const [progress, setProgress] = useState(0);
@@ -52,6 +54,7 @@ export function NewItemModal() {
 
   useEffect(() => {
     if (!isNewModalOpen) return;
+    setPublication("pendiente");
     setDriveRefs([]);
     setAssigneeIds([]);
     const prevOverflow = document.body.style.overflow;
@@ -109,12 +112,13 @@ export function NewItemModal() {
       title: title.trim(),
       ...(driveRefs.length ? {driveRefs} : {}),
       description: "",
-      status,
+      status: itemType==="publication" && status==="planificada" ? "a_planificar" : status,
+      ...(itemType==="publication"?{publicationStatus:publication}:{}),
       priority,
       category: effectiveCategory,
       contentType,
       platforms: itemType === "publication" && effectiveClientId ? ["IG"] : [],
-      platformStatuses: itemType === "publication" && effectiveClientId ? { IG: "pendiente" } : {},
+      platformStatuses: itemType === "publication" && effectiveClientId ? { IG: publication==="publicada"?"publicado":publication==="programada"?"programado":"pendiente" } : {},
       pubCount: 0,
       disCount: 0,
       vidCount: 0,
@@ -324,22 +328,30 @@ export function NewItemModal() {
 
                 <div>
                   <label className="block text-xs font-semibold text-[#5C5A55] mb-1">
-                    Estado inicial
+                    {itemType==="publication"?"Producción":"Estado inicial"}
                   </label>
                   <select
-                    value={status}
+                    value={itemType==="publication" && status==="planificada"?"a_planificar":status}
                     onChange={(e) => setStatus(e.target.value as TaskStatus)}
                     className="w-full rounded-xl bg-white border border-[#E6E2D8] px-3 py-2 text-sm focus:outline-none focus:border-[#141413]"
                   >
                     {(Object.keys(TASK_STATUS_META) as TaskStatus[])
-                      .filter((st) => st !== "finalizada")
+                      .filter((st) => st !== "finalizada" && (itemType!=="publication" || st!=="planificada"))
                       .map((st) => (
                       <option key={st} value={st}>
-                        {TASK_STATUS_META[st].label}
+                        {itemType==="publication"?productionLabel(st):TASK_STATUS_META[st].label}
                       </option>
                     ))}
                   </select>
                 </div>
+                {itemType==="publication" && <label className="block text-xs font-semibold">
+                  Publicación
+                  <select className="ui-field mt-1 w-full rounded-xl px-3 py-2" value={publication}
+                    onChange={e=>setPublication(e.target.value as PublicationState)}>
+                    {Object.entries(publishing).filter(([id])=>id!=="parcial").map(([id,meta])=>
+                      <option key={id} value={id}>{meta.label}</option>)}
+                  </select>
+                </label>}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

@@ -1,3 +1,5 @@
+import type { Workflow } from "./taskWorkflow";
+
 import { ProfileIconId } from "@/components/ui/ProfileIcon";
 
 /**
@@ -812,7 +814,7 @@ export const PLATFORM_STATUS_META: Record<
 
 export type WorkItemType = "task" | "publication";
 
-export interface TaskItem {
+export interface TaskItem extends Workflow {
   id: string;
   /** Vacío ("") cuando es tarea interna/personal sin cliente asignado */
   clientId: string;

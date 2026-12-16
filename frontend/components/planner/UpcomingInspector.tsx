@@ -1,4 +1,6 @@
 "use client";
+import { StageSelect, StatusAttribution } from "@/components/tasks/StageSelect";
+import { channelPatch, hasPublication } from "@/lib/taskWorkflow";
 
 import { DriveLinks } from "@/components/team/DriveLinks";
 
@@ -259,10 +261,7 @@ export function UpcomingInspector({
 
   const togglePlatform = (pl: PublishPlatform) => {
     const exists = view.platforms.includes(pl);
-    const next = exists
-      ? view.platforms.filter((p) => p !== pl)
-      : [...view.platforms, pl];
-    patchDraft({ platforms: next });
+    patchDraft(channelPatch(view,pl,exists));
   };
 
   const handleAddLocalPath = (e: React.FormEvent) => {
@@ -514,7 +513,7 @@ export function UpcomingInspector({
         </div>
 
         {/* Tipo + Estado */}
-        <div className="grid grid-cols-2 gap-2">
+        <div className={hasPublication(view) ? "block" : "grid grid-cols-2 gap-2"}>
           <div>
             <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
               Tipo
@@ -535,6 +534,7 @@ export function UpcomingInspector({
               ))}
             </select>
           </div>
+          {!hasPublication(view) && (
           <div>
             <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
               Estado
@@ -555,6 +555,16 @@ export function UpcomingInspector({
               ))}
             </select>
           </div>
+          )}
+        </div>
+        {hasPublication(view) && (
+          <div className="grid grid-cols-2 gap-2">
+            <StageSelect stage="production" task={view} members={members} patch={patchDraft} />
+            <StageSelect stage="publication" task={view} members={members} patch={patchDraft} />
+          </div>
+        )}
+        <div className="rounded-lg bg-[var(--bg-canvas)] p-2">
+          <StatusAttribution task={task} members={members} />
         </div>
 
         {/* Contadores de producción (Publicaciones / Diseños / Videos) */}
@@ -641,14 +651,7 @@ export function UpcomingInspector({
                     <button
                       key={plId}
                       type="button"
-                      onClick={() =>
-                        patchDraft({
-                          platformStatuses: {
-                            ...(view.platformStatuses ?? {}),
-                            [plId]: nextStatus,
-                          },
-                        })
-                      }
+                      onClick={() => patchDraft(channelPatch(view,plId))}
                       style={{
                         backgroundColor: meta.bg,
                         color: meta.fg,

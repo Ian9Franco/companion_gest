@@ -1,4 +1,5 @@
 "use client";
+import { useViewedClients } from "@/lib/useViewedClients";
 
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 
@@ -129,6 +130,7 @@ export function PlannerView() {
   const searchParams = useSearchParams();
   const qpClient = searchParams.get("client");
   const qpTask = searchParams.get("task");
+  const linkedTask = qpTask ? tasks.find(task=>task.id===qpTask) : undefined;
   const qpYear = searchParams.get("year");
   const qpMonth = searchParams.get("month");
   const qpDay = searchParams.get("day");
@@ -184,11 +186,14 @@ export function PlannerView() {
     };
     setToday(realToday);
 
-    // Si venimos con deep-link desde Dashboard (?client=...&year=...&month=...&day=...&task=...)
+    const cached = saved.planner;
+    const modeOk = cached?.mode === "agenda" || cached?.mode === "week" || cached?.mode === "month";
+    // Los mensajes viejos pueden traer solo el ID y la pieza puede haberse movido.
+
     if (qpTask) {
-      const parsedYear = qpYear !== null ? Number(qpYear) : NaN;
-      const parsedMonth = qpMonth !== null ? Number(qpMonth) : NaN;
-      const parsedDay = qpDay !== null ? Number(qpDay) : NaN;
+      const parsedYear = linkedTask?.planYear ?? (qpYear !== null ? Number(qpYear) : NaN);
+      const parsedMonth = linkedTask?.planMonth ?? (qpMonth !== null ? Number(qpMonth) : NaN);
+      const parsedDay = linkedTask?.planDay ?? (qpDay !== null ? Number(qpDay) : NaN);
       const targetYear = Number.isFinite(parsedYear) ? parsedYear : realToday.year;
       const targetMonth =
         Number.isFinite(parsedMonth) && parsedMonth >= 0 && parsedMonth <= 11
@@ -198,18 +203,17 @@ export function PlannerView() {
         Number.isFinite(parsedDay) && parsedDay >= 1 && parsedDay <= 31
           ? parsedDay
           : realToday.day;
-      setSelectedClientId(qpClient || "all");
+      setSelectedClientId((linkedTask ? linkedTask.clientId : qpClient) || "all");
       setYear(targetYear);
       setMonth(targetMonth);
       setWeekAnchor({ year: targetYear, month: targetMonth, day: targetDay });
-      setMode("month");
+      setMode(cached && modeOk ? cached.mode : "agenda");
+      setFocusTodayTick(0);
       setPickerDay(null);
       setSelectedId(qpTask);
       return;
     }
 
-    const cached = saved.planner;
-    const modeOk = cached?.mode === "agenda" || cached?.mode === "week" || cached?.mode === "month";
     if (
       cached &&
       modeOk &&
@@ -237,7 +241,7 @@ export function PlannerView() {
     if (typeof cached?.onlyUnassigned === "boolean") {
       setOnlyUnassigned(cached.onlyUnassigned);
     }
-  });
+  }, qpTask ? qpTask + (linkedTask ? ":loaded" : ":waiting") : "");
 
   useEffect(() => {
     const scope = parseTaskAssigneeScope(qpAssignee);
@@ -281,6 +285,15 @@ export function PlannerView() {
       ? undefined
       : activeClients.find((c) => c.id === selectedClientId);
 
+  const viewedIds = useViewedClients(selectedFlavorId,currentUser?.id,selectedClient?.id);
+  const shortcuts = viewedIds.flatMap(id=>activeClients.filter(client=>client.id===id)).slice(0,5);
+  function chooseClient(id:string) {
+    setSelectedClientId(id);
+    touchRecentClient(id);
+    clearPieceSelection();
+    setClientDropdownOpen(false);
+    setClientSearch("");
+  }
   const showClientPresetsSidebar = Boolean(!isAllClients && selectedClient);
   const selectionPending =
     Boolean(selectedClientId) && selectedClientId !== "all" && !selectedClient && !hydrated;
@@ -566,13 +579,7 @@ export function PlannerView() {
                             <button
                               key={c.id}
                               type="button"
-                              onClick={() => {
-                                setSelectedClientId(c.id);
-                                touchRecentClient(c.id);
-                                clearPieceSelection();
-                                setClientDropdownOpen(false);
-                                setClientSearch("");
-                              }}
+                              onClick={() => chooseClient(c.id)}
                               className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
                                 active
                                   ? "ui-accent"
@@ -601,6 +608,18 @@ export function PlannerView() {
           </div>
         </div>
 
+        {shortcuts.length>0 && (
+          <nav aria-label="Últimos clientes vistos" className="flex min-w-0 items-center gap-1.5 overflow-x-auto py-1 lg:flex-1 lg:basis-48">
+            {shortcuts.map(c=>(
+              <motion.button key={c.id} type="button" layout="position" transition={MOTION_SPRINGS.snappy}
+                aria-pressed={selectedClientId===c.id} title={c.name} onClick={()=>chooseClient(c.id)}
+                className="ui-option inline-flex min-h-8 min-w-0 max-w-32 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2 text-[11px] font-bold cursor-pointer">
+                <span aria-hidden className="size-2.5 shrink-0 rounded-sm" style={{backgroundColor:CLIENT_PALETTES[c.palette].bg}}/>
+                <span className="truncate">{c.name}</span>
+              </motion.button>
+            ))}
+          </nav>
+        )}
         {/* Mes/Año + Botón Hoy + PDF */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-1 rounded-xl bg-white border border-[#E6E2D8] p-1">
@@ -822,6 +841,7 @@ export function PlannerView() {
                     year={year}
                     today={today}
                     focusTodayTick={focusTodayTick}
+                    linkedId={linkedTask?.id}
                     plannerScope={plannerScope}
                     selectedId={selectedId}
                     onSelectTask={setSelectedId}

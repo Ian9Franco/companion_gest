@@ -113,7 +113,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
         data-season={season}
         className="app-shell-root flex h-dvh w-full max-w-[100vw] gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:p-3.5"
       >
-        <SidebarIsland season={season} effectsPaused={paused} />
+        <SidebarIsland season={season} effectsPaused={paused} onPause={setPaused} />
         <div
           id="app-scroll-capture-root"
           className="app-main-column relative flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden"

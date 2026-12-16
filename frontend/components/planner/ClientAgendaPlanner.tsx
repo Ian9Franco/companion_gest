@@ -1,4 +1,6 @@
 "use client";
+import { StageSelect } from "@/components/tasks/StageSelect";
+import { channelPatch, publicationOf } from "@/lib/taskWorkflow";
 
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 
@@ -56,6 +58,7 @@ interface ClientAgendaPlannerProps {
   year: number;
   today: SimpleDate | null;
   focusTodayTick: number;
+  linkedId?:string;
   plannerScope: PlannerTaskScopeInput;
   selectedId: string;
   onSelectTask: (id: string) => void;
@@ -68,17 +71,17 @@ const WEEKDAY_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
 /** Ranuras fijas de redes en agenda (misma columna aunque la entrada no use esa red). */
 const AGENDA_PLATFORM_SLOT_IDS: PublishPlatform[] = ["IG", "IH", "FB", "TT", "LI", "YT", "EM", "X"];
-const AGENDA_PLATFORM_SLOT_WIDTH = "1.625rem";
+const AGENDA_PLATFORM_SLOT_WIDTH = "1.25rem";
 
 const AGENDA_ENTRY_ROW_GRID = {
   withClient_withCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(0,1fr)_13.5rem_3.25rem_4.5rem_5.75rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(0,1fr)_11rem_3.25rem_4.5rem_6.25rem_6.25rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
   withClient_noCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(0,1fr)_13.5rem_4.5rem_5.75rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(0,1fr)_11rem_4.5rem_6.25rem_6.25rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
   noClient_withCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(0,1fr)_13.5rem_3.25rem_4.5rem_5.75rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(0,1fr)_11rem_3.25rem_4.5rem_6.25rem_6.25rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
   noClient_noCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(0,1fr)_13.5rem_4.5rem_5.75rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(0,1fr)_11rem_4.5rem_6.25rem_6.25rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
 } as const;
 
 function agendaEntryRowGridClass(showClientCol: boolean, showCounters: boolean): string {
@@ -100,7 +103,7 @@ function AgendaPlatformSlots({
   onCycle: (task: TaskItem, platform: PublishPlatform) => void;
 }) {
   return (
-    <div className="hidden md:flex w-[13.5rem] shrink-0 items-center gap-0.5 justify-start">
+    <div className="agenda-networks hidden md:flex w-[11rem] shrink-0 items-center gap-0.5 justify-start">
       {AGENDA_PLATFORM_SLOT_IDS.map((id) => {
         const active =
           Boolean(task.platformStatuses?.[id]) || task.platforms.includes(id);
@@ -143,7 +146,7 @@ function AgendaPlatformSlots({
 
 function AgendaPlatformSlotHeaders() {
   return (
-    <div className="hidden md:flex w-[13.5rem] shrink-0 items-center gap-0.5 justify-start text-[8px] font-extrabold text-[var(--text-muted)]">
+    <div className="hidden md:flex w-[11rem] shrink-0 items-center gap-0.5 justify-start text-[8px] font-extrabold text-[var(--text-muted)]">
       {AGENDA_PLATFORM_SLOT_IDS.map((id) => (
         <span
           key={id}
@@ -169,6 +172,7 @@ export function ClientAgendaPlanner({
   year,
   today,
   focusTodayTick,
+  linkedId,
   plannerScope,
   selectedId,
   onSelectTask,
@@ -202,6 +206,7 @@ export function ClientAgendaPlanner({
   const patchPlannerTaskDraft = (taskId: string, patch: Partial<TaskItem>) => {
     if (!selectedFlavorId) return;
     setTaskDraftPatch(selectedFlavorId, taskId, patch);
+    onSelectTask(taskId);
   };
 
   const tasks = useMemo(() => {
@@ -235,13 +240,15 @@ export function ClientAgendaPlanner({
 
   // Posiciona automáticamente la vista en el día actual al entrar o al tocar "Hoy"
   useEffect(() => {
-    if (!today || today.year !== year || today.month !== month) return;
+    const current = today && today.year === year && today.month === month;
     const timer = window.setTimeout(() => {
-      const el = document.getElementById(`agenda-day-${today.day}`);
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const target = linkedId && !focusTodayTick
+        ? document.getElementById("agenda-piece-"+linkedId)
+        : current ? document.getElementById("agenda-day-"+today.day) : null;
+      target?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block:"center" });
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [today, year, month, focusTodayTick]);
+  }, [today, year, month, focusTodayTick, linkedId]);
 
   // Auto-scroll suave en la columna de agenda (o main) al arrastrar cerca de los bordes
   const handleContainerDragOver = (e: React.DragEvent) => {
@@ -263,25 +270,7 @@ export function ClientAgendaPlanner({
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
   const cyclePlatformStatus = (task: TaskItem, platform: PublishPlatform) => {
-    const map = { ...(task.platformStatuses ?? {}) };
-    const current: PlatformPublishStatus | undefined =
-      map[platform] ?? (task.platforms.includes(platform) ? "pendiente" : undefined);
-
-    if (!current) {
-      map[platform] = "pendiente";
-    } else if (current === "pendiente") {
-      map[platform] = "programado";
-    } else if (current === "programado") {
-      map[platform] = "publicado";
-    } else {
-      delete map[platform];
-    }
-
-    const nextPlatforms = (Object.keys(map) as PublishPlatform[]).filter((k) => Boolean(map[k]));
-    patchPlannerTaskDraft(task.id, {
-      platforms: nextPlatforms,
-      platformStatuses: map,
-    });
+    patchPlannerTaskDraft(task.id, channelPatch(task,platform));
   };
 
   const clientDossier = clients.find((c) => c.id === clientId)?.dossier;
@@ -476,23 +465,24 @@ export function ClientAgendaPlanner({
       {/* Lista compacta de días (scroll en columna del planificador vía #planner-agenda-scroll del padre) */}
       <div
         id="planner-agenda-scroll" key={agendaFilter}
-        className="scope-results rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain"
+        className="scope-results @container/agenda rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain"
       >
         {/* Renglón base fijo para identificar cada columna */}
-        <div className="hidden md:grid sticky top-0 z-10 grid-cols-[78px_minmax(0,1fr)_168px] items-center gap-x-2.5 px-3 py-2 bg-[var(--bg-surface)]/95 backdrop-blur-xs border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="agenda-columns hidden md:grid sticky top-0 z-10 grid-cols-[78px_minmax(0,1fr)_64px] items-center gap-x-2.5 px-3 py-2 bg-[var(--bg-surface)]/95 backdrop-blur-xs border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
           <span>Fecha</span>
-          <div className={`min-w-0 pr-1 ${agendaRowGrid}`}>
+          <div className={`min-w-0 px-[13px] ${agendaRowGrid}`}>
             <span aria-hidden className="w-5" />
             {showClientCol && <span className="truncate">Cliente</span>}
             <span className="truncate">Contenido / Título</span>
             <AgendaPlatformSlotHeaders />
             {showAgendaCounters && <span className="text-center">P·D·V</span>}
             <span className="text-center truncate">Tipo</span>
-            <span className="text-center">Estado</span>
+            <span className="text-center">Producción</span>
+            <span className="text-center">Publicación</span>
             <span className="text-center">Resp.</span>
             <span className="text-center">···</span>
           </div>
-          <span className="text-right">Acciones día</span>
+          <span className="text-right">Día</span>
         </div>
         <div className="divide-y divide-[var(--border-subtle)]">
         {days.map((day, index) => {
@@ -503,7 +493,9 @@ export function ClientAgendaPlanner({
           const visibleTasks = allDayTasks.filter((t) => {
             if (agendaFilter === "drafts") return t.status === "borrador";
             if (agendaFilter === "pending")
-              return t.status !== "completada" && t.status !== "descartada";
+              return t.tags?.includes("nota_interna")
+                ? t.status !== "completada" && t.status !== "descartada"
+                : t.status !== "descartada" && !["publicada","cancelada"].includes(publicationOf(t));
             return true;
           });
 
@@ -534,7 +526,7 @@ export function ClientAgendaPlanner({
                 setDraggedId(null);
                 setOverDay(null);
               }}
-              className={`px-3 py-1.5 grid grid-cols-[78px_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-1.5 transition-colors ${
+              className={`px-3 py-1.5 grid grid-cols-[78px_minmax(0,1fr)_auto] md:grid-cols-[78px_minmax(0,1fr)_64px] items-start gap-x-2.5 gap-y-1.5 transition-colors ${
                 isOver
                   ? "bg-[var(--ui-accent-hover)]"
                   : isToday
@@ -582,6 +574,7 @@ export function ClientAgendaPlanner({
                       return (
                         <div
                           key={task.id}
+                          id={"agenda-piece-"+task.id}
                           data-open={isSelected}
                           draggable
                           onDragStart={() => setDraggedId(task.id)}
@@ -719,6 +712,7 @@ export function ClientAgendaPlanner({
                     return (
                       <div
                         key={task.id}
+                        id={"agenda-piece-"+task.id}
                         data-open={isSelected}
                         draggable
                         onDragStart={() => setDraggedId(task.id)}
@@ -733,7 +727,7 @@ export function ClientAgendaPlanner({
                             ? "Atención: Publicaciones, Diseños y Videos están todos en 0"
                             : undefined
                         }
-                        className={`group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex flex-wrap items-center gap-2.5 max-md:gap-2 border max-w-full transition-colors cursor-pointer task-detail-card ${agendaRowGrid} ${
+                        className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex flex-wrap items-center gap-2.5 max-md:gap-2 border max-w-full transition-colors cursor-pointer task-detail-card ${agendaRowGrid} ${
                           isSelected
                             ? "ui-edge-light ring-1 ring-[var(--accent-primary)]/40"
                             : "hover:border-[var(--border-strong)]"
@@ -776,9 +770,10 @@ export function ClientAgendaPlanner({
                         )}
 
                         {/* Título amplio y legible */}
-                        <div className="max-md:basis-full min-w-0 flex items-center gap-2">
+                        <div className="agenda-title max-md:basis-full min-w-0 overflow-hidden flex items-center gap-2">
                           <span
-                            className={`text-[12.5px] font-bold truncate ${
+                            title={task.title}
+                            className={`text-[12.5px] min-w-0 flex-1 font-bold truncate ${
                               task.title?.trim()
                                 ? "text-[var(--text-primary)]"
                                 : "text-[var(--text-muted)] italic"
@@ -825,7 +820,7 @@ export function ClientAgendaPlanner({
                                   copyNoteText(task.id, fullCopy);
                                 }}
                                 title={`Clic para copiar: ${fullCopy}`}
-                                className="hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] shrink-0 max-w-[180px] truncate cursor-pointer transition-colors"
+                                className="hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] min-w-0 max-w-[45%] truncate cursor-pointer transition-colors"
                               >
                                 {isCopied ? (
                                   <Check className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
@@ -842,7 +837,7 @@ export function ClientAgendaPlanner({
 
                         <AgendaPlatformSlots task={task} onCycle={cyclePlatformStatus} />
 
-                        <div className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-1.5 md:contents">
+                        <div className="agenda-fields max-md:flex max-md:flex-wrap max-md:w-full max-md:items-center max-md:gap-1.5 md:contents">
                           {showAgendaCounters && (
                             <span
                               title={`Publicaciones: ${task.pubCount ?? 0} · Diseños: ${task.disCount ?? 0} · Videos: ${task.vidCount ?? 0} (editar a la derecha)`}
@@ -862,26 +857,10 @@ export function ClientAgendaPlanner({
                             {task.contentType}
                           </span>
 
-                          <select
-                            value={task.status}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => {
-                              const status = e.target.value as TaskStatus;
-                              patchPlannerTaskDraft(task.id, { status });
-                              sparkleOnCompletion(e.currentTarget, status);
-                            }}
-                            style={{
-                              backgroundColor: statusMeta.bg,
-                              color: statusMeta.fg,
-                            }}
-                            className="keep-light w-full max-md:max-w-[7.5rem] md:w-[5.75rem] md:shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold cursor-pointer focus:outline-none border border-black/10 truncate"
-                          >
-                            {(Object.keys(TASK_STATUS_META) as TaskStatus[]).map((st) => (
-                              <option key={st} value={st}>
-                                {TASK_STATUS_META[st].label}
-                              </option>
-                            ))}
-                          </select>
+                          <StageSelect compact task={task} members={members} stage="production"
+                            patch={patch => patchPlannerTaskDraft(task.id,patch)} />
+                          <StageSelect compact task={task} members={members} stage="publication"
+                            patch={patch => patchPlannerTaskDraft(task.id,patch)} />
 
                           <span
                             title={assignee ? `Responsable: ${assignee.name}` : "Sin responsable"}
@@ -935,7 +914,7 @@ export function ClientAgendaPlanner({
 
                         {/* Redes en móvil (solo activas) */}
                         {activePlatforms.length > 0 && (
-                          <div className="flex md:hidden items-center gap-0.5 max-md:basis-full">
+                          <div className="agenda-mobile-networks flex md:hidden items-center gap-0.5 max-md:basis-full">
                             {activePlatforms.map((pl) => {
                               const st: PlatformPublishStatus =
                                 task.platformStatuses?.[pl.id] ?? "pendiente";
@@ -974,10 +953,10 @@ export function ClientAgendaPlanner({
                   type="button"
                   onClick={() => beginAddWithPresets(day, "internal_note")}
                   title="Agregar nota interna / instructivo / fix (no sale en PDF)"
-                  className="inline-flex items-center gap-1 rounded-md hover:bg-[#FEF3C7] text-[var(--text-secondary)] hover:text-[#92400E] px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md hover:bg-[#FEF3C7] text-[var(--text-secondary)] hover:text-[#92400E] size-9 md:size-[30px] justify-center font-bold transition-colors cursor-pointer"
                 >
                   <StickyNote className="w-3 h-3" />
-                  <span className="hidden sm:inline">Nota interna</span>
+                  <span className="sr-only">Nota interna</span>
                 </button>
                 <button
                   type="button"
@@ -987,10 +966,10 @@ export function ClientAgendaPlanner({
                       ? "Nueva entrada: elegir preset o vacía"
                       : "Nueva entrada en este día (estado borrador)"
                   }
-                  className="inline-flex items-center gap-1 rounded-md hover:bg-[#E0F2FE] text-[var(--text-secondary)] hover:text-[#0369A1] px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md hover:bg-[#E0F2FE] text-[var(--text-secondary)] hover:text-[#0369A1] size-9 md:size-[30px] justify-center font-bold transition-colors cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
-                  <span className="hidden sm:inline">Entrada</span>
+                  <span className="sr-only">Entrada</span>
                 </button>
               </div>
             </motion.div>

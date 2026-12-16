@@ -1,5 +1,6 @@
 "use client";
 
+import { recordChanges } from "@/lib/taskWorkflow";
 import { revealTheme } from "@/lib/revealTheme";
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -1956,10 +1957,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       publishTask(entry.previous, 0);
     } else {
-      setTasks((prev) =>
-        prev.map((t) => (t.id === entry.previous.id ? entry.previous : t))
-      );
-      publishTask(entry.previous, 0);
+      const current = tasks.find(t => t.id === entry.previous.id);
+      const restored = current ? recordChanges(current,entry.previous,currentUserId) : entry.previous;
+      setTasks((prev) => prev.map((t) => (t.id === restored.id ? restored : t)));
+      publishTask(restored, 0);
     }
     pushAudit(detectCurrentSection("planner"), "deshizo", entry.label, "Acción revertida");
     return entry.label;
@@ -1979,11 +1980,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       s.id === subtaskId ? { ...s, done: !s.done } : s
     );
     const allDone = subtasks.length > 0 && subtasks.every((s) => s.done);
-    const next: TaskItem = {
+    const next = recordChanges(target, {
       ...target,
       subtasks,
       status: allDone ? "completada" : target.status === "completada" ? "en_progreso" : target.status,
-    };
+    }, currentUserId);
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next);
     const sub = target.subtasks.find((s) => s.id === subtaskId);
@@ -2007,7 +2008,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       label: `Cambiar estado de "${target.title}"`,
       timestamp: Date.now(),
     });
-    const next = { ...target, status };
+    const next = recordChanges(target, { ...target, status }, currentUserId);
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next);
     touchRecentClient(target.clientId);
@@ -2161,7 +2162,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       timestamp: Date.now(),
       coalesceKey: isTextEdit ? `${taskId}:${keys}` : undefined,
     });
-    const next = { ...target, ...patch };
+    const next = recordChanges(target, { ...target, ...patch }, currentUserId);
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next, isTextEdit ? 350 : 0);
     touchRecentClient(target.clientId);
@@ -2174,6 +2175,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const creatorId = currentUser?.id ?? source.createdBy;
     const copy: TaskItem = {
       ...source,
+      productionChange: undefined,
+      publicationChange: undefined,
       id: createId(),
       createdBy: creatorId,
       assigneeIds: [],

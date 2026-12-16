@@ -1,4 +1,5 @@
 "use client";
+import { useViewedClients } from "@/lib/useViewedClients";
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -86,6 +87,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
   const router = useRouter();
   const client = clients.find((c) => c.id === clientId);
+  useViewedClients(selectedFlavorId,currentUser?.id,client?.archivedAt ? undefined : client?.id);
   const activeClientsList = useMemo(
     () => clients.filter((c) => !c.archivedAt).sort((a, b) => a.name.localeCompare(b.name)),
     [clients]

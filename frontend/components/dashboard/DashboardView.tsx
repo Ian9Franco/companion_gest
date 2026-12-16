@@ -5,7 +5,7 @@ import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
-import { ArrowUpRight, Layers, Sparkles, UserCheck, UserPlus } from "lucide-react";
+import { ArrowUpRight, Layers, Lightbulb, UserCheck, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import {
@@ -252,6 +252,14 @@ export function DashboardView() {
       : "¿Revisamos el estado del equipo y clientes?",
   ];
   const activePrompt = prompts[promptIndex % prompts.length];
+  const [pausedPrompt, setPausedPrompt] = useState(false);
+  React.useEffect(() => {
+    if (pausedPrompt) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setPromptIndex(i => (i + 1) % prompts.length);
+    }, 12000);
+    return () => window.clearInterval(timer);
+  }, [pausedPrompt, prompts.length]);
 
   const doneTasks = filteredTasks.filter((t) => t.status === "completada").length;
   const inProgressTasks = filteredTasks.filter(
@@ -307,10 +315,11 @@ export function DashboardView() {
           variants={BENTO_ITEM_VARIANTS}
           className="flex flex-wrap items-center justify-between gap-4"
         >
-          <div>
+          <div className="min-w-0 flex-[1_1_18rem]">
             <h1 className="font-editorial text-2xl md:text-3xl font-bold tracking-tight text-[#141413]">
               {greeting}, {currentUser?.name ?? "Equipo"}
             </h1>
+            <div className="min-h-11" onMouseEnter={() => setPausedPrompt(true)} onMouseLeave={() => setPausedPrompt(false)}>
             <AnimatePresence mode="wait">
               <motion.div
                 key={activePrompt}
@@ -320,12 +329,17 @@ export function DashboardView() {
                 transition={{ duration: 0.2 }}
                 className="mt-2 flex items-center gap-2 text-[var(--text-secondary)]"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[var(--ui-accent-ink)] shrink-0" />
-                <span className="text-[13px] font-medium leading-snug">
+                <motion.span aria-hidden initial={{ rotate: -20, scale: 0.8 }}
+                  animate={{ rotate: [ -20, 9, 0 ], scale: [0.8, 1.12, 1] }}
+                  transition={{ duration: 0.48, ease: "easeOut" }} className="shrink-0 text-[var(--ui-accent-ink)]">
+                  <Lightbulb className="size-4" />
+                </motion.span>
+                <span className="line-clamp-2 text-[13px] font-medium leading-snug" title={activePrompt}>
                   {activePrompt}
                 </span>
               </motion.div>
             </AnimatePresence>
+            </div>
           </div>
 
           {/* Toggle Mis Tareas / Todo el Equipo con píldora animada */}

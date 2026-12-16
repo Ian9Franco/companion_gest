@@ -1,3 +1,4 @@
+import { decodeWorkflow, encodeWorkflow } from "@/lib/taskWorkflow";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { ProfileIconId } from "@/components/ui/ProfileIcon";
 import {
@@ -178,10 +179,7 @@ function mapTask(row: Record<string, unknown>): TaskItem {
     platforms: Array.isArray(row.platforms)
       ? (row.platforms as TaskItem["platforms"])
       : [],
-    platformStatuses:
-      row.platform_statuses && typeof row.platform_statuses === "object"
-        ? (row.platform_statuses as TaskItem["platformStatuses"])
-        : {},
+    ...decodeWorkflow(row.platform_statuses),
     pubCount: Number(row.pub_count) || 0,
     disCount: Number(row.dis_count) || 0,
     vidCount: Number(row.vid_count) || 0,
@@ -340,7 +338,7 @@ function taskPayload(flavorId: string, task: TaskItem, actorId?: string) {
     has_meeting: Boolean(task.hasMeeting),
     content_type: task.contentType || "Diseño",
     platforms: task.platforms,
-    platform_statuses: task.platformStatuses ?? {},
+    platform_statuses: encodeWorkflow(task),
     pub_count: Math.max(0, Math.round(Number(task.pubCount) || 0)),
     dis_count: Math.max(0, Math.round(Number(task.disCount) || 0)),
     vid_count: Math.max(0, Math.round(Number(task.vidCount) || 0)),

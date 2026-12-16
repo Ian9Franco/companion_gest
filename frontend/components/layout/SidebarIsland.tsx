@@ -25,6 +25,7 @@ import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
 import type { Season } from "@/lib/seasonalEvents";
 import { HolidayHat, NewYearSky, SidebarSeason } from "./SidebarSeason";
+import { SeasonPicker } from "./SeasonPicker";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
 import { SectionNavLink } from "./SectionNavLink";
 
@@ -41,7 +42,7 @@ const NAV_ITEMS = [
  * Barra lateral flotante con scroll independiente.
  * En modo Noche invierte su paleta a marfil claro (#F2EFE9) sobre el lienzo oscuro.
  */
-export function SidebarIsland({ season, effectsPaused }: { season: Season | null; effectsPaused: boolean }) {
+export function SidebarIsland({ season, effectsPaused, onPause }: { season: Season | null; effectsPaused: boolean; onPause: (value:boolean)=>void }) {
   const pathname = usePathname();
   const mobileNavRef = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState(true);
@@ -380,17 +381,18 @@ export function SidebarIsland({ season, effectsPaused }: { season: Season | null
 
           <div
             className={`flex items-center ${
-              expanded ? "justify-between px-1" : "justify-center"
+              expanded ? "justify-between px-1 gap-1" : "justify-center flex-col gap-1"
             } pt-1 text-[10px] text-[var(--text-sidebar-muted)]`}
           >
             {expanded && (
               <span
                 title={`${APP_VERSION} · ${activeFlavor.baseProduct}`}
-                className="font-mono tracking-tight truncate min-w-0 pr-1"
+                className="font-mono tracking-tight truncate min-w-0 flex-1 pr-1"
               >
                 {APP_VERSION}
               </span>
             )}
+            <SeasonPicker sidebar paused={effectsPaused} onPause={onPause} />
             <a
               href="https://ian-pontorno-portfolio.vercel.app/"
               target="_blank"

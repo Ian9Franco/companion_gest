@@ -1086,7 +1086,6 @@ select {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: inherit;
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
@@ -1395,4 +1394,30 @@ html[data-theme-reveal]::view-transition-new(root) {
   .scope-results { animation: scope-arrive 250ms var(--ui-ease); }
   @keyframes route-arrive { from { opacity: .82; } }
   @keyframes scope-arrive { from { opacity: .55; translate: 0 4px; } }
+}
+
+/* El inspector y los presets pueden reducir el ancho de Agenda en escritorio. */
+@container agenda (width < 66rem) {
+  @media (min-width: 48rem) {
+    .agenda-columns, .agenda-entry .agenda-networks { display: none; }
+    .agenda-entry { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .agenda-entry .agenda-title { flex: 1 1 11rem; }
+    .agenda-entry .agenda-fields {
+      display: flex;
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .35rem;
+    }
+    .agenda-entry .agenda-fields label { flex: 1 1 6.5rem; }
+    .agenda-entry .agenda-fields label > span {
+      position: static;
+      display: block;
+      width: auto;
+      height: auto;
+      clip-path: none;
+      margin: 0 0 .125rem;
+    }
+    .agenda-entry .agenda-mobile-networks { display: flex; flex-wrap: wrap; }
+  }
 }

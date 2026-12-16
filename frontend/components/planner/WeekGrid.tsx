@@ -1,4 +1,5 @@
 "use client";
+import { productionLabel, publicationOf, publishing } from "@/lib/taskWorkflow";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
@@ -311,6 +312,7 @@ export function WeekGrid({
                   const palette = client
                     ? CLIENT_PALETTES[client.palette]
                     : CLIENT_PALETTES.amber;
+                  const isInternalNote = task.tags?.includes("nota_interna");
                   const statusMeta = TASK_STATUS_META[task.status];
                   const taskMembers = members.filter((m) =>
                     task.assigneeIds.includes(m.id)
@@ -405,6 +407,10 @@ export function WeekGrid({
 
                       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1">
                         <AvatarStack members={taskMembers} max={2} size="xs" />
+                        {!isInternalNote && <span className="keep-light rounded-md px-1.5 py-0.5 text-[9.5px] font-bold"
+                          style={{backgroundColor:publishing[publicationOf(task)].bg,color:publishing[publicationOf(task)].fg}}>
+                          {publishing[publicationOf(task)].label}
+                        </span>}
                         {task.hasMeeting ? (
                           <span className="inline-flex items-center gap-1 rounded-md bg-[#141413] text-white px-2 py-0.5 text-[9.5px] font-semibold">
                             <Video className="w-2.5 h-2.5" /> Unirse
@@ -417,7 +423,7 @@ export function WeekGrid({
                               color: statusMeta.fg,
                             }}
                           >
-                            {statusMeta.label}
+                            {isInternalNote ? statusMeta.label : productionLabel(task.status)}
                           </span>
                         )}
                       </div>

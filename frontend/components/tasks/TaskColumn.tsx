@@ -1,4 +1,6 @@
 "use client";
+import { StageSelect, StatusAttribution } from "./StageSelect";
+import { hasPublication } from "@/lib/taskWorkflow";
 
 import { DriveLinks } from "@/components/team/DriveLinks";
 
@@ -452,6 +454,7 @@ export const TaskCard = React.memo(function TaskCard({
           <AvatarStack members={taskMembers} max={3} size="xs" />
           <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} size="compact" />
         </div>
+        {(!hasPublication(task) || task.status==="finalizada") && (
         <select
           value={task.status}
           aria-label={`Estado de ${task.title}`}
@@ -468,7 +471,14 @@ export const TaskCard = React.memo(function TaskCard({
             </option>
           ))}
         </select>
+        )}
       </div>
+      {hasPublication(task) && task.status!=="finalizada" && (
+        <div className="grid grid-cols-2 gap-1.5">
+          <StageSelect stage="production" task={task} members={members} patch={patch=>updateTaskFields(task.id,patch)} />
+          <StageSelect stage="publication" task={task} members={members} patch={patch=>updateTaskFields(task.id,patch)} />
+        </div>
+      )}
       <button
         type="button"
         aria-expanded={open}
@@ -501,6 +511,7 @@ export const TaskCard = React.memo(function TaskCard({
                   .join(", ")}
               </p>
             )}
+            <StatusAttribution task={task} members={members} creator />
             <DriveLinks key={task.id} value={task.driveRefs} onChange={(driveRefs) => updateTaskFields(task.id,{driveRefs})} />
             <ShareTaskToTeamChat task={task} />
             <TaskThread taskId={task.id} highlightComment={highlightComment} />

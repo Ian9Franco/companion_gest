@@ -2,12 +2,11 @@
 
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { SharedTaskCard } from "./SharedTaskCard";
 import { motion } from "framer-motion";
 import { BookmarkPlus, CheckCheck, MessageCircle, Reply, Video } from "lucide-react";
 import { Client, TaskItem, TeamMember, TeamMessage } from "@/lib/types";
 import { formatMessagePreview, isEmojiOnly, parseChatMedia } from "@/lib/chatMedia";
-import { flashHighlightElement } from "@/lib/flashHighlight";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { ChatMessageBody } from "./ChatMessageBody";
 
@@ -199,6 +198,8 @@ export function ChatMessageCard({
     };
   }, [memberMenuOpen]);
 
+  // El texto automático se conserva para notificaciones, búsquedas y tareas eliminadas.
+  const autoShare = linkedTask && /^(Tarea|Planificación): /.test(msg.content);
   const parsed = parseChatMedia(msg.content);
   const hasOnlyMedia = parsed.media.length > 0 && !parsed.text;
   const isFramelessEmoji =
@@ -423,6 +424,8 @@ export function ChatMessageCard({
           className={`relative w-fit max-w-[min(82%,calc(100vw-5.5rem))] sm:max-w-[72%] min-w-0 transition-colors ${bubbleRadius} ${
             isFramelessEmoji
               ? "px-1 py-0.5 bg-transparent"
+              : autoShare && !replyTo && !msg.replyToId
+              ? `${isOwn ? "chat-bubble-own" : "chat-bubble-other"} p-2.5 [&>div:last-child]:px-0.5`
               : hasOnlyMedia && !replyTo && !msg.replyToId && !linkedTask && !msg.isMeetingInvite
               ? `${isOwn ? "chat-bubble-own" : "chat-bubble-other"} p-1.5`
               : `${isOwn ? "chat-bubble-own" : "chat-bubble-other"} px-3.5 py-2`
@@ -458,29 +461,13 @@ export function ChatMessageCard({
             </button>
           ) : null}
 
-          <ChatMessageBody text={msg.content} isOwn={isOwn} onToast={onToast} />
+          {!autoShare && <ChatMessageBody text={msg.content} isOwn={isOwn} onToast={onToast} />}
 
           {linkedTask && (
-            <Link
-              href={
-                (linkedTask.itemType ?? "publication") === "task"
-                  ? `/tasks?task=${encodeURIComponent(linkedTask.id)}`
-                  : `/planner?task=${encodeURIComponent(linkedTask.id)}`
-              }
-              onPointerMove={trackButtonEdge}
-              onClick={(e) => flashHighlightElement(e.currentTarget, 900)}
-              data-chat-task-link
-              className={`chat-task-link ui-edge-light relative mt-2 block w-full min-w-0 text-left rounded-xl px-2.5 py-1.5 text-[11px] transition-opacity hover:opacity-90 ${
-                isOwn ? "chat-bubble-own-quote" : "chat-bubble-other-quote"
-              }`}
-            >
-              <span className="font-bold block text-[10px]">
-                {(linkedTask.itemType ?? "publication") === "task"
-                  ? "Tarea · Tablero"
-                  : "Tarea · Planificador"}
-              </span>
-              <span className="line-clamp-2 font-semibold leading-snug">{linkedTask.title}</span>
-            </Link>
+            <div className={autoShare ? "min-w-0" : "mt-2 min-w-0"}>
+              <SharedTaskCard task={linkedTask} own={isOwn}
+                client={clients.find(client=>client.id===linkedTask.clientId)?.name} />
+            </div>
           )}
 
           {msg.isMeetingInvite && (

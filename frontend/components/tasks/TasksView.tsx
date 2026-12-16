@@ -123,6 +123,7 @@ export function TasksView() {
   const searchParams = useSearchParams();
   const requestedTask = searchParams.get("task") || "";
   const requestedComment = searchParams.get("comment") || "";
+  const linkedTask = requestedTask ? tasks.find((t) => t.id === requestedTask) : undefined;
   const [selection, setSelection] = useState({ request: requestedTask, id: requestedTask });
   const openTaskId = selection.request === requestedTask ? selection.id : requestedTask;
   const setOpenTaskId = useCallback((id: string) => {
@@ -250,15 +251,6 @@ export function TasksView() {
     };
   }, [openTaskId, setOpenTaskId]);
 
-  useEffect(() => {
-    if (!requestedTask) return;
-    markNotificationsMatching(`task=${requestedTask}`);
-    const timer = window.setTimeout(() => flashTaskCard(requestedTask), 220);
-    return () => window.clearTimeout(timer);
-    // markNotificationsMatching is recreated every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestedTask]);
-
   const archivedClientIds = useMemo(
     () => new Set(clients.filter((client) => client.archivedAt).map((client) => client.id)),
     [clients]
@@ -339,10 +331,47 @@ export function TasksView() {
       .sort((a, b) => (b.year !== a.year ? b.year - a.year : b.month - a.month));
   }, [finalized]);
 
+  const focusedTaskRef = useRef("");
   const visibleFinalized = useMemo(() => {
     if (finalizedPeriod === "all") return finalized;
-    return finalized.filter((task) => `${task.planYear}-${task.planMonth}` === finalizedPeriod);
-  }, [finalized, finalizedPeriod]);
+    return finalized.filter(
+      (task) => task.id === requestedTask || `${task.planYear}-${task.planMonth}` === finalizedPeriod
+    );
+  }, [finalized, finalizedPeriod, requestedTask]);
+
+  useEffect(() => {
+    if (!requestedTask) {
+      focusedTaskRef.current = "";
+      return;
+    }
+    markNotificationsMatching(`task=${requestedTask}`);
+    if (!linkedTask || focusedTaskRef.current === requestedTask) return;
+
+    let cancelled = false;
+    let attempts = 0;
+    let timer = 0;
+
+    const tryFocus = () => {
+      if (cancelled) return;
+      if (flashTaskCard(requestedTask)) {
+        focusedTaskRef.current = requestedTask;
+        return;
+      }
+      attempts += 1;
+      if (attempts < 15) {
+        timer = window.setTimeout(tryFocus, 70);
+      }
+    };
+
+    // Esperar un tick tras restaurar la última vista (tablero, lista o por cliente)
+    timer = window.setTimeout(tryFocus, 90);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // markNotificationsMatching is recreated every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedTask, linkedTask?.id, linkedTask?.status, mode, mobileStatus]);
 
   const showFinalized = finalized.length > 0 &&
     (mode !== "board" || !mobile || mobileStatus === "finalizada");
