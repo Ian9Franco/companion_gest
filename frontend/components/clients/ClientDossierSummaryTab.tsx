@@ -14,6 +14,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { dossierHref, formatDossierMoney } from "@/lib/dossierNormalize";
 import { Client, formatServiceFrequency } from "@/lib/types";
 import { ClientDigitalLinksPanel } from "./ClientDigitalLinksPanel";
 import { ClientServicesPanel } from "./ClientServicesPanel";
@@ -127,10 +128,12 @@ export function ClientDossierSummaryTab({
   };
 
   const websites = [
-    ...(client.websiteUrl ? [{ id: "main", label: "Sitio principal", url: client.websiteUrl }] : []),
+    ...(client.websiteUrl
+      ? [{ id: "main", label: "Sitio principal", url: String(client.websiteUrl) }]
+      : []),
     ...(dossier.websites ?? []),
-  ];
-  const socials = dossier.socialLinks ?? [];
+  ].filter((w) => dossierHref(w.url));
+  const socials = (dossier.socialLinks ?? []).filter((s) => dossierHref(s.url));
   const activeServices = (dossier.services ?? []).filter((s) => s.active !== false);
 
   return (
@@ -152,13 +155,16 @@ export function ClientDossierSummaryTab({
                 <Globe className="w-3.5 h-3.5" /> Webs & Redes
               </h3>
               <div className="flex flex-wrap gap-2">
-                {websites.map((w) => (
+                {websites.map((w) => {
+                  const href = dossierHref(w.url);
+                  if (!href) return null;
+                  return (
                   <div
                     key={w.id}
                     className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-subtle)] pl-3 pr-2 py-1.5 text-xs"
                   >
                     <a
-                      href={w.url.startsWith("http") ? w.url : `https://${w.url}`}
+                      href={href}
                       target="_blank"
                       rel="noreferrer"
                       className="font-semibold text-[var(--text-primary)] hover:underline inline-flex items-center gap-1"
@@ -179,14 +185,18 @@ export function ClientDossierSummaryTab({
                       )}
                     </button>
                   </div>
-                ))}
-                {socials.map((s) => (
+                  );
+                })}
+                {socials.map((s) => {
+                  const href = dossierHref(s.url);
+                  if (!href) return null;
+                  return (
                   <div
                     key={s.id}
                     className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-subtle)] pl-3 pr-2 py-1.5 text-xs"
                   >
                     <a
-                      href={s.url.startsWith("http") ? s.url : `https://${s.url}`}
+                      href={href}
                       target="_blank"
                       rel="noreferrer"
                       className="font-semibold text-[var(--text-primary)] hover:underline inline-flex items-center gap-1"
@@ -210,7 +220,8 @@ export function ClientDossierSummaryTab({
                       )}
                     </button>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )
@@ -504,7 +515,9 @@ export function ClientDossierSummaryTab({
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
-                {activeServices.map((svc) => (
+                {activeServices.map((svc) => {
+                  const rateLabel = formatDossierMoney(svc.monthlyRate);
+                  return (
                   <div
                     key={svc.id}
                     className="rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-3 py-2 space-y-0.5"
@@ -514,10 +527,11 @@ export function ClientDossierSummaryTab({
                     </p>
                     <p className="text-[10px] text-[var(--text-secondary)]">
                       {formatServiceFrequency(svc)}
-                      {svc.monthlyRate ? ` · ARS ${svc.monthlyRate.toLocaleString("es-AR")}` : ""}
+                      {rateLabel ? ` · ARS ${rateLabel}` : ""}
                     </p>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}
