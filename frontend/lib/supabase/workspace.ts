@@ -121,13 +121,14 @@ function mapMember(row: Record<string, unknown>): TeamMember {
     row.commission_rates && typeof row.commission_rates === "object"
       ? (row.commission_rates as Record<string, unknown>)
       : null;
+  const isAgent = Boolean(row.is_agent);
   return {
     id: String(row.id),
     name: String(row.display_name || "Usuario"),
-    email: String(row.email || ""),
+    email: isAgent ? "" : String(row.email || ""),
     role: String(row.role || "Colaborador"),
     appRole: row.app_role === "admin" ? "admin" : "member",
-    isAgent: Boolean(row.is_agent),
+    isAgent,
     commissionRates: normalizeCommissionRates(rawRates),
     icon: (String(row.profile_icon || "sparkles") as ProfileIconId) || "sparkles",
     color: String(row.profile_color || "#D9A7A8"),

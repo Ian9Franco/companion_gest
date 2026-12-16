@@ -824,9 +824,16 @@ export function TeamView() {
                             />
                           ) : null}
                         </span>
-                        <span className="relative z-10 truncate">{member.name}</span>
+                        <span className="relative z-10 min-w-0 flex-1 text-left">
+                          <span className="block truncate leading-tight">{member.name}</span>
+                          {member.role ? (
+                            <span className="block truncate text-[10px] font-semibold text-[#9A968E] leading-tight mt-0.5">
+                              {member.role}
+                            </span>
+                          ) : null}
+                        </span>
                         <MessageCircle
-                          className={`relative z-10 w-3 h-3 ml-auto${
+                          className={`relative z-10 w-3 h-3 shrink-0${
                             unread && !active ? " chat-unread-icon" : " opacity-60"
                           }`}
                         />
