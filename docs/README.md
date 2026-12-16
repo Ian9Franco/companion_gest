@@ -4,7 +4,7 @@
 
 ## Arquitectura, diseño y plataforma
 
-- **Arquitectura UI y Módulos Funcionales**: [ARQUITECTURA-UI-Y-MODULOS.md](./ARQUITECTURA-UI-Y-MODULOS.md) — pantallas reales (`/`, `/planner`, `/clients`, `/tasks`, `/resources`, `/team`, `/commissions`), store global, Realtime, SWR y APIs.
+- **Arquitectura UI y Módulos Funcionales**: [ARQUITECTURA-UI-Y-MODULOS.md](./ARQUITECTURA-UI-Y-MODULOS.md) — pantallas reales (`/`, `/planner`, `/clients`, `/tasks`, `/bitacora`, `/resources`, `/team`, `/commissions`), store global, Realtime, SWR y APIs.
 - **Flavors, Temas por Horario y Escalabilidad**: [FLAVORS-TEMAS-Y-ESCALABILIDAD.md](./FLAVORS-TEMAS-Y-ESCALABILIDAD.md) — sistema de marca blanca (`palo-alto`, `fanger`, `companion`), tipografía, 3 temas horarios, eventos estacionales y esquema de migraciones en Supabase.
 - **Estrategia de Almacenamiento (Supabase vs Local)**: [ESTRATEGIA-STORAGE-DB-Y-LOCAL-INDEX.md](./ESTRATEGIA-STORAGE-DB-Y-LOCAL-INDEX.md) — qué vive en Postgres, Supabase Storage (`chat-media-private`), Google Drive y `localStorage` / `localIndex.ts`.
 - **Estilo Artístico y Sistema Visual**: [ESTILO-ARTISTICO-Y-SISTEMA-VISUAL.md](./ESTILO-ARTISTICO-Y-SISTEMA-VISUAL.md) — dirección de arte, paleta editorial, isla oscura, motivos geométricos y Design Tokens.
