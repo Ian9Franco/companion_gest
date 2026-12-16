@@ -24,6 +24,7 @@ const LOADERS: Record<string, () => Promise<unknown>> = {
   "/": () => import("@/components/dashboard/DashboardView"),
   "/team": () => import("@/components/team/TeamView"),
   "/tasks": () => import("@/components/tasks/TasksView"),
+  "/bitacora": () => import("@/components/bitacora/BitacoraView"),
   "/planner": () => import("@/components/planner/PlannerView"),
   "/clients": () => import("@/components/clients/ClientsView"),
   "/resources": () => import("@/components/resources/ResourcesView"),

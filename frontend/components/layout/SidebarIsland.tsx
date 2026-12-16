@@ -8,12 +8,14 @@ import {
   CalendarDays,
   CheckSquare,
   ChevronLeft,
+  ClipboardList,
   Coins,
   Cloud,
   FolderOpen,
   LayoutDashboard,
   LogOut,
   MessageSquareHeart,
+  UserCog,
   Users,
 } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -47,6 +49,26 @@ export function SidebarIsland({ season, effectsPaused, onPause }: { season: Seas
   const mobileNavRef = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState(true);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setUserMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [userMenuOpen]);
   const {
     activeFlavor,
     selectedFlavorId,
@@ -310,17 +332,56 @@ export function SidebarIsland({ season, effectsPaused, onPause }: { season: Seas
           </Link>
 
           {currentUser && (
-            <div
-              className={`flex items-center justify-between gap-2 px-1 ${
-                expanded ? "" : "justify-center"
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => setAvatarModalOpen(true)}
-                title="Cambiar / acomodar foto de perfil"
-                className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer hover:opacity-85"
+            <div ref={userMenuRef} className="space-y-1.5">
+              {userMenuOpen && expanded && (
+                <div
+                  role="menu"
+                  aria-label="Menú de usuario"
+                  className="rounded-xl border border-[var(--text-sidebar)]/15 bg-[var(--bg-sidebar-card)] p-1 shadow-lg space-y-0.5"
+                >
+                  <Link
+                    href="/bitacora"
+                    role="menuitem"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)] transition-colors"
+                  >
+                    <ClipboardList className="w-3.5 h-3.5 shrink-0 text-[var(--text-sidebar-muted)]" />
+                    <span>Bitácora</span>
+                  </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      setAvatarModalOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)] transition-colors cursor-pointer text-left"
+                  >
+                    <UserCog className="w-3.5 h-3.5 shrink-0 text-[var(--text-sidebar-muted)]" />
+                    <span>Editar perfil</span>
+                  </button>
+                </div>
+              )}
+              <div
+                className={`flex items-center justify-between gap-2 px-1 ${
+                  expanded ? "" : "justify-center"
+                }`}
               >
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!expanded) {
+                      setExpanded(true);
+                      setUserMenuOpen(true);
+                      return;
+                    }
+                    setUserMenuOpen((v) => !v);
+                  }}
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
+                  title="Bitácora y perfil"
+                  className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer hover:opacity-85"
+                >
                 <ProfileAvatar
                   icon={currentUser.icon}
                   color={currentUser.color}
@@ -376,6 +437,7 @@ export function SidebarIsland({ season, effectsPaused, onPause }: { season: Seas
                   </motion.span>
                 </motion.button>
               )}
+              </div>
             </div>
           )}
 
