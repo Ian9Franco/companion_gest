@@ -86,6 +86,38 @@ export function hasTaskDraft(flavorId: string, taskId: string): boolean {
   return Boolean(readBucket(flavorId).tasks[taskId]);
 }
 
+export function listTaskDraftIds(flavorId: string): string[] {
+  if (!flavorId) return [];
+  return Object.keys(readBucket(flavorId).tasks);
+}
+
+export function listClientPresetDraftClientIds(flavorId: string): string[] {
+  if (!flavorId) return [];
+  return Object.keys(readBucket(flavorId).clientPresets);
+}
+
+/** Última edición en borrador (ms); null si no hay borradores. */
+export function getPlannerDraftActivityAt(flavorId: string): number | null {
+  if (!flavorId) return null;
+  const bucket = readBucket(flavorId);
+  let max = 0;
+  for (const row of Object.values(bucket.tasks)) {
+    if (row.savedAt && row.savedAt > max) max = row.savedAt;
+  }
+  for (const row of Object.values(bucket.clientPresets)) {
+    if (row.savedAt > max) max = row.savedAt;
+  }
+  return max > 0 ? max : null;
+}
+
+export function hasAnyPlannerDraft(flavorId: string): boolean {
+  if (!flavorId) return false;
+  const bucket = readBucket(flavorId);
+  return (
+    Object.keys(bucket.tasks).length > 0 || Object.keys(bucket.clientPresets).length > 0
+  );
+}
+
 export function setTaskDraftPatch(
   flavorId: string,
   taskId: string,
