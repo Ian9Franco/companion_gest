@@ -57,6 +57,7 @@ interface TeamMembersPanelProps {
   members: TeamMember[];
   currentUser: TeamMember | null;
   onSaveAnydesk: (anydeskId: string) => void;
+  onSaveUsername?: (username: string) => Promise<{ ok: boolean; error?: string }>;
   onStartDirectMeet?: (member: TeamMember) => void;
 }
 
@@ -69,10 +70,18 @@ export function TeamMembersPanel({
   members,
   currentUser,
   onSaveAnydesk,
+  onSaveUsername,
   onStartDirectMeet,
 }: TeamMembersPanelProps) {
   const [myAnydesk, setMyAnydesk] = useState(currentUser?.anydeskId ?? "");
+  const [myUsername, setMyUsername] = useState(currentUser?.username ?? "");
+  const [usernameError, setUsernameError] = useState("");
+  const [usernameSaving, setUsernameSaving] = useState(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    setMyUsername(currentUser?.username ?? "");
+  }, [currentUser?.username, currentUser?.id]);
 
   useEffect(() => {
     const initial = window.setTimeout(() => setNowMs(Date.now()), 0);
@@ -90,6 +99,48 @@ export function TeamMembersPanel({
           Equipo {agencyName} · Meet, Mail & AnyDesk
         </p>
       </div>
+
+      {currentUser && onSaveUsername && (
+        <div className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2.5 space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#9A968E] shrink-0">
+              Usuario
+            </span>
+            <input
+              type="text"
+              value={myUsername}
+              onChange={(e) => {
+                setMyUsername(e.target.value);
+                setUsernameError("");
+              }}
+              placeholder="ej. companion"
+              autoComplete="username"
+              className="flex-1 bg-transparent text-xs font-mono focus:outline-none lowercase"
+            />
+            <button
+              type="button"
+              disabled={usernameSaving}
+              onClick={() => {
+                setUsernameSaving(true);
+                void onSaveUsername(myUsername).then((res) => {
+                  setUsernameSaving(false);
+                  if (!res.ok && res.error) setUsernameError(res.error);
+                  else setUsernameError("");
+                });
+              }}
+              className="rounded-lg bg-[#141413] text-white px-2.5 py-1 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+            >
+              {usernameSaving ? "..." : "Guardar"}
+            </button>
+          </div>
+          <p className="text-[10px] text-[#9A968E]">
+            3–30 caracteres: letras, números, punto, guión y guión bajo. Lo usás para iniciar sesión.
+          </p>
+          {usernameError && (
+            <p className="text-[10px] font-semibold text-[#EF4444]">{usernameError}</p>
+          )}
+        </div>
+      )}
 
       {currentUser && (
         <div className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2.5 flex items-center gap-2">

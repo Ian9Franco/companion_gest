@@ -33,6 +33,13 @@ import {
 } from "./seedData";
 import { ProfileIconId } from "@/components/ui/ProfileIcon";
 import { formatMessageForClientNote, formatMessagePreview } from "./chatMedia";
+import { INVALID_LOGIN_MESSAGE } from "@/lib/auth/loginCredentials";
+import { signInViaLoginApi } from "@/lib/auth/passwordSignIn";
+import {
+  isValidUsername,
+  normalizeUsernameInput,
+  usernameValidationMessage,
+} from "@/lib/auth/username";
 import { ENV_CONFIG, isSupabaseConfigured, shouldUseMockData } from "./supabase/config";
 import { getSupabaseClient } from "./supabase/client";
 import { ensureRealtimeAuth, openTeamRealtime, type PresenceMode, type TeamRealtime } from "./supabase/teamRealtime";
@@ -295,7 +302,7 @@ interface AppContextValue extends AppState {
   clearFlavor: () => void;
   loginAs: (memberId: string) => void;
   loginWithEmail: (
-    email: string,
+    identifier: string,
     password: string
   ) => Promise<{
     ok: boolean;
@@ -304,7 +311,7 @@ interface AppContextValue extends AppState {
     targetFlavorId?: string;
   }>;
   requestFlavorAccessWithCredentials: (
-    email: string,
+    identifier: string,
     password: string,
     targetFlavorId: string
   ) => Promise<{ ok: boolean; error?: string; notice?: string }>;
@@ -321,6 +328,7 @@ interface AppContextValue extends AppState {
   updateOwnProfile: (icon: ProfileIconId, color: string) => { ok: boolean; error?: string };
   updateOwnAvatar: (avatarUrl: string) => Promise<void>;
   updateAnydeskId: (anydeskId: string) => void;
+  updateOwnUsername: (username: string) => Promise<{ ok: boolean; error?: string }>;
   notifyIncomingEmail: (fromName: string, subject: string) => void;
   logout: () => void;
   setActiveClientFilter: (clientId: string | "all") => void;
@@ -1488,21 +1496,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!isSupabaseConfigured()) setCurrentUserId(memberId);
   };
 
-  const loginWithEmail = async (email: string, password: string) => {
+  const loginWithEmail = async (identifier: string, password: string) => {
     const supabase = getSupabaseClient();
     if (!supabase) {
       return { ok: false, error: "Supabase no está configurado." };
     }
     signingIn.current = true;
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    }).finally(() => { signingIn.current = false; });
+    const apiLogin = await signInViaLoginApi(identifier, password).finally(() => {
+      signingIn.current = false;
+    });
+    if (!apiLogin.ok) {
+      return { ok: false, error: apiLogin.error };
+    }
+    signingIn.current = true;
+    const { data, error } = await supabase.auth
+      .setSession({
+        access_token: apiLogin.access_token,
+        refresh_token: apiLogin.refresh_token,
+      })
+      .finally(() => {
+        signingIn.current = false;
+      });
     if (error || !data.user) {
-      return {
-        ok: false,
-        error: error?.message ?? "No se pudo iniciar sesión.",
-      };
+      return { ok: false, error: INVALID_LOGIN_MESSAGE };
     }
 
     const desiredFlavor = selectedFlavorId ?? readCachedFlavor() ?? ENV_CONFIG.activeFlavor;
@@ -1567,7 +1583,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    * (dispara el mismo flujo de aprobación por email al administrador).
    */
   const requestFlavorAccessWithCredentials = async (
-    email: string,
+    identifier: string,
     password: string,
     targetFlavorId: string
   ): Promise<{ ok: boolean; error?: string; notice?: string }> => {
@@ -1577,17 +1593,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const agencyName = getFlavorById(targetFlavorId).agencyName;
     signingIn.current = true;
+    const apiLogin = await signInViaLoginApi(identifier, password).finally(() => {
+      signingIn.current = false;
+    });
+    if (!apiLogin.ok) {
+      return { ok: false, error: apiLogin.error };
+    }
+    signingIn.current = true;
     const { data, error } = await supabase.auth
-      .signInWithPassword({ email: email.trim(), password })
+      .setSession({
+        access_token: apiLogin.access_token,
+        refresh_token: apiLogin.refresh_token,
+      })
       .finally(() => {
         signingIn.current = false;
       });
 
     if (error || !data.user) {
-      return {
-        ok: false,
-        error: error?.message ?? "No se pudieron verificar tus credenciales.",
-      };
+      return { ok: false, error: INVALID_LOGIN_MESSAGE };
     }
 
     try {
@@ -1770,6 +1793,67 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void saveOwnProfile(supabase, currentUserId, { anydesk_id: clean });
     }
     pushAudit("team", "actualizó", "AnyDesk ID", clean);
+  };
+
+  const updateOwnUsername = async (
+    username: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!currentUserId) {
+      return { ok: false, error: "Sin sesión activa." };
+    }
+    const clean = normalizeUsernameInput(username);
+    if (!clean) {
+      const supabase = getSupabaseClient();
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.id === currentUserId ? { ...m, username: undefined } : m
+        )
+      );
+      if (supabase && !useMocks) {
+        const { error } = await supabase
+          .from("profiles")
+          .update({ username: null })
+          .eq("id", currentUserId);
+        if (error) {
+          return {
+            ok: false,
+            error: "No se pudo borrar el usuario. Intentá de nuevo.",
+          };
+        }
+      }
+      return { ok: true };
+    }
+    const validation = usernameValidationMessage(clean);
+    if (validation || !isValidUsername(clean)) {
+      return { ok: false, error: validation ?? "Usuario inválido." };
+    }
+    const taken = members.some(
+      (m) => m.id !== currentUserId && m.username?.toLowerCase() === clean
+    );
+    if (taken) {
+      return { ok: false, error: "Ese usuario ya está en uso." };
+    }
+    const supabase = getSupabaseClient();
+    if (supabase && !useMocks) {
+      const { error } = await supabase
+        .from("profiles")
+        .update({ username: clean })
+        .eq("id", currentUserId);
+      if (error) {
+        if (error.code === "23505") {
+          return { ok: false, error: "Ese usuario ya está en uso." };
+        }
+        return {
+          ok: false,
+          error: "No se pudo guardar el usuario. Revisá el formato e intentá de nuevo.",
+        };
+      }
+    }
+    setMembers((prev) =>
+      prev.map((m) => (m.id === currentUserId ? { ...m, username: clean } : m))
+    );
+    pushAudit("team", "actualizó", "Usuario de acceso", clean);
+    return { ok: true };
   };
 
   const notifyIncomingEmail = (fromName: string, subject: string) => {
@@ -3146,6 +3230,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updateOwnProfile,
         updateOwnAvatar,
         updateAnydeskId,
+        updateOwnUsername,
         notifyIncomingEmail,
         logout,
         setActiveClientFilter,

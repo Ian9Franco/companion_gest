@@ -21,7 +21,7 @@ export function PlannerLocalDraftBar({
         <button
           type="button"
           onClick={onDiscard}
-          className="rounded-lg border border-amber-300/80 bg-white px-2.5 py-1 font-bold text-amber-950 hover:bg-amber-100 cursor-pointer"
+          className="keep-light rounded-lg border border-amber-300/80 bg-white px-2.5 py-1 font-bold text-amber-950 hover:bg-amber-100 cursor-pointer"
         >
           Descartar
         </button>

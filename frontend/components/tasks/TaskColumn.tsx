@@ -142,7 +142,7 @@ function TaskThread({
         </div>
       ))}
       <form
-        className="flex gap-2"
+        className="flex min-w-0 gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           setError("");
@@ -160,11 +160,11 @@ function TaskThread({
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           placeholder="Comentar la tarea"
-          className="min-h-11 flex-1 rounded-xl border border-[#E6E2D8] px-3 text-base"
+          className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#E6E2D8] px-3 text-base"
         />
         <button
           type="submit"
-          className="min-h-11 rounded-xl bg-[#141413] text-white px-3 text-xs font-bold cursor-pointer"
+          className="min-h-11 shrink-0 rounded-xl bg-[#141413] text-white px-3 text-xs font-bold cursor-pointer"
         >
           Enviar
         </button>

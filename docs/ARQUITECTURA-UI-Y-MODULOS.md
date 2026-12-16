@@ -23,7 +23,7 @@ Este documento describe la arquitectura actual del frontend en `frontend/` (Next
 ### 2.1 Shell Global (`DashboardChrome.tsx`, `SidebarIsland.tsx`, `GlobalTopbar.tsx`)
 - **Isla Oscura (`SidebarIsland`):**
   - Navegación principal: `Hoy` (`/`), `Planificador` (`/planner`), `Clientes` (`/clients`), `Tareas` (`/tasks`), `Recursos` (`/resources`), `Equipo` (`/team`) y `Comisiones` (`/commissions`, según `FlavorFeatures.commissions`).
-  - Pie de sidebar: versión automática (`v0.4.0+<sha>`), selector estacional (`SidebarSeason` / `SeasonPicker`), widget multimedia local opcional (`SidebarMediaWidget`), avatar y estado del usuario (`AvatarEditorModal`).
+  - Pie de sidebar: versión automática (`v0.4.0+<sha>`), selector estacional (`SidebarSeason` / `SeasonPicker`), widget multimedia local opcional (`SidebarMediaWidget`), y menú del usuario al pulsar su avatar/nombre con acceso a **Bitácora** (`/bitacora`) y **Editar perfil** (`AvatarEditorModal`).
 - **Topbar (`GlobalTopbar`):**
   - Buscador global, toggle de tema horario (`morning` / `afternoon` / `night`), botón `+ Nuevo ítem` (`NewItemModal`), centro de notificaciones (`NotificationCenter`), historial de actividad (`ActivityHistoryDrawer`) y toasts de menciones (`HeaderMentionToast`).
 
@@ -61,7 +61,12 @@ Este documento describe la arquitectura actual del frontend en `frontend/` (Next
 - **Google Drive (`TeamDrive.tsx`, `DriveLinks.tsx`):** conexión OAuth, Google Picker, espacios de equipo y privados.
 - **Integrantes y Accesos:** panel de equipo (`TeamMembersPanel`), aprobación de registros (`SignupApprovalsPanel`) y gestión granular de acceso a clientes (`ClientAccessPanel`).
 
-### 2.8 Comisiones & Honorarios (`/commissions`, `CommissionsView.tsx`)
+### 2.8 Bitácora de Trabajo (`/bitacora`, `BitacoraView.tsx`)
+- Seguimiento automático por integrante de piezas creadas, en proceso, producción completada (`PUB / DIS / VID`), publicaciones planificadas/programadas/publicadas y pendientes/borradores (`createdBy`, `assigneeIds`, `productionChange`, `publicationChange`).
+- **Vista Admin vs Miembro:** los administradores (`appRole === "admin"`) acceden al comparativo de todo el equipo y a la bitácora de cada integrante; cada miembro ve únicamente su propio registro.
+- Filtro por **Mes / Año** o historial completo, enlaces directos a la tarea/publicación en `/planner` o `/tasks` respetando la última vista guardada, y **exportación a PDF** A4 (`BitacoraPdfModal` vía `#monthly-pdf-portal`).
+
+### 2.9 Comisiones & Honorarios (`/commissions`, `CommissionsView.tsx`)
 - Cálculo mensual automático de piezas `PUB / DIS / VID` desde el Planificador (por `assigneeIds` o `createdBy`), tarifas configurables por integrante y carga de trabajos adicionales.
 
 ---

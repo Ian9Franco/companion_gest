@@ -311,21 +311,21 @@ export function ClientPublicationPresetsPanel({
     : "{{slot:tu_enlace}}";
 
   return (
-    <section className="shrink-0 rounded-xl border border-[#E6E2D8] bg-[#FAF8F3]/80 text-xs">
+    <section className="shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)] text-[var(--text-primary)] text-xs">
       <div className="flex w-full items-center gap-1.5 px-2.5 py-1.5">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="flex min-w-0 flex-1 items-center gap-2 font-bold text-[#141413] cursor-pointer text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 font-bold text-[var(--text-primary)] cursor-pointer text-left"
           aria-expanded={open}
         >
-          <Link2 className="w-3.5 h-3.5 shrink-0 text-[#5C5A55]" />
+          <Link2 className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" />
           <span className="min-w-0 flex-1 truncate text-[11px]">
             Presets
-            <span className="font-semibold text-[#9A968E]"> · {summary}</span>
+            <span className="font-semibold text-[var(--text-muted)]"> · {summary}</span>
           </span>
           <ChevronDown
-            className={`w-3.5 h-3.5 shrink-0 text-[#9A968E] transition-transform ${open ? "rotate-180" : ""}`}
+            className={`w-3.5 h-3.5 shrink-0 text-[var(--text-muted)] transition-transform ${open ? "rotate-180" : ""}`}
           />
         </button>
         {!open && (
@@ -341,7 +341,7 @@ export function ClientPublicationPresetsPanel({
           <button
             type="button"
             onClick={(e) => addPreset(e)}
-            className="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-[#E6E2D8] bg-white px-1.5 py-0.5 text-[10px] font-bold shrink-0 cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] px-1.5 py-0.5 text-[10px] font-bold shrink-0 cursor-pointer"
           >
             <Plus className="w-3 h-3" /> Rutina
           </button>
@@ -349,21 +349,21 @@ export function ClientPublicationPresetsPanel({
       </div>
 
       {open && (
-        <div className="border-t border-[#E6E2D8] px-2.5 pb-2.5 pt-1.5 max-h-[min(38vh,300px)] overflow-y-auto overscroll-y-contain space-y-2">
+        <div className="border-t border-[var(--border-subtle)] px-2.5 pb-2.5 pt-1.5 max-h-[min(38vh,300px)] overflow-y-auto overscroll-y-contain space-y-2">
           <PlannerLocalDraftBar
             isDirty={isDirty}
             onSave={saveToServer}
             onDiscard={discardLocal}
           />
-          <p className="text-[10px] text-[#9A968E] leading-snug">
-            Al pulsar <strong>Entrada</strong> elegís rutina. En el instructivo:{" "}
-            <code className="font-mono">{slotPlaceholder}</code>,{" "}
-            <code className="font-mono">{`{{hora}}`}</code> (clave según nombre del enlace).
+          <p className="text-[10px] text-[var(--text-muted)] leading-snug">
+            Al pulsar <strong className="text-[var(--text-secondary)]">Entrada</strong> elegís rutina. En el instructivo:{" "}
+            <code className="font-mono text-[var(--text-secondary)]">{slotPlaceholder}</code>,{" "}
+            <code className="font-mono text-[var(--text-secondary)]">{`{{hora}}`}</code> (clave según nombre del enlace).
           </p>
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A968E]">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
                 Enlaces
               </p>
               <button
@@ -375,7 +375,7 @@ export function ClientPublicationPresetsPanel({
               </button>
             </div>
             {slots.length === 0 && (
-              <p className="text-[10px] text-[#9A968E]">Sin enlaces — agregá los que uses.</p>
+              <p className="text-[10px] text-[var(--text-muted)]">Sin enlaces — agregá los que uses.</p>
             )}
             {slots.map((slot) => (
               <div key={slot.id} className="flex items-start gap-1">
@@ -384,14 +384,14 @@ export function ClientPublicationPresetsPanel({
                     value={slot.label}
                     onChange={(e) => updateSlot(slot.id, { label: e.target.value })}
                     placeholder="Nombre (ej. Reservas)"
-                    className="w-full rounded-lg border border-[#E6E2D8] bg-white px-2 py-1 text-[10px] font-bold"
+                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] px-2 py-1 text-[10px] font-bold"
                   />
-                  <p className="text-[9px] font-mono text-[#9A968E] px-0.5">{`{{slot:${slot.key}}}`}</p>
+                  <p className="text-[9px] font-mono text-[var(--text-muted)] px-0.5">{`{{slot:${slot.key}}}`}</p>
                   <input
                     value={slot.url}
                     onChange={(e) => updateSlot(slot.id, { url: e.target.value })}
                     placeholder="https://…"
-                    className="w-full rounded-lg border border-[#E6E2D8] bg-white px-2 py-1 font-mono text-[10px]"
+                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] px-2 py-1 font-mono text-[10px]"
                   />
                 </div>
                 <div className="flex flex-col gap-1 shrink-0 pt-0.5">
@@ -399,10 +399,10 @@ export function ClientPublicationPresetsPanel({
                     type="button"
                     title="Copiar URL"
                     onClick={() => copyText(slot.id, slot.url)}
-                    className="rounded-md border border-[#E6E2D8] p-1 cursor-pointer"
+                    className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-1 cursor-pointer"
                   >
                     {copied === slot.id ? (
-                      <Check className="w-3 h-3 text-emerald-600" />
+                      <Check className="w-3 h-3 text-emerald-500" />
                     ) : (
                       <Copy className="w-3 h-3" />
                     )}
@@ -411,7 +411,7 @@ export function ClientPublicationPresetsPanel({
                     type="button"
                     title="Quitar enlace"
                     onClick={() => removeSlot(slot.id)}
-                    className="rounded-md border border-[#E6E2D8] p-1 text-[#EF4444] cursor-pointer"
+                    className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 text-[#EF4444] cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -422,7 +422,7 @@ export function ClientPublicationPresetsPanel({
               <button
                 type="button"
                 onClick={propagateLinks}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#141413] text-white px-2 py-1 text-[10px] font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg bg-[var(--ui-action-bg)] text-[var(--ui-action-text)] px-2 py-1 text-[10px] font-bold cursor-pointer"
               >
                 <RefreshCw className="w-3 h-3" />
                 Actualizar enlaces del mes
@@ -430,7 +430,7 @@ export function ClientPublicationPresetsPanel({
             )}
           </div>
 
-          <div className="rounded-lg border border-[#E6E2D8] bg-white p-2 space-y-2">
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 space-y-2">
             <label className="flex items-start gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -443,8 +443,8 @@ export function ClientPublicationPresetsPanel({
                 }
                 className="mt-0.5"
               />
-              <span className="text-[10px] leading-snug text-[#5C5A55]">
-                <strong className="text-[#141413]">Crear borradores al guardar</strong> — genera
+              <span className="text-[10px] leading-snug text-[var(--text-secondary)]">
+                <strong className="text-[var(--text-primary)]">Crear borradores al guardar</strong> — genera
                 entradas en estado <em>borrador</em> para cada día del mes que coincida con una
                 rutina (findes, etc.), solo donde aún no exista esa rutina.
               </span>
@@ -453,38 +453,38 @@ export function ClientPublicationPresetsPanel({
               type="button"
               onClick={runCreateDraftsNow}
               disabled={presets.length === 0}
-              className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-[#E6E2D8] bg-[#F2EFE9] px-2 py-1.5 text-[10px] font-bold text-[#141413] hover:border-[#141413] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)] px-2 py-1.5 text-[10px] font-bold text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             >
               Crear borradores de este mes ahora
             </button>
           </div>
 
-          <div className="space-y-1.5 border-t border-[#E6E2D8] pt-2">
+          <div className="space-y-1.5 border-t border-[var(--border-subtle)] pt-2">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A968E]">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
                 Rutinas por día
               </p>
               <button
                 type="button"
                 onClick={() => addPreset()}
-                className="inline-flex items-center gap-0.5 rounded-md border border-[#E6E2D8] bg-white px-1.5 py-0.5 text-[10px] font-bold cursor-pointer"
+                className="inline-flex items-center gap-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] px-1.5 py-0.5 text-[10px] font-bold cursor-pointer"
               >
                 <Plus className="w-3 h-3" /> Agregar
               </button>
             </div>
             {presets.length === 0 && (
-              <p className="text-[10px] text-[#9A968E]">Sin rutinas todavía.</p>
+              <p className="text-[10px] text-[var(--text-muted)]">Sin rutinas todavía.</p>
             )}
             {presets.map((preset) => (
               <div
                 key={preset.id}
-                className="rounded-lg border border-[#E6E2D8] bg-white p-2 space-y-1.5"
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 space-y-1.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <input
                     value={preset.name}
                     onChange={(e) => updatePreset(preset.id, { name: e.target.value })}
-                    className="min-w-0 flex-1 text-[11px] font-bold bg-transparent focus:outline-none"
+                    className="min-w-0 flex-1 text-[11px] font-bold text-[var(--text-primary)] bg-transparent focus:outline-none"
                   />
                   <button
                     type="button"
@@ -504,7 +504,9 @@ export function ClientPublicationPresetsPanel({
                         aria-pressed={active}
                         onClick={() => togglePresetWeekday(preset.id, day)}
                         className={`min-w-[1.65rem] rounded px-1.5 py-1 text-[9px] font-bold cursor-pointer select-none touch-manipulation ${
-                          active ? "bg-[#141413] text-white" : "bg-[#F2EFE9] text-[#5C5A55]"
+                          active
+                            ? "bg-[var(--ui-action-bg)] text-[var(--ui-action-text)]"
+                            : "bg-[var(--bg-canvas-alt)] text-[var(--text-secondary)]"
                         }`}
                       >
                         {label}
@@ -513,16 +515,16 @@ export function ClientPublicationPresetsPanel({
                   })}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  <label className="block text-[9px] font-bold text-[#9A968E]">
+                  <label className="block text-[9px] font-bold text-[var(--text-muted)]">
                     Horario
                     <input
                       type="time"
                       value={preset.startTime}
                       onChange={(e) => updatePreset(preset.id, { startTime: e.target.value })}
-                      className="mt-0.5 w-full rounded-md border border-[#E6E2D8] px-1.5 py-0.5 text-[10px]"
+                      className="mt-0.5 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] px-1.5 py-0.5 text-[10px]"
                     />
                   </label>
-                  <label className="block text-[9px] font-bold text-[#9A968E]">
+                  <label className="block text-[9px] font-bold text-[var(--text-muted)]">
                     Tipo
                     <select
                       value={preset.contentType ?? ""}
@@ -531,7 +533,7 @@ export function ClientPublicationPresetsPanel({
                           contentType: (e.target.value || undefined) as ContentType | undefined,
                         })
                       }
-                      className="mt-0.5 w-full rounded-md border border-[#E6E2D8] px-1.5 py-0.5 text-[10px] font-bold cursor-pointer"
+                      className="mt-0.5 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] px-1.5 py-0.5 text-[10px] font-bold cursor-pointer"
                     >
                       <option value="">—</option>
                       {CONTENT_TYPES.map((ct) => (
@@ -546,20 +548,20 @@ export function ClientPublicationPresetsPanel({
                   value={preset.referenceSuffix ?? ""}
                   onChange={(e) => updatePreset(preset.id, { referenceSuffix: e.target.value })}
                   placeholder="Sufijo título: Clip_…"
-                  className="w-full rounded-md border border-[#E6E2D8] px-2 py-1 font-mono text-[10px]"
+                  className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] px-2 py-1 font-mono text-[10px]"
                 />
                 <input
                   value={preset.localPath ?? ""}
                   onChange={(e) => updatePreset(preset.id, { localPath: e.target.value })}
                   placeholder="Carpeta local (opcional)"
-                  className="w-full rounded-md border border-[#E6E2D8] px-2 py-1 font-mono text-[10px]"
+                  className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] px-2 py-1 font-mono text-[10px]"
                 />
                 <textarea
                   rows={2}
                   value={preset.internalNotes}
                   onChange={(e) => updatePreset(preset.id, { internalNotes: e.target.value })}
                   placeholder="Instructivo interno…"
-                  className="w-full rounded-md border border-[#E6E2D8] px-2 py-1 font-mono text-[10px]"
+                  className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] px-2 py-1 font-mono text-[10px]"
                 />
               </div>
             ))}

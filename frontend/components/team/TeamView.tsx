@@ -168,6 +168,7 @@ export function TeamView() {
     channelReads,
     sendMessage,
     updateAnydeskId,
+    updateOwnUsername,
     notifyIncomingEmail,
     chatChannels,
     openDirectMessage,
@@ -983,6 +984,7 @@ export function TeamView() {
             members={members}
             currentUser={currentUser}
             onSaveAnydesk={updateAnydeskId}
+            onSaveUsername={updateOwnUsername}
             onStartDirectMeet={(member) => void handleStartDirectMeet(member)}
           />
         </aside>

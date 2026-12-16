@@ -58,10 +58,16 @@ Los 3 flavors tienen habilitados los módulos operativos completos (`commissions
 - **Google Drive integrado (`docs/drive.md`):** conexión OAuth limitada (`drive.file`), espacios compartidos de equipo y espacios privados, Google Picker, cifrado AES-256-GCM en servidor y vinculación de archivos en tareas y publicaciones.
 - **Control de acceso y altas:** aprobación manual de registros por email o panel admin (`/cuenta-pendiente`, `/cuenta-rechazada`, ver [docs/SIGNUP-APPROVAL.md](./docs/SIGNUP-APPROVAL.md)), solicitudes de acceso cross-flavor y panel de accesos a clientes.
 
-### 7. Comisiones & Honorarios (`/commissions`)
+### 7. Bitácora de Trabajo (`/bitacora`)
+- Accesible desde el menú desplegable del avatar del usuario en la sidebar (*Bitácora* / *Editar perfil*).
+- Seguimiento automático de tareas creadas, en proceso, producción completada (`PUB / DIS / VID`), publicaciones planificadas/programadas/publicadas y borradores/pendientes, con cadena completa de autoría (`createdBy`, `assigneeIds`, `productionChange`, `publicationChange`).
+- **Control por rol:** los administradores ven el comparativo de todo el equipo y pueden inspeccionar cualquier integrante; cada miembro ve únicamente su propio registro.
+- Filtro directo por **Mes / Año** o historial completo, enlaces directos a la pieza exacta en `/planner` o `/tasks` preservando la última vista usada, y **exportación a PDF** A4 con el reporte del período visible.
+
+### 8. Comisiones & Honorarios (`/commissions`)
 - Cálculo automático mensual de entregables `PUB / DIS / VID` desde el Planificador (contabilizando piezas donde el integrante figura como responsable o creador) multiplicado por tarifas unitarias configurables por integrante + registro de trabajos adicionales.
 
-### 8. Performance, Temas, Push y Herramientas Locales
+### 9. Performance, Temas, Push y Herramientas Locales
 - **Temas horarios y estacionales:** 3 temas automáticos (`morning`, `afternoon`, `night`) en `styles/tokens.css` + eventos estacionales configurables (`seasonalEvents.ts` / `styles/seasonal.css`).
 - **Caché SWR y Realtime:** caché local *stale-while-revalidate* (`localStorage`) por agencia, carga incremental (*delta*) de mensajes por canal y presencia en memoria sin consultas extra a Postgres.
 - **PWA & Web Push:** Web App Manifest (`app/manifest.ts`), Service Worker *push-only* (`public/sw.js`) y Edge Function `edge/task-push` para notificaciones push y correos de Meet.
@@ -74,8 +80,8 @@ Los 3 flavors tienen habilitados los módulos operativos completos (`commissions
 ```text
 companion_gest/
 ├── frontend/
-│   ├── app/                  # Next.js 16 App Router (/, /planner, /clients, /tasks, /resources, /team, /commissions, /cuenta-pendiente, /cuenta-rechazada, /api/*)
-│   ├── components/           # Módulos UI por dominio (auth, clients, commissions, dashboard, layout, motion, planner, resources, tasks, team, ui)
+│   ├── app/                  # Next.js 16 App Router (/, /planner, /clients, /tasks, /bitacora, /resources, /team, /commissions, /cuenta-pendiente, /cuenta-rechazada, /api/*)
+│   ├── components/           # Módulos UI por dominio (auth, bitacora, clients, commissions, dashboard, layout, motion, planner, resources, tasks, team, ui)
 │   ├── lib/                  # Store global, flavors, drive, push, signupApproval, caché SWR, compresión WebP y clientes Supabase
 │   ├── public/               # Assets por flavor, íconos y Service Worker push-only (sw.js)
 │   ├── scripts/              # Scripts de verificación (privacidad Drive, rendimiento RSC, navegación móvil)

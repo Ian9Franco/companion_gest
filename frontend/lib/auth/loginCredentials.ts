@@ -1,0 +1,1 @@
+export const INVALID_LOGIN_MESSAGE = "Credenciales inválidas";
