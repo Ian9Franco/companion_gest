@@ -42,36 +42,50 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
   const [rows, setRows] = useState<MetricRow[]>([]);
   const [hasLinks, setHasLinks] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadIssue, setLoadIssue] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setLoadIssue(null);
     if (!isSupabaseConfigured()) {
       setHasLinks(false);
       setRows([]);
       setLoading(false);
+      setLoadIssue("Meta no configurado en este entorno.");
       return;
     }
     const supabase = getSupabaseClient();
     if (!supabase) {
+      setHasLinks(false);
+      setRows([]);
       setLoading(false);
+      setLoadIssue("Sin conexión a Supabase.");
       return;
     }
 
     setLoading(true);
+    try {
     const since = new Date();
     since.setUTCDate(since.getUTCDate() - (windowDays - 1));
     const sinceStr = since.toISOString().slice(0, 10);
 
-    const { data: links } = await supabase
+    const { data: links, error: linksError } = await supabase
       .from("client_ad_account_links")
       .select("id")
       .eq("client_id", clientId)
       .eq("source", "meta")
       .eq("active", true);
 
+    if (linksError) {
+      console.error(linksError);
+      setHasLinks(false);
+      setRows([]);
+      setLoadIssue("Sin datos de Meta Ads (no se pudo consultar vínculos).");
+      return;
+    }
+
     setHasLinks((links?.length ?? 0) > 0);
     if (!links?.length) {
       setRows([]);
-      setLoading(false);
       return;
     }
 
@@ -88,6 +102,7 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
     if (error) {
       console.error(error);
       setRows([]);
+      setLoadIssue("Sin datos de Meta Ads (métricas no disponibles).");
     } else {
       const byDate = new Map<string, MetricRow>();
       for (const m of metrics ?? []) {
@@ -126,11 +141,20 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
       }
       setRows(merged);
     }
-    setLoading(false);
+    } catch (e) {
+      console.error(e);
+      setHasLinks(false);
+      setRows([]);
+      setLoadIssue("Sin datos de Meta Ads.");
+    } finally {
+      setLoading(false);
+    }
   }, [clientId, windowDays]);
 
   useEffect(() => {
-    void load();
+    queueMicrotask(() => {
+      void load();
+    });
   }, [load]);
 
   const totals = useMemo(() => {
@@ -169,9 +193,8 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
           Meta Ads (automático)
         </h2>
         <p className="text-xs text-[#9A968E] leading-relaxed">
-          Todavía no hay una cuenta publicitaria vinculada a este cliente. Un administrador del
-          equipo puede vincular una cuenta Meta en la sección de administración más abajo (o en
-          Integraciones). Los datos se actualizan una vez por día desde el Business Portfolio.
+          {loadIssue ??
+            "Todavía no hay una cuenta publicitaria vinculada a este cliente. Un administrador del equipo puede vincular una cuenta Meta en la sección de administración más abajo (o en Integraciones). Los datos se actualizan una vez por día desde el Business Portfolio."}
         </p>
       </div>
     );

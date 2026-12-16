@@ -7,6 +7,8 @@ import {
   type AuditEntry,
   type ChatChannel,
   type Client,
+  type ClientAdSet,
+  type ClientCampaign,
   type ClientDossier,
   type ClientSavedNote,
   type NotificationItem,
@@ -97,6 +99,20 @@ function clamp(n: number, min: number, max: number, fallback: number): number {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
+function normalizeCampaigns(raw: unknown): ClientCampaign[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((entry) => {
+    const camp = (entry && typeof entry === "object" ? entry : {}) as ClientCampaign;
+    const adSets: ClientAdSet[] = Array.isArray(camp.adSets)
+      ? camp.adSets.map((as) => ({
+          ...as,
+          ads: Array.isArray(as.ads) ? as.ads : [],
+        }))
+      : [];
+    return { ...camp, adSets };
+  });
+}
+
 function asDossier(value: unknown): ClientDossier {
   const raw = (value && typeof value === "object" ? value : {}) as Partial<ClientDossier>;
   return {
@@ -104,7 +120,7 @@ function asDossier(value: unknown): ClientDossier {
     ...raw,
     contacts: Array.isArray(raw.contacts) ? raw.contacts : [],
     locations: Array.isArray(raw.locations) ? raw.locations : [],
-    activeCampaigns: Array.isArray(raw.activeCampaigns) ? raw.activeCampaigns : [],
+    activeCampaigns: normalizeCampaigns(raw.activeCampaigns),
     budgetChangelog: Array.isArray(raw.budgetChangelog) ? raw.budgetChangelog : [],
     adsTracking: Array.isArray(raw.adsTracking) ? raw.adsTracking : [],
     webChangelog: Array.isArray(raw.webChangelog) ? raw.webChangelog : [],

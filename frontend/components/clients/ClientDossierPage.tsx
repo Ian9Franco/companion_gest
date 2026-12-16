@@ -122,7 +122,10 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
     resources: number;
   } | null>(null);
 
-  const customTabs = useMemo(() => client?.dossier.customTabs ?? [], [client?.dossier.customTabs]);
+  const customTabs = useMemo(
+    () => client?.dossier?.customTabs ?? [],
+    [client?.dossier?.customTabs],
+  );
   const customTabIds = useMemo(() => customTabs.map((t) => t.id), [customTabs]);
 
   const dossierSnapshot = useMemo(() => ({ [clientId]: activeTab }), [clientId, activeTab]);
@@ -418,7 +421,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             <span className="hidden sm:inline">Informe PDF</span>
           </button>
 
-          {currentUser && client.memberIds.includes(currentUser.id) && (
+          {currentUser && (client.memberIds ?? []).includes(currentUser.id) && (
             <div className="relative">
               <button
                 type="button"

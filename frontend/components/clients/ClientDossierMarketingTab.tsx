@@ -17,6 +17,7 @@ import { ClientBudgetIntegrationsPanel } from "./ClientBudgetIntegrationsPanel";
 import { ClientAudiencesPanel } from "./ClientAudiencesPanel";
 import { ClientMetaAdsMetricsPanel } from "./ClientMetaAdsMetricsPanel";
 import { ClientMetaAdAccountsPanel } from "./ClientMetaAdAccountsPanel";
+import { ClientMetaAdsErrorBoundary } from "./ClientMetaAdsErrorBoundary";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { useAppStore } from "@/lib/store";
@@ -47,22 +48,8 @@ export function ClientDossierMarketingTab({
 }: ClientDossierMarketingTabProps) {
   const dossier = client.dossier;
   const { selectedFlavorId } = useAppStore();
-  const [canManageAdLinks, setCanManageAdLinks] = useState(Boolean(isAppAdmin));
+  const [flavorAdminFor, setFlavorAdminFor] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (isAppAdmin) {
-      setCanManageAdLinks(true);
-      return;
-    }
-    const flavor = selectedFlavorId;
-    if (!flavor || !isSupabaseConfigured()) return;
-    const supabase = getSupabaseClient();
-    if (!supabase) return;
-    void supabase.rpc("is_flavor_admin", { p_flavor: flavor }).then(({ data }) => {
-      if (data) setCanManageAdLinks(true);
-    });
-  }, [selectedFlavorId, isAppAdmin]);
   const [openModules, setOpenModules] = useState<{
     budget?: boolean;
     audiences?: boolean;
@@ -73,6 +60,30 @@ export function ClientDossierMarketingTab({
   const [adChannel, setAdChannel] = useState<AdsTrackingEntry["channel"]>("Meta Ads");
   const [adSpend, setAdSpend] = useState("");
   const [adNotes, setAdNotes] = useState("");
+
+  const canManageAdLinks =
+    Boolean(isAppAdmin) ||
+    Boolean(selectedFlavorId && flavorAdminFor === selectedFlavorId);
+
+  useEffect(() => {
+    if (isAppAdmin) return;
+    const flavor = selectedFlavorId;
+    if (!flavor || !isSupabaseConfigured()) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc("is_flavor_admin", { p_flavor: flavor });
+        if (!cancelled && !error && data) setFlavorAdminFor(flavor);
+      } catch {
+        /* Sin permisos de admin de flavor: el panel de vínculos queda oculto. */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedFlavorId, isAppAdmin]);
 
   const copyVal = (key: string, val: string) => {
     if (!val) return;
@@ -245,14 +256,16 @@ export function ClientDossierMarketingTab({
         )}
       </section>
 
-      {/* Métricas automáticas Meta (Business Portfolio) */}
-      <ClientMetaAdsMetricsPanel clientId={client.id} />
+      <ClientMetaAdsErrorBoundary>
+        {/* Métricas automáticas Meta (Business Portfolio) */}
+        <ClientMetaAdsMetricsPanel clientId={client.id} />
 
-      {canManageAdLinks && (
-        <section>
-          <ClientMetaAdAccountsPanel clientId={client.id} />
-        </section>
-      )}
+        {canManageAdLinks && (
+          <section>
+            <ClientMetaAdAccountsPanel clientId={client.id} />
+          </section>
+        )}
+      </ClientMetaAdsErrorBoundary>
 
       {/* 2. Campañas, Conjuntos y Anuncios */}
       <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5">
