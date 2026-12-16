@@ -1,6 +1,7 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
-import { DriveError, ensure, result } from "@/lib/drive/server";
+import { DriveError, ensure } from "@/lib/drive/server";
+import { assertSupabaseRow } from "@/lib/supabase/query";
 
 export type MetaSession = {
   db: NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
@@ -16,12 +17,13 @@ async function baseSession(): Promise<MetaSession> {
   const user = (await supabase.auth.getUser()).data.user;
   ensure(user, "Iniciá sesión en Companion.", 401);
 
-  const profile = result(
+  const profile = assertSupabaseRow(
     await db
       .from("profiles")
       .select("approval_status,active_flavor_id,flavor_id")
       .eq("id", user.id)
       .single(),
+    "No se encontró tu perfil en Supabase.",
   );
   ensure(profile?.approval_status === "approved");
   const flavor: string = profile.active_flavor_id || profile.flavor_id;
@@ -36,8 +38,9 @@ export async function metaSession(): Promise<MetaSession> {
 
 export async function metaAdminSession(): Promise<MetaSession> {
   const session = await baseSession();
-  const isAdmin = result(
-    await session.db.rpc("is_flavor_admin", { p_flavor: session.flavor }),
+  const isAdmin = assertSupabaseRow(
+    await session.supabase.rpc("is_flavor_admin", { p_flavor: session.flavor }),
+    "No se pudo verificar permisos de administrador (is_flavor_admin).",
   );
   ensure(isAdmin, "Solo administradores pueden gestionar cuentas de Meta Ads.", 403);
   return session;

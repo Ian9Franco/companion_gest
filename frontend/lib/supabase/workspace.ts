@@ -1,6 +1,7 @@
 import { decodeWorkflow, encodeWorkflow } from "@/lib/taskWorkflow";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { ProfileIconId } from "@/components/ui/ProfileIcon";
+import { patchDossierFields } from "@/lib/dossierNormalize";
 import {
   normalizeCommissionRates,
   normalizeTaskPriority,
@@ -115,17 +116,16 @@ function normalizeCampaigns(raw: unknown): ClientCampaign[] {
 
 function asDossier(value: unknown): ClientDossier {
   const raw = (value && typeof value === "object" ? value : {}) as Partial<ClientDossier>;
+  const normalized = patchDossierFields(raw);
   return {
     ...EMPTY_DOSSIER,
     ...raw,
-    contacts: Array.isArray(raw.contacts) ? raw.contacts : [],
-    locations: Array.isArray(raw.locations) ? raw.locations : [],
+    ...normalized,
     activeCampaigns: normalizeCampaigns(raw.activeCampaigns),
     budgetChangelog: Array.isArray(raw.budgetChangelog) ? raw.budgetChangelog : [],
     adsTracking: Array.isArray(raw.adsTracking) ? raw.adsTracking : [],
     webChangelog: Array.isArray(raw.webChangelog) ? raw.webChangelog : [],
     customTabs: Array.isArray(raw.customTabs) ? raw.customTabs : [],
-    services: Array.isArray(raw.services) ? raw.services : [],
     messageTemplates: Array.isArray(raw.messageTemplates) ? raw.messageTemplates : [],
     audiences: Array.isArray(raw.audiences) ? raw.audiences : [],
     trackingLinks: Array.isArray(raw.trackingLinks) ? raw.trackingLinks : [],

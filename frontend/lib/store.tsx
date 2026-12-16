@@ -1,5 +1,6 @@
 "use client";
 
+import { patchDossierFields } from "@/lib/dossierNormalize";
 import { recordChanges } from "@/lib/taskWorkflow";
 import { revealTheme } from "@/lib/revealTheme";
 
@@ -2434,7 +2435,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     recordMutation();
     const target = clients.find((c) => c.id === clientId);
     if (!target) return;
-    const next = { ...target, dossier };
+    const merged = { ...dossier, ...patchDossierFields(dossier) } as ClientDossier;
+    const next = { ...target, dossier: merged };
     setClients((prev) => prev.map((c) => (c.id === clientId ? next : c)));
     publishClient(next, 350);
     scheduleClientAudit(clientId, "actualizó dossier", target.name, "Cambios en ficha 360°");
@@ -2448,7 +2450,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setClients((prev) => {
       const target = prev.find((c) => c.id === clientId);
       if (!target) return prev;
-      const next = { ...target, dossier: updater(target.dossier) };
+      const draft = updater(target.dossier);
+      const merged = { ...draft, ...patchDossierFields(draft) } as ClientDossier;
+      const next = { ...target, dossier: merged };
       queueMicrotask(() => {
         publishClient(next, 350);
         scheduleClientAudit(clientId, "actualizó dossier", target.name, "Cambios en ficha 360°");
