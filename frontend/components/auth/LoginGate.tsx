@@ -41,6 +41,7 @@ export function LoginGate() {
     !hasSupabase && members.length > 0 ? "pick" : hasSupabase ? "pick" : "register"
   );
   const [name, setName] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -160,7 +161,7 @@ export function LoginGate() {
     setNotice("");
     setFlavorAccessOffer(null);
     setLoading(true);
-    const res = await loginWithEmail(email, password);
+    const res = await loginWithEmail(identifier, password);
     setLoading(false);
     if (!res.ok) {
       if (res.canRequestFlavorAccess && res.targetFlavorId) {
@@ -172,12 +173,12 @@ export function LoginGate() {
   };
 
   const handleRequestFlavorAccess = async () => {
-    if (!flavorAccessOffer || !email.trim() || !password) return;
+    if (!flavorAccessOffer || !identifier.trim() || !password) return;
     setError("");
     setNotice("");
     setRequestingAccess(true);
     const res = await requestFlavorAccessWithCredentials(
-      email,
+      identifier,
       password,
       flavorAccessOffer
     );
@@ -311,22 +312,21 @@ export function LoginGate() {
             <form onSubmit={handleLoginSubmit} className="space-y-3.5">
               <div>
                 <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">
-                  Email
+                  Usuario o email
                 </label>
                 <input
-                  type="email"
-                  name="email"
+                  type="text"
+                  name="username"
                   autoComplete="username"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={
-                    activeFlavor.id === "fanger"
-                      ? "nombre@fangerdesign.com.ar"
-                      : "ian@paloalto.agencia"
-                  }
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="companion o nombre@agencia.com"
                   className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2.5 text-xs focus:outline-none focus:border-[#4A1426]"
                 />
+                <p className="text-[10px] text-[#9A968E] mt-1">
+                  Podés ingresar con tu email o con un usuario único (sin @).
+                </p>
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-[#5C5A55] mb-1">

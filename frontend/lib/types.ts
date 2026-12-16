@@ -226,6 +226,8 @@ export interface TeamMember {
   /** Última vez activo en línea (ISO timestamp desde profiles.last_seen_at) */
   lastSeenAt?: string;
   anydeskId?: string;
+  /** Usuario para iniciar sesión (sin @); único en la plataforma */
+  username?: string;
 }
 
 export type AppSection =

@@ -138,6 +138,7 @@ function mapMember(row: Record<string, unknown>): TeamMember {
         : "offline",
     lastSeenAt: row.last_seen_at ? String(row.last_seen_at) : undefined,
     anydeskId: row.anydesk_id ? String(row.anydesk_id) : undefined,
+    username: row.username ? String(row.username) : undefined,
   };
 }
 
