@@ -574,6 +574,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
               client={client}
               isEditing={isEditing}
               authorName={currentUser?.name}
+              isAppAdmin={currentUser?.appRole === "admin"}
               onUpdateDossier={(next) => updateClientDossier(client.id, next)}
             />
           )}

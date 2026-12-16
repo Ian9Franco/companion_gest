@@ -1,0 +1,311 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  AlertCircle,
+  Link2,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Unplug,
+} from "lucide-react";
+
+export type ClientAdAccountLinkRow = {
+  id: string;
+  external_account_id: string;
+  name: string;
+  active: boolean;
+  last_synced_at: string | null;
+  last_error: string | null;
+};
+
+type MetaRemoteAccount = {
+  id: string;
+  name: string;
+  currency?: string;
+  account_status?: number;
+};
+
+interface ClientMetaAdAccountsPanelProps {
+  clientId: string;
+}
+
+export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPanelProps) {
+  const [links, setLinks] = useState<ClientAdAccountLinkRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [remoteAccounts, setRemoteAccounts] = useState<MetaRemoteAccount[]>([]);
+  const [metaConfigured, setMetaConfigured] = useState(true);
+  const [metaMessage, setMetaMessage] = useState<string | null>(null);
+  const [loadingRemote, setLoadingRemote] = useState(false);
+  const [manualId, setManualId] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadLinks = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/clients/${clientId}/ad-accounts`);
+      const json = (await res.json()) as { links?: ClientAdAccountLinkRow[]; error?: string };
+      if (!res.ok) throw new Error(json.error || "No se pudieron cargar vínculos");
+      setLinks(json.links ?? []);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error al cargar");
+    } finally {
+      setLoading(false);
+    }
+  }, [clientId]);
+
+  useEffect(() => {
+    void loadLinks();
+  }, [loadLinks]);
+
+  const loadRemote = async () => {
+    setLoadingRemote(true);
+    setMetaMessage(null);
+    try {
+      const res = await fetch("/api/meta/ad-accounts");
+      const json = (await res.json()) as {
+        configured?: boolean;
+        accounts?: MetaRemoteAccount[];
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(json.error || "No se pudo consultar Meta");
+      setMetaConfigured(json.configured !== false);
+      setMetaMessage(json.message ?? null);
+      setRemoteAccounts(json.accounts ?? []);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error Meta API");
+    } finally {
+      setLoadingRemote(false);
+    }
+  };
+
+  const linkAccount = async (externalAccountId: string, name: string) => {
+    setBusy(externalAccountId);
+    setError(null);
+    try {
+      const res = await fetch(`/api/clients/${clientId}/ad-accounts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ externalAccountId, name, source: "meta" }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "No se pudo vincular");
+      await loadLinks();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error al vincular");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const unlink = async (linkId: string) => {
+    setBusy(linkId);
+    try {
+      const res = await fetch(
+        `/api/clients/${clientId}/ad-accounts?linkId=${encodeURIComponent(linkId)}`,
+        { method: "DELETE" },
+      );
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "No se pudo eliminar");
+      await loadLinks();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error al eliminar");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runBackfill = async (days: 30 | 90) => {
+    setSyncing(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/meta/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId, days }),
+      });
+      const json = (await res.json()) as { error?: string; configured?: boolean };
+      if (!res.ok) throw new Error(json.error || "Sync falló");
+      if (json.configured === false) {
+        setMetaConfigured(false);
+        setMetaMessage("Falta META_SYSTEM_USER_TOKEN en el servidor.");
+      }
+      await loadLinks();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error en backfill");
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const linkedIds = new Set(links.map((l) => l.external_account_id));
+
+  return (
+    <div className="rounded-[24px] ui-panel p-5 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] flex items-center gap-1.5">
+            <Link2 className="w-3.5 h-3.5 text-[#3B82F6]" />
+            Vínculo Meta Ads (admin)
+          </h2>
+          <p className="text-[11px] text-[#9A968E] mt-0.5">
+            Conectá una o más cuentas publicitarias del Business Portfolio a este cliente.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void loadRemote()}
+          disabled={loadingRemote}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-3 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+        >
+          {loadingRemote ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <RefreshCw className="w-3.5 h-3.5" />
+          )}
+          Listar cuentas Meta
+        </button>
+      </div>
+
+      {!metaConfigured && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 text-amber-900 px-3.5 py-2.5 text-xs flex gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <p>
+            {metaMessage ||
+              "El token de sistema Meta no está configurado en Vercel. Podés vincular manualmente con el ID act_ mientras tanto."}
+          </p>
+        </div>
+      )}
+
+      {error && (
+        <p className="text-xs text-rose-600 font-semibold">{error}</p>
+      )}
+
+      <form
+        className="flex flex-wrap gap-2 items-end"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!manualId.trim()) return;
+          void linkAccount(manualId.trim(), manualId.trim());
+          setManualId("");
+        }}
+      >
+        <div className="flex-1 min-w-[200px]">
+          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+            ID manual (act_)
+          </label>
+          <input
+            value={manualId}
+            onChange={(e) => setManualId(e.target.value)}
+            placeholder="act_1234567890"
+            className="w-full rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-2 text-xs font-mono"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={!manualId.trim() || !!busy}
+          className="inline-flex items-center gap-1 rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
+        >
+          <Plus className="w-3.5 h-3.5" /> Vincular
+        </button>
+      </form>
+
+      {remoteAccounts.length > 0 && (
+        <div className="space-y-2 max-h-48 overflow-y-auto rounded-2xl border border-[#E6E2D8] p-2">
+          {remoteAccounts.map((acc) => {
+            const already = linkedIds.has(acc.id);
+            return (
+              <div
+                key={acc.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FAF8F3] px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#141413] truncate">{acc.name}</p>
+                  <p className="text-[10px] font-mono text-[#5C5A55]">
+                    {acc.id}
+                    {acc.currency ? ` · ${acc.currency}` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={already || busy === acc.id}
+                  onClick={() => void linkAccount(acc.id, acc.name)}
+                  className="text-[11px] font-bold rounded-lg border border-[#E6E2D8] bg-white px-2.5 py-1 cursor-pointer disabled:opacity-40"
+                >
+                  {already ? "Vinculada" : busy === acc.id ? "…" : "Vincular"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="space-y-2">
+        <p className="text-[10px] font-bold uppercase text-[#5C5A55]">Cuentas vinculadas</p>
+        {loading ? (
+          <p className="text-xs text-[#9A968E] flex items-center gap-2">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Cargando…
+          </p>
+        ) : links.length === 0 ? (
+          <p className="text-xs text-[#9A968E]">Ninguna cuenta vinculada todavía.</p>
+        ) : (
+          links.map((link) => (
+            <div
+              key={link.id}
+              className="rounded-2xl border border-[#E6E2D8] bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#141413]">{link.name}</p>
+                <p className="text-[10px] font-mono text-[#5C5A55]">{link.external_account_id}</p>
+                <p className="text-[10px] text-[#9A968E] mt-0.5">
+                  {link.last_synced_at
+                    ? `Última sync: ${new Date(link.last_synced_at).toLocaleString("es-AR")}`
+                    : "Sin sincronizar"}
+                  {link.last_error && (
+                    <span className="text-rose-600"> · {link.last_error.slice(0, 80)}</span>
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busy === link.id}
+                onClick={() => void unlink(link.id)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50 rounded-lg px-2 py-1 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Quitar
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
+      {links.length > 0 && (
+        <div className="flex flex-wrap gap-2 pt-1 border-t border-[#E6E2D8]">
+          <span className="text-[11px] font-bold text-[#5C5A55] self-center">Backfill:</span>
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={() => void runBackfill(30)}
+            className="inline-flex items-center gap-1 rounded-xl border border-[#E6E2D8] bg-white px-3 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+          >
+            {syncing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Unplug className="w-3 h-3" />}
+            Últimos 30 días
+          </button>
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={() => void runBackfill(90)}
+            className="inline-flex items-center gap-1 rounded-xl border border-[#E6E2D8] bg-white px-3 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+          >
+            Últimos 90 días
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

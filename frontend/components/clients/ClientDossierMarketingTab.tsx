@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Check,
   Copy,
@@ -15,6 +15,11 @@ import { AdsTrackingEntry, Client } from "@/lib/types";
 import { ClientMetaCampaignsPanel } from "./ClientMetaCampaignsPanel";
 import { ClientBudgetIntegrationsPanel } from "./ClientBudgetIntegrationsPanel";
 import { ClientAudiencesPanel } from "./ClientAudiencesPanel";
+import { ClientMetaAdsMetricsPanel } from "./ClientMetaAdsMetricsPanel";
+import { ClientMetaAdAccountsPanel } from "./ClientMetaAdAccountsPanel";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { useAppStore } from "@/lib/store";
 
 const makeId = (prefix: string) =>
   `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
@@ -23,6 +28,7 @@ interface ClientDossierMarketingTabProps {
   client: Client;
   isEditing: boolean;
   authorName?: string;
+  isAppAdmin?: boolean;
   onUpdateDossier: (next: Client["dossier"]) => void;
 }
 
@@ -36,10 +42,27 @@ export function ClientDossierMarketingTab({
   client,
   isEditing,
   authorName,
+  isAppAdmin,
   onUpdateDossier,
 }: ClientDossierMarketingTabProps) {
   const dossier = client.dossier;
+  const { selectedFlavorId } = useAppStore();
+  const [canManageAdLinks, setCanManageAdLinks] = useState(Boolean(isAppAdmin));
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isAppAdmin) {
+      setCanManageAdLinks(true);
+      return;
+    }
+    const flavor = selectedFlavorId;
+    if (!flavor || !isSupabaseConfigured()) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    void supabase.rpc("is_flavor_admin", { p_flavor: flavor }).then(({ data }) => {
+      if (data) setCanManageAdLinks(true);
+    });
+  }, [selectedFlavorId, isAppAdmin]);
   const [openModules, setOpenModules] = useState<{
     budget?: boolean;
     audiences?: boolean;
@@ -221,6 +244,15 @@ export function ClientDossierMarketingTab({
           />
         )}
       </section>
+
+      {/* Métricas automáticas Meta (Business Portfolio) */}
+      <ClientMetaAdsMetricsPanel clientId={client.id} />
+
+      {canManageAdLinks && (
+        <section>
+          <ClientMetaAdAccountsPanel clientId={client.id} />
+        </section>
+      )}
 
       {/* 2. Campañas, Conjuntos y Anuncios */}
       <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5">
