@@ -40,6 +40,7 @@ import {
   type PlannerTaskScopeInput,
 } from "@/lib/plannerTaskScope";
 import { useAnchoredFloatingPanel } from "@/lib/useAnchoredFloatingPanel";
+import { usePlannerDraftAutoSave } from "@/lib/usePlannerDraftAutoSave";
 
 type PlannerMode = "agenda" | "week" | "month";
 
@@ -86,6 +87,10 @@ export function PlannerView() {
     currentUser,
     touchRecentClient,
     selectedFlavorId,
+    activeFlavor,
+    updateTaskFields,
+    patchClientDossier,
+    addTask,
     hydrated,
     canUndoTask,
     undoTaskCount,
@@ -163,6 +168,18 @@ export function PlannerView() {
     setSelectedId("");
     setPickerDay(null);
   }, []);
+
+  usePlannerDraftAutoSave({
+    flavorId: selectedFlavorId,
+    tasks,
+    clients,
+    plannerMonth: month,
+    plannerYear: year,
+    activeFlavorServices: activeFlavor.services,
+    updateTaskFields,
+    patchClientDossier,
+    addTask,
+  });
 
   const plannerSnapshot = useMemo(
     () => ({
