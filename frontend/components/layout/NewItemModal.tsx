@@ -1,5 +1,7 @@
 "use client";
 
+import { DriveLinks } from "@/components/team/DriveLinks";
+
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
@@ -34,6 +36,7 @@ export function NewItemModal() {
     addTask,
   } = useAppStore();
   const activeClients = clients.filter((c) => !c.archivedAt);
+  const [driveRefs,setDriveRefs] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [itemType, setItemType] = useState<"task" | "publication">("task");
   const [clientId, setClientId] = useState<string>("__internal__");
@@ -49,6 +52,7 @@ export function NewItemModal() {
 
   useEffect(() => {
     if (!isNewModalOpen) return;
+    setDriveRefs([]);
     setAssigneeIds([]);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -67,7 +71,7 @@ export function NewItemModal() {
       }
     }, 0);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setNewModalOpen(false);
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) setNewModalOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
@@ -103,6 +107,7 @@ export function NewItemModal() {
       clientId: effectiveClientId,
       itemType,
       title: title.trim(),
+      ...(driveRefs.length ? {driveRefs} : {}),
       description: "",
       status,
       priority,
@@ -225,6 +230,7 @@ export function NewItemModal() {
                 />
               </div>
 
+              <DriveLinks value={driveRefs} onChange={setDriveRefs} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#5C5A55] mb-1">

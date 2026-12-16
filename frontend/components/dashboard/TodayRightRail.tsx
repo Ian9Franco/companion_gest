@@ -5,7 +5,7 @@ import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronLeft, ChevronRight, Plus, UserCheck, Users } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -137,7 +137,7 @@ interface TodayRightRailProps {
  * Mini-Planificador contextual del Dashboard:
  * - Mini-calendario mensual real con cambio de mes/día y puntos de carga.
  * - Botón "Añadir evento" vinculado al día seleccionado + creación rápida inline para ese día.
- * - Toggle Equipo / Mías sincronizado y check rápido de estado en cada tarjeta del timeline.
+ * - Filtro del Dashboard y check rápido de estado en cada tarjeta del timeline.
  */
 export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRailProps) {
   const {
@@ -148,7 +148,6 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
     activeFlavor,
     activeClientFilter,
     onlyMyTasks,
-    setOnlyMyTasks,
     openNewTaskModal,
     addTask,
     updateTaskStatus,
@@ -424,34 +423,6 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           >
             Planificador
           </Link>
-        </div>
-
-        {/* Toggle rápido Equipo / Mías sincronizado con Dashboard */}
-        <div className="grid grid-cols-2 rounded-xl bg-[var(--bg-canvas-alt)] border border-[var(--border-subtle)] p-0.5 text-[11px] font-bold">
-          <button
-            type="button"
-            onClick={() => setOnlyMyTasks(false)}
-            className={`inline-flex items-center justify-center gap-1 rounded-lg py-1 cursor-pointer transition-colors ${
-              !onlyMyTasks
-                ? "bg-[#141413] text-white"
-                : "text-[#5C5A55] hover:text-[#141413]"
-            }`}
-          >
-            <Users className="w-3 h-3" />
-            <span>Equipo</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setOnlyMyTasks(true)}
-            className={`inline-flex items-center justify-center gap-1 rounded-lg py-1 cursor-pointer transition-colors ${
-              onlyMyTasks
-                ? "bg-[#141413] text-white"
-                : "text-[#5C5A55] hover:text-[#141413]"
-            }`}
-          >
-            <UserCheck className="w-3 h-3" />
-            <span>Mías</span>
-          </button>
         </div>
 
         {/* Alta rápida estilo mini-planificador para el día elegido */}

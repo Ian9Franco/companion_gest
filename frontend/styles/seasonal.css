@@ -159,3 +159,27 @@
   4% { transform: translate(-50%, -48%) scale(.85); opacity: .85; }
   9%, 100% { transform: translate(-50%, -36%) scale(1); opacity: 0; }
 }
+
+@media (width < 64rem) and (prefers-reduced-motion: no-preference) {
+  [data-season] .season-ribbon { display: block; }
+  .season-ribbon i {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--holiday-spark);
+    animation: mobile-flake 5s ease-in-out infinite;
+  }
+  [data-season="new-year"] .season-ribbon i {
+    border-radius: 1px;
+    background: var(--ui-accent-ink);
+    animation-direction: reverse;
+    animation-duration: 3.6s;
+  }
+  [data-season="new-year"] .season-ribbon i:nth-child(odd) { background: #db993a; }
+}
+@keyframes mobile-flake {
+  0% { transform: translateY(-4px); opacity: 0; }
+  45% { opacity: .85; }
+  100% { transform: translate(10px, 20px) rotate(225deg); opacity: 0; }
+}

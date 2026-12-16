@@ -1,10 +1,13 @@
 "use client";
 
+import { SlidingGroup } from "@/components/ui/SlidingGroup";
+
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Cloud,
   Archive,
   ArchiveRestore,
   ChevronDown,
@@ -199,6 +202,7 @@ export function TeamView() {
     },
     requestedChannel
   );
+  const [driveOpen, setDriveOpen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<"chat" | "directory">("chat");
   const [previousRequestedChannel, setPreviousRequestedChannel] = useState(requestedChannel);
   if (requestedChannel !== previousRequestedChannel) {
@@ -578,6 +582,18 @@ export function TeamView() {
         <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
           Equipo
         </h1>
+        <button type="button" className="ui-accent-soft ml-auto inline-flex min-h-10 items-center gap-2 rounded-xl px-3 text-xs font-bold cursor-pointer"
+          onClick={() => setDriveOpen(true)}>
+          <Cloud className="size-4" /> Archivos
+        </button>
+        {(driveOpen || searchParams.has("drive")) && <React.Suspense fallback={<span role="status">Abriendo…</span>}>
+          <TeamDrive entry={searchParams.get("drive")} key={[selectedFlavorId, currentUser?.id].join(":")} close={() => {
+            setDriveOpen(false);
+            const url = new URL(window.location.href);
+            url.searchParams.delete("drive");
+            if (searchParams.has("drive")) window.history.replaceState(null, "", url);
+          }} />
+        </React.Suspense>}
         <button
           type="button"
           onClick={() =>
@@ -590,10 +606,10 @@ export function TeamView() {
         >
           <Mail className="w-3.5 h-3.5 text-[var(--ui-accent-ink)]" />
           <span className="hidden sm:inline">Probar aviso de mail entrante</span>
-          <span className="sm:hidden">Probar mail</span>
+          <span className="sr-only">Probar mail</span>
         </button>
         </div>
-        <div className="grid grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1 lg:hidden" role="group" aria-label="Vista de equipo">
+        <SlidingGroup className="grid grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1 lg:hidden" role="group" aria-label="Vista de equipo">
           {([["chat", "Chat"], ["directory", "Canales y equipo"]] as const).map(([panel, label]) => (
             <button key={panel} type="button" aria-pressed={mobilePanel === panel}
               onClick={() => setMobilePanel(panel)}
@@ -601,7 +617,7 @@ export function TeamView() {
               {label}
             </button>
           ))}
-        </div>
+        </SlidingGroup>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)]">
@@ -1227,3 +1243,5 @@ export function TeamView() {
     </RevealStack>
   );
 }
+
+const TeamDrive = React.lazy(() => import("./TeamDrive"));

@@ -1,5 +1,7 @@
 "use client";
 
+import { DriveLinks } from "@/components/team/DriveLinks";
+
 import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -663,6 +665,8 @@ export function UpcomingInspector({
             </div>
           )}
         </div>
+
+        <DriveLinks key={view.id} value={view.driveRefs} disabled={isSoftLocked} onChange={(driveRefs) => patchDraft({driveRefs})} />
 
         {/* Rutas locales (1 o más) para abrir Explorador/Finder en 1 clic */}
         <div>

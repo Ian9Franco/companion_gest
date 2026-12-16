@@ -1,5 +1,7 @@
 "use client";
 
+import { revealTheme } from "@/lib/revealTheme";
+
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   AppSection,
@@ -1176,7 +1178,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         themePreference === "auto" ? detectTimeTheme() : themePreference;
       setResolvedTheme(next);
       if (typeof document !== "undefined") {
-        document.documentElement.setAttribute("data-theme", next);
+        revealTheme(next);
       }
     };
     const t = setTimeout(applyTheme, 0);

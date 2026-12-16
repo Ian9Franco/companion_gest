@@ -1,5 +1,7 @@
 "use client";
 
+import { SlidingGroup } from "@/components/ui/SlidingGroup";
+
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
@@ -458,7 +460,7 @@ export function TasksView() {
               </span>
             )}
           </div>
-          <div role="group" aria-label="Vista de tareas"
+          <SlidingGroup role="group" aria-label="Vista de tareas"
             className="grid w-full grid-cols-3 rounded-xl border border-[#E6E2D8] bg-white p-1 sm:inline-grid sm:w-auto">
             {TASK_MODES.map((option) => (
               <button key={option.id} type="button" aria-pressed={mode === option.id}
@@ -467,10 +469,10 @@ export function TasksView() {
                 {option.label}
               </button>
             ))}
-          </div>
+          </SlidingGroup>
         </div>
         <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5 lg:gap-2">
-          <div className="inline-flex min-h-10 items-center rounded-xl border border-[#E6E2D8] bg-white p-1" aria-label="Fecha">
+          <SlidingGroup className="inline-flex min-h-10 items-center rounded-xl border border-[#E6E2D8] bg-white p-1" aria-label="Fecha">
             {[true, false].map((todayOnly) => (
               <button
                 key={String(todayOnly)}
@@ -482,8 +484,8 @@ export function TasksView() {
                 {todayOnly ? "Hoy" : "Todas las fechas"}
               </button>
             ))}
-          </div>
-          <div className="inline-flex min-h-10 items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
+          </SlidingGroup>
+          <SlidingGroup className="inline-flex min-h-10 items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
             {(
               [
                 { id: "task", label: "Tareas internas" },
@@ -501,9 +503,9 @@ export function TasksView() {
                 <span className="relative z-10">{opt.label}</span>
               </button>
             ))}
-          </div>
+          </SlidingGroup>
 
-          <div className="inline-flex min-h-10 items-center rounded-xl bg-white border border-[#E6E2D8] p-1" aria-label="Prioridad">
+          <SlidingGroup className="inline-flex min-h-10 items-center rounded-xl bg-white border border-[#E6E2D8] p-1" aria-label="Prioridad">
             <button
               type="button"
               onClick={() => changeFilter(() => setPriorityFilter("all"))}
@@ -530,7 +532,7 @@ export function TasksView() {
                 </button>
               );
             })}
-          </div>
+          </SlidingGroup>
 
           <motion.button
             type="button"
@@ -554,7 +556,7 @@ export function TasksView() {
             <span className="relative z-10 hidden sm:inline">No leídos primero</span>
           </motion.button>
 
-          <div className="inline-flex min-h-10 flex-wrap items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
+          <SlidingGroup className="inline-flex min-h-10 flex-wrap items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
             <button
               type="button"
               aria-pressed={assigneeScope === "team"}
@@ -587,7 +589,7 @@ export function TasksView() {
               <UserPlus className="relative z-10 w-3 h-3" />
               <span className="relative z-10">Sin asignar</span>
             </button>
-          </div>
+          </SlidingGroup>
 
           {mode === "client" && (
             <div ref={clientDropdownRef} className="relative min-w-0 w-full sm:w-auto">

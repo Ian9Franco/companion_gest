@@ -1,5 +1,7 @@
 "use client";
 
+import { SlidingGroup } from "@/components/ui/SlidingGroup";
+
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
@@ -185,7 +187,7 @@ export function DashboardView() {
         !currentUser ||
         t.assigneeIds.includes(currentUser.id);
       const matchMember =
-        memberFilter === "all"
+        onlyMyTasks || memberFilter === "all"
           ? true
           : memberFilter === UNASSIGNED_MEMBER_FILTER
             ? isTaskUnassigned(t.assigneeIds)
@@ -289,14 +291,14 @@ export function DashboardView() {
       animate="visible"
       variants={{
         hidden: {},
-        visible: { transition: { staggerChildren: 0.08 } },
+        visible: { transition: { staggerChildren: 0.025 } },
       }}
       className="grid min-w-0 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,27rem)] gap-5 items-start"
     >
       <motion.div
         variants={{
           hidden: {},
-          visible: { transition: { staggerChildren: 0.07 } },
+          visible: { transition: { staggerChildren: 0.022 } },
         }}
         className="min-w-0 space-y-5"
       >
@@ -327,10 +329,10 @@ export function DashboardView() {
           </div>
 
           {/* Toggle Mis Tareas / Todo el Equipo con píldora animada */}
-          <div className="inline-flex max-w-full items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)]">
+          <SlidingGroup className="inline-flex max-w-full items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)]">
             <button
               type="button"
-              onClick={() => setOnlyMyTasks(false)}
+              onClick={() => { setMemberFilter("all"); setOnlyMyTasks(false); }}
               aria-pressed={!onlyMyTasks}
               className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-2 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
             >
@@ -338,7 +340,7 @@ export function DashboardView() {
             </button>
             <button
               type="button"
-              onClick={() => setOnlyMyTasks(true)}
+              onClick={() => { setMemberFilter("all"); setOnlyMyTasks(true); }}
               aria-pressed={onlyMyTasks}
               className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-2 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
             >
@@ -351,7 +353,7 @@ export function DashboardView() {
                 )
               </span>
             </button>
-          </div>
+          </SlidingGroup>
         </motion.div>
 
         {/* Tira de Filtros Pill por Cliente */}
@@ -443,7 +445,8 @@ export function DashboardView() {
         </motion.div>
 
         {/* Bento Grid KPIs */}
-        <motion.section
+        <motion.section key={String(onlyMyTasks) + memberFilter + clientFilter}
+          initial="hidden" animate="visible"
           variants={BENTO_CONTAINER_VARIANTS}
           className="grid grid-cols-1 sm:grid-cols-2 min-[1200px]:grid-cols-2 xl:grid-cols-4 gap-3.5"
         >
@@ -515,7 +518,7 @@ export function DashboardView() {
           </BentoCard>
         </motion.section>
 
-        {unassignedActiveCount > 0 && (
+        {!onlyMyTasks && memberFilter === "all" && unassignedActiveCount > 0 && (
           <motion.section
             variants={BENTO_ITEM_VARIANTS}
             className="rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
@@ -613,7 +616,7 @@ export function DashboardView() {
               </select>
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-3.5 xl:gap-4 items-stretch">
+          <div key={String(onlyMyTasks) + memberFilter + clientFilter} className="scope-results grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-3.5 xl:gap-4 items-stretch">
             <PublicacionesPorPlataformaCard
               className="order-1 xl:order-1 min-w-0"
               monthTasks={monthTasks}

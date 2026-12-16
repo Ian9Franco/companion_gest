@@ -1,0 +1,945 @@
+"use client";
+
+import type { DriveLocation } from "@/lib/teamDrive";
+import { useEffectEvent, useEffect, useRef, useState } from "react";
+import {
+  Cloud,
+  Download,
+  FileText,
+  Folder,
+  FolderInput,
+  FolderPlus,
+  RefreshCw,
+  Star,
+  Upload,
+  X,
+  ArrowLeft,
+  Settings2,
+  Users,
+  History,
+} from "lucide-react";
+import { useAppStore } from "@/lib/store";
+import {
+  allows,
+  permissions,
+  folderType,
+  partSize,
+  formatBytes,
+  type Account,
+  type Entry,
+  type EventRow,
+  type Overview,
+  type Quota,
+  type Space,
+  type Permission,
+  type Audience,
+} from "@/lib/teamDrive";
+
+const button =
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold hover:bg-[var(--ui-hover)] disabled:opacity-50 cursor-pointer";
+const field = "ui-field min-w-0 rounded-xl p-2 text-sm";
+const icon = "size-4 shrink-0";
+const caption = "text-xs text-[var(--text-secondary)]";
+const audiences = { private: "Solo yo", selected: "Miembros elegidos", team: "Todo el equipo" };
+type Directory = { id: string; name: string };
+type Tab = "Espacios" | "Favoritos" | "Recientes" | "Mis archivos" | "Compartidos" | "Conexiones";
+type Config = Overview & { managed: boolean };
+type Payload = Record<string, unknown>;
+
+async function request<T>(flavor: string, action: string, data: Payload = {}, body?: Blob): Promise<T> {
+  const query = body
+    ? "?" +
+      new URLSearchParams({
+        flavor,
+        space: String(data.space),
+        item: String(data.item),
+        start: String(data.start),
+      })
+    : "";
+  const res = await fetch("/api/drive" + query, {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+    headers: { "Content-Type": body ? "application/octet-stream" : "application/json" },
+    body: body ?? JSON.stringify({ ...data, flavor, action }),
+  });
+  if (!res.ok) throw new Error((await res.json()).error || "Revisá el acceso al espacio.");
+  if (action === "download") return (await res.blob()) as T;
+  return res.json();
+}
+
+export default function TeamDrive({
+  close,
+  entry,
+  selection,
+  target,
+}: {
+  close: () => void;
+  entry: string | null;
+  target?: string;
+  selection?: { refs: string[]; toggle: (ref: string) => void };
+}) {
+  const { activeFlavor, currentUser } = useAppStore();
+  const flavor = activeFlavor.id;
+  const prefix = "companion.drive." + currentUser?.id + "." + flavor + ".";
+  const dialog = useRef<HTMLDialogElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [config, setConfig] = useState<Config>();
+  const [tab, setTab] = useState<Tab>(() => (entry !== null ? "Conexiones" : "Espacios"));
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("Cargando…");
+  const [note, setNote] = useState(() =>
+    entry === "cancelled"
+      ? "No se pudo vincular la cuenta. Revisá la autorización y el cliente OAuth."
+      : entry === "connected"
+        ? "Cuenta conectada. Elegí una carpeta o creá un espacio."
+        : "",
+  );
+  const [space, setSpace] = useState<Space>();
+  const [path, setPath] = useState<Directory[]>([]);
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [pending, setPending] = useState<{ item: Entry; parent: string }>();
+  const [preview, setPreview] = useState<{ url: string; name: string; type: string }>();
+  const [quota, setQuota] = useState<Record<string, Quota>>({});
+  const [sharing, setSharing] = useState<Space>();
+  const [events, setEvents] = useState<EventRow[]>();
+  const [sort, setSort] = useState("name");
+  const [filter, setFilter] = useState("");
+  const [stars, setStars] = useState<string[]>(() =>
+    JSON.parse(localStorage.getItem(prefix + "stars") || "[]"),
+  );
+  const [recent, setRecent] = useState<string[]>(() =>
+    JSON.parse(localStorage.getItem(prefix + "recent") || "[]"),
+  );
+  const parent = path.at(-1)?.id || "";
+  const role = space?.mine ? "admin" : (space?.permission ?? null);
+  const editable = !selection && allows(role, "edit");
+  function pickButton(id: string, label: string) {
+    if (!selection || !space) return null;
+    const ref = space.id + (id ? "/" + id : "");
+    const selected = selection.refs.includes(ref);
+    return (
+      <button
+        type="button"
+        aria-pressed={selected}
+        onClick={() => selection.toggle(ref)}
+        className={button + (selected ? " ui-accent-soft" : " ui-field")}
+      >
+        {selected ? "✓ Vinculado" : label}
+      </button>
+    );
+  }
+  const openTarget = useEffectEvent(async (data: Config, ref: string) => {
+    const [spaceId, item = ""] = ref.split("/");
+    const origin = data.spaces.find((s) => s.id === spaceId);
+    if (!origin) throw new Error("No tenés acceso a este espacio.");
+    const resolved = await call<Record<string, DriveLocation>>("resolve", {
+      space: spaceId,
+      items: [item],
+    });
+    const location = resolved[ref];
+    if (!location) throw new Error("Este elemento ya no está disponible.");
+    await open(origin, location.path);
+    if (location.file) setFilter(location.file.name);
+  });
+  const canDownload = allows(role, "download");
+
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    let live = true;
+    request<Config>(flavor, "overview")
+      .then(async (data) => {
+        if (!live) return;
+        setConfig(data);
+        if (target) await openTarget(data, target);
+      })
+      .catch((e) => {
+        if (live) setError(e.message);
+      })
+      .finally(() => {
+        if (live) setBusy("");
+      });
+    return () => {
+      live = false;
+      el.close();
+    };
+  }, [flavor, target]);
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview.url);
+    },
+    [preview],
+  );
+
+  function call<T = unknown>(action: string, data: Payload = {}, blob?: Blob) {
+    return request<T>(flavor, action, { space: space?.id, parent, ...data }, blob);
+  }
+  async function run(fn: () => Promise<void>) {
+    if (busy) return;
+    setBusy("Procesando…");
+    setError("");
+    setNote("");
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo completar la operación.");
+    } finally {
+      setBusy("");
+    }
+  }
+  function home() {
+    setSpace(undefined);
+    setPath([]);
+    setEntries([]);
+    setPending(undefined);
+    setSharing(undefined);
+    setEvents(undefined);
+    setFilter("");
+    setError("");
+  }
+  async function refresh() {
+    const next = await call<Config>("overview");
+    setConfig(next);
+    if (space) {
+      const matched = next.spaces.find((s) => s.id === space.id);
+      if (matched) setSpace(matched);
+      else home();
+    }
+  }
+  async function open(target: Space, next: Directory[] = []) {
+    const all: Entry[] = [];
+    while (true) {
+      const page = await call<Entry[]>("list", {
+        space: target.id,
+        parent: next.at(-1)?.id || "",
+        offset: all.length,
+      });
+      all.push(...page);
+      if (page.length < 200) break;
+    }
+    setSpace(target);
+    setPath(next);
+    setEntries(all);
+    setFilter("");
+    const ids = [target.id, ...recent.filter((id) => id !== target.id)].slice(0, 20);
+    setRecent(ids);
+    localStorage.setItem(prefix + "recent", JSON.stringify(ids));
+  }
+  async function reload() {
+    await open(space!, path);
+    await refresh();
+  }
+  function favorite(id: string) {
+    const ids = stars.includes(id) ? stars.filter((v) => v !== id) : [...stars, id];
+    setStars(ids);
+    localStorage.setItem(prefix + "stars", JSON.stringify(ids));
+  }
+
+  async function select(account: string, folder: boolean) {
+    const { choose } = await import("@/lib/drive/picker");
+    const selection = await choose(dialog.current!, await call("picker", { account }), folder);
+    if (!selection) return;
+    if (folder) {
+      if (
+        !confirm(
+          "¿Crear los espacios de Fanger y Palo Alto en la raíz privada elegida? Cada equipo podrá editar únicamente su propio espacio.",
+        )
+      )
+        return;
+      await call("provision", { account, selection });
+      await refresh();
+      setTab("Espacios");
+      setNote("Espacios configurados. Cada equipo ve su propia carpeta.");
+    } else {
+      if (
+        !confirm(
+          "Se copiará el archivo al espacio actual. Sus miembros podrán verlo según los permisos. ¿Continuar?",
+        )
+      )
+        return;
+      await call("import", { selection });
+      await reload();
+    }
+  }
+
+  function connections(a: Account) {
+    const q = quota[a.id];
+    const fraction = (used: number, limit: number) => Math.min(100, (100 * used) / limit);
+    return (
+      <section key={a.id} className="ui-panel space-y-3 rounded-2xl p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Cloud className={icon} />
+          <b className="break-all">{a.email}</b>
+          <span className={caption}>{a.connected ? "Conectada" : "Desconectada"}</span>
+        </div>
+        {a.connected && (
+          <>
+            <p className={caption}>
+              Registrado por Companion en {activeFlavor.agencyName} · {formatBytes(a.used)}{" "}
+              {a.limit ? " de " + formatBytes(a.limit) : " · sin límite asignado"}
+            </p>
+            {a.limit && <Meter value={fraction(a.used, a.limit)} />}
+            {q && (
+              <>
+                <p className={caption}>
+                  Cuenta completa · {formatBytes(+q.usage)}{" "}
+                  {q.limit ? " de " + formatBytes(+q.limit) : ""}
+                </p>
+                {q.limit && <Meter value={fraction(+q.usage, +q.limit)} />}
+              </>
+            )}
+            <div className="flex flex-wrap gap-1">
+              <button
+                className={button + " ui-accent-soft"}
+                onClick={() =>
+                  run(async () => {
+                    const name = prompt("Nombre del nuevo espacio privado");
+                    if (!name) return;
+                    await call("createSpace", { account: a.id, name });
+                    await refresh();
+                    setTab("Espacios");
+                  })
+                }
+              >
+                <FolderPlus className={icon} />
+                Espacio privado
+              </button>
+              {config?.managed && (
+                <button className={button} onClick={() => run(() => select(a.id, true))}>
+                  Vincular raíz de equipos
+                </button>
+              )}
+              <button
+                className={button}
+                onClick={() =>
+                  run(async () => {
+                    const value = await call<Quota>("quota", { account: a.id });
+                    setQuota({ ...quota, [a.id]: value });
+                  })
+                }
+              >
+                Consultar uso total
+              </button>
+              <button
+                className={button}
+                onClick={() =>
+                  run(async () => {
+                    const value = prompt(
+                      "Límite en GB para este equipo. Dejá vacío para quitarlo.",
+                      a.limit ? String(a.limit / 1e9) : "",
+                    );
+                    if (value === null) return;
+                    const limit = value.trim()
+                      ? Math.round(Number(value.replace(",", ".")) * 1e9)
+                      : null;
+                    if (limit !== null && (!Number.isSafeInteger(limit) || limit <= 0))
+                      throw new Error("Ingresá un límite positivo.");
+                    await call("budget", { account: a.id, limit });
+                    await refresh();
+                  })
+                }
+              >
+                Ajustar límite
+              </button>
+              <button
+                className={button + " text-red-600"}
+                onClick={() =>
+                  run(async () => {
+                    if (
+                      !confirm(
+                        "¿Desconectar esta cuenta de todos los equipos? Se cerrarán los accesos compartidos. Los archivos seguirán en Google.",
+                      )
+                    )
+                      return;
+                    const data = await call<{ revoked: boolean }>("disconnect", { account: a.id });
+                    await refresh();
+                    setNote(
+                      data.revoked
+                        ? "Cuenta desconectada."
+                        : "Se desactivó la conexión. Revisá también los permisos en tu cuenta de Google.",
+                    );
+                  })
+                }
+              >
+                Desconectar
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+    );
+  }
+
+  function move(item: Entry, destination: string) {
+    if (item.id === destination || !confirm("¿Mover «" + item.name + "» a la carpeta elegida?")) return;
+    void run(async () => {
+      await call("move", { item: item.id, parent: destination });
+      setPending(undefined);
+      await reload();
+    });
+  }
+  function upload(files: File[]) {
+    if (
+      !files.length ||
+      !editable ||
+      !confirm("¿Subir " + files.length + " archivo(s) a " + (path.at(-1)?.name || space?.name) + "?")
+    )
+      return;
+    void run(async () => {
+      const folders = new Map<string, string>();
+      try {
+        for (const [index, file] of files.entries()) {
+          let dest = parent;
+          for (const name of file.webkitRelativePath.split("/").slice(0, -1)) {
+            const key = dest + "/" + name;
+            if (!folders.has(key))
+              folders.set(key, (await call<Directory>("folder", { parent: dest, name })).id);
+            dest = folders.get(key)!;
+          }
+          const { id } = await call<Directory>("upload", {
+            parent: dest,
+            name: file.name,
+            bytes: file.size,
+          });
+          for (let start = 0; start < file.size; start += partSize) {
+            setBusy(
+              "Subiendo " +
+                (index + 1) +
+                "/" +
+                files.length +
+                " · " +
+                file.name +
+                " · " +
+                Math.floor((start / file.size) * 100) +
+                " %",
+            );
+            await call("chunk", { item: id, start }, file.slice(start, start + partSize));
+          }
+        }
+      } finally {
+        await reload();
+      }
+    });
+  }
+  function download(item: Entry, inline = false) {
+    void run(async () => {
+      const types: Record<string, string> = {
+        png: "image/png",
+        jpg: "image/jpeg",
+        jpeg: "image/jpeg",
+        webp: "image/webp",
+        gif: "image/gif",
+        pdf: "application/pdf",
+        mp4: "video/mp4",
+        mp3: "audio/mpeg",
+      };
+      const type = types[item.name.split(".").pop()?.toLowerCase() || ""];
+      const blob = await call<Blob>("download", { item: item.id });
+      if (inline && type) {
+        setPreview({ url: URL.createObjectURL(blob.slice(0, blob.size, type)), type, name: item.name });
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = item.name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    });
+  }
+
+  const spaces = (config?.spaces ?? []).filter((s) =>
+    tab === "Favoritos"
+      ? stars.includes(s.id)
+      : tab === "Recientes"
+        ? recent.includes(s.id)
+        : tab === "Mis archivos"
+          ? s.mine
+          : tab === "Compartidos"
+            ? !s.mine
+            : true,
+  );
+  if (tab === "Recientes") spaces.sort((a, b) => recent.indexOf(a.id) - recent.indexOf(b.id));
+  const visible = entries
+    .filter((e) => e.name.toLowerCase().includes(filter.toLowerCase()))
+    .sort(
+      (a, b) =>
+        Number(b.mime === folderType) - Number(a.mime === folderType) ||
+        (sort === "date"
+          ? b.updated_at.localeCompare(a.updated_at)
+          : a.name.localeCompare(b.name, "es", { numeric: true })),
+    );
+  function dismiss() {
+    if (busy) return;
+    if (preview) setPreview(undefined);
+    else if (sharing) setSharing(undefined);
+    else if (events) setEvents(undefined);
+    else close();
+  }
+  return (
+    <dialog
+      ref={dialog}
+      onKeyDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onCancel={(e) => {
+        e.preventDefault();
+        dismiss();
+      }}
+      aria-label="Archivos"
+      className="m-auto max-h-[90dvh] w-[min(94vw,56rem)] rounded-3xl bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl backdrop:bg-black/40"
+    >
+      <div className="flex max-h-[90dvh] flex-col gap-3 p-4 sm:p-6">
+        <header className="flex shrink-0 items-center gap-2">
+          {space && !preview && !sharing && !events ? (
+            <button disabled={!!busy} onClick={home} aria-label="Volver a espacios" className={button}>
+              <ArrowLeft className={icon} />
+            </button>
+          ) : (
+            <Cloud className="size-5 text-[var(--ui-accent-ink)]" />
+          )}
+          <div className="min-w-0 flex-1">
+            <div className={caption}>{activeFlavor.agencyName}</div>
+            <h2 className="truncate font-editorial text-xl font-bold">
+              {preview?.name ||
+                (sharing ? "Permisos" : events ? "Historial" : space?.name || "Archivos")}
+            </h2>
+          </div>
+          {selection && (
+            <button type="button" className={button + " ui-action"} onClick={close}>
+              Listo ({selection.refs.length})
+            </button>
+          )}
+          {!selection && space && role === "admin" && !preview && !events && !sharing && (
+            <>
+              <button
+                aria-label="Historial"
+                className={button}
+                disabled={!!busy}
+                onClick={() => run(async () => setEvents(await call<EventRow[]>("activity")))}
+              >
+                <History className={icon} />
+              </button>
+              <button
+                aria-label="Permisos"
+                className={button}
+                disabled={!!busy}
+                onClick={() => setSharing(space)}
+              >
+                <Users className={icon} />
+              </button>
+            </>
+          )}
+          <button className={button} aria-label="Cerrar" onClick={dismiss} disabled={!!busy}>
+            <X className={icon} />
+          </button>
+        </header>
+        {busy && (
+          <p role="status" className="truncate text-xs">
+            {busy}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm">
+            {error}
+          </p>
+        )}
+        {note && (
+          <p role="status" className="ui-accent-soft rounded-xl p-3 text-sm">
+            {note}
+          </p>
+        )}
+        <fieldset disabled={!!busy} className="min-h-0 min-w-0 space-y-3 overflow-auto text-sm">
+          {preview ? (
+            preview.type.startsWith("video/") ? (
+              <video className="max-h-[65dvh] w-full" controls src={preview.url} />
+            ) : preview.type.startsWith("audio/") ? (
+              <audio controls src={preview.url} />
+            ) : (
+              <iframe title={preview.name} sandbox="" className="h-[60dvh] w-full" src={preview.url} />
+            )
+          ) : events ? (
+            <>
+              {!events.length && <p>Sin movimientos.</p>}
+              {events.map((e, i) => (
+                <div key={i} className="border-b border-[var(--border-subtle)] py-2">
+                  <p>
+                    {e.action} · {e.detail}
+                  </p>
+                  <p className={caption}>
+                    {config?.members.find((m) => m.id === e.actor)?.name || "Usuario"} ·{" "}
+                    {new Date(e.created_at).toLocaleString("es-AR")}
+                  </p>
+                </div>
+              ))}
+            </>
+          ) : sharing ? (
+            <>
+              <p>
+                Visibilidad de {sharing.name} en {activeFlavor.agencyName}
+              </p>
+              <select
+                aria-label="Visibilidad"
+                className={field + " w-full"}
+                value={sharing.audience}
+                onChange={(e) => setSharing({ ...sharing, audience: e.target.value as Audience })}
+              >
+                {Object.entries(audiences).map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {id === "private" ? "Solo titular" : name}
+                  </option>
+                ))}
+              </select>
+              {sharing.audience === "selected" &&
+                config?.members.map((m) => (
+                  <label key={m.id} className="flex gap-2">
+                    <input
+                      type="checkbox"
+                      checked={sharing.recipients.includes(m.id)}
+                      onChange={(e) =>
+                        setSharing({
+                          ...sharing,
+                          recipients: e.target.checked
+                            ? [...sharing.recipients, m.id]
+                            : sharing.recipients.filter((v) => v !== m.id),
+                        })
+                      }
+                    />
+                    {m.name}
+                  </label>
+                ))}
+              {sharing.audience !== "private" && (
+                <select
+                  className={field + " w-full"}
+                  aria-label="Permiso"
+                  value={sharing.permission}
+                  onChange={(e) => setSharing({ ...sharing, permission: e.target.value as Permission })}
+                >
+                  {Object.entries(permissions).map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <p className={caption}>
+                El titular siempre conserva acceso. Los administradores pueden cambiar quién entra. Los
+                cambios se aplican dentro de Companion.
+              </p>
+              <button
+                className={button + " ui-action"}
+                onClick={() =>
+                  run(async () => {
+                    await call("share", {
+                      audience: sharing.audience,
+                      recipients: sharing.recipients,
+                      permission: sharing.permission,
+                    });
+                    setSharing(undefined);
+                    await refresh();
+                  })
+                }
+              >
+                Guardar permisos
+              </button>
+            </>
+          ) : !space ? (
+            <>
+              <nav className="flex flex-wrap gap-1">
+                {(
+                  [
+                    "Espacios",
+                    "Favoritos",
+                    "Recientes",
+                    "Mis archivos",
+                    "Compartidos",
+                    "Conexiones",
+                  ] as Tab[]
+                )
+                  .filter((t) => !selection || t !== "Conexiones")
+                  .map((t) => (
+                    <button
+                      key={t}
+                      aria-pressed={tab === t}
+                      className={button + (tab === t ? " ui-accent-soft" : "")}
+                      onClick={() => setTab(t)}
+                    >
+                      {t === "Conexiones" && <Settings2 className={icon} />}
+                      {t}
+                    </button>
+                  ))}
+              </nav>
+              {tab === "Conexiones" ? (
+                <>
+                  <p className={caption}>
+                    Solo vos ves tus cuentas. Los archivos se guardan en la cuenta del titular del
+                    espacio y consumen su almacenamiento.
+                  </p>
+                  {config?.accounts.map(connections)}
+                  <button
+                    className={button + " ui-action"}
+                    disabled={!config}
+                    onClick={() =>
+                      run(async () => {
+                        const { url } = await call<{ url: string }>("connect");
+                        location.assign(url);
+                      })
+                    }
+                  >
+                    ＋ Conectar Google Drive
+                  </button>
+                </>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {spaces.map((s) => (
+                    <div key={s.id} className="ui-panel flex items-center gap-1 rounded-2xl p-3">
+                      <button
+                        className="flex min-w-0 flex-1 items-center gap-3 p-2 text-left"
+                        onClick={() => run(() => open(s))}
+                      >
+                        <Folder className="size-6 shrink-0 text-[var(--ui-accent-ink)]" />
+                        <span className="min-w-0">
+                          <b className="block truncate">{s.name}</b>
+                          <span className={caption}>
+                            {audiences[s.audience]} · {s.mine ? "Titular" : permissions[s.permission]}
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        className={button}
+                        aria-label="Favorito"
+                        aria-pressed={stars.includes(s.id)}
+                        onClick={() => favorite(s.id)}
+                      >
+                        <Star className={icon + (stars.includes(s.id) ? " fill-current" : "")} />
+                      </button>
+                    </div>
+                  ))}
+                  {!spaces.length && !busy && !error && (
+                    <p className="col-span-full py-6 text-center">
+                      No hay espacios en esta vista. Podés agregar una cuenta en Conexiones.
+                    </p>
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {selection && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {pickButton(parent, "Vincular esta carpeta")}
+                  <span className={caption}>Elegí uno o varios elementos.</span>
+                </div>
+              )}
+              <nav className="flex flex-wrap">
+                {[{ id: "", name: space.name }, ...path].map((d, i) => (
+                  <button
+                    key={d.id}
+                    className={button + " max-w-full"}
+                    onClick={() => run(() => open(space, path.slice(0, i)))}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const item = entries.find(
+                        (v) => v.id === e.dataTransfer.getData("application/x-companion"),
+                      );
+                      if (item && parent !== d.id) move(item, d.id);
+                    }}
+                  >
+                    {i > 0 && "/ "}
+                    <span className="truncate">{d.name}</span>
+                  </button>
+                ))}
+              </nav>
+              <div className="flex flex-wrap gap-1">
+                <input
+                  className={field + " w-36 flex-1"}
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Buscar en carpeta"
+                />
+                <select
+                  aria-label="Ordenar"
+                  className={field}
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value)}
+                >
+                  <option value="name">Nombre</option>
+                  <option value="date">Recientes</option>
+                </select>
+                <button className={button} aria-label="Actualizar" onClick={() => run(reload)}>
+                  <RefreshCw className={icon} />
+                </button>
+                {editable && (
+                  <>
+                    <button
+                      className={button}
+                      onClick={() =>
+                        run(async () => {
+                          const name = prompt("Nombre de carpeta");
+                          if (name) {
+                            await call("folder", { name });
+                            await reload();
+                          }
+                        })
+                      }
+                    >
+                      <FolderPlus className={icon} />
+                      Nueva
+                    </button>
+                    <input
+                      ref={picker}
+                      type="file"
+                      multiple
+                      hidden
+                      onChange={(e) => {
+                        upload(Array.from(e.target.files ?? []));
+                        e.target.value = "";
+                      }}
+                    />
+                    {["Archivos", "Carpeta"].map((label, i) => (
+                      <button
+                        key={label}
+                        className={button + " ui-accent-soft"}
+                        onClick={() => {
+                          picker.current?.toggleAttribute("webkitdirectory", i === 1);
+                          picker.current?.click();
+                        }}
+                      >
+                        <Upload className={icon} />
+                        {label}
+                      </button>
+                    ))}
+                    {space.mine && (
+                      <button
+                        className={button}
+                        onClick={() => run(() => select(space.account_id, false))}
+                      >
+                        Importar copia
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+              {pending && (
+                <div className="ui-accent-soft flex items-center rounded-xl px-3 text-xs">
+                  <span className="flex-1 truncate">{pending.item.name}</span>
+                  <button
+                    className={button}
+                    disabled={pending.parent === parent}
+                    onClick={() => move(pending.item, parent)}
+                  >
+                    Mover acá
+                  </button>
+                  <button className={button} onClick={() => setPending(undefined)}>
+                    Cancelar
+                  </button>
+                </div>
+              )}
+              <div
+                className="min-h-36 rounded-2xl border border-[var(--border-subtle)]"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (
+                    Array.from(e.dataTransfer.items).some(
+                      (item) => item.webkitGetAsEntry?.()?.isDirectory,
+                    )
+                  ) {
+                    setError("Para subir carpetas usá el botón ↑ Carpeta.");
+                    return;
+                  }
+                  upload(Array.from(e.dataTransfer.files));
+                }}
+              >
+                {!visible.length && (
+                  <p className="p-6 text-center">{filter ? "Sin coincidencias" : "Carpeta vacía"}</p>
+                )}
+                {visible.map((item) => {
+                  const folder = item.mime === folderType;
+                  const Icon = folder ? Folder : FileText;
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center gap-1 border-b border-[var(--border-subtle)] px-2 last:border-0 hover:bg-[var(--ui-hover)]"
+                      draggable={editable}
+                      onDragStart={(e) => e.dataTransfer.setData("application/x-companion", item.id)}
+                      onDrop={(e) => {
+                        const source = entries.find(
+                          (v) => v.id === e.dataTransfer.getData("application/x-companion"),
+                        );
+                        if (folder && source) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          move(source, item.id);
+                        }
+                      }}
+                    >
+                      <button
+                        disabled={
+                          item.id === pending?.item.id || (!folder && !canDownload && !selection)
+                        }
+                        className="flex min-w-0 flex-1 items-center gap-3 px-2 py-3 text-left"
+                        onClick={() =>
+                          folder
+                            ? run(() => open(space, [...path, item]))
+                            : selection
+                              ? selection.toggle(space.id + "/" + item.id)
+                              : download(item, true)
+                        }
+                      >
+                        <Icon className="size-5 shrink-0 text-[var(--ui-accent-ink)]" />
+                        <span className="truncate">{item.name}</span>
+                      </button>
+                      {!folder && <span className={caption}>{formatBytes(item.bytes)}</span>}
+                      {pickButton(item.id, "Vincular")}
+                      {!selection && !folder && canDownload && (
+                        <button
+                          className={button}
+                          aria-label={"Descargar " + item.name}
+                          onClick={() => download(item)}
+                        >
+                          <Download className={icon} />
+                        </button>
+                      )}
+                      {editable && (
+                        <button
+                          className={button}
+                          aria-label={"Mover " + item.name}
+                          onClick={() => setPending({ item, parent })}
+                        >
+                          <FolderInput className={icon} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className={caption}>
+                {editable
+                  ? "Arrastrá archivos para subirlos o mové elementos entre carpetas del espacio. "
+                  : ""}
+                Se muestran los archivos gestionados por Companion.
+              </p>
+            </>
+          )}
+        </fieldset>
+      </div>
+    </dialog>
+  );
+}
+
+function Meter({ value }: { value: number }) {
+  return (
+    <div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-[var(--border-subtle)]">
+        <div
+          className={value >= 85 ? "h-full bg-amber-500" : "h-full bg-[var(--ui-accent-ink)]"}
+          style={{ width: value + "%" }}
+        />
+      </div>
+      {value >= 85 && (
+        <p className="mt-1 text-xs font-bold">Atención · {Math.round(value)} % del espacio utilizado</p>
+      )}
+    </div>
+  );
+}

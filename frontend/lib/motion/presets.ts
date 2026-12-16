@@ -7,7 +7,7 @@ export const MOTION_SPRINGS = {
   /** Tacto ágil para pills, tabs, checkboxes y badges */
   snappy: { type: "spring" as const, stiffness: 420, damping: 32, mass: 0.8 },
   /** Suave y orgánico para tarjetas Bento, paneles y transiciones de layout */
-  gentle: { type: "spring" as const, stiffness: 260, damping: 26, mass: 1 },
+  gentle: { type: "spring" as const, stiffness: 290, damping: 33, mass: 1 },
   /** Rebote sutil para feedback positivo (completar tarea, soltar cápsula) */
   tactile: { type: "spring" as const, stiffness: 360, damping: 22, mass: 0.9 },
 };
@@ -69,8 +69,8 @@ export const LIST_CONTAINER_VARIANTS = {
   visible: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.025,
-      delayChildren: 0.02,
+      staggerChildren: 0.012,
+      delayChildren: 0,
     },
   },
 };
@@ -81,7 +81,7 @@ export const LIST_ITEM_VARIANTS = {
     opacity: 1,
     y: 0,
     transition: {
-      duration: 0.19,
+      duration: 0.23,
       ease: MOTION_EASING.editorial,
     },
   },

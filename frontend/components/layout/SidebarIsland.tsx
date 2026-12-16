@@ -9,12 +9,11 @@ import {
   CheckSquare,
   ChevronLeft,
   Coins,
+  Cloud,
   FolderOpen,
   LayoutDashboard,
   LogOut,
   MessageSquareHeart,
-  PartyPopper,
-  Snowflake,
   Users,
 } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -42,14 +41,10 @@ const NAV_ITEMS = [
  * Barra lateral flotante con scroll independiente.
  * En modo Noche invierte su paleta a marfil claro (#F2EFE9) sobre el lienzo oscuro.
  */
-export function SidebarIsland({ season }: { season: Season | null }) {
+export function SidebarIsland({ season, effectsPaused }: { season: Season | null; effectsPaused: boolean }) {
   const pathname = usePathname();
   const mobileNavRef = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState(true);
-  const [effectsPaused, setEffectsPaused] = useState(false);
-  const EffectIcon = season === "new-year" ? PartyPopper : Snowflake;
-  const effectName = season === "new-year" ? "confeti y fuegos artificiales" : "nieve";
-  const pauseLabel = (effectsPaused ? "Reanudar " : "Pausar ") + effectName;
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const {
     activeFlavor,
@@ -167,7 +162,7 @@ export function SidebarIsland({ season }: { season: Season | null }) {
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="leading-tight min-w-0 overflow-hidden"
+                  className="leading-tight whitespace-nowrap min-w-0 overflow-hidden"
                 >
                   <span className="font-editorial text-[15px] font-bold tracking-tight block text-[var(--text-sidebar)] leading-[1.1]">
                     {activeFlavor.agencyName}
@@ -184,6 +179,8 @@ export function SidebarIsland({ season }: { season: Season | null }) {
               whileHover={{ scale: 1.08 }}
               whileTap={{ scale: 0.92 }}
               transition={MOTION_SPRINGS.snappy}
+              layout="position"
+              aria-expanded={expanded}
               onClick={() => setExpanded((e) => !e)}
               title={expanded ? "Colapsar menú" : "Expandir menú"}
               className="w-7 h-7 rounded-full bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] transition-colors cursor-pointer shrink-0 z-20"
@@ -199,7 +196,7 @@ export function SidebarIsland({ season }: { season: Season | null }) {
           </div>
 
           {/* Navegación */}
-          <nav className="space-y-1">
+          <motion.nav layout="position" transition={{duration:0.28,ease:[0.22,1,0.36,1]}} className="space-y-1">
             {navItems.map(({ href, label, Icon }) => (
               <SectionNavLink
                 key={href}
@@ -238,15 +235,15 @@ export function SidebarIsland({ season }: { season: Season | null }) {
                       >
                         <Icon className="w-4 h-4" />
                       </span>
-                      {expanded && (
-                        <span className="whitespace-nowrap font-bold">{label}</span>
-                      )}
+                      <motion.span initial={false} animate={{ opacity: expanded ? 1 : 0, x: expanded ? 0 : -6 }}
+                        transition={{ duration: 0.15, delay: expanded ? 0.075 : 0 }}
+                        className="whitespace-nowrap font-bold">{label}</motion.span>
                     </motion.span>
                   </>
                 )}
               </SectionNavLink>
             ))}
-          </nav>
+          </motion.nav>
         </div>
 
         {season === "new-year" && <NewYearSky paused={effectsPaused} />}
@@ -343,6 +340,12 @@ export function SidebarIsland({ season }: { season: Season | null }) {
               </button>
 
               {expanded && (
+                <Link href="/team?drive=settings" prefetch={false} title="Almacenamiento y conexiones" aria-label="Almacenamiento y conexiones"
+                  className="grid size-8 shrink-0 place-items-center rounded-full text-[var(--text-sidebar-muted)] hover:bg-[var(--bg-sidebar-hover)]">
+                  <Cloud className="size-4" />
+                </Link>
+              )}
+              {expanded && (
                 <motion.button
                   type="button"
                   onClick={logout}
@@ -387,17 +390,6 @@ export function SidebarIsland({ season }: { season: Season | null }) {
               >
                 {APP_VERSION}
               </span>
-            )}
-            {season && expanded && (
-              <button
-                type="button"
-                title={pauseLabel}
-                aria-label={pauseLabel}
-                onClick={() => setEffectsPaused((paused) => !paused)}
-                className="motion-reduce:hidden grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-[var(--bg-sidebar-hover)] hover:text-[var(--text-sidebar)]"
-              >
-                <EffectIcon className={effectsPaused ? "h-4 w-4 opacity-40" : "h-4 w-4"} />
-              </button>
             )}
             <a
               href="https://ian-pontorno-portfolio.vercel.app/"
@@ -476,8 +468,9 @@ function SidebarFrame({ expanded, season, effectsPaused, children }: React.Props
 }>) {
   return (
     <motion.aside
+      initial={false}
       animate={{ width: expanded ? 236 : 76 }}
-      transition={MOTION_SPRINGS.gentle}
+      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
       className="hidden lg:block shrink-0 lg:h-full overflow-hidden bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative transition-colors"
     >
       {season && <SidebarSeason key={season} season={season} paused={effectsPaused} />}

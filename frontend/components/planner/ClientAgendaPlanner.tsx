@@ -1,5 +1,7 @@
 "use client";
 
+import { SlidingGroup } from "@/components/ui/SlidingGroup";
+
 import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -435,7 +437,7 @@ export function ClientAgendaPlanner({
       />
       {/* Barra compacta de filtro rápido */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 bg-white border border-[#E6E2D8] rounded-xl px-3 py-1.5">
-        <div className="flex flex-wrap items-center gap-1">
+        <SlidingGroup className="flex flex-wrap items-center gap-1">
           {(
             [
               { id: "all", label: "Todos los días (01–31)" },
@@ -448,16 +450,13 @@ export function ClientAgendaPlanner({
               key={f.id}
               type="button"
               onClick={() => setAgendaFilter(f.id)}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
-                agendaFilter === f.id
-                  ? "bg-[#141413] text-white"
-                  : "text-[#5C5A55] hover:bg-[var(--bg-canvas-alt)]"
-              }`}
+              aria-pressed={agendaFilter === f.id}
+              className="ui-option rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer"
             >
               {f.label}
             </button>
           ))}
-        </div>
+        </SlidingGroup>
         <div className="flex flex-wrap items-center gap-3 text-[10px] font-bold text-[#5C5A55]">
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-sm bg-[#EF4444]" /> A realizar
@@ -476,8 +475,8 @@ export function ClientAgendaPlanner({
 
       {/* Lista compacta de días (scroll en columna del planificador vía #planner-agenda-scroll del padre) */}
       <div
-        id="planner-agenda-scroll"
-        className="rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain"
+        id="planner-agenda-scroll" key={agendaFilter}
+        className="scope-results rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain"
       >
         {/* Renglón base fijo para identificar cada columna */}
         <div className="hidden md:grid sticky top-0 z-10 grid-cols-[78px_minmax(0,1fr)_168px] items-center gap-x-2.5 px-3 py-2 bg-[var(--bg-surface)]/95 backdrop-blur-xs border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
