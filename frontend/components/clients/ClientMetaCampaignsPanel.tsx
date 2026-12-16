@@ -288,7 +288,7 @@ export function ClientMetaCampaignsPanel({
           as.id === adSetId
             ? {
                 ...as,
-                ads: as.ads.map((item) =>
+                ads: (as.ads ?? []).map((item) =>
                   item.id === editingAdId ? { id: item.id, ...payload } : item
                 ),
               }
@@ -299,7 +299,9 @@ export function ClientMetaCampaignsPanel({
       updateCampaign(campaignId, (c) => ({
         ...c,
         adSets: (c.adSets ?? []).map((as) =>
-          as.id === adSetId ? { ...as, ads: [...as.ads, { id: makeId("ad"), ...payload }] } : as
+          as.id === adSetId
+            ? { ...as, ads: [...(as.ads ?? []), { id: makeId("ad"), ...payload }] }
+            : as
         ),
       }));
     }
@@ -457,7 +459,7 @@ export function ClientMetaCampaignsPanel({
           {campaigns.map((camp) => {
             const expanded = expandedCampaigns[camp.id] ?? true;
             const adSets = camp.adSets ?? [];
-            const totalAds = adSets.reduce((sum, as) => sum + as.ads.length, 0);
+            const totalAds = adSets.reduce((sum, as) => sum + (as.ads?.length ?? 0), 0);
 
             return (
               <div
@@ -905,9 +907,9 @@ export function ClientMetaCampaignsPanel({
                             )}
 
                             {/* Lista de anuncios del conjunto */}
-                            {adSet.ads.length > 0 && (
+                            {(adSet.ads ?? []).length > 0 && (
                               <div className="space-y-2">
-                                {adSet.ads.map((ad) => (
+                                {(adSet.ads ?? []).map((ad) => (
                                   <div
                                     key={ad.id}
                                     className="rounded-xl bg-white border border-[#E6E2D8] p-2.5 space-y-1.5"
@@ -980,7 +982,7 @@ export function ClientMetaCampaignsPanel({
                                                 as.id === adSet.id
                                                   ? {
                                                       ...as,
-                                                      ads: as.ads.filter((item) => item.id !== ad.id),
+                                                      ads: (as.ads ?? []).filter((item) => item.id !== ad.id),
                                                     }
                                                   : as
                                               ),
