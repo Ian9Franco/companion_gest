@@ -321,11 +321,11 @@ export function LoginGate() {
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="companion o nombre@agencia.com"
+                  placeholder="Usuario o email registrado"
                   className="w-full rounded-xl border border-[#E6E2D8] px-3 py-2.5 text-xs focus:outline-none focus:border-[#4A1426]"
                 />
                 <p className="text-[10px] text-[#9A968E] mt-1">
-                  Podés ingresar con tu email o con un usuario único (sin @).
+                  Podés ingresar con tu email o tu usuario.
                 </p>
               </div>
               <div>
