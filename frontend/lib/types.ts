@@ -418,6 +418,7 @@ export interface ClientAd {
   metaSynced?: boolean;
   /** Ya no aparece en Meta pero se conserva en el dossier */
   metaAbsent?: boolean;
+  notes?: string;
 }
 
 export interface ClientAdSet {
@@ -431,6 +432,7 @@ export interface ClientAdSet {
   externalId?: string;
   metaSynced?: boolean;
   metaAbsent?: boolean;
+  notes?: string;
 }
 
 export interface ClientCampaign {
@@ -452,6 +454,7 @@ export interface ClientCampaign {
   metaSevenDaySpend?: string;
   /** Compras agregadas (últimos 7 días) — solo lectura desde sync */
   metaSevenDayPurchases?: string;
+  notes?: string;
 }
 
 export interface ClientStructuredBudget {

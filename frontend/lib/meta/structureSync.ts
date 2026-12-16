@@ -68,7 +68,12 @@ export async function syncMetaCampaignStructure(
     }
 
     const trees = buildTreesFromFlat(campaigns, adSets, ads);
-    const mergeCtx = { currency, since: sinceStr, until: untilStr, adInsights };
+    const mergeCtx = {
+      currency,
+      since: sinceStr,
+      until: untilStr,
+      adInsights,
+    };
 
     const { data: clientRow, error: clientErr } = await admin
       .from("clients")
