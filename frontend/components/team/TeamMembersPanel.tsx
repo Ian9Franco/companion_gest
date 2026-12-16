@@ -140,7 +140,9 @@ export function TeamMembersPanel({
                         </span>
                       )}
                     </p>
-                    <p className="text-[10px] text-[#5C5A55] truncate">{m.email}</p>
+                    {!m.isAgent && m.email ? (
+                      <p className="text-[10px] text-[#5C5A55] truncate">{m.email}</p>
+                    ) : null}
                     {lastSeenLabel && (
                       <p className="text-[10px] text-[#9A968E] truncate mt-0.5">
                         {lastSeenLabel}
@@ -168,7 +170,7 @@ export function TeamMembersPanel({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                {m.email ? (
+                {!m.isAgent && m.email ? (
                   <a
                     href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent(`[${agencyName}] `)}`}
                     title={`Enviar mail a ${m.email}`}
