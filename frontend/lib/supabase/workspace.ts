@@ -100,7 +100,7 @@ function clamp(n: number, min: number, max: number, fallback: number): number {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
-function normalizeCampaigns(raw: unknown): ClientCampaign[] {
+export function normalizeCampaigns(raw: unknown): ClientCampaign[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((entry) => {
     const camp = (entry && typeof entry === "object" ? entry : {}) as ClientCampaign;
@@ -114,7 +114,8 @@ function normalizeCampaigns(raw: unknown): ClientCampaign[] {
   });
 }
 
-function asDossier(value: unknown): ClientDossier {
+/** Normaliza JSON de dossier desde la base (útil también en rutas server/cron). */
+export function asDossier(value: unknown): ClientDossier {
   const raw = (value && typeof value === "object" ? value : {}) as Partial<ClientDossier>;
   const normalized = patchDossierFields(raw);
   return {

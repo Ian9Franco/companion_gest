@@ -10,6 +10,15 @@ import {
   Trash2,
   Unplug,
 } from "lucide-react";
+import { META_TOKEN_EXPIRED_MESSAGE } from "@/lib/meta/tokens";
+import { normalizeActId } from "@/lib/meta/graph";
+
+function displayMetaSyncError(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  if (raw.includes("OAuth") && raw.toLowerCase().includes("expired")) return META_TOKEN_EXPIRED_MESSAGE;
+  if (raw === META_TOKEN_EXPIRED_MESSAGE) return META_TOKEN_EXPIRED_MESSAGE;
+  return raw;
+}
 
 export type ClientAdAccountLinkRow = {
   id: string;
@@ -129,11 +138,30 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clientId, days }),
       });
-      const json = (await res.json()) as { error?: string; configured?: boolean };
-      if (!res.ok) throw new Error(json.error || "Sync falló");
+      const json = (await res.json()) as {
+        error?: string;
+        configured?: boolean;
+        tokenExpired?: boolean;
+        accounts?: { error?: string; structureError?: string; tokenExpired?: boolean }[];
+      };
+      if (!res.ok) {
+        throw new Error(displayMetaSyncError(json.error) || "Sync falló");
+      }
       if (json.configured === false) {
         setMetaConfigured(false);
-        setMetaMessage("Falta META_SYSTEM_USER_TOKEN en el servidor.");
+        setMetaMessage("Faltan tokens de Meta en el servidor (sistema y/o usuario).");
+      }
+      const expired =
+        json.tokenExpired ||
+        json.accounts?.some((a) => a.tokenExpired || a.error?.includes("190"));
+      const accountErr = json.accounts?.find((a) => a.error || a.structureError);
+      const errText =
+        displayMetaSyncError(accountErr?.structureError) ||
+        displayMetaSyncError(accountErr?.error);
+      if (expired) {
+        setError(META_TOKEN_EXPIRED_MESSAGE);
+      } else if (errText) {
+        setError(errText);
       }
       await loadLinks();
     } catch (e) {
@@ -143,7 +171,7 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
     }
   };
 
-  const linkedIds = new Set(links.map((l) => l.external_account_id));
+  const linkedIds = new Set(links.map((l) => normalizeActId(l.external_account_id)));
 
   return (
     <div className="rounded-[24px] ui-panel p-5 space-y-4">
@@ -218,7 +246,7 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
       {remoteAccounts.length > 0 && (
         <div className="space-y-2 max-h-48 overflow-y-auto rounded-2xl border border-[#E6E2D8] p-2">
           {remoteAccounts.map((acc) => {
-            const already = linkedIds.has(acc.id);
+            const already = linkedIds.has(normalizeActId(acc.id));
             return (
               <div
                 key={acc.id}
@@ -229,6 +257,7 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
                   <p className="text-[10px] font-mono text-[#5C5A55]">
                     {acc.id}
                     {acc.currency ? ` · ${acc.currency}` : ""}
+                    {acc.account_status != null ? ` · estado ${acc.account_status}` : ""}
                   </p>
                 </div>
                 <button
@@ -267,7 +296,10 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
                     ? `Última sync: ${new Date(link.last_synced_at).toLocaleString("es-AR")}`
                     : "Sin sincronizar"}
                   {link.last_error && (
-                    <span className="text-rose-600"> · {link.last_error.slice(0, 80)}</span>
+                    <span className="text-rose-600">
+                      {" "}
+                      · {(displayMetaSyncError(link.last_error) ?? link.last_error).slice(0, 120)}
+                    </span>
                   )}
                 </p>
               </div>

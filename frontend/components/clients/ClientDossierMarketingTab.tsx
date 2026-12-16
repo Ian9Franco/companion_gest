@@ -272,6 +272,7 @@ export function ClientDossierMarketingTab({
         <ClientMetaCampaignsPanel
           campaigns={campaigns}
           audiences={audiences}
+          metaLastSyncedAt={dossier.metaCampaignsLastSyncedAt}
           onChange={(activeCampaigns) => onUpdateDossier({ ...dossier, activeCampaigns })}
         />
       </section>

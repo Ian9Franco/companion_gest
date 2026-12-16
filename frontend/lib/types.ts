@@ -412,6 +412,12 @@ export interface ClientAd {
   utmParams: string;
   status: "activo" | "pausado" | "borrador";
   results?: ClientAdResults;
+  /** Meta ad id — usado por sync automático para emparejar */
+  externalId?: string;
+  /** true si el registro proviene o se actualiza desde Meta Ads */
+  metaSynced?: boolean;
+  /** Ya no aparece en Meta pero se conserva en el dossier */
+  metaAbsent?: boolean;
 }
 
 export interface ClientAdSet {
@@ -422,6 +428,9 @@ export interface ClientAdSet {
   dailyBudget?: string;
   status: "activo" | "pausado";
   ads: ClientAd[];
+  externalId?: string;
+  metaSynced?: boolean;
+  metaAbsent?: boolean;
 }
 
 export interface ClientCampaign {
@@ -437,6 +446,12 @@ export interface ClientCampaign {
   startDate?: string;
   endDate?: string;
   adSets?: ClientAdSet[];
+  metaSynced?: boolean;
+  metaAbsent?: boolean;
+  /** Gasto agregado (últimos 7 días) — solo lectura desde sync */
+  metaSevenDaySpend?: string;
+  /** Compras agregadas (últimos 7 días) — solo lectura desde sync */
+  metaSevenDayPurchases?: string;
 }
 
 export interface ClientStructuredBudget {
@@ -544,6 +559,8 @@ export interface ClientDossier {
   trackingLinks?: ClientTrackingLink[];
   /** IDs técnicos e integraciones (Meta Business, Pixel, Catálogo, Tiendanube) */
   integrations?: ClientIntegrations;
+  /** Última vez que el cron de Meta actualizó campañas/conjuntos/anuncios en este dossier */
+  metaCampaignsLastSyncedAt?: string;
   activeCampaigns: ClientCampaign[];
   budgetChangelog: BudgetChangeEntry[];
   adsTracking: AdsTrackingEntry[];

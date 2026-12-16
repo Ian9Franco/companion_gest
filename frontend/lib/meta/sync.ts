@@ -1,10 +1,20 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   fetchAccountDailyInsights,
+  resetMetaAccountTokenCache,
+} from "@/lib/meta/accountGraph";
+import {
   parseActionsSummary,
-  type MetaApiError,
+  MetaApiError,
 } from "@/lib/meta/graph";
 import { isMetaAdsConfigured } from "@/lib/meta/config";
+import { syncMetaCampaignStructure } from "@/lib/meta/structureSync";
+import {
+  formatMetaErrorMessage,
+  isMetaTokenExpiredError,
+  META_TOKEN_EXPIRED_MESSAGE,
+} from "@/lib/meta/tokens";
+import type { MetaSyncChange } from "@/lib/meta/syncChanges";
 
 export type AdAccountLink = {
   id: string;
@@ -21,6 +31,11 @@ export type SyncAccountResult = {
   externalAccountId: string;
   ok: boolean;
   rowsUpserted: number;
+  structureOk?: boolean;
+  campaignsInMeta?: number;
+  structureError?: string;
+  structureChanges?: MetaSyncChange[];
+  tokenExpired?: boolean;
   error?: string;
 };
 
@@ -29,6 +44,7 @@ export type SyncRunResult = {
   days: number;
   startedAt: string;
   finishedAt: string;
+  tokenExpired?: boolean;
   accounts: SyncAccountResult[];
 };
 
@@ -59,6 +75,8 @@ export async function syncMetaAdMetrics(
     };
   }
 
+  resetMetaAccountTokenCache();
+
   let query = admin
     .from("client_ad_account_links")
     .select("id, client_id, flavor_id, source, external_account_id, name, active")
@@ -77,9 +95,15 @@ export async function syncMetaAdMetrics(
   const untilStr = formatDate(until);
 
   const accounts: SyncAccountResult[] = [];
+  let runTokenExpired = false;
 
   for (const link of (links ?? []) as AdAccountLink[]) {
     let rowsUpserted = 0;
+    let structureOk: boolean | undefined;
+    let campaignsInMeta: number | undefined;
+    let structureError: string | undefined;
+    let structureChanges: MetaSyncChange[] | undefined;
+    let tokenExpired = false;
     try {
       const insights = await fetchAccountDailyInsights(
         link.external_account_id,
@@ -118,11 +142,25 @@ export async function syncMetaAdMetrics(
         rowsUpserted++;
       }
 
+      const structure = await syncMetaCampaignStructure(admin, link, {
+        insightDays: Math.min(days, 7),
+      });
+      structureOk = structure.ok;
+      campaignsInMeta = structure.campaignsInMeta;
+      structureError = structure.error;
+      structureChanges = structure.changes;
+      tokenExpired = Boolean(structure.tokenExpired);
+      if (tokenExpired) runTokenExpired = true;
+
+      const linkError = structure.ok
+        ? null
+        : (structure.error?.slice(0, 500) ?? null);
+
       await admin
         .from("client_ad_account_links")
         .update({
           last_synced_at: new Date().toISOString(),
-          last_error: null,
+          last_error: linkError,
           updated_at: new Date().toISOString(),
         })
         .eq("id", link.id);
@@ -132,14 +170,21 @@ export async function syncMetaAdMetrics(
         externalAccountId: link.external_account_id,
         ok: true,
         rowsUpserted,
+        structureOk,
+        campaignsInMeta,
+        structureError,
+        structureChanges,
+        tokenExpired,
       });
     } catch (e) {
       const err = e as MetaApiError | Error;
-      const message = err.message?.slice(0, 500) || "Error desconocido";
+      const message = formatMetaErrorMessage(err);
+      tokenExpired = err instanceof MetaApiError && isMetaTokenExpiredError(err.code);
+      if (tokenExpired) runTokenExpired = true;
       await admin
         .from("client_ad_account_links")
         .update({
-          last_error: message,
+          last_error: message.slice(0, 500),
           updated_at: new Date().toISOString(),
         })
         .eq("id", link.id);
@@ -148,6 +193,11 @@ export async function syncMetaAdMetrics(
         externalAccountId: link.external_account_id,
         ok: false,
         rowsUpserted,
+        structureOk,
+        campaignsInMeta,
+        structureError,
+        structureChanges,
+        tokenExpired,
         error: message,
       });
     }
@@ -158,6 +208,9 @@ export async function syncMetaAdMetrics(
     days,
     startedAt,
     finishedAt: new Date().toISOString(),
+    tokenExpired: runTokenExpired || undefined,
     accounts,
   };
 }
+
+export { META_TOKEN_EXPIRED_MESSAGE };
