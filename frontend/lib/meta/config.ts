@@ -8,7 +8,9 @@ export function getMetaSystemUserToken(): string | null {
 }
 
 export function isMetaAdsConfigured(): boolean {
-  return Boolean(getMetaSystemUserToken());
+  const system = getMetaSystemUserToken();
+  const user = process.env.META_USER_TOKEN?.trim();
+  return Boolean(system || user);
 }
 
 export function getCronSecret(): string | null {

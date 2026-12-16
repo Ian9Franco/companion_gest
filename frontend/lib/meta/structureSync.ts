@@ -1,24 +1,27 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AdAccountLink } from "@/lib/meta/sync";
 import { asDossier } from "@/lib/supabase/workspace";
+import { fetchAccountCurrency } from "@/lib/meta/accountGraph";
 import {
   aggregateInsightRows,
+  fetchActiveMetaStructure,
   fetchInsightsAtLevel,
-  fetchMetaAds,
-  fetchMetaAdSets,
-  fetchMetaCampaigns,
   groupInsightsByEntity,
   parsePurchasesFromActions,
   parseRoas,
   type MetaEntityInsightRow,
 } from "@/lib/meta/structureGraph";
 import { buildTreesFromFlat, mergeMetaStructureIntoDossier } from "@/lib/meta/campaignMerge";
-import { getMetaSystemUserToken, getMetaApiVersion } from "@/lib/meta/config";
+import { computeMetaStructureChanges, type MetaSyncChange } from "@/lib/meta/syncChanges";
+import { formatMetaErrorMessage } from "@/lib/meta/tokens";
+import { MetaApiError } from "@/lib/meta/graph";
 
 export type StructureSyncResult = {
   ok: boolean;
   campaignsInMeta: number;
   error?: string;
+  tokenExpired?: boolean;
+  changes?: MetaSyncChange[];
 };
 
 function formatDate(d: Date): string {
@@ -29,19 +32,6 @@ function addDays(d: Date, days: number): Date {
   const x = new Date(d);
   x.setUTCDate(x.getUTCDate() + days);
   return x;
-}
-
-async function fetchAccountCurrency(adAccountId: string): Promise<string> {
-  const account = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
-  const token = getMetaSystemUserToken();
-  const version = getMetaApiVersion();
-  if (!token) return "USD";
-  const url = new URL(`https://graph.facebook.com/${version}/${account}`);
-  url.searchParams.set("access_token", token);
-  url.searchParams.set("fields", "currency");
-  const res = await fetch(url.toString(), { cache: "no-store" });
-  const body = (await res.json().catch(() => ({}))) as { currency?: string };
-  return body.currency ?? "USD";
 }
 
 export async function syncMetaCampaignStructure(
@@ -56,11 +46,18 @@ export async function syncMetaCampaignStructure(
   const untilStr = formatDate(until);
 
   try {
-    const [campaigns, adSets, ads, adInsightRows, currency] = await Promise.all([
-      fetchMetaCampaigns(link.external_account_id),
-      fetchMetaAdSets(link.external_account_id),
-      fetchMetaAds(link.external_account_id),
-      fetchInsightsAtLevel(link.external_account_id, "ad", sinceStr, untilStr, "1"),
+    const { campaigns, adSets, ads } = await fetchActiveMetaStructure(link.external_account_id);
+    const activeAdIds = new Set(ads.map((a) => a.id));
+
+    const [adInsightRows, currency] = await Promise.all([
+      fetchInsightsAtLevel(
+        link.external_account_id,
+        "ad",
+        sinceStr,
+        untilStr,
+        "1",
+        { activeAdIds },
+      ),
       fetchAccountCurrency(link.external_account_id),
     ]);
 
@@ -86,6 +83,7 @@ export async function syncMetaCampaignStructure(
 
     const dossier = asDossier(clientRow.dossier);
     const nextDossier = mergeMetaStructureIntoDossier(dossier, trees, mergeCtx);
+    const changes = computeMetaStructureChanges(dossier, nextDossier);
 
     const { error: updateErr } = await admin
       .from("clients")
@@ -96,10 +94,15 @@ export async function syncMetaCampaignStructure(
 
     await upsertEntityMetricsDaily(admin, link, adInsightRows, currency);
 
-    return { ok: true, campaignsInMeta: campaigns.length };
+    return { ok: true, campaignsInMeta: campaigns.length, changes };
   } catch (e) {
-    const message = e instanceof Error ? e.message.slice(0, 500) : "Error desconocido";
-    return { ok: false, campaignsInMeta: 0, error: message };
+    const message = formatMetaErrorMessage(e as Error);
+    return {
+      ok: false,
+      campaignsInMeta: 0,
+      error: message,
+      tokenExpired: e instanceof MetaApiError && e.code === 190,
+    };
   }
 }
 

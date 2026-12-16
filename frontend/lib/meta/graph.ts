@@ -78,46 +78,8 @@ export function graphUrl(path: string, params: Record<string, string> = {}): str
 }
 
 export async function listMetaAdAccounts(): Promise<MetaAdAccountRow[]> {
-  const accounts: MetaAdAccountRow[] = [];
-  let next: string | undefined = graphUrl("me/adaccounts", {
-    fields: "id,name,account_id,currency,account_status",
-    limit: "100",
-  });
-
-  for (let i = 0; i < 50 && next; i++) {
-    const page: GraphPage<MetaAdAccountRow> = await graphFetch<MetaAdAccountRow>(next);
-    accounts.push(...(page.data ?? []));
-    next = page.paging?.next;
-  }
-
-  return accounts;
-}
-
-export async function fetchAccountDailyInsights(
-  adAccountId: string,
-  since: string,
-  until: string,
-): Promise<MetaInsightDay[]> {
-  const account = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
-  const timeRange = JSON.stringify({ since, until });
-  const rows: MetaInsightDay[] = [];
-
-  let next: string | undefined = graphUrl(`${account}/insights`, {
-    fields:
-      "spend,impressions,reach,clicks,ctr,cpc,cpm,actions,date_start,date_stop,account_currency",
-    time_increment: "1",
-    time_range: timeRange,
-    level: "account",
-    limit: "100",
-  });
-
-  for (let i = 0; i < 50 && next; i++) {
-    const page: GraphPage<MetaInsightDay> = await graphFetch<MetaInsightDay>(next);
-    rows.push(...(page.data ?? []));
-    next = page.paging?.next;
-  }
-
-  return rows;
+  const { listMetaAdAccountsUnion } = await import("@/lib/meta/accountGraph");
+  return listMetaAdAccountsUnion();
 }
 
 export async function graphFetchAllPages<T>(

@@ -12,7 +12,7 @@ export async function GET() {
           configured: false,
           accounts: [],
           message:
-            "Falta META_SYSTEM_USER_TOKEN en Vercel. Los administradores pueden vincular cuentas ingresando el ID act_ manualmente.",
+            "Faltan tokens de Meta en Vercel (META_SYSTEM_USER_TOKEN y/o META_USER_TOKEN). Los administradores pueden vincular cuentas ingresando el ID act_ manualmente.",
         },
         { status: 200 },
       );
@@ -24,7 +24,11 @@ export async function GET() {
       return NextResponse.json({ error: e.message }, { status: e.status });
     }
     if (e instanceof MetaApiError) {
-      return NextResponse.json({ error: e.message, code: e.code }, { status: 502 });
+      const { formatMetaErrorMessage } = await import("@/lib/meta/tokens");
+      return NextResponse.json(
+        { error: formatMetaErrorMessage(e), code: e.code },
+        { status: 502 },
+      );
     }
     return NextResponse.json({ error: "No se pudieron listar las cuentas" }, { status: 500 });
   }

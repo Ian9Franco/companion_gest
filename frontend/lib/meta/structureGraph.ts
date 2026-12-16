@@ -1,4 +1,5 @@
-import { graphFetchAllPages, graphUrl } from "@/lib/meta/graph";
+import { graphFetchAllPagesForAccount } from "@/lib/meta/accountGraph";
+import { normalizeActId } from "@/lib/meta/graph";
 import type { ClientAd, ClientAdFormat, ClientAdSet } from "@/lib/types";
 
 export type MetaCampaignRow = {
@@ -73,41 +74,69 @@ export type AggregatedInsights = {
   roas: number | null;
 };
 
-const ENTITY_FILTER = JSON.stringify([
-  { field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED", "ARCHIVED", "IN_PROCESS"] },
+const ACTIVE_ONLY_FILTER = JSON.stringify([
+  { field: "effective_status", operator: "IN", value: ["ACTIVE"] },
 ]);
 
-function actId(adAccountId: string): string {
-  return adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
+const CAMPAIGN_FIELDS =
+  "id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time";
+const ADSET_FIELDS =
+  "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,targeting{age_min,age_max,genders,geo_locations}";
+const AD_FIELDS =
+  "id,name,status,effective_status,adset_id,creative{id,title,body,call_to_action_type,object_type,object_story_spec}";
+
+function actPath(adAccountId: string, sub: string): string {
+  return `${normalizeActId(adAccountId)}/${sub}`;
 }
 
-export async function fetchMetaCampaigns(adAccountId: string): Promise<MetaCampaignRow[]> {
-  const url = graphUrl(`${actId(adAccountId)}/campaigns`, {
-    fields: "id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time",
-    filtering: ENTITY_FILTER,
-    limit: "100",
-  });
-  return graphFetchAllPages<MetaCampaignRow>(url);
+async function fetchByIdFilter<T>(
+  adAccountId: string,
+  edge: "campaigns" | "adsets",
+  fields: string,
+  ids: string[],
+): Promise<T[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return [];
+  const rows: T[] = [];
+  const chunkSize = 40;
+  for (let i = 0; i < unique.length; i += chunkSize) {
+    const chunk = unique.slice(i, i + chunkSize);
+    const filtering = JSON.stringify([{ field: "id", operator: "IN", value: chunk }]);
+    const batch = await graphFetchAllPagesForAccount<T>(adAccountId, actPath(adAccountId, edge), {
+      fields,
+      filtering,
+      limit: "100",
+    });
+    rows.push(...batch);
+  }
+  return rows;
 }
 
-export async function fetchMetaAdSets(adAccountId: string): Promise<MetaAdSetRow[]> {
-  const url = graphUrl(`${actId(adAccountId)}/adsets`, {
-    fields:
-      "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,targeting{age_min,age_max,genders,geo_locations}",
-    filtering: ENTITY_FILTER,
+export async function fetchMetaAdsActive(adAccountId: string): Promise<MetaAdRow[]> {
+  return graphFetchAllPagesForAccount<MetaAdRow>(adAccountId, actPath(adAccountId, "ads"), {
+    fields: AD_FIELDS,
+    filtering: ACTIVE_ONLY_FILTER,
     limit: "100",
   });
-  return graphFetchAllPages<MetaAdSetRow>(url);
 }
 
-export async function fetchMetaAds(adAccountId: string): Promise<MetaAdRow[]> {
-  const url = graphUrl(`${actId(adAccountId)}/ads`, {
-    fields:
-      "id,name,status,effective_status,adset_id,creative{id,title,body,call_to_action_type,object_type,object_story_spec}",
-    filtering: ENTITY_FILTER,
-    limit: "100",
-  });
-  return graphFetchAllPages<MetaAdRow>(url);
+/** Active ads plus parent ad sets / campaigns (even if parent is not ACTIVE). */
+export async function fetchActiveMetaStructure(adAccountId: string): Promise<{
+  campaigns: MetaCampaignRow[];
+  adSets: MetaAdSetRow[];
+  ads: MetaAdRow[];
+}> {
+  const ads = await fetchMetaAdsActive(adAccountId);
+  const adSetIds = [...new Set(ads.map((a) => a.adset_id).filter(Boolean) as string[])];
+  const adSets = await fetchByIdFilter<MetaAdSetRow>(adAccountId, "adsets", ADSET_FIELDS, adSetIds);
+  const campaignIds = [...new Set(adSets.map((s) => s.campaign_id).filter(Boolean) as string[])];
+  const campaigns = await fetchByIdFilter<MetaCampaignRow>(
+    adAccountId,
+    "campaigns",
+    CAMPAIGN_FIELDS,
+    campaignIds,
+  );
+  return { campaigns, adSets, ads };
 }
 
 export async function fetchInsightsAtLevel(
@@ -116,17 +145,23 @@ export async function fetchInsightsAtLevel(
   since: string,
   until: string,
   timeIncrement: "1" | "all_days" = "1",
+  options?: { activeAdIds?: Set<string> },
 ): Promise<MetaEntityInsightRow[]> {
   const timeRange = JSON.stringify({ since, until });
   const idField = level === "campaign" ? "campaign_id" : level === "adset" ? "adset_id" : "ad_id";
-  const url = graphUrl(`${actId(adAccountId)}/insights`, {
-    level,
-    fields: `${idField},spend,impressions,clicks,ctr,actions,action_values,purchase_roas,date_start,date_stop`,
-    time_increment: timeIncrement,
-    time_range: timeRange,
-    limit: "100",
-  });
-  return graphFetchAllPages<MetaEntityInsightRow>(url);
+  const rows = await graphFetchAllPagesForAccount<MetaEntityInsightRow>(
+    adAccountId,
+    actPath(adAccountId, "insights"),
+    {
+      level,
+      fields: `${idField},spend,impressions,clicks,ctr,actions,action_values,purchase_roas,date_start,date_stop`,
+      time_increment: timeIncrement,
+      time_range: timeRange,
+      limit: "100",
+    },
+  );
+  if (level !== "ad" || !options?.activeAdIds?.size) return rows;
+  return rows.filter((r) => r.ad_id && options.activeAdIds!.has(r.ad_id));
 }
 
 export function parsePurchasesFromActions(
