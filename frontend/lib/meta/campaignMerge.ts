@@ -19,6 +19,8 @@ import {
   type MetaAdSetRow,
   type MetaCampaignRow,
 } from "@/lib/meta/structureGraph";
+import { findAdMatchAcrossSets, findEntityMatch } from "@/lib/meta/mergeMatch";
+import { healMetaCampaigns } from "@/lib/meta/mergeHeal";
 
 export type BuiltMetaTree = {
   campaign: MetaCampaignRow;
@@ -30,35 +32,25 @@ export type MergeContext = {
   since: string;
   until: string;
   adInsights: Map<string, AggregatedInsights>;
+  /** All manual/synced ads in Meta campaigns (for cross-set / account-wide name match). */
+  accountAds?: ClientAd[];
 };
 
 function makeId(prefix: string): string {
   return `${prefix}_sync_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function unionNotes(a?: string, b?: string): string | undefined {
+  const x = a?.trim() ?? "";
+  const y = b?.trim() ?? "";
+  if (!x) return y || undefined;
+  if (!y) return x || undefined;
+  if (x === y) return x;
+  return x;
+}
+
 function isMetaManagedCampaign(c: ClientCampaign): boolean {
   return c.channel === "Meta Ads" && Boolean(c.metaSynced || c.externalId);
-}
-
-function matchCampaign(existing: ClientCampaign[], metaId: string, name: string): ClientCampaign | undefined {
-  return (
-    existing.find((c) => c.externalId === metaId) ??
-    existing.find((c) => c.channel === "Meta Ads" && c.name.trim() === name.trim())
-  );
-}
-
-function matchAdSet(existing: ClientAdSet[], metaId: string, name: string): ClientAdSet | undefined {
-  return (
-    existing.find((a) => a.externalId === metaId) ??
-    existing.find((a) => a.name.trim() === name.trim())
-  );
-}
-
-function matchAd(existing: ClientAd[], metaId: string, name: string): ClientAd | undefined {
-  return (
-    existing.find((a) => a.externalId === metaId) ??
-    existing.find((a) => a.name.trim() === name.trim())
-  );
 }
 
 function formatRoas(roas: number | null): string | undefined {
@@ -106,6 +98,9 @@ function mergeAd(
     status: "activo",
   };
 
+  const syncedOwned = !prev || prev.metaSynced;
+  const nextResults = syncedOwned ? results : (results ?? prev?.results);
+
   return {
     ...base,
     name: row.name?.trim() || base.name,
@@ -118,9 +113,71 @@ function mergeAd(
     primaryText: copy.primaryText || base.primaryText,
     cta: mapMetaCta(row.creative?.call_to_action_type) || base.cta,
     url: prev?.url?.trim() ? prev.url : copy.url || base.url,
-    utmParams: prev?.utmParams ?? base.utmParams,
-    results: !prev || prev.metaSynced ? results : (results ?? prev.results),
+    utmParams: prev?.utmParams?.trim() ? prev.utmParams : base.utmParams,
+    notes: unionNotes(prev?.notes, base.notes),
+    results: nextResults,
   };
+}
+
+function mergeAdsForSet(
+  metaAds: MetaAdRow[],
+  existingAds: ClientAd[],
+  accountAdSets: ClientAdSet[],
+  ctx: MergeContext,
+): ClientAd[] {
+  const consumed = new Set<string>();
+  const merged: ClientAd[] = [];
+  const seenMeta = new Set<string>();
+
+  for (const adRow of metaAds) {
+    const metaName = adRow.name?.trim() || "";
+    let matched = findEntityMatch(existingAds, {
+      metaId: adRow.id,
+      metaName,
+      consumedLocalIds: consumed,
+    });
+    if (!matched) {
+      const inCampaign = findAdMatchAcrossSets(accountAdSets, {
+        metaId: adRow.id,
+        metaName,
+        consumedLocalIds: consumed,
+      });
+      if (inCampaign) {
+        matched =
+          existingAds.find((a) => a.id === inCampaign.id) ??
+          (ctx.accountAds?.find((a) => a.id === inCampaign.id) as ClientAd | undefined);
+      }
+    }
+    if (!matched && ctx.accountAds?.length) {
+      matched = findEntityMatch(ctx.accountAds, {
+        metaId: adRow.id,
+        metaName,
+        consumedLocalIds: consumed,
+      });
+    }
+    if (matched) consumed.add(matched.id);
+    seenMeta.add(adRow.id);
+    merged.push(mergeAd(matched, adRow, ctx));
+  }
+
+  for (const manual of existingAds) {
+    if (consumed.has(manual.id)) continue;
+    if (manual.metaSynced && manual.externalId) {
+      if (!seenMeta.has(manual.externalId)) {
+        merged.push({
+          ...manual,
+          metaAbsent: true,
+          status: manual.status === "activo" ? "pausado" : manual.status,
+        });
+      }
+      continue;
+    }
+    if (!manual.externalId && !manual.metaSynced) {
+      merged.push(manual);
+    }
+  }
+
+  return merged;
 }
 
 function mergeAdSet(
@@ -128,7 +185,7 @@ function mergeAdSet(
   row: MetaAdSetRow,
   ads: MetaAdRow[],
   ctx: MergeContext,
-  existingAds: ClientAd[],
+  siblingSets: ClientAdSet[],
 ): ClientAdSet {
   const audienceLabel = summarizeTargeting(row.targeting);
   const base: ClientAdSet = prev ?? {
@@ -137,27 +194,7 @@ function mergeAdSet(
     status: "activo",
     ads: [],
   };
-
-  const mergedAds: ClientAd[] = [];
-  const seenMetaAdIds = new Set<string>();
-
-  for (const adRow of ads) {
-    seenMetaAdIds.add(adRow.id);
-    const matched = matchAd(existingAds, adRow.id, adRow.name?.trim() || "");
-    mergedAds.push(mergeAd(matched, adRow, ctx));
-  }
-
-  for (const manual of existingAds) {
-    if (manual.metaSynced && manual.externalId && !seenMetaAdIds.has(manual.externalId)) {
-      mergedAds.push({
-        ...manual,
-        metaAbsent: true,
-        status: manual.status === "activo" ? "pausado" : manual.status,
-      });
-    } else if (!manual.metaSynced) {
-      mergedAds.push(manual);
-    }
-  }
+  const existingAds = prev?.ads ?? [];
 
   return {
     ...base,
@@ -169,7 +206,8 @@ function mergeAdSet(
     dailyBudget: formatMetaBudgetCents(row.daily_budget, ctx.currency) ?? base.dailyBudget,
     audienceId: base.audienceId,
     audienceLabel: audienceLabel || base.audienceLabel,
-    ads: mergedAds,
+    notes: unionNotes(prev?.notes, base.notes),
+    ads: mergeAdsForSet(ads, existingAds, siblingSets, ctx),
   };
 }
 
@@ -192,13 +230,21 @@ function mergeCampaign(
   let campPurchases = 0;
 
   const existingSets = base.adSets ?? [];
+  const consumedSetIds = new Set<string>();
   const mergedSets: ClientAdSet[] = [];
-  const seenSetIds = new Set<string>();
+  const seenSetMeta = new Set<string>();
+
+  const siblingSetsAll = existingSets;
 
   for (const { row: setRow, ads } of sets) {
-    seenSetIds.add(setRow.id);
-    const matched = matchAdSet(existingSets, setRow.id, setRow.name?.trim() || "");
-    const merged = mergeAdSet(matched, setRow, ads, ctx, matched?.ads ?? []);
+    const matched = findEntityMatch(existingSets, {
+      metaId: setRow.id,
+      metaName: setRow.name?.trim() || "",
+      consumedLocalIds: consumedSetIds,
+    });
+    if (matched) consumedSetIds.add(matched.id);
+    seenSetMeta.add(setRow.id);
+    const merged = mergeAdSet(matched, setRow, ads, ctx, siblingSetsAll);
     for (const ad of merged.ads) {
       if (ad.metaAbsent) continue;
       const agg = ad.externalId ? ctx.adInsights.get(ad.externalId) : undefined;
@@ -211,18 +257,23 @@ function mergeCampaign(
   }
 
   for (const manual of existingSets) {
-    if (manual.metaSynced && manual.externalId && !seenSetIds.has(manual.externalId)) {
-      mergedSets.push({
-        ...manual,
-        metaAbsent: true,
-        status: "pausado",
-        ads: (manual.ads ?? []).map((a) =>
-          a.metaSynced
-            ? { ...a, metaAbsent: true, status: a.status === "activo" ? "pausado" : a.status }
-            : a,
-        ),
-      });
-    } else if (!manual.metaSynced) {
+    if (consumedSetIds.has(manual.id)) continue;
+    if (manual.metaSynced && manual.externalId) {
+      if (!seenSetMeta.has(manual.externalId)) {
+        mergedSets.push({
+          ...manual,
+          metaAbsent: true,
+          status: "pausado",
+          ads: (manual.ads ?? []).map((a) =>
+            a.metaSynced
+              ? { ...a, metaAbsent: true, status: a.status === "activo" ? "pausado" : a.status }
+              : a,
+          ),
+        });
+      }
+      continue;
+    }
+    if (!manual.externalId && !manual.metaSynced) {
       mergedSets.push(manual);
     }
   }
@@ -240,6 +291,7 @@ function mergeCampaign(
     startDate: metaStartDate(row.start_time) ?? base.startDate,
     endDate: metaStartDate(row.stop_time) ?? base.endDate,
     monthlyBudget: base.monthlyBudget,
+    notes: unionNotes(prev?.notes, base.notes),
     adSets: mergedSets,
     metaSevenDaySpend:
       campSpend > 0 ? formatMetaMoney(campSpend, ctx.currency) : base.metaSevenDaySpend,
@@ -254,21 +306,33 @@ export function mergeMetaStructureIntoDossier(
   ctx: MergeContext,
 ): ClientDossier {
   const existing = dossier.activeCampaigns ?? [];
-  const nonMeta = existing.filter((c) => !isMetaManagedCampaign(c) && c.channel !== "Meta Ads");
+  const nonMeta = existing.filter((c) => c.channel !== "Meta Ads");
   const metaPool = existing.filter((c) => c.channel === "Meta Ads");
 
+  const accountAds = metaPool.flatMap((c) =>
+    (c.adSets ?? []).flatMap((as) => as.ads ?? []),
+  );
+  const mergeCtx: MergeContext = { ...ctx, accountAds };
+
   const mergedMeta: ClientCampaign[] = [];
-  const seenCampaignIds = new Set<string>();
+  const seenCampaignMeta = new Set<string>();
+  const consumedCampaignIds = new Set<string>();
 
   for (const tree of trees) {
     const id = tree.campaign.id;
-    seenCampaignIds.add(id);
-    const matched = matchCampaign(metaPool, id, tree.campaign.name?.trim() || "");
-    mergedMeta.push(mergeCampaign(matched, tree, ctx));
+    seenCampaignMeta.add(id);
+    const matched = findEntityMatch(metaPool, {
+      metaId: id,
+      metaName: tree.campaign.name?.trim() || "",
+      consumedLocalIds: consumedCampaignIds,
+    });
+    if (matched) consumedCampaignIds.add(matched.id);
+    mergedMeta.push(mergeCampaign(matched, tree, mergeCtx));
   }
 
   for (const manual of metaPool) {
-    if (manual.metaSynced && manual.externalId && !seenCampaignIds.has(manual.externalId)) {
+    if (consumedCampaignIds.has(manual.id)) continue;
+    if (manual.metaSynced && manual.externalId && !seenCampaignMeta.has(manual.externalId)) {
       mergedMeta.push({
         ...manual,
         metaAbsent: true,
@@ -279,16 +343,19 @@ export function mergeMetaStructureIntoDossier(
           status: as.metaSynced && as.status === "activo" ? "pausado" : as.status,
         })),
       });
-    } else if (!manual.metaSynced && !manual.externalId && !mergedMeta.some((m) => m.name === manual.name)) {
-      mergedMeta.push(manual);
-    } else if (!manual.metaSynced && manual.externalId && !seenCampaignIds.has(manual.externalId)) {
+      continue;
+    }
+    if (!manual.metaSynced && !manual.externalId) {
       mergedMeta.push(manual);
     }
   }
 
+  const healed = healMetaCampaigns(mergedMeta);
+
   return {
     ...dossier,
-    activeCampaigns: [...mergedMeta, ...nonMeta],
+    audiences: dossier.audiences,
+    activeCampaigns: [...healed, ...nonMeta],
     metaCampaignsLastSyncedAt: new Date().toISOString(),
   };
 }
