@@ -15,11 +15,11 @@ import { SectionPreloadEffect } from "./SectionPreloadEffect";
 import { MobileScrollChromeProvider } from "./MobileScrollChromeContext";
 import { applyFlavorFavicon, flavorFaviconHref } from "@/lib/flavorFavicon";
 
-function ResponsiveTopbar() {
+function ResponsiveTopbar(props: React.ComponentProps<typeof GlobalTopbar>) {
   return (
     <div className="responsive-topbar shrink-0 lg:relative lg:z-40">
       <div className="responsive-topbar-inner">
-        <GlobalTopbar />
+        <GlobalTopbar {...props} />
       </div>
     </div>
   );
@@ -41,6 +41,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const season = useSeasonalEvent();
+  const [paused, setPaused] = React.useState(false);
   const fillsViewport =
     pathname === "/tasks" || pathname === "/team" || pathname === "/planner";
 
@@ -112,12 +113,12 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
         data-season={season}
         className="app-shell-root flex h-dvh w-full max-w-[100vw] gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:p-3.5"
       >
-        <SidebarIsland season={season} />
+        <SidebarIsland season={season} effectsPaused={paused} />
         <div
           id="app-scroll-capture-root"
           className="app-main-column relative flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden"
         >
-          <ResponsiveTopbar />
+          <ResponsiveTopbar paused={paused} onPause={setPaused} />
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <AnimatePresence>

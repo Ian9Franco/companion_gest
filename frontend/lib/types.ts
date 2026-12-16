@@ -858,6 +858,8 @@ export interface TaskItem {
   subtasks: Subtask[];
   tags: string[];
   localPaths?: string[];
+  /** UUID del espacio y opcionalmente UUID del elemento, sin URL ni nombre. */
+  driveRefs?: string[];
   hasMeeting?: boolean;
 }
 

@@ -1355,3 +1355,44 @@ select {
   box-shadow: 0 0 0 3px var(--ui-accent-soft);
 }
 .planner-search input:focus-visible { outline: none; }
+
+/* La paleta sigue definida por los tokens de cada flavor. */
+html[data-theme-reveal] *, html[data-theme-reveal] body {
+  transition-property: none !important;
+}
+html[data-theme-reveal]::view-transition-old(root),
+html[data-theme-reveal]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-theme-reveal]::view-transition-new(root) {
+  animation: split-center-vertical 520ms cubic-bezier(.76,0,.22,1) both;
+}
+@keyframes split-center-vertical {
+  from { clip-path: inset(0 50% 0 50%); }
+  to { clip-path: inset(0); }
+}
+
+.sliding-group { position: relative; isolation: isolate; }
+.sliding-group > button { position: relative; z-index: 1; }
+.sliding-group > button.ui-option[aria-pressed="true"] {
+  background: transparent !important;
+  border-color: transparent;
+}
+.sliding-marker {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: .5rem;
+  background: var(--ui-action-bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sliding-marker {
+    transition: transform 290ms cubic-bezier(.22,1,.36,1), width 260ms var(--ui-ease), height 260ms var(--ui-ease);
+  }
+  .route-root { animation: route-arrive 220ms var(--ui-ease); }
+  .scope-results { animation: scope-arrive 250ms var(--ui-ease); }
+  @keyframes route-arrive { from { opacity: .82; } }
+  @keyframes scope-arrive { from { opacity: .55; translate: 0 4px; } }
+}

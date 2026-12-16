@@ -210,6 +210,7 @@ function mapTask(row: Record<string, unknown>): TaskItem {
     subtasks: Array.isArray(row.subtasks) ? (row.subtasks as TaskItem["subtasks"]) : [],
     tags: Array.isArray(row.tags) ? row.tags.map((tag) => String(tag)) : [],
     createdAt: row.created_at ? String(row.created_at) : undefined,
+    driveRefs: Array.isArray(row.drive_refs) ? row.drive_refs.map(String) : undefined,
     localPaths: Array.isArray(row.local_paths)
       ? row.local_paths.map((path) => String(path))
       : [],
@@ -349,6 +350,7 @@ function taskPayload(flavorId: string, task: TaskItem, actorId?: string) {
     plan_year: task.planYear,
     plan_month: clamp(task.planMonth, 0, 11, 0),
     plan_day: clamp(task.planDay, 1, 31, 1),
+    ...(task.driveRefs !== undefined ? { drive_refs: task.driveRefs } : {}),
     local_paths: task.localPaths ?? [],
   };
 }

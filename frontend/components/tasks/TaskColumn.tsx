@@ -1,5 +1,7 @@
 "use client";
 
+import { DriveLinks } from "@/components/team/DriveLinks";
+
 import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
@@ -354,7 +356,7 @@ export const TaskCard = React.memo(function TaskCard({
   onStatus: (taskId: string, status: TaskStatus) => void;
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
 }) {
-  const { members } = useAppStore();
+  const { members, updateTaskFields } = useAppStore();
   const palette = client ? CLIENT_PALETTES[client.palette] : CLIENT_PALETTES.amber;
   const doneSubs = task.subtasks.filter((subtask) => subtask.done).length;
   const pct =
@@ -499,6 +501,7 @@ export const TaskCard = React.memo(function TaskCard({
                   .join(", ")}
               </p>
             )}
+            <DriveLinks key={task.id} value={task.driveRefs} onChange={(driveRefs) => updateTaskFields(task.id,{driveRefs})} />
             <ShareTaskToTeamChat task={task} />
             <TaskThread taskId={task.id} highlightComment={highlightComment} />
           </motion.div>

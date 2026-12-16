@@ -27,7 +27,7 @@ import { HeaderMentionToast } from "./HeaderMentionToast";
  * Topbar global limpia: solo el buscador (sin barra de tabs extra)
  * + tema horario, modo ocupado/en llamada, historial por sección, notificaciones y "+ Nueva tarea".
  */
-export function GlobalTopbar() {
+export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof SeasonPicker>) {
   const {
     clients,
     tasks,
@@ -242,9 +242,16 @@ export function GlobalTopbar() {
         </AnimatePresence>
       </div>
 
+      {!paused && (
+        <div aria-hidden="true" className="season-ribbon pointer-events-none absolute inset-x-0 bottom-0 hidden h-5 overflow-hidden">
+          {[8, 22, 41, 64, 79, 93].map((left, i) => (
+            <i key={left} style={{ left: left + "%", animationDelay: -i * 1.7 + "s" }} />
+          ))}
+        </div>
+      )}
       {/* Controles derechos */}
       <div className="flex w-full min-w-0 flex-wrap sm:w-auto items-center justify-end gap-1.5 sm:gap-2">
-        <SeasonPicker />
+        <SeasonPicker paused={paused} onPause={onPause} />
         <motion.button
           type="button"
           transition={MOTION_SPRINGS.snappy}

@@ -6,10 +6,10 @@ const loaded = new Set<string>();
 
 function runWhenIdle(task: () => void) {
   if (typeof requestIdleCallback !== "undefined") {
-    requestIdleCallback(task, { timeout: 5_000 });
+    requestIdleCallback(task, { timeout: 800 });
     return;
   }
-  window.setTimeout(task, 400);
+  window.setTimeout(task, 80);
 }
 
 /** Resuelve el prefijo de sección principal (`/clients/xyz` → `/clients`). */
@@ -22,11 +22,11 @@ export function sectionHrefKey(href: string): string {
 
 const LOADERS: Record<string, () => Promise<unknown>> = {
   "/": () => import("@/components/dashboard/DashboardView"),
+  "/team": () => import("@/components/team/TeamView"),
   "/tasks": () => import("@/components/tasks/TasksView"),
   "/planner": () => import("@/components/planner/PlannerView"),
   "/clients": () => import("@/components/clients/ClientsView"),
   "/resources": () => import("@/components/resources/ResourcesView"),
-  "/team": () => import("@/components/team/TeamView"),
   "/commissions": () => import("@/components/commissions/CommissionsView"),
 };
 
@@ -60,23 +60,22 @@ export function preloadClientDossierJs(): void {
   });
 }
 
-/** Tras login: precarga el resto de secciones en segundo plano sin bloquear la UI. */
-export function preloadAllSectionsIdle(currentPath: string): void {
-  if (typeof window === "undefined") return;
-  const currentKey = sectionHrefKey(currentPath);
-  const keys = Object.keys(LOADERS);
-  let i = 0;
-  const step = () => {
-    while (i < keys.length) {
-      const key = keys[i++]!;
-      if (key === currentKey) continue;
-      preloadSectionJs(key);
-      if (i < keys.length) {
-        runWhenIdle(step);
-        return;
-      }
-    }
-    runWhenIdle(() => preloadClientDossierJs());
-  };
+/** El menú puede incluir una ficha guardada o secciones según el perfil. */
+export function preloadMenu(hrefs: string[], prefetch: (href: string) => void) {
+  const targets = [...new Set(hrefs)].filter((href) => href !== window.location.pathname);
+  // Next gestiona la concurrencia de rutas. No esperar al primer gesto.
+  for (const href of targets) prefetch(href);
+
+  let cancelled = false;
+  // Evaluar los módulos de a uno cuando queda tiempo de CPU.
+  function step() {
+    if (cancelled) return;
+    const href = targets.shift();
+    if (!href) return;
+    if (href.startsWith("/clients/")) preloadClientDossierJs();
+    else preloadSectionJs(href);
+    if (targets.length) runWhenIdle(step);
+  }
   runWhenIdle(step);
+  return () => { cancelled = true; };
 }

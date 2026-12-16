@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useState, useTransition } from "react";
+import React, { useCallback, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { preloadSectionJs } from "@/lib/sectionPreload";
@@ -35,10 +35,10 @@ export function SectionNavLink({
 }: SectionNavLinkProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [, startTransition] = useTransition();
+  const [pending, startTransition] = useTransition();
   const target = resolveHref ? resolveHref(href) : href;
   const isActive = href === "/" ? pathname === "/" : pathname.startsWith(href);
-  const [pending, setPending] = useState(false);
+
 
   const warmSection = useCallback(() => {
     preloadSectionJs(target);
@@ -61,18 +61,13 @@ export function SectionNavLink({
       if (target === pathname && isActive) {
         return;
       }
-      warmSection();
-      setPending(true);
+      preloadSectionJs(target);
       startTransition(() => {
         router.push(target);
       });
     },
-    [href, isActive, onSectionClick, pathname, router, startTransition, target, warmSection]
+    [href, isActive, onSectionClick, pathname, router, startTransition, target]
   );
-
-  React.useEffect(() => {
-    if (pending && isActive) setPending(false);
-  }, [pending, isActive]);
 
   const showActive = isActive || pending;
   const body =
@@ -83,6 +78,7 @@ export function SectionNavLink({
   return (
     <Link
       href={target}
+      data-section-link=""
       prefetch={false}
       scroll
       onClick={onClick}

@@ -1,5 +1,7 @@
 "use client";
 
+import { SlidingGroup } from "@/components/ui/SlidingGroup";
+
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
@@ -756,7 +758,7 @@ export function PlannerView() {
           </button>
         </div>
 
-        <div className="grid w-full grid-cols-3 items-center rounded-xl bg-white border border-[#E6E2D8] p-1 lg:inline-flex lg:w-auto">
+        <SlidingGroup className="grid w-full grid-cols-3 items-center rounded-xl bg-white border border-[#E6E2D8] p-1 lg:inline-flex lg:w-auto">
           {MODES.map((m) => {
             const active = mode === m.id;
             return (
@@ -773,7 +775,7 @@ export function PlannerView() {
               </button>
             );
           })}
-        </div>
+        </SlidingGroup>
       </div>
       </div>
 

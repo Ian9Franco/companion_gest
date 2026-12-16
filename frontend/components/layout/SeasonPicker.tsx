@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { CalendarClock, Check, CircleOff, PartyPopper, Snowflake, Sparkles } from "lucide-react";
-import { setSeasonPreference, useSeasonPreference, type SeasonPreference } from "@/lib/seasonalEvents";
+import { Pause, Play, CalendarClock, Check, CircleOff, PartyPopper, Snowflake, Sparkles } from "lucide-react";
+import { setSeasonPreference, useSeasonalEvent, useSeasonPreference, type SeasonPreference } from "@/lib/seasonalEvents";
 
 const options = [
   { id: "auto", label: "Automático", note: "Según la fecha local", Icon: CalendarClock },
@@ -11,7 +11,8 @@ const options = [
   { id: "off", label: "Desactivado", note: "Sin efectos de temporada", Icon: CircleOff },
 ] as const;
 
-export function SeasonPicker() {
+export function SeasonPicker({ paused, onPause }: { paused: boolean; onPause: (value: boolean) => void }) {
+  const season = useSeasonalEvent();
   const preference = useSeasonPreference();
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -35,6 +36,7 @@ export function SeasonPicker() {
 
   function choose(id: SeasonPreference) {
     setSeasonPreference(id);
+    onPause(false);
     setOpen(false);
     trigger.current?.focus();
   }
@@ -42,7 +44,7 @@ export function SeasonPicker() {
   return (
     <div
       ref={container}
-      className="relative shrink-0"
+      className="shrink-0 lg:relative"
       onKeyDown={(event) => {
         if (open && event.key === "Escape") {
           setOpen(false);
@@ -58,21 +60,27 @@ export function SeasonPicker() {
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((visible) => !visible)}
-        className="ui-field flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-2 rounded-xl px-2.5 text-xs font-semibold hover:border-[var(--ui-accent-ink)]"
+        className="grid size-10 lg:size-8 cursor-pointer place-items-center rounded-full text-[var(--ui-accent-ink)] hover:bg-[var(--ui-hover)] aria-expanded:bg-[var(--ui-accent-soft)]"
       >
-        <Icon className="size-4 text-[var(--ui-accent-ink)]" aria-hidden="true" />
-        <span className="hidden 2xl:inline">Animaciones</span>
+        {paused && season ? <Play className="size-4" /> : <Icon className="size-4" aria-hidden="true" />}
       </button>
       {open && (
         <div
           id={panelId}
           role="group"
           aria-label="Animaciones de temporada"
-          className="ui-panel absolute left-0 top-full z-50 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5 shadow-[var(--shadow-float)]"
+          className="ui-panel absolute right-0 lg:right-auto lg:left-0 max-h-[65dvh] overflow-y-auto top-full z-50 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5 shadow-[var(--shadow-float)]"
         >
           <p className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
             Animaciones de temporada
           </p>
+          {season && (
+            <button type="button" onClick={() => { onPause(!paused); setOpen(false); trigger.current?.focus(); }}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-xs font-bold hover:bg-[var(--ui-hover)]">
+              {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+              {paused ? "Reanudar efectos" : "Pausar efectos"}
+            </button>
+          )}
           {options.map(({ id, label, note, Icon: OptionIcon }) => (
             <button
               key={id}

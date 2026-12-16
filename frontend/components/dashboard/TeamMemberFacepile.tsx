@@ -30,9 +30,9 @@ export function TeamMemberFacepile({
   if (members.length === 0) return null;
 
   return (
-    <div className="flex items-center pl-0.5 pt-2" role="group" aria-label="Filtrar por integrante">
-      <ul className="flex items-center list-none m-0 p-0">
-        {members.map((m, index) => {
+    <div className="flex min-w-0 items-center pl-1 pt-2" role="group" aria-label="Filtrar por integrante">
+      <ul className="isolate flex flex-wrap gap-y-3 items-center list-none m-0 p-0">
+        {members.map((m) => {
           const count = taskCountByMemberId[m.id] ?? 0;
           const active = activeMemberId === m.id;
           const presenceClass = PRESENCE_RING[m.status];
@@ -40,8 +40,7 @@ export function TeamMemberFacepile({
           return (
             <li
               key={m.id}
-              className="relative -ml-2.5 first:ml-0"
-              style={{ zIndex: active ? 40 : 10 + index }}
+              className={`relative -ml-1.5 first:ml-0 hover:z-30 focus-within:z-30 ${active ? "z-20" : ""}`}
             >
               <button
                 type="button"
@@ -57,9 +56,9 @@ export function TeamMemberFacepile({
                     : ""
                 }`}
                 className={[
-                  "group relative block rounded-full cursor-pointer transition-transform duration-150",
+                  "group relative block rounded-full cursor-pointer motion-safe:transition-transform duration-200 ease-out",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] focus-visible:ring-offset-2",
-                  "hover:z-50 hover:scale-110",
+                  "motion-safe:hover:scale-110 motion-safe:hover:-translate-y-1 motion-safe:focus-visible:-translate-y-1",
                   active ? "ring-2 ring-[#141413] ring-offset-2 ring-offset-[var(--bg-canvas,#FAF8F3)]" : "",
                 ].join(" ")}
               >

@@ -1,5 +1,7 @@
 "use client";
 
+import { SlidingGroup } from "@/components/ui/SlidingGroup";
+
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { BookOpen, ExternalLink, Film, Folder, Pin, Play, Plus, Settings2, Trash2, X } from "lucide-react";
@@ -156,7 +158,7 @@ export function ResourcesView() {
         </h1>
 
         <div className="col-span-2 row-start-2 min-w-0">
-          <div className="inline-flex max-w-full rounded-xl bg-white border border-[#E6E2D8] p-1">
+          <SlidingGroup className="inline-flex max-w-full rounded-xl bg-white border border-[#E6E2D8] p-1">
             {(
               [
                 { id: "all", label: "Todos" },
@@ -174,7 +176,7 @@ export function ResourcesView() {
                 {tab.label}
               </button>
             ))}
-          </div>
+          </SlidingGroup>
 
 
         </div>
