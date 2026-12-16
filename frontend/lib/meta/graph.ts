@@ -42,9 +42,13 @@ function apiBase() {
   return { token, version: getMetaApiVersion() };
 }
 
-type GraphPage<T> = { data?: T[]; paging?: { next?: string }; error?: { message: string; code?: number; error_subcode?: number } };
+export type GraphPage<T> = {
+  data?: T[];
+  paging?: { next?: string };
+  error?: { message: string; code?: number; error_subcode?: number };
+};
 
-async function graphFetch<T>(url: string, attempt = 0): Promise<GraphPage<T>> {
+export async function graphFetch<T>(url: string, attempt = 0): Promise<GraphPage<T>> {
   const res = await fetch(url, { cache: "no-store" });
   const body = (await res.json().catch(() => ({}))) as GraphPage<T>;
 
@@ -65,7 +69,7 @@ async function graphFetch<T>(url: string, attempt = 0): Promise<GraphPage<T>> {
   return body;
 }
 
-function graphUrl(path: string, params: Record<string, string> = {}): string {
+export function graphUrl(path: string, params: Record<string, string> = {}): string {
   const { token, version } = apiBase();
   const url = new URL(`${GRAPH}/${version}/${path.replace(/^\//, "")}`);
   url.searchParams.set("access_token", token);
@@ -113,6 +117,20 @@ export async function fetchAccountDailyInsights(
     next = page.paging?.next;
   }
 
+  return rows;
+}
+
+export async function graphFetchAllPages<T>(
+  initialUrl: string,
+  maxPages = 80,
+): Promise<T[]> {
+  const rows: T[] = [];
+  let next: string | undefined = initialUrl;
+  for (let i = 0; i < maxPages && next; i++) {
+    const page: GraphPage<T> = await graphFetch<T>(next);
+    rows.push(...(page.data ?? []));
+    next = page.paging?.next;
+  }
   return rows;
 }
 

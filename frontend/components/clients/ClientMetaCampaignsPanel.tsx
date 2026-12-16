@@ -40,6 +40,8 @@ interface ClientMetaCampaignsPanelProps {
   campaigns: ClientCampaign[];
   audiences: ClientAudience[];
   onChange: (next: ClientCampaign[]) => void;
+  /** ISO timestamp del último sync automático Meta → dossier */
+  metaLastSyncedAt?: string;
 }
 
 /**
@@ -47,10 +49,21 @@ interface ClientMetaCampaignsPanelProps {
  * con ID externo, objetivo, presupuesto diario/mensual, fechas, vinculación a Públicos,
  * creativos (formato, copy, título, CTA, URL, UTM) y métricas de resultados.
  */
+function formatSyncedLabel(iso?: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleString("es-AR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
 export function ClientMetaCampaignsPanel({
   campaigns,
   audiences,
   onChange,
+  metaLastSyncedAt,
 }: ClientMetaCampaignsPanelProps) {
   const [expandedCampaigns, setExpandedCampaigns] = useState<Record<string, boolean>>({});
   const [editingCampaignId, setEditingCampaignId] = useState<string | null>(null);
@@ -319,6 +332,11 @@ export function ClientMetaCampaignsPanel({
           <p className="text-[11px] text-[#9A968E] mt-0.5">
             Estructura completa de Meta Ads: Campaña → Conjuntos (con público) → Anuncios (creativo, UTM y resultados).
           </p>
+          {formatSyncedLabel(metaLastSyncedAt) && (
+            <p className="text-[10.5px] text-[#5C5A55] mt-1 font-semibold">
+              Actualizado automáticamente: {formatSyncedLabel(metaLastSyncedAt)}
+            </p>
+          )}
         </div>
       </div>
 
@@ -508,6 +526,8 @@ export function ClientMetaCampaignsPanel({
                           camp.dailyBudget ? `Diario: ${camp.dailyBudget}` : "",
                           camp.monthlyBudget ? `Mensual: ${camp.monthlyBudget}` : "",
                           camp.startDate ? `${camp.startDate}${camp.endDate ? ` → ${camp.endDate}` : ""}` : "",
+                          camp.metaSevenDaySpend ? `7d: ${camp.metaSevenDaySpend}` : "",
+                          camp.metaSevenDayPurchases ? `Compras 7d: ${camp.metaSevenDayPurchases}` : "",
                           `${adSets.length} conjuntos · ${totalAds} anuncios`,
                         ]
                           .filter(Boolean)

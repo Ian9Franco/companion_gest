@@ -5,6 +5,7 @@ import {
   type MetaApiError,
 } from "@/lib/meta/graph";
 import { isMetaAdsConfigured } from "@/lib/meta/config";
+import { syncMetaCampaignStructure } from "@/lib/meta/structureSync";
 
 export type AdAccountLink = {
   id: string;
@@ -21,6 +22,9 @@ export type SyncAccountResult = {
   externalAccountId: string;
   ok: boolean;
   rowsUpserted: number;
+  structureOk?: boolean;
+  campaignsInMeta?: number;
+  structureError?: string;
   error?: string;
 };
 
@@ -80,6 +84,9 @@ export async function syncMetaAdMetrics(
 
   for (const link of (links ?? []) as AdAccountLink[]) {
     let rowsUpserted = 0;
+    let structureOk: boolean | undefined;
+    let campaignsInMeta: number | undefined;
+    let structureError: string | undefined;
     try {
       const insights = await fetchAccountDailyInsights(
         link.external_account_id,
@@ -118,11 +125,18 @@ export async function syncMetaAdMetrics(
         rowsUpserted++;
       }
 
+      const structure = await syncMetaCampaignStructure(admin, link, {
+        insightDays: Math.min(days, 7),
+      });
+      structureOk = structure.ok;
+      campaignsInMeta = structure.campaignsInMeta;
+      structureError = structure.error;
+
       await admin
         .from("client_ad_account_links")
         .update({
           last_synced_at: new Date().toISOString(),
-          last_error: null,
+          last_error: structure.ok ? null : structure.error?.slice(0, 500) ?? null,
           updated_at: new Date().toISOString(),
         })
         .eq("id", link.id);
@@ -132,6 +146,9 @@ export async function syncMetaAdMetrics(
         externalAccountId: link.external_account_id,
         ok: true,
         rowsUpserted,
+        structureOk,
+        campaignsInMeta,
+        structureError,
       });
     } catch (e) {
       const err = e as MetaApiError | Error;
@@ -148,6 +165,9 @@ export async function syncMetaAdMetrics(
         externalAccountId: link.external_account_id,
         ok: false,
         rowsUpserted,
+        structureOk,
+        campaignsInMeta,
+        structureError,
         error: message,
       });
     }
