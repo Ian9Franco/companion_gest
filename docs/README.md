@@ -1,11 +1,27 @@
-# Documentación
+# Documentación — `companion_gest`
 
-- **Especificación MVP (planificación y motor offline)**: [MVP-TAREAS-OFFLINE.md](./MVP-TAREAS-OFFLINE.md) — modelo de datos, `push_mutation`, `pull_changes`, offline, conflictos y criterios de aceptación.
-- **Estilo Artístico y Sistema Visual**: [ESTILO-ARTISTICO-Y-SISTEMA-VISUAL.md](./ESTILO-ARTISTICO-Y-SISTEMA-VISUAL.md) — interpretación estética de referencias, paleta pastel editorial, isla oscura, motivos geométricos y Design Tokens.
-- **Arquitectura UI y Módulos Funcionales**: [ARQUITECTURA-UI-Y-MODULOS.md](./ARQUITECTURA-UI-Y-MODULOS.md) — pantallas (Hoy, Planificador Semanal/Mensual/Gantt, Clientes, Tareas, Recursos, Equipo) y estructura en Next.js.
-- **Sistema de Animaciones y Microinteracciones**: [SISTEMA-DE-ANIMACIONES-Y-MICROINTERACCIONES.md](./SISTEMA-DE-ANIMACIONES-Y-MICROINTERACCIONES.md) — stack de animación (Framer Motion, Motion, Lottie), presets de física, coreografía y accesibilidad.
-- **Flavors, Temas por Horario y Escalabilidad**: [FLAVORS-TEMAS-Y-ESCALABILIDAD.md](./FLAVORS-TEMAS-Y-ESCALABILIDAD.md) — sistema de marca blanca (`Palo Alto`), fuentes, 3 temas automáticos, solapas personalizadas y esquema SQL normalizado.
-- **Estrategia de Almacenamiento (Supabase vs Local Index)**: [ESTRATEGIA-STORAGE-DB-Y-LOCAL-INDEX.md](./ESTRATEGIA-STORAGE-DB-Y-LOCAL-INDEX.md) — qué datos van a Postgres y qué se indexa localmente para no saturar la DB.
-- **Frontend actual**: `frontend/` (Next.js, App Router, TypeScript).
+Índice central de la documentación técnica, funcional y visual del proyecto.
 
-El [README de la raíz](../README.md) resume alcance y stack.
+## Arquitectura, diseño y plataforma
+
+- **Arquitectura UI y Módulos Funcionales**: [ARQUITECTURA-UI-Y-MODULOS.md](./ARQUITECTURA-UI-Y-MODULOS.md) — pantallas reales (`/`, `/planner`, `/clients`, `/tasks`, `/resources`, `/team`, `/commissions`), store global, Realtime, SWR y APIs.
+- **Flavors, Temas por Horario y Escalabilidad**: [FLAVORS-TEMAS-Y-ESCALABILIDAD.md](./FLAVORS-TEMAS-Y-ESCALABILIDAD.md) — sistema de marca blanca (`palo-alto`, `fanger`, `companion`), tipografía, 3 temas horarios, eventos estacionales y esquema de migraciones en Supabase.
+- **Estrategia de Almacenamiento (Supabase vs Local)**: [ESTRATEGIA-STORAGE-DB-Y-LOCAL-INDEX.md](./ESTRATEGIA-STORAGE-DB-Y-LOCAL-INDEX.md) — qué vive en Postgres, Supabase Storage (`chat-media-private`), Google Drive y `localStorage` / `localIndex.ts`.
+- **Estilo Artístico y Sistema Visual**: [ESTILO-ARTISTICO-Y-SISTEMA-VISUAL.md](./ESTILO-ARTISTICO-Y-SISTEMA-VISUAL.md) — dirección de arte, paleta editorial, isla oscura, motivos geométricos y Design Tokens.
+- **Sistema de Animaciones y Microinteracciones**: [SISTEMA-DE-ANIMACIONES-Y-MICROINTERACCIONES.md](./SISTEMA-DE-ANIMACIONES-Y-MICROINTERACCIONES.md) — Framer Motion, presets de física (`lib/motion/presets.ts`), coreografía y accesibilidad.
+
+## Guías operativas y de despliegue
+
+- **Google Drive en Companion**: [drive.md](./drive.md) — configuración OAuth (`drive.file`), Google Picker, cifrado AES-256-GCM, espacios de equipo/privados y adjuntos en tareas.
+- **Acceso granular a clientes**: [CLIENT-ACCESS.md](./CLIENT-ACCESS.md) — solicitudes de acceso completo o parcial por plataforma/servicio, aprobación admin, RLS y pruebas con PGlite.
+- **Aprobación manual de registros**: [SIGNUP-APPROVAL.md](./SIGNUP-APPROVAL.md) — flujo de registro pendiente, webhook `pg_net` + Resend, variables en Vercel/Vault y panel admin.
+- **Asignación de tareas (creador vs responsable)**: [ASIGNACION-TAREAS.md](./ASIGNACION-TAREAS.md) — diferencia entre `created_by` y `assignee_ids`, creación en Planificador/Hoy y cálculo en Comisiones.
+- **Tomar una tarea (asignación rápida)**: [TOMAR-TAREA.md](./TOMAR-TAREA.md) — cuándo aparece el botón **Tomar**, dónde se muestra y permisos.
+
+## Especificación fundacional (histórica)
+
+- **Especificación MVP (tareas offline)**: [MVP-TAREAS-OFFLINE.md](./MVP-TAREAS-OFFLINE.md) — diseño fundacional de referencia para sincronización offline-first (`LocalSyncStore`, Tauri/Dexie, `push_mutation`/`pull_changes`). La app actual en producción opera conectada a Supabase con caché SWR y Realtime.
+
+---
+
+El [README de la raíz](../README.md) resume el alcance, stack, variables de entorno y comandos de desarrollo.

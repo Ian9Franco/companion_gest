@@ -4,62 +4,68 @@
 
 # Companion Gest
 
-**Plataforma web y PWA de gestión operativa para agencias de marketing, diseño y desarrollo web**, construida sobre una arquitectura *multi-flavor* (marca blanca con aislamiento real de datos por agencia), sincronización en tiempo real con **Supabase** y caché *stale-while-revalidate* para una experiencia ágil en escritorio y móvil.
+**Plataforma web y PWA de gestión operativa para agencias de marketing, diseño y desarrollo web**, construida sobre una arquitectura *multi-flavor* (marca blanca con aislamiento real de datos por agencia en Supabase RLS), sincronización en tiempo real, Google Drive integrado y caché *stale-while-revalidate* para una experiencia ágil en escritorio y móvil.
 
 - **Demo en vivo:** [companion-gest-two.vercel.app](https://companion-gest-two.vercel.app/)
-- **Versión actual:** `v0.4.0`
-- **Stack principal:** Next.js 16 (App Router + Cache Components) · React 19 · TypeScript · Tailwind CSS v4 · Framer Motion · Supabase (Auth, PostgreSQL + RLS, Realtime, Storage)
+- **Versión actual:** `v0.4.0` (calculada automáticamente en build como `v<version>+<sha>` desde `frontend/package.json`)
+- **Stack principal:** Next.js 16 (App Router + precarga explícita de secciones) · React 19 · TypeScript · Tailwind CSS v4 · Framer Motion · Lucide React · Resend · Supabase (Auth, PostgreSQL + RLS, Realtime, Storage, Edge Functions)
 
 ---
 
 ## Arquitectura Multi-Flavor (Marca Blanca)
 
-Companion Gest separa completamente identidad visual, funcionalidades opcionales y datos operativos por agencia (`flavor_id` en base de datos y selección previa al login con caché local):
+Companion Gest separa identidad visual, catálogo de servicios y datos operativos por agencia (`flavor_id` en base de datos, aislamiento por RLS y selección previa al login con caché local):
 
 | Flavor | Identidad visual | Datos y módulos |
 | --- | --- | --- |
-| **Companion Base** | Neutro editorial (`#FAF8F3` / `#141413`) | Motor base sin branding de agencia |
-| **Palo Alto** | Paleta borgoña/crema en 3 horarios (`Mañana`, `Tarde`, `Noche`) | Espacio operativo aislado para la agencia |
-| **Fanger Design** | Monocromático blanco/negro con acentos amarillos y sidebar azul en la mañana | Espacio aislado + módulo exclusivo de **Comisiones & Honorarios** (`PUB / DIS / VID` + Adicionales) |
+| **Palo Alto** (`palo-alto`) | Paleta borgoña/crema en 3 horarios (`Mañana`, `Tarde`, `Noche`) | Espacio operativo aislado para la agencia |
+| **Fanger Design** (`fanger`) | Monocromático blanco/negro con acentos amarillos y sidebar azul en la mañana | Espacio operativo aislado + origen del módulo de Comisiones |
+| **Companion Base** (`companion`) | Neutro editorial (`#FAF8F3` / `#141413`) | Motor base sin branding de agencia |
+
+Los 3 flavors tienen habilitados los módulos operativos completos (`commissions`, `perPlatformStatus`, `productionCounters`, `teamChat`, `internalWikiResources`, `allowInternalTasks`). Ver [docs/FLAVORS-TEMAS-Y-ESCALABILIDAD.md](./docs/FLAVORS-TEMAS-Y-ESCALABILIDAD.md).
 
 ---
 
 ## Funcionalidades principales
 
-### 1. Dashboard operativo
+### 1. Dashboard operativo (`/`)
 - Saludo dinámico por horario, sugerencia contextual de foco y toggle **Todo el equipo / Mis tareas**.
-- Mini-planificador con calendario real posicionado en el día actual y botón **Añadir evento** enlazado a la fecha seleccionada.
+- Mini-planificador con calendario real posicionado en el día actual y botón **Añadir evento** / creación rápida enlazada a la fecha seleccionada.
 - Filtro rápido de los **5 clientes con actividad más reciente** (tareas, chat o planificador) + acceso al directorio completo.
-- Tarjetas KPI Bento animadas, pulso de carga por integrante y estado *Disponible / En llamada (Ocupado)*.
+- Tarjetas KPI Bento animadas, pulso de carga por integrante, presencia en vivo (`useWorkspacePresence`) y estado *Disponible / En llamada (Ocupado)*.
 
-### 2. Planificador mensual, semanal y agenda visual
-- **3 vistas sincronizadas con calendario real:** *Agenda Visual* (lista diaria día 01–31), *Semana (Drag & Drop)* y *Mes (Drag & Drop)* con inspector lateral de detalle.
-- Soporte para piezas de cliente o tareas **Internas** de agencia, plataformas de publicación (`IG`, `IH`, `FB`, `TT`, `LI`, `YT`, `EM`, `X`), conteos `PUB / DIS / VID` y rutas locales de carpetas/archivos.
-- **Generador de Informe Mensual PDF:** vista previa imprimible con identidad visual, logo y tipografía del flavor activo, paginación A4 limpia (portal + `@media print`) y nombre de archivo sugerido automático (`Cliente - Período - Agencia`).
+### 2. Planificador mensual, semanal y agenda visual (`/planner`)
+- **3 vistas sincronizadas con calendario real:** *Agenda Visual* (lista diaria), *Semana (Drag & Drop)* y *Mes (Drag & Drop)* con inspector lateral (`UpcomingInspector`).
+- Soporte para piezas de cliente o tareas **Internas** de agencia, plataformas de publicación (`IG`, `IH`, `FB`, `TT`, `LI`, `YT`, `EM`, `X`), conteos `PUB / DIS / VID`, presets de publicación, vinculación con **Google Drive** y rutas locales.
+- **Generador de Informe Mensual PDF y Cierres Mensuales:** vista previa imprimible con identidad visual, logo y tipografía del flavor activo, paginación A4 limpia (`@media print`) y registro de cierres mensuales (`client_monthly_archives`).
 
-### 3. Clientes 360° (`/clients/[id]`)
-- Directorio con vista de **Activos / Archivados**, búsqueda instantánea y agrupación/gestión de **rubros personalizados** (crear y eliminar rubros).
-- Ficha 360° dedicada por cuenta: contactos, locales, protocolo de respuestas, brief, estrategia de comunicación, promociones, presupuesto/fee, seguimiento de Ads (Meta/Google/Mailing), changelog web y **solapas personalizadas**.
+### 3. Clientes 360° (`/clients` y `/clients/[id]`)
+- Directorio con vista de **Activos / Archivados**, búsqueda instantánea y agrupación/gestión de **rubros personalizados**.
+- Ficha 360° dedicada por cuenta: contactos, locales, protocolo de respuestas, brief, estrategia de comunicación, promociones, presupuesto/fee, seguimiento de Ads (Meta/Google/Mailing), changelog web, notas guardadas desde el chat, presets de publicación y **solapas personalizadas**.
+- **Acceso granular a clientes:** los integrantes sin acceso completo pueden solicitar acceso total o parcial por plataforma/servicio, con aprobación de administradores (ver [docs/CLIENT-ACCESS.md](./docs/CLIENT-ACCESS.md)).
 
-### 4. Tablero de Tareas (Kanban)
-- 7 columnas de flujo operativo (`Borrador`, `A planificar`, `Planificada`, `En progreso`, `En revisión`, `Completada`, `Descartada`) + archivo de finalizadas.
-- Subtareas con progreso en anillo SVG, filtros *Mis tareas* y *No leídos primero*, indicadores de lectura (`Visto por...`) e hilos de comentarios en tiempo real.
+### 4. Tablero de Tareas (`/tasks`)
+- 7 columnas de flujo operativo (`Borrador`, `A planificar`, `Planificada`, `En progreso`, `En revisión`, `Completada`, `Descartada`) + archivo de finalizadas y prioridades (`Alta`, `Media`, `Baja`).
+- Subtareas con progreso en anillo SVG, botón **Tomar tarea** para piezas sin responsable, filtros *Mis tareas* y *No leídos primero*, indicadores de lectura (`Visto por...`), hilos de comentarios en tiempo real y adjuntos de **Google Drive** (ver [docs/ASIGNACION-TAREAS.md](./docs/ASIGNACION-TAREAS.md) y [docs/TOMAR-TAREA.md](./docs/TOMAR-TAREA.md)).
 
-### 5. Recursos y Knowledge Base (SOPs)
+### 5. Recursos y Knowledge Base (`/resources`)
 - Carpetas por tipo (`Herramientas`, `Documentación`, `Foros`, `Reportes`) + filtro entre **Links rápidos** y **Guías / SOPs internos**.
 - Fijado superior, alta/baja de **categorías personalizadas**, eliminación segura con confirmación y drawer lateral con edición y conversación en vivo.
 
-### 6. Chat de Equipo en tiempo real
-- Canales generales, chats por cliente y mensajes directos (DM) con diseño de burbujas diferenciadas estilo WhatsApp / Instagram DM.
-- Respuestas citadas, `@menciones` con autocompletado por teclado, recibos de lectura (`Visto por...`), estado de presencia y guardado de mensajes al contexto de un cliente.
-- **Adjuntos multimedia optimizados:** selector de emojis, buscador de GIFs (Giphy vía `/api/giphy`) y subida/pegado (`Ctrl+V`) de imágenes comprimidas en cliente a **WebP** (`≤ 880px`) hacia **Supabase Storage** (`chat-media`), manteniendo el consumo mínimo en Free Tier.
+### 6. Chat de Equipo, Google Drive y Administración (`/team`)
+- **Chat en tiempo real:** canales generales, chats por cliente (con selección de participantes) y mensajes directos (DM), respuestas citadas, `@menciones`, recibos de lectura (`Visto por...`), presencia / `last_seen`, guardado de mensajes como nota de cliente e invitación rápida a **Google Meet** con notificación push y email.
+- **Adjuntos multimedia optimizados:** selector de emojis, buscador de GIFs (Giphy vía `/api/giphy`) y subida/pegado (`Ctrl+V`) de imágenes comprimidas en cliente a **WebP** (`≤ 880px`) hacia el bucket privado **`chat-media-private`** de Supabase Storage.
+- **Google Drive integrado (`docs/drive.md`):** conexión OAuth limitada (`drive.file`), espacios compartidos de equipo y espacios privados, Google Picker, cifrado AES-256-GCM en servidor y vinculación de archivos en tareas y publicaciones.
+- **Control de acceso y altas:** aprobación manual de registros por email o panel admin (`/cuenta-pendiente`, `/cuenta-rechazada`, ver [docs/SIGNUP-APPROVAL.md](./docs/SIGNUP-APPROVAL.md)), solicitudes de acceso cross-flavor y panel de accesos a clientes.
 
-### 7. Comisiones & Honorarios (exclusivo Fanger)
-- Cálculo automático mensual de entregables `PUB / DIS / VID` desde el Planificador multiplicado por tarifas unitarias configurables por integrante + registro de trabajos adicionales.
+### 7. Comisiones & Honorarios (`/commissions`)
+- Cálculo automático mensual de entregables `PUB / DIS / VID` desde el Planificador (contabilizando piezas donde el integrante figura como responsable o creador) multiplicado por tarifas unitarias configurables por integrante + registro de trabajos adicionales.
 
-### 8. Performance, Caché y PWA
-- Caché local *stale-while-revalidate* (`localStorage`) por agencia y carga incremental (*delta*) de mensajes por canal para recargas instantáneas sin re-consultar toda la base.
-- Service Worker (`public/sw.js`), Web App Manifest (`app/manifest.ts`), historial de actividad filtrado por sección y centro de notificaciones.
+### 8. Performance, Temas, Push y Herramientas Locales
+- **Temas horarios y estacionales:** 3 temas automáticos (`morning`, `afternoon`, `night`) en `styles/tokens.css` + eventos estacionales configurables (`seasonalEvents.ts` / `styles/seasonal.css`).
+- **Caché SWR y Realtime:** caché local *stale-while-revalidate* (`localStorage`) por agencia, carga incremental (*delta*) de mensajes por canal y presencia en memoria sin consultas extra a Postgres.
+- **PWA & Web Push:** Web App Manifest (`app/manifest.ts`), Service Worker *push-only* (`public/sw.js`) y Edge Function `edge/task-push` para notificaciones push y correos de Meet.
+- **Integraciones nativas locales (solo dev):** con `COMPANION_NATIVE_TOOLS=true`, apertura segura de carpetas locales (`/api/open-path`) y widget de control multimedia del sistema operativo para Spotify / YouTube (`/api/media-control`).
 
 ---
 
@@ -68,13 +74,24 @@ Companion Gest separa completamente identidad visual, funcionalidades opcionales
 ```text
 companion_gest/
 ├── frontend/
-│   ├── app/                  # Next.js 16 App Router (/, /planner, /clients, /tasks, /resources, /team, /commissions)
-│   ├── components/           # Módulos UI por dominio + animaciones Framer Motion
-│   ├── lib/                  # Store global, flavors, caché SWR, compresión media y clientes Supabase
-│   ├── public/               # Assets por flavor, íconos PWA y Service Worker
-│   └── styles/               # Design tokens multi-flavor y temas horarios
-├── supabase/migrations/      # Esquema PostgreSQL normalizado, RLS, Storage y Realtime
-├── docs/                     # Arquitectura, diseño, animaciones y roadmap
+│   ├── app/                  # Next.js 16 App Router (/, /planner, /clients, /tasks, /resources, /team, /commissions, /cuenta-pendiente, /cuenta-rechazada, /api/*)
+│   ├── components/           # Módulos UI por dominio (auth, clients, commissions, dashboard, layout, motion, planner, resources, tasks, team, ui)
+│   ├── lib/                  # Store global, flavors, drive, push, signupApproval, caché SWR, compresión WebP y clientes Supabase
+│   ├── public/               # Assets por flavor, íconos y Service Worker push-only (sw.js)
+│   ├── scripts/              # Scripts de verificación (privacidad Drive, rendimiento RSC, navegación móvil)
+│   └── styles/               # Design tokens multi-flavor, temas horarios y estilos estacionales
+├── db/
+│   ├── migrations/           # Historial completo de migraciones SQL (hasta 20261215190000)
+│   ├── scripts/              # Scripts SQL auxiliares / demo
+│   └── tests/                # Pruebas de DB en memoria (client-access.mjs con PGlite)
+├── supabase/
+│   └── migrations/           # Migraciones recientes sincronizadas + Drive (hasta 20261216200000)
+├── edge/
+│   ├── task-push/            # Edge Function para Web Push (tareas, comentarios, menciones, chat, Meet + email)
+│   └── signup-approval/      # Edge Function legacy de respaldo para aprobación de registros
+├── scripts/
+│   └── bump-version.mjs      # Actualizador semver de frontend/package.json
+├── docs/                     # Documentación técnica, visual y operativa
 └── README.md
 ```
 
@@ -84,7 +101,7 @@ companion_gest/
 
 ### Requisitos
 - Node.js 20+
-- Proyecto de Supabase configurado (ver migraciones en `supabase/migrations/`)
+- Proyecto de Supabase configurado (ver migraciones en `db/migrations/` y `supabase/migrations/`)
 
 ### Instalación y ejecución
 
@@ -99,12 +116,15 @@ Copiar plantilla y configurar credenciales:
 cp frontend/.env.example frontend/.env.local
 ```
 
-Editar `frontend/.env.local` con la URL y la anon key de tu proyecto Supabase. Con esas variables, `npm run dev` **carga el workspace real** (misma fuente que producción): auth, Postgres, Realtime y Storage.
+Editar `frontend/.env.local` con la URL y la anon key de tu proyecto Supabase. Con esas variables, `npm run dev` **carga el workspace real** (Auth, Postgres, Realtime y Storage):
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-anon-key
-GIPHY_API_KEY=tu-giphy-key-opcional
+# Opcionales:
+# NEXT_PUBLIC_APP_FLAVOR=palo-alto
+# GIPHY_API_KEY=tu-giphy-key
+# NEXT_PUBLIC_SPOTIFY_CLIENT_ID=tu-spotify-client-id
 ```
 
 **Modo demo sin Supabase** (datos estáticos de muestra en `frontend/lib/seedData.ts`): agregá `MOCK_DATA=true` o `NEXT_PUBLIC_ENABLE_MOCK_DATA=true` en `.env.local`. Sin credenciales ni flag de mock, la app arranca vacía y pide login contra Supabase.
@@ -118,17 +138,25 @@ npm run dev
 
 Abrir [http://localhost:3000](http://localhost:3000). Si antes usaste mocks y ahora conectás Supabase, borrá el caché del flavor en DevTools → Application → Local Storage (`companion_ws_*`) o usá una ventana privada para evitar datos demo obsoletos.
 
+### Integraciones opcionales (servidor / Vercel)
+- **Aprobación de registros:** requiere `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `SIGNUP_APPROVAL_SECRET`, `NEXT_PUBLIC_APP_URL` y opcionalmente `SIGNUP_APPROVAL_EMAIL` / `RESEND_FROM`. Ver [docs/SIGNUP-APPROVAL.md](./docs/SIGNUP-APPROVAL.md).
+- **Google Drive:** requiere `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET`, `DRIVE_ENCRYPTION_KEY`, `DRIVE_PICKER_API_KEY`, `DRIVE_TEAM_ROOT_ID`, además de `NEXT_PUBLIC_APP_URL` y `SUPABASE_SERVICE_ROLE_KEY`. Ver [docs/drive.md](./docs/drive.md).
+- **Herramientas nativas en dev (`localhost`):** `COMPANION_NATIVE_TOOLS=true` y `COMPANION_NATIVE_ROOTS` (rutas absolutas autorizadas separadas por `;` en Windows).
+
 ### Scripts útiles
 
 ```bash
 npm --prefix frontend run lint
 npm --prefix frontend run typecheck
 npm --prefix frontend run build
+node scripts/bump-version.mjs patch   # patch | minor | major
 ```
 
-### Aprobación de nuevos registros
+---
 
-Ver [docs/SIGNUP-APPROVAL.md](./docs/SIGNUP-APPROVAL.md). En Vercel, además de las variables públicas de Supabase, configurá `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `SIGNUP_APPROVAL_SECRET` y opcionalmente `SIGNUP_APPROVAL_EMAIL` / `RESEND_FROM`.
+## Documentación adicional
+
+Consultá el índice completo en [docs/README.md](./docs/README.md).
 
 ---
 

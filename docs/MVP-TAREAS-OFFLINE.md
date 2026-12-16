@@ -1,5 +1,7 @@
 # MVP de tareas offline y sincronización bidireccional
 
+> **Nota de estado (especificación fundacional):** Este documento describe el diseño original pensado para una arquitectura *offline-first* con Tauri + SQLite y Dexie/IndexedDB. La aplicación actual en producción opera como **Web App / PWA conectada a Supabase** con caché *stale-while-revalidate* (`localStorage`) y Realtime. Para la arquitectura vigente, ver [ARQUITECTURA-UI-Y-MODULOS.md](./ARQUITECTURA-UI-Y-MODULOS.md) y [ESTRATEGIA-STORAGE-DB-Y-LOCAL-INDEX.md](./ESTRATEGIA-STORAGE-DB-Y-LOCAL-INDEX.md).
+
 ## Objetivo y alcance
 
 Una app de escritorio para Windows y una web móvil para gestionar tareas por cliente. En ambos dispositivos se puede crear, editar, completar y eliminar una tarea sin conexión. Los cambios sobreviven al cierre de la app, se suben a Supabase al recuperar conexión y aparecen en el otro dispositivo en su siguiente sincronización.
