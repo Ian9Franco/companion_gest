@@ -64,6 +64,32 @@ export function ClientDossierMarketingTab({
     Boolean(isAppAdmin) ||
     Boolean(selectedFlavorId && flavorAdminFor === selectedFlavorId);
 
+  const [linkedMetaAdAccountId, setLinkedMetaAdAccountId] = useState<string | undefined>();
+
+  useEffect(() => {
+    if (!client.id || !isSupabaseConfigured()) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    let cancelled = false;
+    void (async () => {
+      const { data } = await supabase
+        .from("client_ad_account_links")
+        .select("external_account_id")
+        .eq("client_id", client.id)
+        .eq("source", "meta")
+        .eq("active", true)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!cancelled && data?.external_account_id) {
+        setLinkedMetaAdAccountId(String(data.external_account_id));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [client.id]);
+
   useEffect(() => {
     if (isAppAdmin) return;
     const flavor = selectedFlavorId;
@@ -265,7 +291,7 @@ export function ClientDossierMarketingTab({
         {/* Campañas, Conjuntos y Anuncios (después del timeline) */}
         <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5">
           <ClientMetaCampaignsPanel
-            metaAdAccountId={integrations?.adAccountId}
+            metaAdAccountId={integrations?.adAccountId ?? linkedMetaAdAccountId}
             metaBusinessId={integrations?.businessId}
             clientId={client.id}
             clientName={client.name}

@@ -27,30 +27,72 @@ export type MetaInsightDay = {
   account_currency?: string;
 };
 
-export function parsePurchaseValueFromActionValues(
-  actionValues: { action_type: string; value: string }[] | undefined,
+export const META_PURCHASE_ACTION_PRIORITY = [
+  "omni_purchase",
+  "purchase",
+  "offsite_conversion.fb_pixel_purchase",
+  "onsite_web_purchase",
+] as const;
+
+export const META_LEAD_ACTION_PRIORITY = [
+  "lead",
+  "offsite_conversion.fb_pixel_lead",
+  "onsite_conversion.lead_grouped",
+] as const;
+
+export const META_MESSAGING_ACTION_PRIORITY = [
+  "onsite_conversion.messaging_conversation_started_7d",
+  "onsite_conversion.total_messaging_connection",
+  "onsite_conversion.messaging_first_reply",
+] as const;
+
+export const META_RESULTS_ACTION_PRIORITY = [
+  ...META_PURCHASE_ACTION_PRIORITY,
+  ...META_LEAD_ACTION_PRIORITY,
+  ...META_MESSAGING_ACTION_PRIORITY,
+  "link_click",
+] as const;
+
+type MetaActionRow = { action_type: string; value: string };
+
+function pickCanonicalActionValue(
+  rows: MetaActionRow[] | undefined,
+  priority: readonly string[],
 ): number {
-  if (!actionValues?.length) return 0;
-  let total = 0;
-  for (const a of actionValues) {
-    if (
-      a.action_type === "purchase" ||
-      a.action_type === "omni_purchase" ||
-      a.action_type.includes("purchase")
-    ) {
-      total += Number(a.value) || 0;
+  if (!rows?.length) return 0;
+  for (const key of priority) {
+    const hit = rows.find((a) => a.action_type === key);
+    if (hit) {
+      const n = Number(hit.value);
+      return Number.isFinite(n) ? n : 0;
     }
   }
-  return total;
+  return 0;
+}
+
+export function parseCanonicalPurchaseCount(actions: MetaActionRow[] | undefined): number {
+  return pickCanonicalActionValue(actions, META_PURCHASE_ACTION_PRIORITY);
+}
+
+export function parseCanonicalLeadCount(actions: MetaActionRow[] | undefined): number {
+  return pickCanonicalActionValue(actions, META_LEAD_ACTION_PRIORITY);
+}
+
+export function parseMessagingConversations(actions: MetaActionRow[] | undefined): number {
+  return pickCanonicalActionValue(actions, META_MESSAGING_ACTION_PRIORITY);
+}
+
+export function parsePurchaseValueFromActionValues(
+  actionValues: MetaActionRow[] | undefined,
+): number {
+  return pickCanonicalActionValue(actionValues, META_PURCHASE_ACTION_PRIORITY);
 }
 
 export function parseRoasFromInsight(
-  purchaseRoas: { action_type: string; value: string }[] | undefined,
+  purchaseRoas: MetaActionRow[] | undefined,
 ): number | null {
-  if (!purchaseRoas?.length) return null;
-  const hit = purchaseRoas.find((r) => r.action_type.includes("purchase")) ?? purchaseRoas[0];
-  const v = Number(hit?.value);
-  return Number.isFinite(v) && v > 0 ? v : null;
+  const v = pickCanonicalActionValue(purchaseRoas, META_PURCHASE_ACTION_PRIORITY);
+  return v > 0 ? v : null;
 }
 
 export class MetaApiError extends Error {
@@ -137,34 +179,25 @@ export function normalizeActId(id: string): string {
 }
 
 export function parseActionsSummary(
-  actions: { action_type: string; value: string }[] | undefined,
-): { results: number; conversions: number } {
-  if (!actions?.length) return { results: 0, conversions: 0 };
-  const priority = [
-    "purchase",
-    "omni_purchase",
-    "offsite_conversion.fb_pixel_purchase",
-    "lead",
-    "offsite_conversion.fb_pixel_lead",
-    "onsite_conversion.messaging_conversation_started_7d",
-    "link_click",
-  ];
-  let results = 0;
-  let conversions = 0;
-  for (const a of actions) {
-    const n = Number(a.value);
-    if (!Number.isFinite(n)) continue;
-    if (a.action_type.includes("purchase") || a.action_type === "lead") {
-      conversions += n;
-    }
+  actions: MetaActionRow[] | undefined,
+): {
+  results: number;
+  conversions: number;
+  purchases: number;
+  leads: number;
+  messages: number;
+} {
+  if (!actions?.length) {
+    return { results: 0, conversions: 0, purchases: 0, leads: 0, messages: 0 };
   }
-  for (const key of priority) {
-    const hit = actions.find((a) => a.action_type === key || a.action_type.includes(key));
-    if (hit) {
-      results = Number(hit.value) || 0;
-      break;
-    }
-  }
-  if (!results && conversions) results = conversions;
-  return { results, conversions };
+
+  const purchases = parseCanonicalPurchaseCount(actions);
+  const leads = parseCanonicalLeadCount(actions);
+  const messages = parseMessagingConversations(actions);
+  const conversions = purchases + leads;
+
+  let results = pickCanonicalActionValue(actions, META_RESULTS_ACTION_PRIORITY);
+  if (!results && conversions > 0) results = conversions;
+
+  return { results, conversions, purchases, leads, messages };
 }

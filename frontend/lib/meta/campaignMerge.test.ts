@@ -32,6 +32,9 @@ function stripVolatile(d: ClientDossier): ClientDossier {
       ...c,
       metaSevenDaySpend: undefined,
       metaSevenDayPurchases: undefined,
+      metaSevenDayMessages: undefined,
+      metaSevenDayLeads: undefined,
+      metaSevenDayRoas: undefined,
     })),
   };
 }

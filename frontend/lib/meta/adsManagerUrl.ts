@@ -54,3 +54,10 @@ export function buildMetaAdsManagerUrl(input: MetaAdsManagerLinkParams): string 
   appendParam(params, "selected_adset_ids", input.adsetId);
   return `${ADS_MANAGER_BASE}/ads?${params.toString()}`;
 }
+
+/** Opens the linked ad account at the campaigns view in Ads Manager. */
+export function buildMetaAdAccountCampaignsUrl(adAccountId?: string | null): string | null {
+  const act = normalizeMetaAdAccountId(adAccountId);
+  if (!act) return null;
+  return `${ADS_MANAGER_BASE}/campaigns?act=${act}`;
+}

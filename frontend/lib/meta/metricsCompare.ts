@@ -34,9 +34,7 @@ export function aggregateAccountMetricRows(
   let results = 0;
   let freqWeighted = 0;
   let freqWeight = 0;
-  let roasSum = 0;
-  let roasWeight = 0;
-  let purchaseValue = 0;
+  let purchaseValueAttributed = 0;
 
   for (const r of rows) {
     const s = Number(r.spend ?? 0);
@@ -51,19 +49,29 @@ export function aggregateAccountMetricRows(
       freqWeight += imp;
     }
     const roas = r.roas != null ? Number(r.roas) : null;
+    const rowPurchaseValue = Number(r.purchase_value ?? 0);
     if (roas != null && Number.isFinite(roas) && s > 0) {
-      roasSum += roas * s;
-      roasWeight += s;
+      purchaseValueAttributed += roas * s;
+    } else if (rowPurchaseValue > 0) {
+      purchaseValueAttributed += rowPurchaseValue;
     }
-    purchaseValue += Number(r.purchase_value ?? 0);
   }
 
   const ctr = impressions > 0 ? (clicks / impressions) * 100 : 0;
   const frequency = freqWeight > 0 ? freqWeighted / freqWeight : null;
   const roas =
-    roasWeight > 0 ? roasSum / roasWeight : purchaseValue > 0 && spend > 0 ? purchaseValue / spend : null;
+    spend > 0 && purchaseValueAttributed > 0 ? purchaseValueAttributed / spend : null;
 
-  return { spend, impressions, clicks, results, ctr, frequency, roas, purchaseValue };
+  return {
+    spend,
+    impressions,
+    clicks,
+    results,
+    ctr,
+    frequency,
+    roas,
+    purchaseValue: purchaseValueAttributed,
+  };
 }
 
 export function pctDelta(current: number, previous: number): number | null {
