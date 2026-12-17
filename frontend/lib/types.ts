@@ -497,6 +497,8 @@ export interface ClientAd {
   notes?: string;
   creativeThumbnailUrl?: string;
   creativeImageUrl?: string;
+  /** Valor crudo `effective_status` de Meta (entrega / errores) */
+  metaEffectiveStatus?: string;
 }
 
 export interface ClientAdSet {
@@ -518,6 +520,7 @@ export interface ClientAdSet {
   metaSevenDayMessages?: string;
   metaSevenDayLeads?: string;
   metaSevenDayRoas?: string;
+  metaEffectiveStatus?: string;
 }
 
 export interface ClientCampaign {
@@ -544,6 +547,7 @@ export interface ClientCampaign {
   metaSevenDayLeads?: string;
   metaSevenDayRoas?: string;
   notes?: string;
+  metaEffectiveStatus?: string;
 }
 
 export interface ClientStructuredBudget {

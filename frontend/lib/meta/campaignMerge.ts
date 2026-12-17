@@ -187,6 +187,7 @@ function mergeAd(
     results: nextResults,
     creativeThumbnailUrl: thumb || prev?.creativeThumbnailUrl,
     creativeImageUrl: row.creative?.image_url || prev?.creativeImageUrl,
+    metaEffectiveStatus: row.effective_status ?? row.status ?? prev?.metaEffectiveStatus,
   };
 }
 
@@ -289,6 +290,7 @@ function mergeAdSet(
     metaSevenDayMessages: sevenDay.messages ?? base.metaSevenDayMessages,
     metaSevenDayLeads: sevenDay.leads ?? base.metaSevenDayLeads,
     metaSevenDayRoas: sevenDay.roas ?? base.metaSevenDayRoas,
+    metaEffectiveStatus: row.effective_status ?? row.status ?? prev?.metaEffectiveStatus,
   };
 }
 
@@ -371,6 +373,7 @@ function mergeCampaign(
     endDate: metaStartDate(row.stop_time) ?? base.endDate,
     monthlyBudget: base.monthlyBudget,
     notes: unionNotes(prev?.notes, base.notes),
+    metaEffectiveStatus: row.effective_status ?? row.status ?? prev?.metaEffectiveStatus,
     adSets: mergedSets,
     ...((): Pick<
       ClientCampaign,

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronRight,
@@ -15,6 +15,8 @@ import {
   Plus,
   RefreshCw,
   Trash2,
+  AlertCircle,
+  ArrowDownWideNarrow,
 } from "lucide-react";
 import { useMetaSync } from "@/components/meta/MetaSyncProvider";
 import { META_SYNCED_EVENT } from "@/lib/meta/metaCache";
@@ -35,6 +37,12 @@ import { isNewMetaEntity } from "@/lib/meta/isNewMetaEntity";
 import { metaSevenDayMetricParts } from "@/lib/meta/metaSevenDayMetrics";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import {
+  campaignHasDeliveryOrActionIssue,
+  filterMetaCampaignsForView,
+  isMetaCampaignCompleted,
+} from "@/lib/meta/campaignDeliveryFilters";
+import { sortClientAdsByCreatedTime } from "@/lib/meta/sortClientAds";
 
 function makeId(prefix: string) {
   return `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
@@ -248,6 +256,34 @@ export function ClientMetaCampaignsPanel({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [adCreatorsByExternalId, setAdCreatorsByExternalId] = useState<Record<string, string>>(
     {},
+  );
+  const [hideCompletedMeta, setHideCompletedMeta] = useState(true);
+  const [onlyMetaIssues, setOnlyMetaIssues] = useState(false);
+  const [adsNewestFirst, setAdsNewestFirst] = useState(true);
+
+  const hasSyncedMetaCampaigns = useMemo(
+    () => campaigns.some((c) => c.channel === "Meta Ads" && (c.metaSynced || c.externalId)),
+    [campaigns],
+  );
+
+  const visibleCampaigns = useMemo(
+    () =>
+      filterMetaCampaignsForView(campaigns, {
+        hideCompleted: hideCompletedMeta,
+        onlyIssues: onlyMetaIssues,
+      }),
+    [campaigns, hideCompletedMeta, onlyMetaIssues],
+  );
+
+  const hiddenCompletedCount = useMemo(
+    () =>
+      campaigns.filter(
+        (c) =>
+          c.channel === "Meta Ads" &&
+          c.metaSynced &&
+          isMetaCampaignCompleted(c),
+      ).length,
+    [campaigns],
   );
 
   useEffect(() => {
@@ -537,7 +573,8 @@ export function ClientMetaCampaignsPanel({
         <div>
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5 text-[var(--ui-accent-ink)]" />
-            Campañas, Conjuntos y Anuncios ({campaigns.length})
+            Campañas, Conjuntos y Anuncios ({visibleCampaigns.length}
+            {visibleCampaigns.length !== campaigns.length ? ` de ${campaigns.length}` : ""})
           </h2>
           <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
             Estructura completa de Meta Ads: Campaña → Conjuntos (con público) → Anuncios (creativo, UTM y resultados).
@@ -589,6 +626,55 @@ export function ClientMetaCampaignsPanel({
           )}
         </div>
       </div>
+
+      {hasSyncedMetaCampaigns && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHideCompletedMeta((v) => !v)}
+            disabled={onlyMetaIssues}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
+              hideCompletedMeta && !onlyMetaIssues
+                ? "border-[var(--ui-accent-border)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+            } disabled:opacity-40`}
+            title="Las completadas pueden seguir como activas en Meta pero sin entrega"
+          >
+            {hideCompletedMeta ? "Completadas ocultas" : "Mostrando completadas"}
+            {hideCompletedMeta && hiddenCompletedCount > 0 && !onlyMetaIssues && (
+              <span className="rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-1.5 py-0 text-[10px] font-extrabold tabular-nums">
+                {hiddenCompletedCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setOnlyMetaIssues((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
+              onlyMetaIssues
+                ? "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-200"
+                : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+            }`}
+            title="Errores de entrega o en conjuntos/anuncios (como en el Administrador de anuncios)"
+          >
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            Solo con errores
+          </button>
+          <button
+            type="button"
+            onClick={() => setAdsNewestFirst((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
+              adsNewestFirst
+                ? "border-[var(--ui-accent-border)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+            }`}
+            title="Orden dentro de cada conjunto, solo anuncios"
+          >
+            <ArrowDownWideNarrow className="w-3.5 h-3.5 shrink-0" />
+            Anuncios: más nuevos primero
+          </button>
+        </div>
+      )}
 
       {/* Formulario nueva campaña: oculto para Meta Ads (solo lectura); disponible solo al editar una campaña manual */}
       {editingCampaignId && (
@@ -724,14 +810,23 @@ export function ClientMetaCampaignsPanel({
         <p className="text-xs text-[#9A968E] text-center py-4">
           Sin campañas cargadas todavía.
         </p>
+      ) : visibleCampaigns.length === 0 ? (
+        <p className="text-xs text-[var(--text-secondary)] text-center py-4">
+          Ninguna campaña coincide con los filtros actuales. Probá mostrar completadas o desactivar
+          &quot;Solo con errores&quot;.
+        </p>
       ) : (
         <div className="space-y-3">
-          {campaigns.map((camp) => {
+          {visibleCampaigns.map((camp) => {
             const expanded = expandedCampaigns[camp.id] ?? false;
             const adSets = camp.adSets ?? [];
             const totalAds = adSets.reduce((sum, as) => sum + (as.ads?.length ?? 0), 0);
             const campIsNew =
               !camp.metaAbsent && isNewMetaEntity(camp.createdTime);
+            const campCompleted =
+              camp.channel === "Meta Ads" && camp.metaSynced && isMetaCampaignCompleted(camp);
+            const campHasIssue =
+              camp.channel === "Meta Ads" && camp.metaSynced && campaignHasDeliveryOrActionIssue(camp);
 
             return (
               <motion.div
@@ -791,6 +886,17 @@ export function ClientMetaCampaignsPanel({
                           {camp.status}
                         </span>
                         {campIsNew && <MetaNuevoBadge />}
+                        {campCompleted && (
+                          <span className="keep-light rounded-full bg-[#E5E7EB] text-[#374151] px-2 py-0.2 text-[10px] font-bold">
+                            Completada
+                          </span>
+                        )}
+                        {campHasIssue && (
+                          <span className="keep-light inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] text-[#991B1B] px-2 py-0.2 text-[10px] font-bold">
+                            <AlertCircle className="w-3 h-3" />
+                            Revisar entrega
+                          </span>
+                        )}
                       </div>
                       <p className="text-[10.5px] text-[var(--text-secondary)] mt-0.5 font-mono">
                         {[
@@ -1322,7 +1428,10 @@ export function ClientMetaCampaignsPanel({
                                 className="overflow-hidden"
                               >
                               <div className="relative pl-4 space-y-2 pt-0.5 before:content-[''] before:absolute before:left-1 before:top-2 before:bottom-2 before:w-px before:bg-[var(--border-subtle)]">
-                                {(adSet.ads ?? []).map((ad) => {
+                                {(adsNewestFirst
+                                  ? sortClientAdsByCreatedTime(adSet.ads ?? [], "newest_first")
+                                  : adSet.ads ?? []
+                                ).map((ad) => {
                                   const adIsNew =
                                     !ad.metaAbsent && isNewMetaEntity(ad.createdTime);
 
