@@ -11,8 +11,11 @@ import {
   formatArtTime,
   formatChangeDetails,
   formatExactDateHeader,
+  formatFieldDiffForDisplay,
   getArtDateString,
+  groupRowsIntoEntityThreads,
   type MetaStructureChangeRow,
+  type TimelineEntityThread,
 } from "@/lib/meta/changeFormat";
 import { META_STRUCTURE_CHANGE_SELECT } from "@/lib/meta/metaStructureChangesQuery";
 import {
@@ -22,10 +25,158 @@ import {
 } from "@/lib/meta/structureChangeSort";
 import { useAppStore } from "@/lib/store";
 import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
+import type { Client } from "@/lib/types";
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
 import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
 
 type KindFilter = "all" | MetaStructureChangeRow["change_kind"];
+
+function TimelineEntityThreadCard({
+  thread,
+  syncDate,
+  clientId,
+  clientName,
+  clients,
+}: {
+  thread: TimelineEntityThread;
+  syncDate: string;
+  clientId: string;
+  clientName?: string;
+  clients: Client[];
+}) {
+  const multi = thread.events.length > 1;
+
+  return (
+    <article className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+      <div className="px-3.5 py-2.5 border-b border-[var(--border-subtle)]/80 bg-[var(--bg-muted)]/25 flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
+          {ENTITY_LEVEL_LABEL[thread.entity_level]}
+        </span>
+        <span className="text-xs font-bold text-[var(--text-primary)] truncate flex-1 min-w-0">
+          {thread.entity_name}
+        </span>
+        {multi && (
+          <span className="text-[10px] font-semibold text-[var(--text-muted)]">
+            {thread.events.length} movimientos
+          </span>
+        )}
+      </div>
+
+      <div
+        className={`relative px-3.5 py-2.5 space-y-2 ${
+          multi
+            ? "before:content-[''] before:absolute before:left-[22px] before:top-3 before:bottom-3 before:w-[2px] before:bg-[var(--border-subtle)]"
+            : ""
+        }`}
+      >
+        {thread.events.map((item, idx) => {
+          const kindMeta = CHANGE_KIND_META[item.change_kind];
+          const details = formatChangeDetails(item);
+          const timeStr = formatArtTime(getMetaChangeEventIso(item));
+          const isLast = idx === thread.events.length - 1;
+
+          return (
+            <div key={item.id} className={`relative ${multi ? "pl-6" : ""}`}>
+              {multi && (
+                <span
+                  className="absolute left-0 top-2.5 w-3 h-3 rounded-full border-2 border-[var(--bg-surface)]"
+                  style={{ backgroundColor: TIMELINE_DOT_COLOR[item.change_kind] }}
+                />
+              )}
+              <div
+                className={`space-y-1 ${!isLast && multi ? "pb-1 border-b border-dashed border-[var(--border-subtle)]/70" : ""}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    {!multi && (
+                      <span
+                        className={`keep-light inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${kindMeta.badgeClass}`}
+                      >
+                        {kindMeta.label}
+                      </span>
+                    )}
+                    {multi && (
+                      <>
+                        {timeStr && (
+                          <span className="font-mono text-[10.5px] font-bold text-[var(--text-muted)]">
+                            {timeStr}
+                          </span>
+                        )}
+                        <span
+                          className={`keep-light inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${kindMeta.badgeClass}`}
+                        >
+                          {kindMeta.label}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 text-[10.5px] text-[var(--text-muted)] shrink-0">
+                    {item.actor_name && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-muted)] border border-[var(--border-subtle)] px-2 py-0.5 font-semibold text-[var(--text-secondary)]">
+                        <User className="w-3 h-3" />
+                        {item.actor_name}
+                      </span>
+                    )}
+                    {!multi && timeStr && (
+                      <span className="inline-flex items-center gap-1 font-mono">
+                        <Clock className="w-3 h-3" />
+                        {timeStr}
+                      </span>
+                    )}
+                    <MetaChangeAdsManagerButton clients={clients} clientId={clientId} row={item} />
+                    <ShareMetaToChatButton
+                      compact
+                      clientId={clientId}
+                      clientName={clientName}
+                      title={`${kindMeta.label} · ${ENTITY_LEVEL_LABEL[item.entity_level]}: ${item.entity_name}`}
+                      summary={[
+                        formatExactDateHeader(syncDate),
+                        timeStr ? `${timeStr} hs` : "",
+                        item.actor_name ? `por ${item.actor_name}` : "",
+                        details.length > 0 ? details.join(" · ") : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    />
+                  </div>
+                </div>
+
+                {Array.isArray(item.field_diffs) && item.field_diffs.length > 0 ? (
+                  <div className="space-y-1 text-[11px]">
+                    {item.field_diffs.map((d, diffIdx) => {
+                      const display = formatFieldDiffForDisplay(d, item);
+                      return (
+                        <div key={`${d.field}-${diffIdx}`}>
+                          {d.before && d.after ? (
+                            <div className="space-y-0.5 font-mono">
+                              <div className="keep-light rounded px-2 py-0.5 bg-[#FEE2E2] text-[#991B1B]">
+                                - {display.label}: {display.before}
+                              </div>
+                              <div className="keep-light rounded px-2 py-0.5 bg-[#DCFCE7] text-[#166534]">
+                                + {display.label}: {display.after}
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="text-[var(--text-secondary)]">{display.summary}</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  details.length > 0 && (
+                    <p className="text-[11px] text-[var(--text-secondary)]">{details.join(" · ")}</p>
+                  )
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </article>
+  );
+}
 
 const TIMELINE_DOT_COLOR: Record<MetaStructureChangeRow["change_kind"], string> = {
   added: "#22C55E",
@@ -284,94 +435,17 @@ export function ClientMetaStructureChangesPanel({
                   </span>
                 </div>
 
-                {/* Vertical timeline */}
-                <div className="relative pl-5 space-y-2.5 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[2px] before:bg-[var(--border-subtle)]">
-                  {items.map((item) => {
-                    const kindMeta = CHANGE_KIND_META[item.change_kind];
-                    const details = formatChangeDetails(item);
-                    const timeStr = formatArtTime(getMetaChangeEventIso(item));
-
-                    return (
-                      <div key={item.id} className="relative">
-                        <span
-                          className="absolute -left-5 top-3 w-3.5 h-3.5 rounded-full border-2 border-[var(--bg-surface)]"
-                          style={{ backgroundColor: TIMELINE_DOT_COLOR[item.change_kind] }}
-                        />
-                        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 space-y-1.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                              <span
-                                className={`keep-light inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${kindMeta.badgeClass}`}
-                              >
-                                {kindMeta.label}
-                              </span>
-                              <span className="inline-flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
-                                {ENTITY_LEVEL_LABEL[item.entity_level]}
-                              </span>
-                              <span className="text-xs font-bold text-[var(--text-primary)] truncate">
-                                {item.entity_name}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-2 text-[10.5px] text-[var(--text-muted)] shrink-0">
-                              {item.actor_name && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-muted)] border border-[var(--border-subtle)] px-2 py-0.5 font-semibold text-[var(--text-secondary)]">
-                                  <User className="w-3 h-3" />
-                                  {item.actor_name}
-                                </span>
-                              )}
-                              {timeStr && (
-                                <span className="inline-flex items-center gap-1 font-mono">
-                                  <Clock className="w-3 h-3" />
-                                  {timeStr}
-                                </span>
-                              )}
-                              <MetaChangeAdsManagerButton clients={clients} clientId={clientId} row={item} />
-                              <ShareMetaToChatButton
-                                compact
-                                clientId={clientId}
-                                clientName={clientName}
-                                title={`${kindMeta.label} · ${ENTITY_LEVEL_LABEL[item.entity_level]}: ${item.entity_name}`}
-                                summary={[
-                                  formatExactDateHeader(syncDate),
-                                  timeStr ? `${timeStr} hs` : "",
-                                  item.actor_name ? `por ${item.actor_name}` : "",
-                                  details.length > 0 ? details.join(" · ") : "",
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              />
-                            </div>
-                          </div>
-
-                          {Array.isArray(item.field_diffs) && item.field_diffs.length > 0 ? (
-                            <div className="space-y-1 font-mono text-[11px]">
-                              {item.field_diffs.map((d, idx) => (
-                                <div key={`${d.field}-${idx}`} className="space-y-0.5">
-                                  {d.before && (
-                                    <div className="keep-light rounded px-2 py-0.5 bg-[#FEE2E2] text-[#991B1B]">
-                                      - {d.field}: {d.before}
-                                    </div>
-                                  )}
-                                  {d.after && (
-                                    <div className="keep-light rounded px-2 py-0.5 bg-[#DCFCE7] text-[#166534]">
-                                      + {d.field}: {d.after}
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            details.length > 0 && (
-                              <p className="text-[11px] text-[var(--text-secondary)]">
-                                {details.join(" · ")}
-                              </p>
-                            )
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="space-y-3">
+                  {groupRowsIntoEntityThreads(items).map((thread) => (
+                    <TimelineEntityThreadCard
+                      key={`${syncDate}:${thread.key}`}
+                      thread={thread}
+                      syncDate={syncDate}
+                      clientId={clientId}
+                      clientName={clientName}
+                      clients={clients}
+                    />
+                  ))}
                 </div>
               </div>
             );

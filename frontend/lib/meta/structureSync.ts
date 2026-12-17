@@ -27,6 +27,7 @@ import { buildTreesFromFlat, mergeMetaStructureIntoDossier } from "@/lib/meta/ca
 import { computeMetaStructureChanges, type MetaSyncChange } from "@/lib/meta/syncChanges";
 import { formatMetaErrorMessage, isMetaRateLimitError } from "@/lib/meta/tokens";
 import { MetaApiError } from "@/lib/meta/graph";
+import { fieldDiffsFromActivityExtra } from "@/lib/meta/activityExtras";
 
 export type StructureSyncResult = {
   ok: boolean;
@@ -335,6 +336,7 @@ async function enrichAndPersistStructureChanges(
     seenKeys.add(key);
 
     const eventIso = Number.isNaN(eventDate.getTime()) ? syncedAt : eventDate.toISOString();
+    const activityDiffs = fieldDiffsFromActivityExtra(act.extra_data, mapped.field);
     rows.push({
       account_link_id: link.id,
       client_id: link.client_id,
@@ -348,8 +350,13 @@ async function enrichAndPersistStructureChanges(
       entity_level: mapped.level,
       external_id: act.object_id,
       entity_name: act.object_name,
-      changed_fields: mapped.field ? [mapped.field] : [],
-      field_diffs: [],
+      changed_fields:
+        activityDiffs.length > 0
+          ? [...new Set(activityDiffs.map((d) => d.field))]
+          : mapped.field
+            ? [mapped.field]
+            : [],
+      field_diffs: activityDiffs,
       actor_name: act.actor_name ?? null,
     });
   }

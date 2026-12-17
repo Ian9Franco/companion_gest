@@ -9,12 +9,10 @@ import {
   Sliders,
   Trash2,
   TrendingUp,
-  Users,
 } from "lucide-react";
 import { AdsTrackingEntry, Client } from "@/lib/types";
 import { ClientMetaCampaignsPanel } from "./ClientMetaCampaignsPanel";
 import { ClientBudgetIntegrationsPanel } from "./ClientBudgetIntegrationsPanel";
-import { ClientAudiencesPanel } from "./ClientAudiencesPanel";
 import { ClientMetaAdsMetricsPanel } from "./ClientMetaAdsMetricsPanel";
 import { ClientMetaAdsAgencyInsightsPanel } from "./ClientMetaAdsAgencyInsightsPanel";
 import { ClientMetaAdAccountsPanel } from "./ClientMetaAdAccountsPanel";
@@ -54,7 +52,6 @@ export function ClientDossierMarketingTab({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [openModules, setOpenModules] = useState<{
     budget?: boolean;
-    audiences?: boolean;
     log?: boolean;
   }>({});
 
@@ -97,7 +94,6 @@ export function ClientDossierMarketingTab({
   const budget = dossier.budget;
   const integrations = dossier.integrations;
   const campaigns = dossier.activeCampaigns ?? [];
-  const audiences = dossier.audiences ?? [];
   const trackingLinks = dossier.trackingLinks ?? [];
   const adsLog = dossier.adsTracking ?? [];
 
@@ -127,7 +123,6 @@ export function ClientDossierMarketingTab({
   );
 
   const showBudgetPanel = Boolean(openModules.budget || (isEditing && !hasBudgetOrIntegrations));
-  const showAudiences = Boolean(audiences.length > 0 || openModules.audiences);
   const showLog = Boolean(adsLog.length > 0 || openModules.log || isEditing);
 
   const handleAddAdLog = (e: React.FormEvent) => {
@@ -267,65 +262,40 @@ export function ClientDossierMarketingTab({
         {/* Historial de cambios estructurales en Meta Ads */}
         <ClientMetaStructureChangesPanel clientId={client.id} clientName={client.name} />
 
-        {canManageAdLinks && (
-          <section>
-            <ClientMetaAdAccountsPanel clientId={client.id} />
-          </section>
-        )}
+        {/* Campañas, Conjuntos y Anuncios (después del timeline) */}
+        <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5">
+          <ClientMetaCampaignsPanel
+            metaAdAccountId={integrations?.adAccountId}
+            metaBusinessId={integrations?.businessId}
+            clientId={client.id}
+            clientName={client.name}
+            campaigns={campaigns}
+            audiences={dossier.audiences ?? []}
+            metaLastSyncedAt={dossier.metaCampaignsLastSyncedAt}
+            onChange={(activeCampaigns) => onUpdateDossier({ ...dossier, activeCampaigns })}
+          />
+        </section>
+
+        {canManageAdLinks && <ClientMetaAdAccountsPanel clientId={client.id} compact />}
       </ClientMetaAdsErrorBoundary>
 
-      {/* 2. Campañas, Conjuntos y Anuncios */}
-      <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5">
-        <ClientMetaCampaignsPanel
-          metaAdAccountId={integrations?.adAccountId}
-          metaBusinessId={integrations?.businessId}
-          clientId={client.id}
-          clientName={client.name}
-          campaigns={campaigns}
-          audiences={audiences}
-          metaLastSyncedAt={dossier.metaCampaignsLastSyncedAt}
-          onChange={(activeCampaigns) => onUpdateDossier({ ...dossier, activeCampaigns })}
-        />
-      </section>
-
-      {/* 3. Barra de módulos opcionales (solo muestra chips para módulos vacíos ocultos) */}
-      {(!showAudiences || !showLog) && (
+      {/* Barra de módulos opcionales */}
+      {!showLog && (
         <div className="flex flex-wrap items-center gap-2 px-1">
           <span className="text-[11px] font-bold text-[var(--text-muted)]">
             Sumar bloque:
           </span>
-          {false && !showAudiences && !dossier.metaCampaignsLastSyncedAt && (
-            <button
-              type="button"
-              onClick={() => setOpenModules((m) => ({ ...m, audiences: true }))}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface)] border border-dashed border-[var(--border-strong)] hover:border-[var(--accent-primary)] px-3 py-1.5 text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
-            >
-              <Users className="w-3.5 h-3.5" /> + Públicos y Audiencias
-            </button>
-          )}
-          {!showLog && (
-            <button
-              type="button"
-              onClick={() => setOpenModules((m) => ({ ...m, log: true }))}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface)] border border-dashed border-[var(--border-strong)] hover:border-[var(--accent-primary)] px-3 py-1.5 text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
-            >
-              <Megaphone className="w-3.5 h-3.5" /> + Bitácora de Ads
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setOpenModules((m) => ({ ...m, log: true }))}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface)] border border-dashed border-[var(--border-strong)] hover:border-[var(--accent-primary)] px-3 py-1.5 text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+          >
+            <Megaphone className="w-3.5 h-3.5" /> + Bitácora de Ads
+          </button>
         </div>
       )}
 
-      {/* 4. Públicos y Audiencias (solo si tiene datos o fue abierta) */}
-      {showAudiences && (
-        <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5">
-          <ClientAudiencesPanel
-            audiences={audiences}
-            onChange={(nextAudiences) => onUpdateDossier({ ...dossier, audiences: nextAudiences })}
-          />
-        </section>
-      )}
-
-      {/* 6. Bitácora fechada de Ads */}
+      {/* Bitácora fechada de Ads */}
       {showLog && (
         <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5 space-y-3">
           <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1.5">
