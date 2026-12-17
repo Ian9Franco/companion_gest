@@ -21,6 +21,8 @@ import { ClientMetaStructureChangesPanel } from "./ClientMetaStructureChangesPan
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { useAppStore } from "@/lib/store";
+import { META_SYNCED_EVENT } from "@/lib/meta/metaCache";
+import { fetchClientDossier } from "@/lib/clients/refreshClientDossier";
 
 const makeId = (prefix: string) =>
   `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
@@ -47,7 +49,7 @@ export function ClientDossierMarketingTab({
   onUpdateDossier,
 }: ClientDossierMarketingTabProps) {
   const dossier = client.dossier;
-  const { selectedFlavorId } = useAppStore();
+  const { selectedFlavorId, updateClientDossier } = useAppStore();
   const [flavorAdminFor, setFlavorAdminFor] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [openModules, setOpenModules] = useState<{
@@ -109,6 +111,21 @@ export function ClientDossierMarketingTab({
       cancelled = true;
     };
   }, [selectedFlavorId, isAppAdmin]);
+
+  useEffect(() => {
+    if (!client.id || !isSupabaseConfigured()) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    const onSynced = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ clientId?: string }>).detail;
+      if (detail?.clientId && detail.clientId !== client.id) return;
+      void fetchClientDossier(supabase, client.id).then((next) => {
+        if (next) updateClientDossier(client.id, next);
+      });
+    };
+    window.addEventListener(META_SYNCED_EVENT, onSynced);
+    return () => window.removeEventListener(META_SYNCED_EVENT, onSynced);
+  }, [client.id, updateClientDossier]);
 
   const copyVal = (key: string, val: string) => {
     if (!val) return;
@@ -298,6 +315,7 @@ export function ClientDossierMarketingTab({
             campaigns={campaigns}
             audiences={dossier.audiences ?? []}
             metaLastSyncedAt={dossier.metaCampaignsLastSyncedAt}
+            canSyncMeta={canManageAdLinks}
             onChange={(activeCampaigns) => onUpdateDossier({ ...dossier, activeCampaigns })}
           />
         </section>

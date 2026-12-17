@@ -8,12 +8,16 @@ import {
   Check,
   ExternalLink,
   Layers,
+  Loader2,
   PauseCircle,
   Pencil,
   PlayCircle,
   Plus,
+  RefreshCw,
   Trash2,
 } from "lucide-react";
+import { useMetaSync } from "@/components/meta/MetaSyncProvider";
+import { META_SYNCED_EVENT } from "@/lib/meta/metaCache";
 import {
   AD_FORMATS,
   ClientAd,
@@ -54,6 +58,7 @@ interface ClientMetaCampaignsPanelProps {
   metaLastSyncedAt?: string;
   metaAdAccountId?: string;
   metaBusinessId?: string;
+  canSyncMeta?: boolean;
 }
 
 /**
@@ -174,7 +179,49 @@ export function ClientMetaCampaignsPanel({
   metaLastSyncedAt,
   metaAdAccountId,
   metaBusinessId,
+  canSyncMeta = false,
 }: ClientMetaCampaignsPanelProps) {
+  const { syncClient, progress: metaProgress } = useMetaSync();
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [cooldownSec, setCooldownSec] = useState(0);
+  const clientSyncing =
+    canSyncMeta &&
+    clientId &&
+    metaProgress.status === "running" &&
+    metaProgress.total <= 1;
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const t = window.setTimeout(() => setCooldownSec((s) => Math.max(0, s - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [cooldownSec]);
+
+  const handleActualizarMeta = async () => {
+    if (!clientId || cooldownSec > 0 || clientSyncing) return;
+    setSyncError(null);
+    try {
+      await syncClient(clientId, clientName ?? "Cliente", 7);
+      setCooldownSec(90);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Error de sync";
+      setSyncError(msg);
+      const match = msg.match(/(\d+)s/);
+      if (match) setCooldownSec(Number(match[1]));
+    }
+  };
+
+  useEffect(() => {
+    if (!clientId) return;
+    const onSynced = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ clientId?: string }>).detail;
+      if (!detail?.clientId || detail.clientId === clientId) {
+        setSyncError(null);
+      }
+    };
+    window.addEventListener(META_SYNCED_EVENT, onSynced);
+    return () => window.removeEventListener(META_SYNCED_EVENT, onSynced);
+  }, [clientId]);
+
   const [expandedCampaigns, setExpandedCampaigns] = useState<Record<string, boolean>>({});
   const [expandedAdSets, setExpandedAdSets] = useState<Record<string, boolean>>({});
   const [editingCampaignId, setEditingCampaignId] = useState<string | null>(null);
@@ -479,6 +526,9 @@ export function ClientMetaCampaignsPanel({
           <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
             Estructura completa de Meta Ads: Campaña → Conjuntos (con público) → Anuncios (creativo, UTM y resultados).
           </p>
+          {syncError && (
+            <p className="text-[10.5px] text-[#B45309] mt-1 font-semibold">{syncError}</p>
+          )}
           {formatSyncedLabel(metaLastSyncedAt) && (
             <p className="text-[10.5px] text-[var(--text-secondary)] mt-1 font-semibold flex items-center gap-2">
               <span>Actualizado automáticamente: {formatSyncedLabel(metaLastSyncedAt)}</span>
@@ -488,17 +538,39 @@ export function ClientMetaCampaignsPanel({
             </p>
           )}
         </div>
-        {buildMetaAdAccountCampaignsUrl(metaAdAccountId) && (
-          <a
-            href={buildMetaAdAccountCampaignsUrl(metaAdAccountId)!}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-bold text-[#3B82F6] hover:opacity-90"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            Cuenta en Meta
-          </a>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {canSyncMeta && clientId && (
+            <button
+              type="button"
+              onClick={() => void handleActualizarMeta()}
+              disabled={clientSyncing || cooldownSec > 0}
+              title={
+                cooldownSec > 0
+                  ? `Esperá ${cooldownSec}s (límite por cliente)`
+                  : "Actualizar métricas y estructura Meta (7 días)"
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] hover:border-[var(--ui-accent-border)] disabled:opacity-50 cursor-pointer"
+            >
+              {clientSyncing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5" />
+              )}
+              Actualizar
+            </button>
+          )}
+          {buildMetaAdAccountCampaignsUrl(metaAdAccountId) && (
+            <a
+              href={buildMetaAdAccountCampaignsUrl(metaAdAccountId)!}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-bold text-[#3B82F6] hover:opacity-90"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Cuenta en Meta
+            </a>
+          )}
+        </div>
       </div>
 
       {/* Formulario nueva campaña: oculto para Meta Ads (solo lectura); disponible solo al editar una campaña manual */}
