@@ -7,7 +7,7 @@ export function islandGlassTone(resolvedTheme: TimeTheme): IslandGlassTone {
   return resolvedTheme === "night" ? "night" : "day";
 }
 
-/** Fill + border only — apply `islandPillBoxShadow` on the same node as `borderRadius`. */
+/** Frosted fill + border (no box-shadow — shadow lives on a sibling layer). */
 export function islandPillClasses(tone: IslandGlassTone): string {
   return tone === "night"
     ? "bg-white/88 backdrop-blur-xl border border-black/10 text-neutral-950"

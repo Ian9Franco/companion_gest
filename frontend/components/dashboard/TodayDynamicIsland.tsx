@@ -24,7 +24,7 @@ import {
   type TaskItem,
 } from "@/lib/types";
 import { AvatarStack } from "@/components/ui/AvatarStack";
-import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
@@ -42,7 +42,6 @@ import {
   islandPlayButton,
   islandProgressTrack,
   islandShellRadiusPx,
-  islandShellShape,
   islandSoftAction,
   islandTaskCountBadge,
   islandTextFaint,
@@ -59,6 +58,8 @@ const MONTH_SHORT_ES = [
 
 const AGENDA_SEEN_KEY = "companion_island_agenda_seen_v1";
 const ISLAND_MORPH = { type: "spring" as const, stiffness: 380, damping: 34, mass: 0.95 };
+const TASK_ROTATE_MS = 3_000;
+const TASK_CROSSFADE = { duration: 0.55, ease: MOTION_EASING.editorial };
 
 type ExpandedMode = "agenda" | "spotify" | null;
 
@@ -202,7 +203,7 @@ export function TodayDynamicIsland() {
 
   useEffect(() => {
     if (previewTasks.length <= 1 || rotatePaused) return;
-    const ms = reducedMotion ? 8_000 : 3_000;
+    const ms = reducedMotion ? 8_000 : TASK_ROTATE_MS;
     const id = window.setInterval(() => {
       setTaskRotateIndex((i) => (i + 1) % previewTasks.length);
     }, ms);
@@ -256,16 +257,27 @@ export function TodayDynamicIsland() {
         transition={transition}
         onPointerEnter={() => setAgendaHovered(true)}
         onPointerLeave={() => setAgendaHovered(false)}
-        style={{
-          borderRadius: islandShellRadiusPx(agendaExpanded),
-          boxShadow: pillShadow,
-        }}
-        className={`${pillClasses} ${islandShellShape(agendaExpanded)} absolute left-0 z-10 flex flex-col overflow-hidden ${
+        style={{ borderRadius: islandShellRadiusPx(agendaExpanded) }}
+        className={`absolute left-0 z-10 flex flex-col overflow-hidden ${
           agendaExpanded
             ? "top-13 w-full max-w-[22rem] p-3.5 max-lg:top-[calc(100%_+_3.5rem)] lg:@min-[27rem]/island:top-0"
             : `top-0 h-12 justify-center px-2.5 sm:px-3 ${spotify ? "right-[4.5rem]" : "right-0"}`
         }`}
       >
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            borderRadius: islandShellRadiusPx(agendaExpanded),
+            boxShadow: pillShadow,
+          }}
+        />
+        <span
+          aria-hidden
+          className={`pointer-events-none absolute inset-0 ${pillClasses}`}
+          style={{ borderRadius: islandShellRadiusPx(agendaExpanded) }}
+        />
+        <div className="relative z-[1] flex min-h-0 w-full flex-1 flex-col min-w-0">
         <AnimatePresence mode="wait" initial={false}>
           {agendaExpanded ? (
             <motion.div
@@ -484,22 +496,34 @@ export function TodayDynamicIsland() {
             </motion.button>
           )}
         </AnimatePresence>
+        </div>
       </motion.div>
 
       {spotify && (
         <motion.div
           layout={!reducedMotion}
           transition={transition}
-          style={{
-            borderRadius: islandShellRadiusPx(spotifyExpanded),
-            boxShadow: pillShadow,
-          }}
-          className={`${pillClasses} ${islandShellShape(spotifyExpanded)} absolute right-0 z-20 flex flex-col overflow-hidden ${
+          style={{ borderRadius: islandShellRadiusPx(spotifyExpanded) }}
+          className={`absolute right-0 z-20 flex flex-col overflow-hidden ${
             spotifyExpanded
               ? "top-13 w-full max-w-[21rem] p-3.5 max-lg:top-[calc(100%_+_3.5rem)]"
               : "top-0 h-12 w-16 justify-center"
           }`}
         >
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{
+              borderRadius: islandShellRadiusPx(spotifyExpanded),
+              boxShadow: pillShadow,
+            }}
+          />
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute inset-0 ${pillClasses}`}
+            style={{ borderRadius: islandShellRadiusPx(spotifyExpanded) }}
+          />
+          <div className="relative z-[1] flex min-h-0 w-full flex-1 flex-col min-w-0">
           <AnimatePresence mode="wait" initial={false}>
             {spotifyExpanded ? (
               <motion.div
@@ -638,6 +662,7 @@ export function TodayDynamicIsland() {
               </motion.button>
             )}
           </AnimatePresence>
+          </div>
         </motion.div>
       )}
     </div>
@@ -717,15 +742,21 @@ function PreviewAgendaRotating({
         <CalendarDays className="w-3 h-3" />
         {doneCount}/{total}
       </span>
-      <div className={`relative flex min-w-0 flex-1 items-center overflow-hidden rounded-xl px-2 py-1 ${inset}`}>
+      <div
+        className={`relative flex min-h-[1.625rem] min-w-0 flex-1 items-center overflow-hidden rounded-xl px-2 py-1 ${inset}`}
+      >
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={task.id}
-            initial={reducedMotion ? false : { opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reducedMotion ? undefined : { opacity: 0, y: -6 }}
-            transition={reducedMotion ? { duration: 0 } : MOTION_SPRINGS.gentle}
-            className="flex w-full min-w-0 items-center gap-2"
+            initial={
+              reducedMotion ? false : { opacity: 0, y: 5, filter: "blur(5px)" }
+            }
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            exit={
+              reducedMotion ? undefined : { opacity: 0, y: -5, filter: "blur(5px)" }
+            }
+            transition={reducedMotion ? { duration: 0 } : TASK_CROSSFADE}
+            className="flex w-full min-w-0 items-center gap-2 will-change-[transform,opacity,filter]"
           >
             {assignees.length > 0 && <AvatarStack members={assignees} max={2} size="xs" />}
             {task.startTime && (

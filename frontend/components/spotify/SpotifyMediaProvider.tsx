@@ -19,6 +19,7 @@ import {
   sendSpotifyPlaybackCommand,
   startSpotifyLogin,
 } from "@/lib/spotify/pkce";
+import { spotifyCommandNotice } from "@/lib/spotify/commandErrors";
 
 export type SpotifyMediaState = {
   active: boolean;
@@ -78,6 +79,7 @@ export function SpotifyMediaProvider({ children }: { children: React.ReactNode }
         albumArt: sp.albumArt,
         deviceName: sp.deviceName,
         connectedSpotify: true,
+        notice: undefined,
       });
       return;
     }
@@ -176,14 +178,18 @@ export function SpotifyMediaProvider({ children }: { children: React.ReactNode }
               ? "next"
               : "previous";
 
+        const wasPlaying = media.playing;
         if (action === "playpause") {
-          setMedia((m) => ({ ...m, playing: !m.playing }));
+          setMedia((m) => ({ ...m, playing: !m.playing, notice: undefined }));
         }
         const res = await sendSpotifyPlaybackCommand(spotifyClientId, spCmd);
-        if (res.premiumRequired) {
+        if (!res.ok) {
+          if (action === "playpause") {
+            setMedia((m) => ({ ...m, playing: wasPlaying }));
+          }
           setMedia((m) => ({
             ...m,
-            notice: "Control remoto requiere Spotify Premium",
+            notice: spotifyCommandNotice(res.failure),
           }));
         }
         setTimeout(() => void syncMedia(), 400);
