@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -17,7 +18,6 @@ import {
   RefreshCw,
   SkipBack,
   SkipForward,
-  X,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
@@ -53,6 +53,7 @@ import {
 } from "@/lib/dynamicIsland/islandGlass";
 import { MusicEqualizer } from "@/components/dashboard/MusicEqualizer";
 import { SpotifyLogo } from "@/components/dashboard/SpotifyLogo";
+import { FrostedOverlayBackdrop } from "@/components/ui/FrostedOverlayBackdrop";
 
 const MONTH_SHORT_ES = [
   "ene", "feb", "mar", "abr", "may", "jun",
@@ -102,6 +103,11 @@ export function TodayDynamicIsland() {
   const [agendaHovered, setAgendaHovered] = useState(false);
   const [now, setNow] = useState<Date>(() => new Date());
   const islandRef = useRef<HTMLDivElement>(null);
+  const [portalMounted, setPortalMounted] = useState(false);
+
+  useEffect(() => {
+    setPortalMounted(true);
+  }, []);
 
   const tone = islandGlassTone(resolvedTheme);
   const textPrimary = islandTextPrimary(tone);
@@ -238,7 +244,9 @@ export function TodayDynamicIsland() {
   useEffect(() => {
     if (!expandedMode) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (islandRef.current?.contains(e.target as Node)) return;
+      const target = e.target as HTMLElement;
+      if (islandRef.current?.contains(target)) return;
+      if (target.closest("[data-dynamic-island-panel]")) return;
       collapseIsland();
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -270,19 +278,34 @@ export function TodayDynamicIsland() {
 
   const islandFloated = agendaExpanded || spotifyExpanded;
 
+  const overlayPortal =
+    portalMounted && typeof document !== "undefined"
+      ? createPortal(
+          <AnimatePresence>
+            {islandFloated ? (
+              <motion.div
+                key="island-frosted-overlay"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={MOTION_SPRINGS.gentle}
+                className="fixed inset-0 z-[80]"
+                role="presentation"
+              >
+                <FrostedOverlayBackdrop onClose={collapseIsland} ariaLabel="Cerrar panel" />
+              </motion.div>
+            ) : null}
+          </AnimatePresence>,
+          document.body,
+        )
+      : null;
+
   return (
     <div
       ref={islandRef}
       className="@container/island relative z-20 grid h-12 w-full max-w-xl min-w-0 shrink-0 [grid-template-areas:'island'] items-start"
     >
-      {islandFloated ? (
-        <button
-          type="button"
-          aria-label="Cerrar panel"
-          className="fixed inset-0 z-[40] cursor-default bg-black/15 backdrop-blur-[1px]"
-          onClick={collapseIsland}
-        />
-      ) : null}
+      {overlayPortal}
       <motion.div
         layoutRoot
         layout={!reducedMotion && !agendaExpanded}
@@ -295,9 +318,9 @@ export function TodayDynamicIsland() {
         onPointerEnter={() => setAgendaHovered(true)}
         onPointerLeave={() => setAgendaHovered(false)}
         style={{ gridArea: "island" }}
-        className={`relative z-[50] flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
+        className={`relative flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
           agendaExpanded
-            ? "absolute left-1/2 top-0 z-[50] max-h-[min(32rem,72dvh)] w-[min(100%,24rem)] -translate-x-1/2 overflow-y-auto overscroll-contain p-4 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.45)] sm:w-full"
+            ? "absolute left-1/2 top-0 z-[81] w-[min(100%,24rem)] -translate-x-1/2 p-4 sm:w-full"
             : `z-10 h-12 justify-center justify-self-stretch px-3 sm:px-3.5 ${
                 spotify && !spotifyExpanded ? "pr-[4.5rem]" : ""
               }`
@@ -316,21 +339,21 @@ export function TodayDynamicIsland() {
           {agendaExpanded ? (
             <motion.div
               key="expanded-agenda"
-              initial={{ opacity: 0, y: reducedMotion ? 0 : -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: reducedMotion ? 0 : -4 }}
+              initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.96, y: reducedMotion ? 0 : -4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: reducedMotion ? 1 : 0.98, y: reducedMotion ? 0 : -6 }}
               transition={
                 reducedMotion
                   ? { duration: 0 }
                   : {
-                      layout: shellTransition,
-                      opacity: { duration: 0.22, ease: MOTION_EASING.editorial },
-                      y: shellTransition,
+                      ...MOTION_SPRINGS.gentle,
+                      opacity: { duration: 0.2, ease: MOTION_EASING.editorial },
                     }
               }
+              data-dynamic-island-panel
               className="flex min-w-0 flex-col gap-3"
             >
-              <div className={`flex items-start justify-between gap-2 border-b pb-2 ${divider}`}>
+              <div className={`space-y-1 border-b pb-2 ${divider}`}>
                 <div className="min-w-0 space-y-1">
                   <p className={`text-sm font-extrabold ${textPrimary}`}>Tu agenda · {dateLabel}</p>
                   <div className="flex flex-wrap items-center gap-2">
@@ -352,18 +375,10 @@ export function TodayDynamicIsland() {
                     <p className={`text-[10px] ${faint}`}>{metaSync.lastSyncLabel}</p>
                   ) : null}
                 </div>
-                <button
-                  type="button"
-                  onClick={collapseIsland}
-                  className={`grid size-9 place-items-center rounded-full shrink-0 ${ghost} cursor-pointer`}
-                  aria-label="Cerrar agenda"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
 
               {hasTasks ? (
-                <ul className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+                <ul className="space-y-1.5 pr-1">
                   {expandedTasks.map((task) => {
                     const client = clients.find((c) => c.id === task.clientId);
                     const palette = client
@@ -590,7 +605,7 @@ export function TodayDynamicIsland() {
           style={{ gridArea: "island" }}
           className={`flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
             spotifyExpanded
-              ? "absolute left-1/2 top-0 z-[50] max-h-[min(28rem,70dvh)] w-[min(100%,24rem)] -translate-x-1/2 overflow-y-auto overscroll-contain p-4 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.45)] sm:w-full"
+              ? "absolute left-1/2 top-0 z-[81] w-[min(100%,24rem)] -translate-x-1/2 p-4 sm:w-full"
               : "relative z-20 h-12 w-[4.25rem] justify-center justify-self-end"
           } ${agendaExpanded ? "pointer-events-none opacity-0" : ""}`}
         >
@@ -607,32 +622,23 @@ export function TodayDynamicIsland() {
             {spotifyExpanded ? (
               <motion.div
                 key="expanded-spotify"
-                initial={{ opacity: 0, y: reducedMotion ? 0 : -6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: reducedMotion ? 0 : -4 }}
+                initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.96, y: reducedMotion ? 0 : -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: reducedMotion ? 1 : 0.98, y: reducedMotion ? 0 : -6 }}
                 transition={
                   reducedMotion
                     ? { duration: 0 }
                     : {
-                        opacity: { duration: 0.22, ease: MOTION_EASING.editorial },
-                        y: shellTransition,
+                        ...MOTION_SPRINGS.gentle,
+                        opacity: { duration: 0.2, ease: MOTION_EASING.editorial },
                       }
                 }
+                data-dynamic-island-panel
                 className="flex min-w-0 flex-col gap-3"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <SpotifyLogo size={24} className="text-[#1DB954]" />
-                    <p className={`text-sm font-extrabold ${textPrimary}`}>Spotify</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={collapseIsland}
-                    className={`grid size-9 place-items-center rounded-full ${ghost} cursor-pointer`}
-                    aria-label="Cerrar Spotify"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                <div className="flex items-center gap-2">
+                  <SpotifyLogo size={24} className="text-[#1DB954]" />
+                  <p className={`text-sm font-extrabold ${textPrimary}`}>Spotify</p>
                 </div>
 
                 {spotify.engaged ? (
@@ -790,9 +796,9 @@ function IslandMetaSyncButton({
       disabled={disabled || running}
       title={metaSync.teamSyncBlockedMessage || "Actualizar Meta Ads (tanda 10)"}
       aria-label="Actualizar Meta Ads"
-      whileHover={running || disabled ? undefined : { scale: 1.04 }}
-      whileTap={running || disabled ? undefined : { scale: 0.96 }}
-      transition={MOTION_SPRINGS.snappy}
+      whileHover={running || disabled ? undefined : { scale: 1.03 }}
+      whileTap={running || disabled ? undefined : { scale: 0.94 }}
+      transition={MOTION_SPRINGS.gentle}
       className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl font-bold disabled:cursor-not-allowed disabled:opacity-45 ${
         compact ? "size-8" : "px-2.5 py-1"
       } text-[10px] ${ghost}`}
@@ -801,11 +807,15 @@ function IslandMetaSyncButton({
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
       ) : (
         <motion.span
-          className="inline-flex"
+          className="inline-flex origin-center"
           animate={{ rotate: spinKick ? 360 : 0 }}
-          transition={{ duration: spinKick ? 0.55 : 0, ease: MOTION_EASING.editorial }}
+          transition={
+            spinKick
+              ? { duration: 0.65, ease: MOTION_EASING.editorial }
+              : MOTION_SPRINGS.gentle
+          }
           onAnimationComplete={() => setSpinKick(false)}
-          whileHover={{ rotate: 90 }}
+          whileHover={{ rotate: 72 }}
         >
           <RefreshCw className="h-3.5 w-3.5" />
         </motion.span>
@@ -835,7 +845,7 @@ function IslandGlassLayers({
         className="pointer-events-none absolute inset-0"
         animate={{ borderRadius: islandShellRadiusPx(expanded) }}
         transition={transition}
-        style={{ boxShadow: pillShadow }}
+        style={{ boxShadow: expanded ? "none" : pillShadow }}
       />
       <motion.span
         aria-hidden

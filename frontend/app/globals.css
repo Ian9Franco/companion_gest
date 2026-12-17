@@ -1018,6 +1018,108 @@ select {
   box-shadow: var(--ui-shadow-card);
 }
 
+/* Meta agency insights — alertas y chips legibles en día y noche */
+.meta-insights-alert-block {
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid color-mix(in srgb, #f59e0b 38%, var(--border-subtle));
+  background: color-mix(in srgb, #fef3c7 55%, var(--bg-canvas-alt));
+}
+
+[data-theme="night"] .meta-insights-alert-block {
+  border-color: color-mix(in srgb, #fbbf24 45%, var(--border-subtle));
+  background: color-mix(in srgb, #78350f 42%, var(--bg-surface));
+}
+
+.meta-insights-alert-title {
+  color: #92400e;
+}
+
+[data-theme="night"] .meta-insights-alert-title {
+  color: #fde68a;
+}
+
+.meta-insights-alert-body {
+  color: #451a03;
+}
+
+[data-theme="night"] .meta-insights-alert-body {
+  color: #fff7ed;
+}
+
+.meta-insights-alert-detail {
+  color: #b45309;
+}
+
+[data-theme="night"] .meta-insights-alert-detail {
+  color: #fcd34d;
+}
+
+.meta-insights-chip {
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-subtle);
+  padding: 0.25rem 0.625rem;
+  font-weight: 600;
+}
+
+.meta-insights-chip--ok {
+  border-color: color-mix(in srgb, #22c55e 42%, var(--border-subtle));
+  background: color-mix(in srgb, #22c55e 14%, var(--bg-surface));
+  color: #14532d;
+}
+
+[data-theme="night"] .meta-insights-chip--ok {
+  background: color-mix(in srgb, #22c55e 16%, var(--bg-surface));
+  color: #bbf7d0;
+}
+
+.meta-insights-chip--warn {
+  border-color: color-mix(in srgb, #f59e0b 45%, var(--border-subtle));
+  background: color-mix(in srgb, #f59e0b 14%, var(--bg-surface));
+  color: #78350f;
+}
+
+[data-theme="night"] .meta-insights-chip--warn {
+  background: color-mix(in srgb, #f59e0b 18%, var(--bg-surface));
+  color: #fde68a;
+}
+
+.meta-insights-chip--bad {
+  border-color: color-mix(in srgb, #ef4444 42%, var(--border-subtle));
+  background: color-mix(in srgb, #ef4444 12%, var(--bg-surface));
+  color: #7f1d1d;
+}
+
+[data-theme="night"] .meta-insights-chip--bad {
+  background: color-mix(in srgb, #ef4444 16%, var(--bg-surface));
+  color: #fecaca;
+}
+
+.meta-insights-delta-up {
+  color: #047857;
+  background: color-mix(in srgb, #22c55e 16%, var(--bg-muted));
+}
+
+[data-theme="night"] .meta-insights-delta-up {
+  color: #6ee7b7;
+  background: color-mix(in srgb, #22c55e 14%, var(--bg-surface));
+}
+
+.meta-insights-delta-down {
+  color: #be123c;
+  background: color-mix(in srgb, #f43f5e 14%, var(--bg-muted));
+}
+
+[data-theme="night"] .meta-insights-delta-down {
+  color: #fda4af;
+  background: color-mix(in srgb, #f43f5e 14%, var(--bg-surface));
+}
+
+.meta-insights-delta-flat {
+  color: var(--text-muted);
+  background: var(--bg-muted);
+}
+
 .ui-accent-chip {
   background-color: var(--accent-soft);
   color: var(--text-primary);

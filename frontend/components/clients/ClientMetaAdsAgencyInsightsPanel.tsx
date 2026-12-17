@@ -80,9 +80,13 @@ function DeltaPill({ pct }: { pct: number | null }) {
   }
   const up = pct > 0;
   const down = pct < 0;
-  const color = up ? "text-emerald-600 bg-emerald-50" : down ? "text-rose-600 bg-rose-50" : "text-[var(--text-muted)] bg-[var(--bg-muted)]";
+  const tone = up
+    ? "meta-insights-delta-up"
+    : down
+      ? "meta-insights-delta-down"
+      : "meta-insights-delta-flat";
   return (
-    <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${color}`}>
+    <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${tone}`}>
       {formatDeltaBadge(pct)}
     </span>
   );
@@ -356,7 +360,7 @@ export function ClientMetaAdsAgencyInsightsPanel({ clientId, dossier }: Props) {
 
   if (loading) {
     return (
-      <div className="rounded-[24px] ui-panel p-5 text-xs text-[#9A968E] flex items-center gap-2">
+      <div className="rounded-[24px] ui-panel p-5 text-xs text-[var(--text-muted)] flex items-center gap-2">
         <Loader2 className="w-4 h-4 animate-spin" /> Cargando insights Meta…
       </div>
     );
@@ -391,12 +395,12 @@ export function ClientMetaAdsAgencyInsightsPanel({ clientId, dossier }: Props) {
             return (
               <span
                 key={l.id}
-                className={`rounded-lg border px-2.5 py-1 font-semibold ${
+                className={`meta-insights-chip text-[11px] ${
                   sev === "bad"
-                    ? "border-rose-200 bg-rose-50 text-rose-800"
+                    ? "meta-insights-chip--bad"
                     : sev === "warn"
-                      ? "border-amber-200 bg-amber-50 text-amber-900"
-                      : "border-emerald-200 bg-emerald-50 text-emerald-900"
+                      ? "meta-insights-chip--warn"
+                      : "meta-insights-chip--ok"
                 }`}
               >
                 {describeAccountStatus(st)}
@@ -508,15 +512,17 @@ export function ClientMetaAdsAgencyInsightsPanel({ clientId, dossier }: Props) {
 function AlertsBlock({ alerts }: { alerts: MetaAlertItem[] }) {
   const top = alerts.slice(0, 8);
   return (
-    <section className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 space-y-1.5">
-      <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-900 flex items-center gap-1">
-        <AlertTriangle className="w-3.5 h-3.5" /> Alertas ({alerts.length})
+    <section className="meta-insights-alert-block space-y-1.5">
+      <p className="meta-insights-alert-title text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1">
+        <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> Alertas ({alerts.length})
       </p>
-      <ul className="space-y-1 text-[11px] text-amber-950">
+      <ul className="meta-insights-alert-body space-y-1 text-[11px]">
         {top.map((a) => (
           <li key={a.id}>
             <span className="font-bold">{a.title}</span>
-            {a.detail ? <span className="text-amber-800"> — {a.detail}</span> : null}
+            {a.detail ? (
+              <span className="meta-insights-alert-detail"> — {a.detail}</span>
+            ) : null}
           </li>
         ))}
       </ul>
