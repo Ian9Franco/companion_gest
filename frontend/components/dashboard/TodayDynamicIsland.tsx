@@ -268,14 +268,24 @@ export function TodayDynamicIsland() {
 
   if (!currentUser) return null;
 
+  const islandFloated = agendaExpanded || spotifyExpanded;
+
   return (
     <div
       ref={islandRef}
-      className="@container/island relative z-20 grid w-full max-w-xl min-w-0 [grid-template-areas:'island'] items-start"
+      className="@container/island relative z-20 grid h-12 w-full max-w-xl min-w-0 shrink-0 [grid-template-areas:'island'] items-start"
     >
+      {islandFloated ? (
+        <button
+          type="button"
+          aria-label="Cerrar panel"
+          className="fixed inset-0 z-[40] cursor-default bg-black/15 backdrop-blur-[1px]"
+          onClick={collapseIsland}
+        />
+      ) : null}
       <motion.div
         layoutRoot
-        layout={!reducedMotion}
+        layout={!reducedMotion && !agendaExpanded}
         transition={{
           layout: shellTransition,
           borderRadius: shellTransition,
@@ -285,10 +295,10 @@ export function TodayDynamicIsland() {
         onPointerEnter={() => setAgendaHovered(true)}
         onPointerLeave={() => setAgendaHovered(false)}
         style={{ gridArea: "island" }}
-        className={`relative z-10 flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] justify-self-stretch ${
+        className={`relative z-[50] flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
           agendaExpanded
-            ? "w-full p-4"
-            : `h-12 justify-center px-3 sm:px-3.5 ${
+            ? "absolute left-1/2 top-0 z-[50] max-h-[min(32rem,72dvh)] w-[min(100%,24rem)] -translate-x-1/2 overflow-y-auto overscroll-contain p-4 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.45)] sm:w-full"
+            : `z-10 h-12 justify-center justify-self-stretch px-3 sm:px-3.5 ${
                 spotify && !spotifyExpanded ? "pr-[4.5rem]" : ""
               }`
         } ${spotifyExpanded ? "pointer-events-none opacity-0" : ""}`}
@@ -461,12 +471,12 @@ export function TodayDynamicIsland() {
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap">
                     <button
                       type="button"
                       disabled={metaSyncBusy || metaSync.loadingLinks}
                       onClick={() => void metaSync.syncBatch(10)}
-                      className={`inline-flex flex-1 min-w-[9rem] items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed`}
+                      className={`inline-flex w-full min-w-0 flex-1 items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed sm:min-w-[9rem]`}
                     >
                       {metaSync.teamSyncBlocked ? "Sync en curso" : "Pasada (tanda 10)"}
                     </button>
@@ -475,7 +485,7 @@ export function TodayDynamicIsland() {
                         type="button"
                         disabled={metaSyncBusy || metaSync.loadingLinks}
                         onClick={() => void metaSync.syncAllLinked()}
-                        className={`inline-flex flex-1 min-w-[9rem] items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed`}
+                        className={`inline-flex w-full min-w-0 flex-1 items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed sm:min-w-[9rem]`}
                       >
                         Todas ({metaSync.linkedCount})
                       </button>
@@ -570,7 +580,7 @@ export function TodayDynamicIsland() {
 
       {spotify && (
         <motion.div
-          layout={!reducedMotion}
+          layout={!reducedMotion && !spotifyExpanded}
           transition={{
             layout: shellTransition,
             borderRadius: shellTransition,
@@ -578,10 +588,10 @@ export function TodayDynamicIsland() {
           }}
           animate={{ borderRadius: islandRadius(spotifyExpanded) }}
           style={{ gridArea: "island" }}
-          className={`relative z-20 flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
+          className={`flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
             spotifyExpanded
-              ? "w-full justify-self-stretch p-4"
-              : "h-12 w-[4.25rem] justify-center justify-self-end"
+              ? "absolute left-1/2 top-0 z-[50] max-h-[min(28rem,70dvh)] w-[min(100%,24rem)] -translate-x-1/2 overflow-y-auto overscroll-contain p-4 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.45)] sm:w-full"
+              : "relative z-20 h-12 w-[4.25rem] justify-center justify-self-end"
           } ${agendaExpanded ? "pointer-events-none opacity-0" : ""}`}
         >
           <IslandGlassLayers
@@ -762,6 +772,7 @@ function IslandMetaSyncButton({
   disabled: boolean;
   compact?: boolean;
 }) {
+  const [spinKick, setSpinKick] = useState(false);
   const running = metaSync.displayProgress.status === "running";
   const progressLabel =
     running && metaSync.displayProgress.total > 0
@@ -769,15 +780,19 @@ function IslandMetaSyncButton({
       : null;
 
   return (
-    <button
+    <motion.button
       type="button"
       onClick={(event) => {
         event.stopPropagation();
+        setSpinKick(true);
         void metaSync.syncBatch(10);
       }}
       disabled={disabled || running}
       title={metaSync.teamSyncBlockedMessage || "Actualizar Meta Ads (tanda 10)"}
       aria-label="Actualizar Meta Ads"
+      whileHover={running || disabled ? undefined : { scale: 1.04 }}
+      whileTap={running || disabled ? undefined : { scale: 0.96 }}
+      transition={MOTION_SPRINGS.snappy}
       className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl font-bold disabled:cursor-not-allowed disabled:opacity-45 ${
         compact ? "size-8" : "px-2.5 py-1"
       } text-[10px] ${ghost}`}
@@ -785,12 +800,20 @@ function IslandMetaSyncButton({
       {running ? (
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
       ) : (
-        <RefreshCw className="h-3.5 w-3.5" />
+        <motion.span
+          className="inline-flex"
+          animate={{ rotate: spinKick ? 360 : 0 }}
+          transition={{ duration: spinKick ? 0.55 : 0, ease: MOTION_EASING.editorial }}
+          onAnimationComplete={() => setSpinKick(false)}
+          whileHover={{ rotate: 90 }}
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+        </motion.span>
       )}
       {!compact ? (
         <span>{running && progressLabel ? progressLabel : "Actualizar"}</span>
       ) : null}
-    </button>
+    </motion.button>
   );
 }
 

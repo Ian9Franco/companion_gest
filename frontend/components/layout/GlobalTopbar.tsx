@@ -11,14 +11,12 @@ import {
   LogOut,
   Moon,
   Plus,
-  Megaphone,
   RefreshCw,
   Search,
   Sun,
   Sunset,
   X,
 } from "lucide-react";
-import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
 import { ThemePreference, useAppStore } from "@/lib/store";
 import { EXPAND_PANEL_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { SeasonPicker } from "./SeasonPicker";
@@ -53,11 +51,6 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
 
   const [focused, setFocused] = useState(false);
   const pathname = usePathname();
-  const metaSync = useMetaSyncOptional();
-  const metaSyncRunning = metaSync?.displayProgress.status === "running";
-  const metaSyncDisabled =
-    metaSyncRunning || Boolean(metaSync?.teamSyncBlocked) || metaSync?.loadingLinks;
-  const showMetaGlobalSync = (metaSync?.linkedCount ?? 0) > 0;
 
   const cycleTheme = () => {
     const order: ThemePreference[] = ["auto", "morning", "afternoon", "night"];
@@ -253,7 +246,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
       </div>
 
       {/* Dynamic Island — visible en móvil y desktop */}
-      <div className="order-2 flex w-full min-w-0 max-w-full justify-center overflow-visible lg:flex-1 lg:min-w-[10rem]">
+      <div className="order-2 flex h-12 w-full min-w-0 max-w-full shrink-0 items-center justify-center overflow-visible lg:flex-1 lg:min-w-[10rem]">
         <TodayDynamicIsland key={pathname ?? "/"} />
       </div>
 
@@ -266,23 +259,6 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
       )}
       {/* Controles derechos — en móvil: fila equilibrada; en sm+: alineación clásica a la derecha */}
       <div className="topbar-action-strip order-3 flex w-full min-w-0 flex-nowrap items-center justify-evenly gap-1 overflow-x-auto [scrollbar-width:none] lg:order-3 lg:w-auto lg:ml-auto lg:flex-wrap lg:justify-end lg:gap-2 lg:overflow-visible">
-        {showMetaGlobalSync && metaSync && (
-          <motion.button
-            type="button"
-            transition={MOTION_SPRINGS.snappy}
-            onClick={() => void metaSync.syncAllLinked()}
-            disabled={metaSyncDisabled}
-            title={
-              metaSync?.teamSyncBlockedMessage ||
-              "Sincronizar todas las cuentas Meta del flavor"
-            }
-            aria-label="Sincronizar Meta"
-            className="shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-ink)] transition-colors cursor-pointer disabled:opacity-45"
-          >
-            <Megaphone className={`w-3.5 h-3.5 ${metaSyncRunning ? "animate-pulse" : ""}`} />
-          </motion.button>
-        )}
-
         <SeasonPicker paused={paused} onPause={onPause} />
         <motion.button
           type="button"
