@@ -33,6 +33,8 @@ export async function POST(request: NextRequest) {
       }
     }
     const days = body.days === 7 || body.days === 30 || body.days === 90 ? body.days : 30;
+    // syncMetaAdMetrics upserts account daily metrics and runs syncMetaCampaignStructure
+    // (entity metrics: messages, leads, purchases, ROAS) per active link.
     const result = await syncMetaAdMetrics(db, { flavor }, {
       days,
       clientId: body.clientId,

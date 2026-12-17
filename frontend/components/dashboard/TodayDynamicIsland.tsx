@@ -229,9 +229,17 @@ export function TodayDynamicIsland() {
                   {progress.percent}%
                 </span>
                 {eqPeek && (
-                  <span className="ml-auto text-[#1DB954]">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSpotifyExpanded((v) => !v);
+                    }}
+                    title="Vista previa de Spotify"
+                    className="ml-auto text-[#1DB954] cursor-pointer"
+                  >
                     <MusicEqualizer />
-                  </span>
+                  </button>
                 )}
               </div>
               <motion.div
