@@ -182,12 +182,15 @@ export function ClientDossierSidebar({
   const visibleHistory = useMemo(() => {
     if (historyFilter === "all") return history;
     const target = activeTabLabel.toLowerCase();
-    return history.filter(
-      (h) =>
-        h.sectionLabel.toLowerCase().includes(target) ||
-        target.includes(h.sectionLabel.toLowerCase())
-    );
-  }, [history, historyFilter, activeTabLabel]);
+    const isSummaryTab =
+      activeTabId === "summary" || target.includes("resumen") || target.includes("protocolo");
+    return history.filter((h) => {
+      const label = h.sectionLabel.toLowerCase();
+      if (label.includes(target) || target.includes(label)) return true;
+      if (isSummaryTab && label.startsWith("resumen ·")) return true;
+      return false;
+    });
+  }, [history, historyFilter, activeTabLabel, activeTabId]);
 
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -331,7 +334,8 @@ export function ClientDossierSidebar({
 
         {visibleHistory.length === 0 ? (
           <p className="text-[11px] text-[var(--text-muted)] py-1 leading-relaxed">
-            Cada edición de texto en la ficha genera un commit con diff unificado (`+` / `-`) acá.
+            Los cambios de texto (brief, protocolo, solapas) y de webs/redes al guardar generan un
+            commit con diff unificado (`+` / `-`) acá.
           </p>
         ) : (
           <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-0.5">
