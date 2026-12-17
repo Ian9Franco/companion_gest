@@ -1,3 +1,12 @@
+import type { MetaGraphRuntime } from "@/lib/meta/credentials";
+import {
+  metaUsageCooldownMessage,
+  parseMetaUsageHeaders,
+  shouldThrottleMetaUsage,
+  stripAccessTokenFromUrl,
+} from "@/lib/meta/metaUsage";
+import { isMetaRateLimitError } from "@/lib/meta/tokens";
+
 export type MetaAdAccountRow = {
   id: string;
   name: string;
@@ -97,6 +106,7 @@ export class MetaApiError extends Error {
     public status: number,
     public code?: number,
     public subcode?: number,
+    public rateLimited = false,
   ) {
     super(message);
     this.name = "MetaApiError";
@@ -109,42 +119,132 @@ export type GraphPage<T> = {
   error?: { message: string; code?: number; error_subcode?: number };
 };
 
-export async function graphFetch<T>(url: string, attempt = 0): Promise<GraphPage<T>> {
-  const res = await fetch(url, { cache: "no-store" });
-  const body = (await res.json().catch(() => ({}))) as GraphPage<T>;
+export type GraphFetchOptions = {
+  token?: string;
+  runtime?: MetaGraphRuntime;
+  attempt?: number;
+};
 
-  if (!res.ok || body.error) {
-    const code = body.error?.code;
-    const msg = body.error?.message || `Meta API error (${res.status})`;
-    const isHardRateLimit =
-      code === 4 ||
-      code === 17 ||
-      code === 80004 ||
-      /user request limit reached/i.test(msg);
-    if (!isHardRateLimit && (res.status === 429 || code === 32) && attempt < 1) {
-      await new Promise((r) => setTimeout(r, 1500));
-      return graphFetch(url, attempt + 1);
-    }
+function applyUsageHeaders(headers: Headers, runtime?: MetaGraphRuntime): void {
+  if (!runtime) return;
+  const usage = parseMetaUsageHeaders(headers);
+  runtime.peakUsagePct = Math.max(runtime.peakUsagePct, usage.maxPct);
+  if (shouldThrottleMetaUsage(usage)) {
+    runtime.rateLimited = true;
+    runtime.cooldownMessage = metaUsageCooldownMessage(usage);
+  }
+}
+
+function assertCanCallGraph(runtime?: MetaGraphRuntime): void {
+  if (runtime?.rateLimited) {
     throw new MetaApiError(
-      msg,
-      res.status,
-      code,
-      body.error?.error_subcode,
+      runtime.cooldownMessage ?? "Sync pausado por límites de uso de Meta",
+      429,
+      17,
+      undefined,
+      true,
     );
   }
-  return body;
+}
+
+type GraphErrorBody = {
+  error?: { message: string; code?: number; error_subcode?: number };
+};
+
+async function graphFetchResponse(
+  url: string,
+  options: GraphFetchOptions = {},
+): Promise<Response> {
+  const { token, runtime } = options;
+  assertCanCallGraph(runtime);
+
+  const safeUrl = stripAccessTokenFromUrl(url);
+  const headers: HeadersInit = { Accept: "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(safeUrl, { cache: "no-store", headers });
+  applyUsageHeaders(res.headers, runtime);
+
+  if (runtime?.rateLimited) {
+    throw new MetaApiError(
+      runtime.cooldownMessage ?? "Sync pausado por límites de uso de Meta",
+      429,
+      17,
+      undefined,
+      true,
+    );
+  }
+  return res;
+}
+
+function throwIfGraphError(
+  res: Response,
+  body: GraphErrorBody,
+  options: GraphFetchOptions,
+  url: string,
+): void {
+  const { attempt = 0 } = options;
+  if (res.ok && !body.error) return;
+  const code = body.error?.code;
+  const msg = body.error?.message || `Meta API error (${res.status})`;
+  const rateLimited = isMetaRateLimitError(code, msg, res.status);
+  if (!rateLimited && (res.status === 429 || code === 32) && attempt < 1) {
+    throw { retry: true as const };
+  }
+  throw new MetaApiError(msg, res.status, code, body.error?.error_subcode, rateLimited);
+}
+
+export async function graphFetchObject<T>(
+  url: string,
+  options: GraphFetchOptions = {},
+): Promise<T> {
+  const attempt = options.attempt ?? 0;
+  try {
+    const res = await graphFetchResponse(url, { ...options, attempt });
+    const body = (await res.json().catch(() => ({}))) as T & GraphErrorBody;
+    throwIfGraphError(res, body, { ...options, attempt }, url);
+    return body;
+  } catch (e) {
+    if (e && typeof e === "object" && "retry" in e) {
+      await new Promise((r) => setTimeout(r, 1500));
+      return graphFetchObject(url, { ...options, attempt: attempt + 1 });
+    }
+    throw e;
+  }
+}
+
+export async function graphFetch<T>(
+  url: string,
+  options: GraphFetchOptions = {},
+): Promise<GraphPage<T>> {
+  const attempt = options.attempt ?? 0;
+  try {
+    const res = await graphFetchResponse(url, { ...options, attempt });
+    const body = (await res.json().catch(() => ({}))) as GraphPage<T>;
+    throwIfGraphError(res, body, { ...options, attempt }, url);
+    return body;
+  } catch (e) {
+    if (e && typeof e === "object" && "retry" in e) {
+      await new Promise((r) => setTimeout(r, 1500));
+      return graphFetch(url, { ...options, attempt: attempt + 1 });
+    }
+    throw e;
+  }
 }
 
 export async function graphFetchAllPages<T>(
   initialUrl: string,
+  options: GraphFetchOptions = {},
   maxPages = 80,
 ): Promise<T[]> {
   const rows: T[] = [];
-  let next: string | undefined = initialUrl;
+  let next: string | undefined = stripAccessTokenFromUrl(initialUrl);
   for (let i = 0; i < maxPages && next; i++) {
-    const page: GraphPage<T> = await graphFetch<T>(next);
+    const page: GraphPage<T> = await graphFetch<T>(next, options);
     rows.push(...(page.data ?? []));
-    next = page.paging?.next;
+    next = page.paging?.next
+      ? stripAccessTokenFromUrl(page.paging.next)
+      : undefined;
   }
   return rows;
 }

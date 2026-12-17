@@ -36,6 +36,7 @@ export type StructureSyncResult = {
   error?: string;
   tokenExpired?: boolean;
   rateLimited?: boolean;
+  placementSyncedAt?: string | null;
   changes?: MetaSyncChange[];
 };
 
@@ -123,7 +124,7 @@ export async function syncMetaCampaignStructure(
     for (const a of ads) adNames.set(a.id, a.name?.trim() || a.id);
     for (const a of alertAds) adNames.set(a.id, a.name?.trim() || a.id);
 
-    await persistMetaAccountExtras(admin, link, accountMeta, {
+    const extras = await persistMetaAccountExtras(admin, link, accountMeta, {
       since7: sinceDisplayStr,
       until7: untilStr,
       alertAds,
@@ -134,7 +135,12 @@ export async function syncMetaCampaignStructure(
 
     const enrichedChanges = await enrichAndPersistStructureChanges(admin, link, changes);
 
-    return { ok: true, campaignsInMeta: campaigns.length, changes: enrichedChanges };
+    return {
+      ok: true,
+      campaignsInMeta: campaigns.length,
+      placementSyncedAt: extras.placementSyncedAt,
+      changes: enrichedChanges,
+    };
   } catch (e) {
     const err = e as Error;
     const message = formatMetaErrorMessage(err);
@@ -144,7 +150,9 @@ export async function syncMetaCampaignStructure(
       campaignsInMeta: 0,
       error: message,
       tokenExpired: code === 190,
-      rateLimited: isMetaRateLimitError(code, err.message),
+      rateLimited:
+        (e instanceof MetaApiError && e.rateLimited) ||
+        isMetaRateLimitError(code, err.message, e instanceof MetaApiError ? e.status : undefined),
     };
   }
 }

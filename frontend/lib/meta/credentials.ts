@@ -1,9 +1,20 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 const legacyTokenNames = ["META_SYSTEM_USER_TOKEN", "META_USER_TOKEN"];
+export type MetaGraphRuntime = {
+  rateLimited: boolean;
+  cooldownMessage?: string;
+  peakUsagePct: number;
+};
+
+export function createMetaGraphRuntime(): MetaGraphRuntime {
+  return { rateLimited: false, peakUsagePct: 0 };
+}
+
 const credentialContext = new AsyncLocalStorage<{
   tokens: string[];
   accountTokens: Map<string, string>;
+  runtime: MetaGraphRuntime;
 }>();
 
 function configuredTokens(names: string[]): string[] {
@@ -43,12 +54,23 @@ export function isMetaAdsConfigured(flavor?: string): boolean {
   return flavor === undefined ? byFlavor.size > 0 : byFlavor.has(flavor);
 }
 
-export function withMetaFlavorCredentials<T>(flavor: string, run: () => T): T {
+export function withMetaFlavorCredentials<T>(
+  flavor: string,
+  run: () => T,
+  options?: { runtime?: MetaGraphRuntime },
+): T {
   const byFlavor = tokensByFlavor();
   const tokens = byFlavor ? (byFlavor.get(flavor) ?? []) : configuredTokens(legacyTokenNames);
-  return credentialContext.run({ tokens, accountTokens: new Map() }, run);
+  const parent = credentialContext.getStore();
+  const runtime = options?.runtime ?? parent?.runtime ?? createMetaGraphRuntime();
+  const accountTokens = parent?.accountTokens ?? new Map<string, string>();
+  return credentialContext.run({ tokens, accountTokens, runtime }, run);
 }
 
 export function getMetaCredentialContext() {
   return credentialContext.getStore();
+}
+
+export function getMetaGraphRuntime(): MetaGraphRuntime | undefined {
+  return credentialContext.getStore()?.runtime;
 }

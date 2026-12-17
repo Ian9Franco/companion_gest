@@ -50,6 +50,8 @@ type MetaSyncContextValue = {
   /** Manual batch sync (default 10), oldest / never-synced links first — does not touch cron. */
   syncBatch: (limit?: number) => Promise<void>;
   syncAllLinked: () => Promise<void>;
+  /** Flavor admin — required for syncing all linked accounts at once. */
+  canSyncAllLinked: boolean;
   dismissDone: () => void;
   refreshLinkedCount: () => Promise<void>;
 };
@@ -69,6 +71,8 @@ async function postSync(body: { clientId?: string; days?: number }) {
     retryAfterSec?: number;
     succeeded?: number;
     failed?: number;
+    rateLimited?: boolean;
+    rateLimitMessage?: string;
   };
   return { res, json };
 }
@@ -97,6 +101,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
   const [linkedCount, setLinkedCount] = React.useState<number | null>(null);
   const [loadingLinks, setLoadingLinks] = React.useState(false);
   const [teamSync, setTeamSync] = React.useState<FlavorMetaSyncRow | null>(null);
+  const [canSyncAllLinked, setCanSyncAllLinked] = React.useState(false);
   const runningRef = useRef(false);
   const accountsRef = useRef<LinkedAccount[]>([]);
   const lockHeldRef = useRef(false);
@@ -127,6 +132,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
           lastSyncedAt?: string | null;
         }>;
         teamSync?: FlavorMetaSyncRow | null;
+        isFlavorAdmin?: boolean;
         error?: string;
       };
       if (!res.ok) throw new Error(json.error || "No se pudo listar Meta");
@@ -141,9 +147,11 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       accountsRef.current = rows;
       setLinkedCount(json.configured === false ? 0 : rows.length);
       setTeamSync(json.teamSync ?? null);
+      setCanSyncAllLinked(Boolean(json.isFlavorAdmin));
     } catch {
       accountsRef.current = [];
       setLinkedCount(null);
+      setCanSyncAllLinked(false);
     } finally {
       setLoadingLinks(false);
     }
@@ -249,7 +257,8 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       });
       await publishProgress(index, total, clientName);
       const { res, json } = await postSync({ clientId, days });
-      const cooldown = res.status === 429;
+      const rateLimited = Boolean(json.rateLimited) || res.status === 429;
+      const cooldown = rateLimited;
       const ok = res.ok && !cooldown;
       dispatch({
         type: "client_result",
@@ -263,7 +272,8 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       return {
         ok,
         cooldown,
-        message: json.error,
+        rateLimited,
+        message: json.rateLimitMessage || json.error,
         retryAfterSec: json.retryAfterSec,
       };
     },
@@ -307,15 +317,25 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       runningRef.current = true;
       dispatch({ type: "start_batch", total: accounts.length });
       let okCount = 0;
+      let completed = 0;
+      let stoppedForRateLimit = false;
       try {
         await acquireLock(mode, accounts.length);
         for (let i = 0; i < accounts.length; i++) {
           const acc = accounts[i]!;
           const outcome = await runSingle(acc.clientId, acc.clientName, 7, i, accounts.length);
+          completed += 1;
           if (outcome.ok) okCount += 1;
+          if (outcome.rateLimited) {
+            stoppedForRateLimit = true;
+            break;
+          }
         }
       } finally {
-        await releaseLock(`Manual: ${okCount}/${accounts.length} ok`);
+        const summary = stoppedForRateLimit
+          ? `Frenado por límite de Meta tras ${completed}/${accounts.length} cuentas`
+          : `Manual: ${okCount}/${accounts.length} ok`;
+        await releaseLock(summary);
         dispatch({ type: "finish" });
         invalidateMetaCache();
         runningRef.current = false;
@@ -337,10 +357,13 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
   );
 
   const syncAllLinked = useCallback(async () => {
+    if (!canSyncAllLinked) {
+      throw new Error("Solo administradores pueden sincronizar todas las cuentas.");
+    }
     if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
     await refreshLinkedCount();
     await runAccountBatch(accountsRef.current, "all");
-  }, [currentUserId, refreshLinkedCount, runAccountBatch, teamSync]);
+  }, [canSyncAllLinked, currentUserId, refreshLinkedCount, runAccountBatch, teamSync]);
 
   const dismissDone = useCallback(() => dispatch({ type: "dismiss_done" }), []);
 
@@ -379,6 +402,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       syncClient,
       syncBatch,
       syncAllLinked,
+      canSyncAllLinked,
       dismissDone,
       refreshLinkedCount,
     }),
@@ -394,6 +418,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       syncClient,
       syncBatch,
       syncAllLinked,
+      canSyncAllLinked,
       dismissDone,
       refreshLinkedCount,
     ],

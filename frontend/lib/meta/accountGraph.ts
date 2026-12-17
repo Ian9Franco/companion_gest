@@ -1,8 +1,9 @@
 import { getMetaApiVersion } from "@/lib/meta/config";
-import { getMetaCredentialContext } from "@/lib/meta/credentials";
+import { getMetaCredentialContext, type MetaGraphRuntime } from "@/lib/meta/credentials";
 import {
   graphFetch,
   graphFetchAllPages,
+  graphFetchObject,
   normalizeActId,
   type GraphPage,
   type MetaAdAccountRow,
@@ -17,16 +18,15 @@ import {
 
 const GRAPH = "https://graph.facebook.com";
 
-function graphUrlWithToken(
-  path: string,
-  token: string,
-  params: Record<string, string> = {},
-): string {
+function graphUrl(path: string, params: Record<string, string> = {}): string {
   const version = getMetaApiVersion();
   const url = new URL(`${GRAPH}/${version}/${path.replace(/^\//, "")}`);
-  url.searchParams.set("access_token", token);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   return url.toString();
+}
+
+function graphOptions(token: string): { token: string; runtime?: MetaGraphRuntime } {
+  return { token, runtime: getMetaCredentialContext()?.runtime };
 }
 
 type GraphOp<T> = (token: string) => Promise<T>;
@@ -55,6 +55,7 @@ export async function withAdAccountGraph<T>(
     } catch (e) {
       if (!(e instanceof MetaApiError)) throw e;
       lastErr = e;
+      if (e.rateLimited) throw e;
       const canTryNext = i < ordered.length - 1;
       if (isMetaTokenExpiredError(e.code) && canTryNext) continue;
       if (isMetaAccountAccessError(e.code, e.subcode) && canTryNext) continue;
@@ -74,11 +75,12 @@ export async function graphFetchAllPagesForAccount<T>(
   params: Record<string, string>,
 ): Promise<T[]> {
   return withAdAccountGraph(adAccountId, async (token) => {
-    const initial = graphUrlWithToken(path, token, params);
+    const initial = graphUrl(path, params);
+    const options = graphOptions(token);
     const rows: T[] = [];
     let next: string | undefined = initial;
     for (let i = 0; i < 80 && next; i++) {
-      const page: GraphPage<T> = await graphFetch<T>(next);
+      const page: GraphPage<T> = await graphFetch<T>(next, options);
       rows.push(...(page.data ?? []));
       next = page.paging?.next;
     }
@@ -92,29 +94,17 @@ export async function graphGetObjectForAccount<T>(
   params: Record<string, string>,
 ): Promise<T> {
   return withAdAccountGraph(adAccountId, async (token) => {
-    const url = graphUrlWithToken(path, token, params);
-    const res = await fetch(url, { cache: "no-store" });
-    const body = (await res.json().catch(() => ({}))) as T & {
-      error?: { message: string; code?: number; error_subcode?: number };
-    };
-    if (!res.ok || body.error) {
-      throw new MetaApiError(
-        body.error?.message || `Meta API error (${res.status})`,
-        res.status,
-        body.error?.code,
-        body.error?.error_subcode,
-      );
-    }
-    return body;
+    const url = graphUrl(path, params);
+    return graphFetchObject<T>(url, graphOptions(token));
   });
 }
 
 export async function listMetaAdAccountsForToken(token: string): Promise<MetaAdAccountRow[]> {
-  const initial = graphUrlWithToken("me/adaccounts", token, {
+  const initial = graphUrl("me/adaccounts", {
     fields: "id,name,account_id,currency,account_status",
     limit: "100",
   });
-  return graphFetchAllPages<MetaAdAccountRow>(initial);
+  return graphFetchAllPages<MetaAdAccountRow>(initial, { token });
 }
 
 /** Union of ad accounts visible to credentials in the active flavor (deduped by act_ id). */
@@ -217,14 +207,9 @@ export type MetaAccountActivityRow = {
   actor_name?: string;
   object_id?: string;
   object_name?: string;
-  /** Meta JSON string or object with old_value / new_value when available. */
   extra_data?: string | Record<string, unknown>;
 };
 
-/**
- * Best-effort read-only lookup of recent ad account activity (requires ads_read)
- * to attribute structure changes to the actor when Meta exposes it.
- */
 export async function fetchRecentAccountActivities(
   adAccountId: string,
   sinceUnixSeconds: number,

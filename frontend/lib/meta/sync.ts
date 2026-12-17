@@ -9,8 +9,15 @@ import {
   MetaApiError,
 } from "@/lib/meta/graph";
 import { accountDailyInsightsSince } from "@/lib/meta/syncWindow";
-import { getMetaCredentialFlavorIds, isMetaAdsConfigured, withMetaFlavorCredentials } from "@/lib/meta/credentials";
+import {
+  createMetaGraphRuntime,
+  getMetaGraphRuntime,
+  getMetaCredentialFlavorIds,
+  isMetaAdsConfigured,
+  withMetaFlavorCredentials,
+} from "@/lib/meta/credentials";
 import { syncMetaCampaignStructure } from "@/lib/meta/structureSync";
+import { tryAcquireMetaSyncCronLock } from "@/lib/meta/flavorSyncStatus";
 import {
   formatMetaErrorMessage,
   isMetaRateLimitError,
@@ -58,10 +65,26 @@ export type SyncRunResult = {
   succeeded: number;
   failed: number;
   rateLimited: boolean;
+  rateLimitMessage?: string;
   remaining: number;
   tokenExpired?: boolean;
+  skippedLock?: boolean;
   accounts: SyncAccountResult[];
 };
+
+function politeAccountDelayMs(): number {
+  return 500 + Math.floor(Math.random() * 201);
+}
+
+function rateLimitedFromError(err: unknown): boolean {
+  if (err instanceof MetaApiError) {
+    return (
+      err.rateLimited ||
+      isMetaRateLimitError(err.code, err.message, err.status)
+    );
+  }
+  return isMetaRateLimitError(undefined, err instanceof Error ? err.message : undefined);
+}
 
 function formatDate(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -70,7 +93,13 @@ function formatDate(d: Date): string {
 export async function syncMetaAdMetrics(
   admin: SupabaseClient,
   scope: { flavor: string } | "all-flavors",
-  options: { days?: number; clientId?: string; linkId?: string; limit?: number } = {},
+  options: {
+    days?: number;
+    clientId?: string;
+    linkId?: string;
+    limit?: number;
+    cronFlavorLocks?: Set<string>;
+  } = {},
 ): Promise<SyncRunResult> {
   const startedAt = new Date().toISOString();
   const days = Math.min(90, Math.max(1, options.days ?? 7));
@@ -123,6 +152,9 @@ export async function syncMetaAdMetrics(
   const accounts: SyncAccountResult[] = [];
   let runTokenExpired = false;
   let runRateLimited = false;
+  let rateLimitMessage: string | undefined;
+  const graphRuntime = createMetaGraphRuntime();
+  const cronLocks = options.cronFlavorLocks;
 
   const syncSingleLink = async (link: AdAccountLink): Promise<SyncAccountResult> => {
     let rowsUpserted = 0;
@@ -185,7 +217,16 @@ export async function syncMetaAdMetrics(
       tokenExpired = Boolean(structure.tokenExpired);
       rateLimited = Boolean(structure.rateLimited);
       if (tokenExpired) runTokenExpired = true;
-      if (rateLimited) runRateLimited = true;
+      if (rateLimited) {
+        runRateLimited = true;
+        rateLimitMessage =
+          structure.error ?? getMetaGraphRuntime()?.cooldownMessage ?? rateLimitMessage;
+      }
+      if (graphRuntime.rateLimited) {
+        runRateLimited = true;
+        rateLimitMessage = graphRuntime.cooldownMessage ?? rateLimitMessage;
+        rateLimited = true;
+      }
 
       const linkError = structure.ok
         ? null
@@ -197,6 +238,9 @@ export async function syncMetaAdMetrics(
       };
       if (!rateLimited) {
         updateFields.last_synced_at = new Date().toISOString();
+      }
+      if (structure.placementSyncedAt) {
+        updateFields.placement_synced_at = structure.placementSyncedAt;
       }
 
       await admin
@@ -224,7 +268,13 @@ export async function syncMetaAdMetrics(
       const message = formatMetaErrorMessage(err);
       const code = err instanceof MetaApiError ? err.code : undefined;
       tokenExpired = err instanceof MetaApiError && isMetaTokenExpiredError(code);
-      rateLimited = isMetaRateLimitError(code, err.message);
+      rateLimited = rateLimitedFromError(err);
+      if (rateLimited) {
+        rateLimitMessage =
+          getMetaGraphRuntime()?.cooldownMessage ??
+          err.message?.slice(0, 500) ??
+          "Límite de Meta alcanzado";
+      }
       if (tokenExpired) runTokenExpired = true;
       if (rateLimited) runRateLimited = true;
       await admin
@@ -252,40 +302,55 @@ export async function syncMetaAdMetrics(
     }
   };
 
-  const BATCH_SIZE = 2;
-  for (let i = 0; i < accountLinks.length; i += BATCH_SIZE) {
-    if (runRateLimited) break;
-    const batch = accountLinks.slice(i, i + BATCH_SIZE);
-    const settled = await Promise.allSettled(batch.map((link) => withMetaFlavorCredentials(link.flavor_id, () => syncSingleLink(link))));
-    for (let j = 0; j < settled.length; j++) {
-      const item = settled[j];
-      const link = batch[j];
-      if (item.status === "fulfilled") {
-        accounts.push(item.value);
-        if (item.value.rateLimited) runRateLimited = true;
-      } else {
-        const err = item.reason instanceof Error ? item.reason : new Error("Sync failed");
-        const message = formatMetaErrorMessage(err);
-        const rateLimited = isMetaRateLimitError(
-          err instanceof MetaApiError ? err.code : undefined,
-          err.message,
-        );
-        if (rateLimited) runRateLimited = true;
-        accounts.push({
-          linkId: link.id,
-          clientId: link.client_id,
-          flavorId: link.flavor_id,
-          externalAccountId: link.external_account_id,
-          ok: false,
-          rowsUpserted: 0,
-          rateLimited: rateLimited || undefined,
-          error: message,
-        });
+  for (let i = 0; i < accountLinks.length; i++) {
+    if (runRateLimited || graphRuntime.rateLimited) break;
+    const link = accountLinks[i]!;
+
+    if (cronLocks && !cronLocks.has(link.flavor_id)) {
+      const acquired = await tryAcquireMetaSyncCronLock(admin, link.flavor_id);
+      if (!acquired) continue;
+      cronLocks.add(link.flavor_id);
+    }
+
+    try {
+      const result = await withMetaFlavorCredentials(
+        link.flavor_id,
+        () => syncSingleLink(link),
+        { runtime: graphRuntime },
+      );
+      accounts.push(result);
+      if (result.rateLimited) {
+        runRateLimited = true;
+        rateLimitMessage = result.error ?? graphRuntime.cooldownMessage;
       }
+    } catch (e) {
+      const err = e instanceof Error ? e : new Error("Sync failed");
+      const message = formatMetaErrorMessage(err);
+      const rateLimited = rateLimitedFromError(err);
+      if (rateLimited) {
+        runRateLimited = true;
+        rateLimitMessage = graphRuntime.cooldownMessage ?? message;
+      }
+      accounts.push({
+        linkId: link.id,
+        clientId: link.client_id,
+        flavorId: link.flavor_id,
+        externalAccountId: link.external_account_id,
+        ok: false,
+        rowsUpserted: 0,
+        rateLimited: rateLimited || undefined,
+        error: message,
+      });
+    }
+
+    if (graphRuntime.rateLimited) {
+      runRateLimited = true;
+      rateLimitMessage = graphRuntime.cooldownMessage ?? rateLimitMessage;
+      break;
     }
     if (runRateLimited) break;
-    if (i + BATCH_SIZE < accountLinks.length) {
-      await new Promise((r) => setTimeout(r, 400));
+    if (i + 1 < accountLinks.length) {
+      await new Promise((r) => setTimeout(r, politeAccountDelayMs()));
     }
   }
 
@@ -312,7 +377,8 @@ export async function syncMetaAdMetrics(
     processed: accounts.length,
     succeeded,
     failed,
-    rateLimited: runRateLimited,
+    rateLimited: runRateLimited || graphRuntime.rateLimited,
+    rateLimitMessage,
     remaining: remainingCount ?? 0,
     tokenExpired: runTokenExpired || undefined,
     accounts,

@@ -12,6 +12,7 @@ export type FlavorMetaSyncRow = {
   total_count: number;
   current_client_name: string | null;
   last_synced_at: string | null;
+  last_batch_synced_at: string | null;
   last_synced_by_name: string | null;
   last_summary: string | null;
   updated_at: string;

@@ -13,7 +13,7 @@ export type MetaLinkedClientRow = {
 /** Read-only list of active Meta ad account links for the session flavor (global sync loop). */
 export async function GET() {
   try {
-    const { db, flavor } = await metaFlavorMemberSession();
+    const { db, flavor, supabase } = await metaFlavorMemberSession();
     if (!isMetaAdsConfigured(flavor)) {
       return NextResponse.json({ configured: false, accounts: [] as MetaLinkedClientRow[] });
     }
@@ -50,8 +50,14 @@ export async function GET() {
     }));
 
     const teamSync = await loadFlavorMetaSyncRow(db, flavor);
+    const { data: isFlavorAdmin } = await supabase.rpc("is_flavor_admin", { p_flavor: flavor });
 
-    return NextResponse.json({ configured: true, accounts, teamSync });
+    return NextResponse.json({
+      configured: true,
+      accounts,
+      teamSync,
+      isFlavorAdmin: Boolean(isFlavorAdmin),
+    });
   } catch (e) {
     if (e instanceof DriveError) {
       return NextResponse.json({ error: e.message }, { status: e.status });

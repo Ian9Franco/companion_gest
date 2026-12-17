@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimit } from "@/lib/auth/rateLimit";
+import { assertMetaSyncSlotForManualRun } from "@/lib/meta/flavorSyncStatus";
+import {
+  META_CLIENT_COOLDOWN_MS,
+  msUntilCooldownEnds,
+} from "@/lib/meta/metaSyncCooldown";
 import { syncMetaAdMetrics } from "@/lib/meta/sync";
 import { formatMetaErrorMessage } from "@/lib/meta/tokens";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
@@ -10,36 +14,50 @@ type Body = {
   days?: number;
 };
 
-const SYNC_COOLDOWN_MS = 90 * 1000;
-
 export async function POST(request: NextRequest) {
   try {
-    const { db, flavor } = await metaFlavorMemberSession();
+    const { db, flavor, uid } = await metaFlavorMemberSession();
     const body = (await request.json().catch(() => ({}))) as Body;
+
+    await assertMetaSyncSlotForManualRun(db, flavor, uid);
+
     if (body.clientId) {
-      const limited = checkRateLimit(
-        `meta-manual-sync:${flavor}:${body.clientId}`,
-        1,
-        SYNC_COOLDOWN_MS,
+      const { data: link, error: linkErr } = await db
+        .from("client_ad_account_links")
+        .select("id, last_synced_at")
+        .eq("source", "meta")
+        .eq("flavor_id", flavor)
+        .eq("client_id", body.clientId)
+        .eq("active", true)
+        .maybeSingle();
+      if (linkErr) throw linkErr;
+
+      const remaining = msUntilCooldownEnds(
+        link?.last_synced_at ? String(link.last_synced_at) : null,
+        META_CLIENT_COOLDOWN_MS,
       );
-      if (!limited.ok) {
+      if (remaining > 0) {
+        const retryAfterSec = Math.ceil(remaining / 1000);
         return NextResponse.json(
           {
-            error: `Esperá ${limited.retryAfterSec}s antes de volver a sincronizar este cliente.`,
-            retryAfterSec: limited.retryAfterSec,
+            error: `Esperá ${retryAfterSec}s antes de volver a sincronizar este cliente.`,
+            retryAfterSec,
           },
-          { status: 429, headers: { "Retry-After": String(limited.retryAfterSec) } },
+          { status: 429, headers: { "Retry-After": String(retryAfterSec) } },
         );
       }
     }
+
     const days = body.days === 7 || body.days === 30 || body.days === 90 ? body.days : 30;
-    // syncMetaAdMetrics upserts account daily metrics and runs syncMetaCampaignStructure
-    // (entity metrics: messages, leads, purchases, ROAS) per active link.
     const result = await syncMetaAdMetrics(db, { flavor }, {
       days,
       clientId: body.clientId,
       linkId: body.linkId,
     });
+
+    if (result.rateLimited) {
+      return NextResponse.json(result, { status: 429 });
+    }
     return NextResponse.json(result);
   } catch (e) {
     if (e instanceof DriveError) {

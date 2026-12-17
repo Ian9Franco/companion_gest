@@ -579,7 +579,7 @@ export function TodayDynamicIsland() {
                     >
                       {metaSync.teamSyncBlocked ? "Sync en curso" : "Pasada (tanda 10)"}
                     </button>
-                    {(metaSync.linkedCount ?? 0) > 10 && (
+                    {metaSync.canSyncAllLinked && (metaSync.linkedCount ?? 0) > 10 && (
                       <button
                         type="button"
                         disabled={metaSyncBusy || metaSync.loadingLinks}

@@ -76,7 +76,7 @@ export async function persistMetaAccountExtras(
     nextDossier: ClientDossier;
     adNames: Map<string, string>;
   },
-): Promise<void> {
+): Promise<{ placementSyncedAt: string | null }> {
   const health = metaHealthFromRow(accountMeta);
 
   const alerts = buildMetaAlerts({
@@ -91,14 +91,16 @@ export async function persistMetaAccountExtras(
   let placement_synced_at = link.placement_synced_at;
 
   if (placementStale(link)) {
+    let placementFetchOk = false;
     try {
       const raw = await fetchAccountPlacementInsights(
         link.external_account_id,
         options.since7,
         options.until7,
       );
-      placement_insights = normalizePlacementInsights(raw);
+      placement_insights = normalizePlacementInsights(raw ?? []);
       placement_synced_at = new Date().toISOString();
+      placementFetchOk = true;
     } catch (e) {
       const err = e as MetaApiError | Error;
       const code = e instanceof MetaApiError ? e.code : undefined;
@@ -108,16 +110,22 @@ export async function persistMetaAccountExtras(
         console.warn("[meta-sync] placement insights skipped", err.message);
       }
     }
+    if (placementFetchOk && !placement_synced_at) {
+      placement_synced_at = new Date().toISOString();
+    }
   }
 
+  const syncedAt = placement_synced_at ?? null;
   await admin
     .from("client_ad_account_links")
     .update({
       account_health: health,
       meta_alerts: alerts,
       placement_insights: placement_insights ?? [],
-      placement_synced_at,
+      placement_synced_at: syncedAt,
       updated_at: new Date().toISOString(),
     })
     .eq("id", link.id);
+
+  return { placementSyncedAt: syncedAt };
 }
