@@ -618,6 +618,14 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                   ),
                 })
               }
+              onUpdateStructured={(structured) =>
+                updateClientDossier(client.id, {
+                  ...dossier,
+                  customTabs: customTabs.map((t) =>
+                    t.id === activeCustomTab.id ? { ...t, structured } : t
+                  ),
+                })
+              }
               onRenameTab={(nextTitle) =>
                 updateClientDossier(client.id, {
                   ...dossier,
