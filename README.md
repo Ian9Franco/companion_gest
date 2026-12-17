@@ -87,11 +87,10 @@ companion_gest/
 │   ├── scripts/              # Scripts de verificación (privacidad Drive, rendimiento RSC, navegación móvil)
 │   └── styles/               # Design tokens multi-flavor, temas horarios y estilos estacionales
 ├── db/
-│   ├── migrations/           # Historial completo de migraciones SQL (hasta 20261215190000)
 │   ├── scripts/              # Scripts SQL auxiliares / demo
 │   └── tests/                # Pruebas de DB en memoria (client-access.mjs con PGlite)
 ├── supabase/
-│   └── migrations/           # Migraciones recientes sincronizadas + Drive (hasta 20261216200000)
+│   └── migrations/           # Migraciones SQL canónicas (Supabase CLI)
 ├── edge/
 │   ├── task-push/            # Edge Function para Web Push (tareas, comentarios, menciones, chat, Meet + email)
 │   └── signup-approval/      # Edge Function legacy de respaldo para aprobación de registros
@@ -107,7 +106,7 @@ companion_gest/
 
 ### Requisitos
 - Node.js 20+
-- Proyecto de Supabase configurado (ver migraciones en `db/migrations/` y `supabase/migrations/`)
+- Proyecto de Supabase configurado (ver migraciones en `supabase/migrations/`)
 
 ### Instalación y ejecución
 

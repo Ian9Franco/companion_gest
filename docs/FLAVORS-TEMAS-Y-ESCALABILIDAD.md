@@ -53,7 +53,7 @@ Actualmente los 3 flavors tienen todas estas capacidades activas. Para dar de al
 
 ## 4. Aislamiento Multi-Agencia y Migraciones SQL
 
-Las migraciones viven en `db/migrations/` (historial completo) y `supabase/migrations/` (migraciones recientes + Drive):
+Las migraciones SQL viven en `supabase/migrations/` (Supabase CLI):
 
 - **Aislamiento por `flavor_id` y RLS:** `current_user_flavor()` devuelve `NULL` hasta que la cuenta está aprobada (`profiles.approval_status = 'approved'`), bloqueando el acceso al workspace.
 - **Onboarding y solicitudes cross-flavor:**

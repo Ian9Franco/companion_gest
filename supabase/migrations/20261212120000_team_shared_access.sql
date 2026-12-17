@@ -12,9 +12,8 @@
 --   * a member cannot move their profile into another flavor
 --   * chat, clients, tasks, resources, profiles and notifications publish realtime
 --
--- Apply in the Supabase SQL editor on the project the app points at.
--- This file is not applied automatically by the Vercel deploy.
--- It lives in db/migrations because the repo gitignores /supabase/.
+-- Apply via Supabase CLI (`supabase db push`) or the SQL editor on the project the app points at.
+-- Canonical path in this repo: supabase/migrations/
 
 -- ---------------------------------------------------------------------------
 -- Columns the client model needs and the original tables did not have

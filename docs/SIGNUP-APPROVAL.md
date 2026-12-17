@@ -14,8 +14,8 @@ Cuando alguien crea cuenta, queda en `profiles.approval_status = pending` y **no
 
 Aplicar en orden en el proyecto Supabase `ealoanvogcbyrgdoimje`:
 
-1. `db/migrations/20261214180000_signup_approval.sql` (o `supabase/migrations/…`)
-2. `db/migrations/20261215140000_signup_approval_vercel_admin.sql`
+1. `supabase/migrations/20261214180000_signup_approval.sql`
+2. `supabase/migrations/20261215140000_signup_approval_vercel_admin.sql`
 
 La segunda actualiza el webhook hacia Vercel y agrega RPCs `admin_list_pending_signups` / `admin_apply_signup_approval`.
 
