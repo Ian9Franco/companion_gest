@@ -1,23 +1,24 @@
 import { NextResponse } from "next/server";
-import { isMetaAdsConfigured } from "@/lib/meta/config";
-import { listMetaAdAccounts, MetaApiError } from "@/lib/meta/graph";
+import { isMetaAdsConfigured, withMetaFlavorCredentials } from "@/lib/meta/credentials";
+import { listMetaAdAccountsUnion } from "@/lib/meta/accountGraph";
+import { MetaApiError } from "@/lib/meta/graph";
 import { DriveError, metaAdminSession } from "@/lib/meta/serverAuth";
 
 export async function GET() {
   try {
-    await metaAdminSession();
-    if (!isMetaAdsConfigured()) {
+    const { flavor } = await metaAdminSession();
+    if (!isMetaAdsConfigured(flavor)) {
       return NextResponse.json(
         {
           configured: false,
           accounts: [],
           message:
-            "Faltan tokens de Meta en Vercel (META_SYSTEM_USER_TOKEN y/o META_USER_TOKEN). Los administradores pueden vincular cuentas ingresando el ID act_ manualmente.",
+            "Faltan credenciales de Meta para esta agencia. Los administradores pueden vincular cuentas ingresando el ID act_ manualmente.",
         },
         { status: 200 },
       );
     }
-    const accounts = await listMetaAdAccounts();
+    const accounts = await withMetaFlavorCredentials(flavor, listMetaAdAccountsUnion);
     return NextResponse.json({ configured: true, accounts });
   } catch (e) {
     if (e instanceof DriveError) {

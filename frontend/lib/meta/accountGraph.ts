@@ -1,4 +1,5 @@
 import { getMetaApiVersion } from "@/lib/meta/config";
+import { getMetaCredentialContext } from "@/lib/meta/credentials";
 import {
   graphFetch,
   graphFetchAllPages,
@@ -10,20 +11,11 @@ import {
 } from "@/lib/meta/graph";
 import {
   formatMetaErrorMessage,
-  getMetaTokenCandidates,
   isMetaAccountAccessError,
   isMetaTokenExpiredError,
-  type MetaTokenKind,
 } from "@/lib/meta/tokens";
 
 const GRAPH = "https://graph.facebook.com";
-
-const accountTokenCache = new Map<string, MetaTokenKind>();
-
-/** Clear per-run token cache (call at start of cron / manual sync). */
-export function resetMetaAccountTokenCache(): void {
-  accountTokenCache.clear();
-}
 
 function graphUrlWithToken(
   path: string,
@@ -37,48 +29,28 @@ function graphUrlWithToken(
   return url.toString();
 }
 
-function cacheToken(accountId: string, kind: MetaTokenKind): void {
-  accountTokenCache.set(normalizeActId(accountId), kind);
-}
-
-function getCachedTokenKind(accountId: string): MetaTokenKind | undefined {
-  return accountTokenCache.get(normalizeActId(accountId));
-}
-
-function tokenByKind(kind: MetaTokenKind): string | undefined {
-  return getMetaTokenCandidates().find((c) => c.kind === kind)?.token;
-}
-
 type GraphOp<T> = (token: string) => Promise<T>;
 
-/**
- * Run a Graph operation for an ad account, preferring META_SYSTEM_USER_TOKEN
- * and falling back to META_USER_TOKEN on access errors. Caches the winner per act_ id.
- */
+/** Try the credentials authorized for the current sync or account listing. */
 export async function withAdAccountGraph<T>(
   adAccountId: string,
   op: GraphOp<T>,
 ): Promise<T> {
   const act = normalizeActId(adAccountId);
-  const candidates = getMetaTokenCandidates();
-  if (!candidates.length) {
+  const context = getMetaCredentialContext();
+  if (!context?.tokens.length) {
     throw new MetaApiError("No hay tokens de Meta configurados en el servidor", 503);
   }
 
-  const cached = getCachedTokenKind(act);
-  if (cached) {
-    const token = tokenByKind(cached);
-    if (token) return op(token);
-  }
-
+  const cached = context.accountTokens.get(act);
+  const ordered = cached ? [cached, ...context.tokens.filter((token) => token !== cached)] : context.tokens;
   let lastErr: MetaApiError | undefined;
-  const ordered = [...candidates];
 
   for (let i = 0; i < ordered.length; i++) {
-    const { kind, token } = ordered[i];
+    const token = ordered[i];
     try {
       const result = await op(token);
-      cacheToken(act, kind);
+      context.accountTokens.set(act, token);
       return result;
     } catch (e) {
       if (!(e instanceof MetaApiError)) throw e;
@@ -145,10 +117,10 @@ export async function listMetaAdAccountsForToken(token: string): Promise<MetaAdA
   return graphFetchAllPages<MetaAdAccountRow>(initial);
 }
 
-/** Union of ad accounts visible to system + user tokens (deduped by act_ id). */
+/** Union of ad accounts visible to credentials in the active flavor (deduped by act_ id). */
 export async function listMetaAdAccountsUnion(): Promise<MetaAdAccountRow[]> {
   const byId = new Map<string, MetaAdAccountRow>();
-  for (const { token } of getMetaTokenCandidates()) {
+  for (const token of getMetaCredentialContext()?.tokens ?? []) {
     try {
       const accounts = await listMetaAdAccountsForToken(token);
       for (const row of accounts) {

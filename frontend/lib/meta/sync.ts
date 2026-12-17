@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   fetchAccountDailyInsights,
-  resetMetaAccountTokenCache,
 } from "@/lib/meta/accountGraph";
 import {
   parseActionsSummary,
@@ -10,7 +9,7 @@ import {
   MetaApiError,
 } from "@/lib/meta/graph";
 import { accountDailyInsightsSince } from "@/lib/meta/syncWindow";
-import { isMetaAdsConfigured } from "@/lib/meta/config";
+import { getMetaCredentialFlavorIds, isMetaAdsConfigured, withMetaFlavorCredentials } from "@/lib/meta/credentials";
 import { syncMetaCampaignStructure } from "@/lib/meta/structureSync";
 import {
   formatMetaErrorMessage,
@@ -75,7 +74,7 @@ export async function syncMetaAdMetrics(
   const startedAt = new Date().toISOString();
   const days = Math.min(90, Math.max(1, options.days ?? 7));
 
-  if (!isMetaAdsConfigured()) {
+  if (!isMetaAdsConfigured(scope === "all-flavors" ? undefined : scope.flavor)) {
     return {
       configured: false,
       days,
@@ -90,7 +89,7 @@ export async function syncMetaAdMetrics(
     };
   }
 
-  resetMetaAccountTokenCache();
+  const credentialFlavors = scope === "all-flavors" ? getMetaCredentialFlavorIds() : null;
 
   let query = admin
     .from("client_ad_account_links")
@@ -101,6 +100,7 @@ export async function syncMetaAdMetrics(
     .eq("active", true);
 
   if (scope !== "all-flavors") query = query.eq("flavor_id", scope.flavor);
+  if (credentialFlavors) query = query.in("flavor_id", credentialFlavors);
   if (options.clientId) query = query.eq("client_id", options.clientId);
   if (options.linkId) query = query.eq("id", options.linkId);
 
@@ -253,7 +253,7 @@ export async function syncMetaAdMetrics(
   for (let i = 0; i < accountLinks.length; i += BATCH_SIZE) {
     if (runRateLimited) break;
     const batch = accountLinks.slice(i, i + BATCH_SIZE);
-    const settled = await Promise.allSettled(batch.map((link) => syncSingleLink(link)));
+    const settled = await Promise.allSettled(batch.map((link) => withMetaFlavorCredentials(link.flavor_id, () => syncSingleLink(link))));
     for (let j = 0; j < settled.length; j++) {
       const item = settled[j];
       const link = batch[j];
@@ -294,6 +294,7 @@ export async function syncMetaAdMetrics(
     .or(`last_synced_at.is.null,last_synced_at.lt.${staleThreshold}`);
 
   if (scope !== "all-flavors") remainingQuery = remainingQuery.eq("flavor_id", scope.flavor);
+  if (credentialFlavors) remainingQuery = remainingQuery.in("flavor_id", credentialFlavors);
   const { count: remainingCount } = await remainingQuery;
 
   const succeeded = accounts.filter((a) => a.ok).length;

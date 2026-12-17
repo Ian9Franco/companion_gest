@@ -20,6 +20,21 @@ Referencias: [membresías y selector](../supabase/migrations/20261213230000_mult
 
 **Pendiente · Revisión de roles.** La función SQL `is_flavor_admin` permite administrar una agencia si existe una membresía y `profiles.app_role = 'admin'`, incluso cuando `user_flavors.role` es `member`. Las asignaciones actuales se conservan. Antes de cambiar la regla, inventariar sus consumidores y confirmar qué permisos corresponden a cada membresía y cuáles son globales. Verificar los casos de administración en ambas agencias, administración en Palo Alto y membresía en Fanger, falta de membresía y permisos de portfolio. [Definición de is_flavor_admin](../supabase/migrations/20261216230000_meta_ads_metrics.sql#L65-L75)
 
+### Configurar las credenciales de Meta por flavor
+
+**Implementado.** Cada flavor puede usar varias credenciales para listar y sincronizar cuentas publicitarias. En modo por flavor, el cron selecciona cuentas de agencias con credenciales configuradas. Para cada cuenta, el sync puede probar otra credencial del mismo flavor si Meta rechaza el acceso o indica que el token venció.
+
+1. Definí los tokens como variables privadas del servidor. En desarrollo van en `frontend/.env.local`. Usá solo credenciales autorizadas para las cuentas de la agencia. Los nombres de las variables deben empezar con `META_` e incluir `TOKEN`.
+2. Definí `META_TOKEN_ENV_BY_FLAVOR` como un objeto JSON que asocia cada ID de flavor con una lista ordenada de **nombres de variables**. El ejemplo usa nombres ficticios de credenciales adicionales y la variable existente para Palo Alto.
+
+```dotenv
+META_TOKEN_ENV_BY_FLAVOR='{"palo-alto":["META_SYSTEM_USER_TOKEN"],"fanger":["META_FANGER_TOKEN","META_FANGER_COLLAB_TOKEN"],"nuevo-flavor":["META_NUEVO_TOKEN"]}'
+```
+
+3. Para sumar una credencial, agregá su variable privada y su nombre al array del flavor. Para sumar una agencia, agregá una entrada con su ID. Al habilitar el mapeo, incluí también las agencias existentes que deban conservar sus credenciales. Las agencias sin entrada o sin credenciales válidas quedan sin integración. Si la variable de mapeo está ausente, sigue vigente el modo compartido anterior con `META_SYSTEM_USER_TOKEN` y `META_USER_TOKEN`.
+
+**Verificado.** Pasaron el build, TypeScript y los 31 tests. La prueba cubre ejecuciones concurrentes de Palo Alto y Fanger, el uso de una segunda credencial del mismo flavor y el comportamiento ante una configuración inválida. [Ejemplo de configuración](../frontend/.env.example) · [Pruebas de credenciales](../frontend/lib/meta/credentials.test.ts)
+
 ## P1 · Hacer reproducible la base de datos
 
 Hay 46 migraciones canónicas y dos comparten el prefijo `20261216210000`. La migración de estructura de Meta tiene además una copia idéntica en `db/migrations/`. El [inventario versionado de producción](SUPABASE-MIGRATIONS-STATUS.md) muestra 30 entradas y varios timestamps diferentes. La comparación documental por sí sola no confirma qué SQL se aplicó.

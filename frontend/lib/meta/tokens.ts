@@ -3,27 +3,6 @@ import { MetaApiError } from "@/lib/meta/graph";
 export const META_TOKEN_EXPIRED_MESSAGE =
   "El token de Meta venció, hay que renovarlo";
 
-export type MetaTokenKind = "system" | "user";
-
-export function getMetaUserToken(): string | null {
-  const token = process.env.META_USER_TOKEN?.trim();
-  return token || null;
-}
-
-export function getMetaTokenCandidates(): { kind: MetaTokenKind; token: string }[] {
-  const out: { kind: MetaTokenKind; token: string }[] = [];
-  const system = process.env.META_SYSTEM_USER_TOKEN?.trim();
-  const user = getMetaUserToken();
-  if (system) out.push({ kind: "system", token: system });
-  if (user) out.push({ kind: "user", token: user });
-  return out;
-}
-
-/** True when at least one server-side Meta token is configured. */
-export function hasAnyMetaToken(): boolean {
-  return getMetaTokenCandidates().length > 0;
-}
-
 /** Graph error codes that often mean “try the other token”. */
 export function isMetaAccountAccessError(code?: number, subcode?: number): boolean {
   if (code === 100 || code === 200) return true;

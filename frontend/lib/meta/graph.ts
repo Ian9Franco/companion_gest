@@ -1,7 +1,3 @@
-import { getMetaApiVersion, getMetaSystemUserToken } from "@/lib/meta/config";
-
-const GRAPH = "https://graph.facebook.com";
-
 export type MetaAdAccountRow = {
   id: string;
   name: string;
@@ -65,12 +61,6 @@ export class MetaApiError extends Error {
   }
 }
 
-function apiBase() {
-  const token = getMetaSystemUserToken();
-  if (!token) throw new MetaApiError("META_SYSTEM_USER_TOKEN no configurado", 503);
-  return { token, version: getMetaApiVersion() };
-}
-
 export type GraphPage<T> = {
   data?: T[];
   paging?: { next?: string };
@@ -101,19 +91,6 @@ export async function graphFetch<T>(url: string, attempt = 0): Promise<GraphPage
     );
   }
   return body;
-}
-
-export function graphUrl(path: string, params: Record<string, string> = {}): string {
-  const { token, version } = apiBase();
-  const url = new URL(`${GRAPH}/${version}/${path.replace(/^\//, "")}`);
-  url.searchParams.set("access_token", token);
-  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  return url.toString();
-}
-
-export async function listMetaAdAccounts(): Promise<MetaAdAccountRow[]> {
-  const { listMetaAdAccountsUnion } = await import("@/lib/meta/accountGraph");
-  return listMetaAdAccountsUnion();
 }
 
 export async function graphFetchAllPages<T>(

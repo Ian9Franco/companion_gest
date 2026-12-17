@@ -9,10 +9,12 @@ const { session, fetchInsights, syncStructure } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/meta/serverAuth", () => ({ metaAdminSession: session, DriveError: class extends Error {} }));
-vi.mock("@/lib/meta/config", () => ({ isMetaAdsConfigured: () => true }));
+vi.mock("@/lib/meta/credentials", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/meta/credentials")>(),
+  isMetaAdsConfigured: () => true,
+}));
 vi.mock("@/lib/meta/accountGraph", () => ({
   fetchAccountDailyInsights: fetchInsights,
-  resetMetaAccountTokenCache: vi.fn(),
 }));
 vi.mock("@/lib/meta/structureSync", () => ({ syncMetaCampaignStructure: syncStructure }));
 
