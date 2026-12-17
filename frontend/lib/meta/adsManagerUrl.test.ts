@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildMetaAdsManagerUrl, normalizeMetaAdAccountId } from "./adsManagerUrl";
+import {
+  buildMetaAdAccountCampaignsUrl,
+  buildMetaAdsManagerUrl,
+  normalizeMetaAdAccountId,
+} from "./adsManagerUrl";
 
 describe("normalizeMetaAdAccountId", () => {
   it("strips act_ prefix and non-digits", () => {
@@ -55,6 +59,13 @@ describe("buildMetaAdsManagerUrl", () => {
     expect(url).toBe(
       `https://adsmanager.facebook.com/adsmanager/manage/ads?act=${act}&selected_ad_ids=ad_42&selected_campaign_ids=camp_1&selected_adset_ids=adset_9`,
     );
+  });
+
+  it("builds ad account campaigns URL", () => {
+    expect(buildMetaAdAccountCampaignsUrl("act_1234567890")).toBe(
+      "https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=1234567890",
+    );
+    expect(buildMetaAdAccountCampaignsUrl(undefined)).toBeNull();
   });
 
   it("returns null when act or entity id is missing", () => {

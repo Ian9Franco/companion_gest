@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronRight,
@@ -18,13 +18,18 @@ import {
   AD_FORMATS,
   ClientAd,
   ClientAdFormat,
+  ClientAdResults,
   ClientAdSet,
   ClientAudience,
   ClientCampaign,
 } from "@/lib/types";
 import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
+import { MetaAdsManagerLinkButton } from "@/components/meta/MetaAdsManagerLinkButton";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
-import { buildMetaAdsManagerUrl } from "@/lib/meta/adsManagerUrl";
+import { buildMetaAdAccountCampaignsUrl } from "@/lib/meta/adsManagerUrl";
+import { metaSevenDayMetricParts } from "@/lib/meta/metaSevenDayMetrics";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 function makeId(prefix: string) {
   return `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
@@ -66,6 +71,89 @@ function formatSyncedLabel(iso?: string): string | null {
   });
 }
 
+function MetaAdResultsChips({
+  results,
+  objective,
+}: {
+  results: ClientAdResults;
+  objective?: string;
+}) {
+  const key = (objective ?? "").toUpperCase();
+  const showMessages =
+    key.includes("MESSAGE") || Boolean(results.messages);
+  const showLeads = key.includes("LEAD") || Boolean(results.leads);
+  const showPurchases =
+    key.includes("SALE") ||
+    key.includes("CONVERSION") ||
+    Boolean(results.purchases);
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--border-subtle)] text-[10px] font-mono font-bold tabular-nums">
+      <span className="rounded bg-[var(--bg-muted)] border border-[var(--border-subtle)] px-1.5 py-0.5 text-[var(--text-secondary)]">
+        {results.period}
+      </span>
+      {results.spend && (
+        <span className="keep-light rounded bg-[#DBEAFE] text-[#1E3A8A] px-1.5 py-0.5">
+          Gasto: {results.spend}
+        </span>
+      )}
+      {results.impressions && (
+        <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
+          Imp: {results.impressions}
+        </span>
+      )}
+      {results.clicks && (
+        <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
+          Clics: {results.clicks}
+        </span>
+      )}
+      {results.ctr && (
+        <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
+          CTR: {results.ctr}
+        </span>
+      )}
+      {showMessages && results.messages && (
+        <span className="rounded ui-accent-soft px-1.5 py-0.5">Mensajes: {results.messages}</span>
+      )}
+      {showMessages && results.costPerMessage && (
+        <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
+          Costo/msg: {results.costPerMessage}
+        </span>
+      )}
+      {showLeads && results.leads && (
+        <span className="keep-light rounded bg-[#E0E7FF] text-[#312E81] px-1.5 py-0.5">
+          Leads: {results.leads}
+        </span>
+      )}
+      {showLeads && results.costPerLead && (
+        <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
+          CPL: {results.costPerLead}
+        </span>
+      )}
+      {results.resultsCount && results.resultsLabel && (
+        <span className="keep-light rounded bg-[#DCFCE7] text-[#14532D] px-1.5 py-0.5">
+          {results.resultsLabel}: {results.resultsCount}
+        </span>
+      )}
+      {showPurchases && results.purchases && (
+        <span className="keep-light rounded bg-[#DCFCE7] text-[#14532D] px-1.5 py-0.5">
+          Compras Meta: {results.purchases}
+        </span>
+      )}
+      {results.costPerPurchase && (
+        <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
+          CPA: {results.costPerPurchase}
+        </span>
+      )}
+      {results.roas && (showPurchases || results.purchases) && (
+        <span className="keep-light rounded bg-[#FEF3C7] text-[#92400E] px-1.5 py-0.5">
+          ROAS: {results.roas}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function formatCreatedDate(iso?: string): string | null {
   if (!iso) return null;
   const d = new Date(iso);
@@ -95,6 +183,42 @@ export function ClientMetaCampaignsPanel({
   const [addingAdFor, setAddingAdFor] = useState<{ campaignId: string; adSetId: string } | null>(null);
   const [editingAdId, setEditingAdId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [adCreatorsByExternalId, setAdCreatorsByExternalId] = useState<Record<string, string>>(
+    {},
+  );
+
+  useEffect(() => {
+    if (!clientId || !isSupabaseConfigured()) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data, error } = await supabase
+          .from("client_ad_structure_changes")
+          .select("external_id, actor_name, occurred_at")
+          .eq("client_id", clientId)
+          .eq("change_kind", "added")
+          .eq("entity_level", "ad")
+          .not("actor_name", "is", null)
+          .order("occurred_at", { ascending: false });
+        if (cancelled || error) return;
+        const map: Record<string, string> = {};
+        for (const row of data ?? []) {
+          const id = String(row.external_id ?? "");
+          const name = String(row.actor_name ?? "").trim();
+          if (!id || !name || map[id]) continue;
+          map[id] = name;
+        }
+        setAdCreatorsByExternalId(map);
+      } catch {
+        /* best-effort */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId]);
 
   // Nuevo formulario de campaña
   const [cName, setCName] = useState("");
@@ -364,6 +488,17 @@ export function ClientMetaCampaignsPanel({
             </p>
           )}
         </div>
+        {buildMetaAdAccountCampaignsUrl(metaAdAccountId) && (
+          <a
+            href={buildMetaAdAccountCampaignsUrl(metaAdAccountId)!}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-bold text-[#3B82F6] hover:opacity-90"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            Cuenta en Meta
+          </a>
+        )}
       </div>
 
       {/* Formulario nueva campaña: oculto para Meta Ads (solo lectura); disponible solo al editar una campaña manual */}
@@ -570,8 +705,7 @@ export function ClientMetaCampaignsPanel({
                           camp.dailyBudget ? `Diario: ${camp.dailyBudget}` : "",
                           camp.monthlyBudget ? `Mensual: ${camp.monthlyBudget}` : "",
                           camp.startDate ? `${camp.startDate}${camp.endDate ? ` → ${camp.endDate}` : ""}` : "",
-                          camp.metaSevenDaySpend ? `7d: ${camp.metaSevenDaySpend}` : "",
-                          camp.metaSevenDayPurchases ? `Compras 7d: ${camp.metaSevenDayPurchases}` : "",
+                          ...metaSevenDayMetricParts(camp, camp.objective),
                           `${adSets.length} conjuntos · ${totalAds} anuncios`,
                         ]
                           .filter(Boolean)
@@ -580,6 +714,7 @@ export function ClientMetaCampaignsPanel({
                     </div>
                   </button>
 
+                  <div className="flex items-center gap-1.5 shrink-0">
                   {clientId && (
                     <ShareMetaToChatButton
                       compact
@@ -590,12 +725,22 @@ export function ClientMetaCampaignsPanel({
                         camp.objective,
                         camp.status,
                         camp.dailyBudget ? `Diario: ${camp.dailyBudget}` : "",
-                        camp.metaSevenDaySpend ? `7d: ${camp.metaSevenDaySpend}` : "",
+                        ...metaSevenDayMetricParts(camp, camp.objective),
                       ]
                         .filter(Boolean)
                         .join(" · ")}
                     />
                   )}
+                  {camp.externalId && (
+                    <MetaAdsManagerLinkButton
+                      compact
+                      adAccountId={metaAdAccountId}
+                      businessId={metaBusinessId}
+                      entityLevel="campaign"
+                      entityId={camp.externalId}
+                    />
+                  )}
+                  </div>
                   {!camp.metaSynced && (
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -746,6 +891,7 @@ export function ClientMetaCampaignsPanel({
                           adSet.audienceLabel;
 
                         const isAdSetExpanded = expandedAdSets[adSet.id] ?? true;
+                        const adSetMetricParts = metaSevenDayMetricParts(adSet, camp.objective);
 
                         return (
                           <div
@@ -804,10 +950,23 @@ export function ClientMetaCampaignsPanel({
                                   {formatCreatedDate(adSet.createdTime)
                                     ? ` · Creada: ${formatCreatedDate(adSet.createdTime)}`
                                     : ""}
+                                  {adSetMetricParts.length > 0
+                                    ? ` · ${adSetMetricParts.join(" · ")}`
+                                    : ""}
                                 </span>
                               </button>
 
                               <div className="flex items-center gap-1.5 shrink-0">
+                                {adSet.externalId && (
+                                  <MetaAdsManagerLinkButton
+                                    compact
+                                    adAccountId={metaAdAccountId}
+                                    businessId={metaBusinessId}
+                                    entityLevel="adset"
+                                    entityId={adSet.externalId}
+                                    campaignId={camp.externalId}
+                                  />
+                                )}
                                 {clientId && (
                                   <ShareMetaToChatButton
                                     compact
@@ -1091,6 +1250,11 @@ export function ClientMetaCampaignsPanel({
                                             · Creada: {formatCreatedDate(ad.createdTime)}
                                           </span>
                                         )}
+                                        {ad.externalId && adCreatorsByExternalId[ad.externalId] && (
+                                          <span className="text-[10px] font-semibold text-[var(--text-muted)]">
+                                            · Creado por {adCreatorsByExternalId[ad.externalId]}
+                                          </span>
+                                        )}
                                       </div>
 
                                       <div className="flex items-center gap-1.5">
@@ -1127,40 +1291,33 @@ export function ClientMetaCampaignsPanel({
                                             )}
                                           </button>
                                         )}
-                                        {(() => {
-                                          const adsManagerHref = ad.externalId
-                                            ? buildMetaAdsManagerUrl({
-                                                adAccountId: metaAdAccountId,
-                                                businessId: metaBusinessId,
-                                                entityLevel: "ad",
-                                                entityId: ad.externalId,
-                                                campaignId: camp.externalId,
-                                                adsetId: adSet.externalId,
-                                              })
-                                            : null;
-                                          const fallbackUrl = ad.url
-                                            ? /^https?:\/\//i.test(ad.url)
-                                              ? ad.url
-                                              : `https://${ad.url}`
-                                            : null;
-                                          const href = adsManagerHref ?? fallbackUrl;
-                                          if (!href) return null;
-                                          return (
-                                          <a
-                                            href={href}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            title={
-                                              adsManagerHref
-                                                ? "Ver anuncio en Meta Ads Manager"
-                                                : ad.url
-                                            }
-                                            className="text-[#3B82F6] hover:opacity-80"
-                                          >
-                                            <ExternalLink className="w-3.5 h-3.5" />
-                                          </a>
-                                          );
-                                        })()}
+                                        {ad.externalId ? (
+                                          <MetaAdsManagerLinkButton
+                                            compact
+                                            adAccountId={metaAdAccountId}
+                                            businessId={metaBusinessId}
+                                            entityLevel="ad"
+                                            entityId={ad.externalId}
+                                            campaignId={camp.externalId}
+                                            adsetId={adSet.externalId}
+                                          />
+                                        ) : (
+                                          ad.url && (
+                                            <a
+                                              href={
+                                                /^https?:\/\//i.test(ad.url)
+                                                  ? ad.url
+                                                  : `https://${ad.url}`
+                                              }
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              title={ad.url}
+                                              className="text-[#3B82F6] hover:opacity-80"
+                                            >
+                                              <ExternalLink className="w-3.5 h-3.5" />
+                                            </a>
+                                          )
+                                        )}
                                         {!ad.metaSynced && !adSet.metaSynced && !camp.metaSynced && (
                                           <>
                                             <button
@@ -1228,56 +1385,10 @@ export function ClientMetaCampaignsPanel({
                                     )}
 
                                     {ad.results && (
-                                      <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--border-subtle)] text-[10px] font-mono font-bold tabular-nums">
-                                        <span className="rounded bg-[var(--bg-muted)] border border-[var(--border-subtle)] px-1.5 py-0.5 text-[var(--text-secondary)]">
-                                          {ad.results.period}
-                                        </span>
-                                        {ad.results.spend && (
-                                          <span className="keep-light rounded bg-[#DBEAFE] text-[#1E3A8A] px-1.5 py-0.5">
-                                            Gasto: {ad.results.spend}
-                                          </span>
-                                        )}
-                                        {ad.results.impressions && (
-                                          <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
-                                            Imp: {ad.results.impressions}
-                                          </span>
-                                        )}
-                                        {ad.results.clicks && (
-                                          <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
-                                            Clics: {ad.results.clicks}
-                                          </span>
-                                        )}
-                                        {ad.results.ctr && (
-                                          <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
-                                            CTR: {ad.results.ctr}
-                                          </span>
-                                        )}
-                                        {ad.results.resultsCount && ad.results.resultsLabel && (
-                                          <span className="keep-light rounded bg-[#DCFCE7] text-[#14532D] px-1.5 py-0.5">
-                                            {ad.results.resultsLabel}: {ad.results.resultsCount}
-                                          </span>
-                                        )}
-                                        {!ad.results.resultsCount && ad.results.purchases && (
-                                          <span className="keep-light rounded bg-[#DCFCE7] text-[#14532D] px-1.5 py-0.5">
-                                            Compras: {ad.results.purchases}
-                                          </span>
-                                        )}
-                                        {ad.results.costPerPurchase && (
-                                          <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
-                                            CPA: {ad.results.costPerPurchase}
-                                          </span>
-                                        )}
-                                        {ad.results.roas && (
-                                          <span className="keep-light rounded bg-[#FEF3C7] text-[#92400E] px-1.5 py-0.5">
-                                            ROAS: {ad.results.roas}
-                                          </span>
-                                        )}
-                                        {ad.results.messages && (
-                                          <span className="rounded ui-accent-soft px-1.5 py-0.5">
-                                            Msgs: {ad.results.messages}
-                                          </span>
-                                        )}
-                                      </div>
+                                      <MetaAdResultsChips
+                                        results={ad.results}
+                                        objective={camp.objective}
+                                      />
                                     )}
                                   </div>
                                 ))}

@@ -456,6 +456,9 @@ export interface ClientAdResults {
   costPerPurchase?: string;
   roas?: string;
   messages?: string;
+  leads?: string;
+  costPerLead?: string;
+  costPerMessage?: string;
   /** Etiqueta legible según objetivo (mensajes, leads, compras, etc.) */
   resultsLabel?: string;
   resultsCount?: string;
@@ -509,6 +512,12 @@ export interface ClientAdSet {
   metaAbsent?: boolean;
   createdTime?: string;
   notes?: string;
+  /** Métricas agregadas 7d desde sync Meta (solo lectura) */
+  metaSevenDaySpend?: string;
+  metaSevenDayPurchases?: string;
+  metaSevenDayMessages?: string;
+  metaSevenDayLeads?: string;
+  metaSevenDayRoas?: string;
 }
 
 export interface ClientCampaign {
@@ -531,6 +540,9 @@ export interface ClientCampaign {
   metaSevenDaySpend?: string;
   /** Compras agregadas (últimos 7 días) — solo lectura desde sync */
   metaSevenDayPurchases?: string;
+  metaSevenDayMessages?: string;
+  metaSevenDayLeads?: string;
+  metaSevenDayRoas?: string;
   notes?: string;
 }
 

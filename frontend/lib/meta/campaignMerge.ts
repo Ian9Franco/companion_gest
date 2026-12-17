@@ -1,5 +1,4 @@
 import type { ClientAd, ClientAdResults, ClientAdSet, ClientCampaign, ClientDossier } from "@/lib/types";
-import type { AggregatedInsights } from "@/lib/meta/structureGraph";
 import {
   aggregateInsightRows,
   ctrFromAgg,
@@ -14,7 +13,9 @@ import {
   mapMetaCta,
   mapMetaObjective,
   metaStartDate,
+  rollupAggregatedInsights,
   summarizeTargeting,
+  type AggregatedInsights,
   type MetaAdRow,
   type MetaAdSetRow,
   type MetaCampaignRow,
@@ -67,12 +68,50 @@ function formatCtr(ctr: number): string | undefined {
 
 function primaryResultsCount(agg: AggregatedInsights, objective?: string): number {
   const key = (objective ?? "").toUpperCase();
+  if (key.includes("MESSAGE") && agg.messages > 0) return Math.round(agg.messages);
+  if (key.includes("LEAD") && agg.leads > 0) return Math.round(agg.leads);
   if (key.includes("TRAFFIC") || key.includes("LINK_CLICK")) {
     return Math.round(agg.clicks);
   }
   if (agg.purchases > 0) return Math.round(agg.purchases);
-  if (key.includes("MESSAGE") || key.includes("LEAD")) return 0;
+  if (agg.messages > 0) return Math.round(agg.messages);
+  if (agg.leads > 0) return Math.round(agg.leads);
   return Math.round(agg.clicks);
+}
+
+function formatUnitCost(spend: number, count: number, currency: string): string | undefined {
+  if (count <= 0 || spend <= 0) return undefined;
+  return formatMetaMoney(spend / count, currency);
+}
+
+function applySevenDayMetaRollup(
+  aggs: AggregatedInsights[],
+  currency: string,
+): {
+  spend: string | undefined;
+  purchases: string | undefined;
+  messages: string | undefined;
+  leads: string | undefined;
+  roas: string | undefined;
+} {
+  const rollup = rollupAggregatedInsights(aggs);
+  return {
+    spend: rollup.spend > 0 ? formatMetaMoney(rollup.spend, currency) : undefined,
+    purchases:
+      rollup.purchases > 0 ? String(Math.round(rollup.purchases)) : undefined,
+    messages: rollup.messages > 0 ? String(Math.round(rollup.messages)) : undefined,
+    leads: rollup.leads > 0 ? String(Math.round(rollup.leads)) : undefined,
+    roas: formatRoas(rollup.roas),
+  };
+}
+
+function collectAggsForAds(adRows: MetaAdRow[], ctx: MergeContext): AggregatedInsights[] {
+  const aggs: AggregatedInsights[] = [];
+  for (const ad of adRows) {
+    const agg = ctx.adInsights.get(ad.id);
+    if (agg && (agg.spend > 0 || agg.impressions > 0 || agg.clicks > 0)) aggs.push(agg);
+  }
+  return aggs;
 }
 
 function buildAdResults(
@@ -84,14 +123,22 @@ function buildAdResults(
   const ctr = ctrFromAgg(agg);
   const resultsLabel = resultLabelForObjective(campaignObjective);
   const count = primaryResultsCount(agg, campaignObjective);
+  const purchases = Math.round(agg.purchases);
+  const messages = Math.round(agg.messages);
+  const leads = Math.round(agg.leads);
   return {
     period: formatInsightPeriodLabel(ctx.since, ctx.until),
     spend: formatMetaMoney(agg.spend, ctx.currency),
     impressions: agg.impressions > 0 ? String(Math.round(agg.impressions)) : undefined,
     clicks: agg.clicks > 0 ? String(Math.round(agg.clicks)) : undefined,
     ctr: formatCtr(ctr),
-    purchases: agg.purchases > 0 ? String(Math.round(agg.purchases)) : undefined,
+    purchases: purchases > 0 ? String(purchases) : undefined,
+    costPerPurchase: formatUnitCost(agg.spend, purchases, ctx.currency),
     roas: formatRoas(agg.roas),
+    messages: messages > 0 ? String(messages) : undefined,
+    leads: leads > 0 ? String(leads) : undefined,
+    costPerMessage: formatUnitCost(agg.spend, messages, ctx.currency),
+    costPerLead: formatUnitCost(agg.spend, leads, ctx.currency),
     resultsLabel,
     resultsCount: count > 0 ? String(count) : undefined,
   };
@@ -221,6 +268,8 @@ function mergeAdSet(
     ads: [],
   };
   const existingAds = prev?.ads ?? [];
+  const mergedAds = mergeAdsForSet(ads, existingAds, siblingSets, ctx, campaignObjective);
+  const sevenDay = applySevenDayMetaRollup(collectAggsForAds(ads, ctx), ctx.currency);
 
   return {
     ...base,
@@ -234,7 +283,12 @@ function mergeAdSet(
     audienceId: base.audienceId,
     audienceLabel: audienceLabel || base.audienceLabel,
     notes: unionNotes(prev?.notes, base.notes),
-    ads: mergeAdsForSet(ads, existingAds, siblingSets, ctx, campaignObjective),
+    ads: mergedAds,
+    metaSevenDaySpend: sevenDay.spend ?? base.metaSevenDaySpend,
+    metaSevenDayPurchases: sevenDay.purchases ?? base.metaSevenDayPurchases,
+    metaSevenDayMessages: sevenDay.messages ?? base.metaSevenDayMessages,
+    metaSevenDayLeads: sevenDay.leads ?? base.metaSevenDayLeads,
+    metaSevenDayRoas: sevenDay.roas ?? base.metaSevenDayRoas,
   };
 }
 
@@ -253,8 +307,7 @@ function mergeCampaign(
     adSets: [],
   };
 
-  let campSpend = 0;
-  let campPurchases = 0;
+  const campAggs: AggregatedInsights[] = [];
 
   const existingSets = base.adSets ?? [];
   const consumedSetIds = new Set<string>();
@@ -276,10 +329,7 @@ function mergeCampaign(
     for (const ad of merged.ads) {
       if (ad.metaAbsent) continue;
       const agg = ad.externalId ? ctx.adInsights.get(ad.externalId) : undefined;
-      if (agg) {
-        campSpend += agg.spend;
-        campPurchases += agg.purchases;
-      }
+      if (agg) campAggs.push(agg);
     }
     mergedSets.push(merged);
   }
@@ -322,10 +372,23 @@ function mergeCampaign(
     monthlyBudget: base.monthlyBudget,
     notes: unionNotes(prev?.notes, base.notes),
     adSets: mergedSets,
-    metaSevenDaySpend:
-      campSpend > 0 ? formatMetaMoney(campSpend, ctx.currency) : base.metaSevenDaySpend,
-    metaSevenDayPurchases:
-      campPurchases > 0 ? String(Math.round(campPurchases)) : base.metaSevenDayPurchases,
+    ...((): Pick<
+      ClientCampaign,
+      | "metaSevenDaySpend"
+      | "metaSevenDayPurchases"
+      | "metaSevenDayMessages"
+      | "metaSevenDayLeads"
+      | "metaSevenDayRoas"
+    > => {
+      const sevenDay = applySevenDayMetaRollup(campAggs, ctx.currency);
+      return {
+        metaSevenDaySpend: sevenDay.spend ?? base.metaSevenDaySpend,
+        metaSevenDayPurchases: sevenDay.purchases ?? base.metaSevenDayPurchases,
+        metaSevenDayMessages: sevenDay.messages ?? base.metaSevenDayMessages,
+        metaSevenDayLeads: sevenDay.leads ?? base.metaSevenDayLeads,
+        metaSevenDayRoas: sevenDay.roas ?? base.metaSevenDayRoas,
+      };
+    })(),
   };
 }
 

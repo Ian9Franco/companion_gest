@@ -162,9 +162,10 @@ async function upsertEntityMetricsDaily(
     if (!adId || !metricDate) continue;
 
     const spend = Number(row.spend ?? 0);
+    const actionSummary = parseActionsSummary(row.actions);
     const purchases = parsePurchasesFromActions(row.actions);
     const roas = parseRoas(row.purchase_roas);
-    const results = parseActionsSummary(row.actions).results;
+    const results = actionSummary.results;
 
     const payload = {
       account_link_id: link.id,
@@ -182,6 +183,8 @@ async function upsertEntityMetricsDaily(
       purchases,
       roas,
       results,
+      messages: actionSummary.messages,
+      leads: actionSummary.leads,
       frequency: row.frequency != null ? Number(row.frequency) : null,
       updated_at: now,
     };

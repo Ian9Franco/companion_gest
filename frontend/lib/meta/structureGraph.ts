@@ -1,5 +1,11 @@
 import { graphFetchAllPagesForAccount } from "@/lib/meta/accountGraph";
-import { normalizeActId } from "@/lib/meta/graph";
+import {
+  normalizeActId,
+  parseCanonicalLeadCount,
+  parseCanonicalPurchaseCount,
+  parseMessagingConversations,
+  parsePurchaseValueFromActionValues,
+} from "@/lib/meta/graph";
 import type { ClientAd, ClientAdFormat, ClientAdSet } from "@/lib/types";
 
 export type MetaCampaignRow = {
@@ -77,6 +83,8 @@ export type AggregatedInsights = {
   impressions: number;
   clicks: number;
   purchases: number;
+  messages: number;
+  leads: number;
   roas: number | null;
 };
 
@@ -198,27 +206,47 @@ export async function fetchInsightsAtLevel(
 export function parsePurchasesFromActions(
   actions: { action_type: string; value: string }[] | undefined,
 ): number {
-  if (!actions?.length) return 0;
-  let total = 0;
-  for (const a of actions) {
-    if (
-      a.action_type === "purchase" ||
-      a.action_type === "omni_purchase" ||
-      a.action_type.includes("fb_pixel_purchase")
-    ) {
-      total += Number(a.value) || 0;
-    }
-  }
-  return total;
+  return parseCanonicalPurchaseCount(actions);
 }
 
 export function parseRoas(
   purchaseRoas: { action_type: string; value: string }[] | undefined,
 ): number | null {
   if (!purchaseRoas?.length) return null;
-  const hit = purchaseRoas.find((r) => r.action_type.includes("purchase")) ?? purchaseRoas[0];
-  const v = Number(hit?.value);
-  return Number.isFinite(v) && v > 0 ? v : null;
+  for (const key of [
+    "omni_purchase",
+    "purchase",
+    "offsite_conversion.fb_pixel_purchase",
+    "onsite_web_purchase",
+  ]) {
+    const hit = purchaseRoas.find((r) => r.action_type === key);
+    if (hit) {
+      const v = Number(hit.value);
+      if (Number.isFinite(v) && v > 0) return v;
+    }
+  }
+  return null;
+}
+
+export function rollupAggregatedInsights(parts: AggregatedInsights[]): AggregatedInsights {
+  const combined = aggregateInsightRows([]);
+  for (const part of parts) {
+    combined.spend += part.spend;
+    combined.impressions += part.impressions;
+    combined.clicks += part.clicks;
+    combined.purchases += part.purchases;
+    combined.messages += part.messages;
+    combined.leads += part.leads;
+  }
+  let purchaseValue = 0;
+  for (const part of parts) {
+    if (part.roas != null && part.spend > 0) {
+      purchaseValue += part.roas * part.spend;
+    }
+  }
+  combined.roas =
+    combined.spend > 0 && purchaseValue > 0 ? purchaseValue / combined.spend : null;
+  return combined;
 }
 
 export function aggregateInsightRows(rows: MetaEntityInsightRow[]): AggregatedInsights {
@@ -226,8 +254,9 @@ export function aggregateInsightRows(rows: MetaEntityInsightRow[]): AggregatedIn
   let impressions = 0;
   let clicks = 0;
   let purchases = 0;
-  let roasSum = 0;
-  let roasWeight = 0;
+  let messages = 0;
+  let leads = 0;
+  let purchaseValueAttributed = 0;
 
   for (const row of rows) {
     const rowSpend = Number(row.spend ?? 0);
@@ -235,15 +264,19 @@ export function aggregateInsightRows(rows: MetaEntityInsightRow[]): AggregatedIn
     impressions += Number(row.impressions ?? 0);
     clicks += Number(row.clicks ?? 0);
     purchases += parsePurchasesFromActions(row.actions);
+    messages += parseMessagingConversations(row.actions);
+    leads += parseCanonicalLeadCount(row.actions);
     const roas = parseRoas(row.purchase_roas);
     if (roas != null && rowSpend > 0) {
-      roasSum += roas * rowSpend;
-      roasWeight += rowSpend;
+      purchaseValueAttributed += roas * rowSpend;
+    } else {
+      purchaseValueAttributed += parsePurchaseValueFromActionValues(row.action_values);
     }
   }
 
-  const roas = roasWeight > 0 ? roasSum / roasWeight : null;
-  return { spend, impressions, clicks, purchases, roas };
+  const roas =
+    spend > 0 && purchaseValueAttributed > 0 ? purchaseValueAttributed / spend : null;
+  return { spend, impressions, clicks, purchases, messages, leads, roas };
 }
 
 export function ctrFromAgg(agg: AggregatedInsights): number {
