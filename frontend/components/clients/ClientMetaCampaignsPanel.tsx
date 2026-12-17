@@ -24,6 +24,7 @@ import {
 } from "@/lib/types";
 import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { buildMetaAdsManagerUrl } from "@/lib/meta/adsManagerUrl";
 
 function makeId(prefix: string) {
   return `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
@@ -46,6 +47,8 @@ interface ClientMetaCampaignsPanelProps {
   onChange: (next: ClientCampaign[]) => void;
   /** ISO timestamp del último sync automático Meta → dossier */
   metaLastSyncedAt?: string;
+  metaAdAccountId?: string;
+  metaBusinessId?: string;
 }
 
 /**
@@ -81,6 +84,8 @@ export function ClientMetaCampaignsPanel({
   audiences,
   onChange,
   metaLastSyncedAt,
+  metaAdAccountId,
+  metaBusinessId,
 }: ClientMetaCampaignsPanelProps) {
   const [expandedCampaigns, setExpandedCampaigns] = useState<Record<string, boolean>>({});
   const [expandedAdSets, setExpandedAdSets] = useState<Record<string, boolean>>({});
@@ -1122,19 +1127,31 @@ export function ClientMetaCampaignsPanel({
                                             )}
                                           </button>
                                         )}
-                                        {(ad.externalId || ad.url) && (
+                                        {(() => {
+                                          const adsManagerHref = ad.externalId
+                                            ? buildMetaAdsManagerUrl({
+                                                adAccountId: metaAdAccountId,
+                                                businessId: metaBusinessId,
+                                                entityLevel: "ad",
+                                                entityId: ad.externalId,
+                                                campaignId: camp.externalId,
+                                                adsetId: adSet.externalId,
+                                              })
+                                            : null;
+                                          const fallbackUrl = ad.url
+                                            ? /^https?:\/\//i.test(ad.url)
+                                              ? ad.url
+                                              : `https://${ad.url}`
+                                            : null;
+                                          const href = adsManagerHref ?? fallbackUrl;
+                                          if (!href) return null;
+                                          return (
                                           <a
-                                            href={
-                                              ad.externalId
-                                                ? `https://adsmanager.facebook.com/adsmanager/manage/ads?selected_ad_ids=${encodeURIComponent(ad.externalId)}`
-                                                : /^https?:\/\//i.test(ad.url)
-                                                  ? ad.url
-                                                  : `https://${ad.url}`
-                                            }
+                                            href={href}
                                             target="_blank"
                                             rel="noreferrer"
                                             title={
-                                              ad.externalId
+                                              adsManagerHref
                                                 ? "Ver anuncio en Meta Ads Manager"
                                                 : ad.url
                                             }
@@ -1142,7 +1159,8 @@ export function ClientMetaCampaignsPanel({
                                           >
                                             <ExternalLink className="w-3.5 h-3.5" />
                                           </a>
-                                        )}
+                                          );
+                                        })()}
                                         {!ad.metaSynced && !adSet.metaSynced && !camp.metaSynced && (
                                           <>
                                             <button

@@ -206,23 +206,35 @@ function getLocalSyncDateArt(now: Date): string {
   }
 }
 
-function resolveActorForChange(
+function resolveActivityForChange(
   change: MetaSyncChange,
   activities: MetaAccountActivityRow[],
-): string | undefined {
+): { actorName?: string; occurredAt?: string } {
   for (const act of activities) {
-    if (!act.actor_name) continue;
     if (act.object_id && act.object_id === change.externalId) {
-      return act.actor_name;
+      const occurredAt = act.event_time ? new Date(act.event_time) : undefined;
+      return {
+        actorName: act.actor_name ?? undefined,
+        occurredAt:
+          occurredAt && !Number.isNaN(occurredAt.getTime())
+            ? occurredAt.toISOString()
+            : undefined,
+      };
     }
   }
   for (const act of activities) {
-    if (!act.actor_name) continue;
     if (act.object_name && act.object_name === change.name) {
-      return act.actor_name;
+      const occurredAt = act.event_time ? new Date(act.event_time) : undefined;
+      return {
+        actorName: act.actor_name ?? undefined,
+        occurredAt:
+          occurredAt && !Number.isNaN(occurredAt.getTime())
+            ? occurredAt.toISOString()
+            : undefined,
+      };
     }
   }
-  return undefined;
+  return {};
 }
 
 function mapActivityEvent(
@@ -274,14 +286,18 @@ async function enrichAndPersistStructureChanges(
     // Best-effort: some accounts may not expose /activities with ads_read.
   }
 
-  const enriched = changes.map((c) => {
-    const actorName = resolveActorForChange(c, activities);
-    return actorName ? { ...c, actorName } : c;
-  });
-
   const now = new Date();
   const syncedAt = now.toISOString();
   const syncDate = getLocalSyncDateArt(now);
+
+  const enriched = changes.map((c) => {
+    const matched = resolveActivityForChange(c, activities);
+    return {
+      ...c,
+      actorName: matched.actorName ?? c.actorName,
+      occurredAt: matched.occurredAt,
+    };
+  });
 
   const rows = enriched.map((c) => ({
     account_link_id: link.id,
@@ -290,6 +306,8 @@ async function enrichAndPersistStructureChanges(
     source: "meta",
     sync_date: syncDate,
     synced_at: syncedAt,
+    occurred_at: c.occurredAt ?? syncedAt,
+    ad_account_id: link.external_account_id,
     change_kind: c.kind,
     entity_level: c.level,
     external_id: c.externalId,
@@ -316,13 +334,16 @@ async function enrichAndPersistStructureChanges(
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
 
+    const eventIso = Number.isNaN(eventDate.getTime()) ? syncedAt : eventDate.toISOString();
     rows.push({
       account_link_id: link.id,
       client_id: link.client_id,
       flavor_id: link.flavor_id,
       source: "meta",
       sync_date: actSyncDate,
-      synced_at: Number.isNaN(eventDate.getTime()) ? syncedAt : eventDate.toISOString(),
+      synced_at: eventIso,
+      occurred_at: eventIso,
+      ad_account_id: link.external_account_id,
       change_kind: mapped.kind,
       entity_level: mapped.level,
       external_id: act.object_id,

@@ -14,6 +14,14 @@ import {
   getArtDateString,
   type MetaStructureChangeRow,
 } from "@/lib/meta/changeFormat";
+import { META_STRUCTURE_CHANGE_SELECT } from "@/lib/meta/metaStructureChangesQuery";
+import {
+  compareMetaChangesByEventTimeDesc,
+  getMetaChangeEventIso,
+  sortMetaChangesByEventTimeDesc,
+} from "@/lib/meta/structureChangeSort";
+import { useAppStore } from "@/lib/store";
+import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
 import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
 
@@ -34,6 +42,7 @@ export function ClientMetaStructureChangesPanel({
   clientId,
   clientName,
 }: ClientMetaStructureChangesPanelProps) {
+  const { clients } = useAppStore();
   const [windowDays, setWindowDays] = useState<7 | 30>(7);
   const [rows, setRows] = useState<MetaStructureChangeRow[]>([]);
   const [hasLinks, setHasLinks] = useState<boolean | null>(null);
@@ -90,14 +99,12 @@ export function ClientMetaStructureChangesPanel({
 
         const { data, error } = await supabase
           .from("client_ad_structure_changes")
-          .select(
-            "id,client_id,flavor_id,sync_date,synced_at,change_kind,entity_level,external_id,entity_name,changed_fields,field_diffs,actor_name",
-          )
+          .select(META_STRUCTURE_CHANGE_SELECT)
           .eq("client_id", clientId)
           .eq("source", "meta")
           .gte("sync_date", sinceStr)
           .order("sync_date", { ascending: false })
-          .order("synced_at", { ascending: false })
+          .order("occurred_at", { ascending: false })
           .limit(120);
 
         if (error) {
@@ -106,7 +113,7 @@ export function ClientMetaStructureChangesPanel({
           return;
         }
 
-        const nextRows = (data ?? []) as MetaStructureChangeRow[];
+        const nextRows = sortMetaChangesByEventTimeDesc((data ?? []) as MetaStructureChangeRow[]);
         setRows(nextRows);
         writeMetaCache(cacheKey, { hasLinks: true, rows: nextRows });
       } finally {
@@ -152,7 +159,10 @@ export function ClientMetaStructureChangesPanel({
       list.push(row);
       map.set(row.sync_date, list);
     }
-    return [...map.entries()];
+    return [...map.entries()].map(([syncDate, items]) => [
+      syncDate,
+      [...items].sort(compareMetaChangesByEventTimeDesc),
+    ] as const);
   }, [filteredRows]);
 
   const todayStr = getArtDateString(0);
@@ -279,7 +289,7 @@ export function ClientMetaStructureChangesPanel({
                   {items.map((item) => {
                     const kindMeta = CHANGE_KIND_META[item.change_kind];
                     const details = formatChangeDetails(item);
-                    const timeStr = formatArtTime(item.synced_at);
+                    const timeStr = formatArtTime(getMetaChangeEventIso(item));
 
                     return (
                       <div key={item.id} className="relative">
@@ -316,6 +326,7 @@ export function ClientMetaStructureChangesPanel({
                                   {timeStr}
                                 </span>
                               )}
+                              <MetaChangeAdsManagerButton clients={clients} clientId={clientId} row={item} />
                               <ShareMetaToChatButton
                                 compact
                                 clientId={clientId}

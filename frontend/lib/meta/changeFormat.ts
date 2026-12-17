@@ -5,6 +5,8 @@ export type MetaStructureChangeRow = {
   client_id: string;
   flavor_id: string;
   sync_date: string;
+  /** Meta Graph event_time when known; falls back to synced_at for legacy rows. */
+  occurred_at?: string | null;
   synced_at: string;
   change_kind: "added" | "deactivated" | "changed";
   entity_level: "campaign" | "adset" | "ad";
@@ -13,6 +15,7 @@ export type MetaStructureChangeRow = {
   changed_fields: string[] | null;
   field_diffs: MetaFieldDiff[] | null;
   actor_name: string | null;
+  ad_account_id?: string | null;
 };
 
 export const CHANGE_KIND_META: Record<

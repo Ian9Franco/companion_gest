@@ -5,9 +5,17 @@ import { createPortal } from "react-dom";
 import { iosPushHint } from "@/lib/push/register";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, BellRing, CheckCheck } from "lucide-react";
+import { Bell, BellRing, CheckCheck, Loader2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { useMetaAdsHeaderQuickView } from "@/lib/meta/useMetaAdsHeaderQuickView";
+import {
+  CHANGE_KIND_META,
+  ENTITY_LEVEL_LABEL,
+  formatArtTime,
+} from "@/lib/meta/changeFormat";
+import { getMetaChangeEventIso } from "@/lib/meta/structureChangeSort";
+import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
 
 /**
  * Centro de Notificaciones + activación de notificaciones Web Push (PWA móvil/desktop).
@@ -16,6 +24,7 @@ export function NotificationCenter() {
   const {
     notifications,
     currentUserId,
+    clients,
     markNotificationRead,
     markAllNotificationsRead,
     pushPermission,
@@ -25,6 +34,9 @@ export function NotificationCenter() {
   const [notifTab, setNotifTab] = useState<"all" | "mentions">("all");
   const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
   const [hasOpened, setHasOpened] = useState(false);
+  const { rows: metaQuickView, loading: metaQuickViewLoading } = useMetaAdsHeaderQuickView(
+    hasOpened || open,
+  );
 
   // Las notificaciones leídas se ocultan automáticamente para mantener el centro limpio
   const myNotifs = notifications.filter(
@@ -224,7 +236,66 @@ export function NotificationCenter() {
             <p className="text-[11px] text-[#5C5A55]">{hint}</p>
           )}
 
-          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+          <motion.div
+            layout
+            className="rounded-2xl border border-[#E6E2D8] bg-[#FAF8F3]/80 p-2.5 space-y-2"
+          >
+            <motion.p layout="position" className="text-[11px] font-extrabold text-[#141413] px-0.5">
+              Meta Ads (hoy)
+            </motion.p>
+            {metaQuickViewLoading && metaQuickView.length === 0 ? (
+              <p className="flex items-center gap-2 text-[11px] text-[#9A968E] px-1 py-1">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Cargando cambios de Meta...
+              </p>
+            ) : metaQuickView.length === 0 ? (
+              <p className="text-[11px] text-[#9A968E] px-1 py-0.5">Sin cambios de Meta hoy.</p>
+            ) : (
+              <ul className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                {metaQuickView.map((row) => {
+                  const client = clients.find((c) => c.id === row.client_id);
+                  const kindMeta = CHANGE_KIND_META[row.change_kind];
+                  const timeStr = formatArtTime(getMetaChangeEventIso(row));
+                  return (
+                    <li
+                      key={row.id}
+                      className="rounded-xl border border-[#E6E2D8] bg-white px-2.5 py-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <Link
+                          href={`/clients/${row.client_id}?tab=marketing`}
+                          onClick={() => setOpen(false)}
+                          className="min-w-0 flex-1 hover:opacity-90"
+                        >
+                          <div className="flex flex-wrap items-center gap-1 min-w-0">
+                            <span
+                              className={`keep-light rounded-full border px-1.5 py-px text-[9px] font-bold ${kindMeta.badgeClass}`}
+                            >
+                              {kindMeta.label}
+                            </span>
+                            <span className="text-[10px] font-bold text-[#141413] truncate">
+                              {client?.name ?? "Cliente"} · {ENTITY_LEVEL_LABEL[row.entity_level]}
+                            </span>
+                          </div>
+                          <p className="text-[10.5px] text-[#5C5A55] mt-0.5 line-clamp-2">
+                            {row.entity_name}
+                            {timeStr ? ` · ${timeStr}` : ""}
+                          </p>
+                        </Link>
+                        <MetaChangeAdsManagerButton
+                          clients={clients}
+                          clientId={row.client_id}
+                          row={row}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </motion.div>
+
+          <motion.div layout className="space-y-2 max-h-72 overflow-y-auto pr-1">
             <AnimatePresence mode="popLayout">
               {visibleNotifs.length === 0 ? (
                 <motion.p
@@ -272,7 +343,7 @@ export function NotificationCenter() {
                 ))
               )}
             </AnimatePresence>
-          </div>
+          </motion.div>
         </motion.div>
       )}
     </AnimatePresence>
