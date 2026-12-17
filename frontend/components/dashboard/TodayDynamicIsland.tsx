@@ -57,9 +57,9 @@ const MONTH_SHORT_ES = [
 ];
 
 const AGENDA_SEEN_KEY = "companion_island_agenda_seen_v1";
-const ISLAND_MORPH = { type: "spring" as const, stiffness: 380, damping: 34, mass: 0.95 };
 const TASK_ROTATE_MS = 3_000;
 const TASK_CROSSFADE = { duration: 0.55, ease: MOTION_EASING.editorial };
+const ISLAND_CONTENT_ENTER_DELAY_S = 0.11;
 
 type ExpandedMode = "agenda" | "spotify" | null;
 
@@ -118,7 +118,16 @@ export function TodayDynamicIsland() {
   const agendaExpanded = expandedMode === "agenda";
   const spotifyExpanded = expandedMode === "spotify";
   const reducedMotion = useReducedMotion();
-  const transition = reducedMotion ? { duration: 0 } : ISLAND_MORPH;
+  const shellTransition = reducedMotion ? { duration: 0 } : MOTION_SPRINGS.islandShell;
+  const islandRadius = (expanded: boolean) => islandShellRadiusPx(expanded);
+  const contentFade = (entering: boolean) =>
+    reducedMotion
+      ? { duration: 0 }
+      : {
+          duration: entering ? 0.26 : 0.16,
+          ease: MOTION_EASING.editorial,
+          delay: entering ? ISLAND_CONTENT_ENTER_DELAY_S : 0,
+        };
 
   useEffect(() => {
     const tick = window.setInterval(() => {
@@ -253,39 +262,37 @@ export function TodayDynamicIsland() {
   return (
     <div ref={islandRef} className="@container/island relative z-20 h-12 w-full max-w-xl min-w-0">
       <motion.div
+        layoutRoot
         layout={!reducedMotion}
-        transition={transition}
+        transition={{
+          layout: shellTransition,
+          borderRadius: shellTransition,
+          default: shellTransition,
+        }}
+        animate={{ borderRadius: islandRadius(agendaExpanded) }}
         onPointerEnter={() => setAgendaHovered(true)}
         onPointerLeave={() => setAgendaHovered(false)}
-        style={{ borderRadius: islandShellRadiusPx(agendaExpanded) }}
-        className={`absolute left-0 z-10 flex flex-col overflow-hidden ${
+        className={`absolute left-0 z-10 flex flex-col overflow-hidden will-change-[transform,width,height] ${
           agendaExpanded
             ? "top-13 w-full max-w-[22rem] p-3.5 max-lg:top-[calc(100%_+_3.5rem)] lg:@min-[27rem]/island:top-0"
             : `top-0 h-12 justify-center px-2.5 sm:px-3 ${spotify ? "right-[4.5rem]" : "right-0"}`
         }`}
       >
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-0"
-          style={{
-            borderRadius: islandShellRadiusPx(agendaExpanded),
-            boxShadow: pillShadow,
-          }}
-        />
-        <span
-          aria-hidden
-          className={`pointer-events-none absolute inset-0 ${pillClasses}`}
-          style={{ borderRadius: islandShellRadiusPx(agendaExpanded) }}
+        <IslandGlassLayers
+          expanded={agendaExpanded}
+          pillClasses={pillClasses}
+          pillShadow={pillShadow}
+          transition={shellTransition}
         />
         <div className="relative z-[1] flex min-h-0 w-full flex-1 flex-col min-w-0">
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence initial={false}>
           {agendaExpanded ? (
             <motion.div
               key="expanded-agenda"
-              initial={{ opacity: 0, scale: 0.96, y: -4 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.98, y: -6 }}
-              transition={transition}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ opacity: contentFade(true) }}
               className="flex flex-col gap-2.5 min-w-0"
             >
               <div className={`flex items-start justify-between gap-2 pb-1 border-b ${divider}`}>
@@ -442,7 +449,7 @@ export function TodayDynamicIsland() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={transition}
+              transition={{ opacity: contentFade(false) }}
               className="flex h-12 w-full min-w-0 items-center gap-2 text-left enabled:cursor-pointer"
             >
               {metaRunning && progress ? (
@@ -502,36 +509,33 @@ export function TodayDynamicIsland() {
       {spotify && (
         <motion.div
           layout={!reducedMotion}
-          transition={transition}
-          style={{ borderRadius: islandShellRadiusPx(spotifyExpanded) }}
-          className={`absolute right-0 z-20 flex flex-col overflow-hidden ${
+          transition={{
+            layout: shellTransition,
+            borderRadius: shellTransition,
+            default: shellTransition,
+          }}
+          animate={{ borderRadius: islandRadius(spotifyExpanded) }}
+          className={`absolute right-0 z-20 flex flex-col overflow-hidden will-change-[transform,width,height] ${
             spotifyExpanded
               ? "top-13 w-full max-w-[21rem] p-3.5 max-lg:top-[calc(100%_+_3.5rem)]"
               : "top-0 h-12 w-16 justify-center"
           }`}
         >
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-0"
-            style={{
-              borderRadius: islandShellRadiusPx(spotifyExpanded),
-              boxShadow: pillShadow,
-            }}
-          />
-          <span
-            aria-hidden
-            className={`pointer-events-none absolute inset-0 ${pillClasses}`}
-            style={{ borderRadius: islandShellRadiusPx(spotifyExpanded) }}
+          <IslandGlassLayers
+            expanded={spotifyExpanded}
+            pillClasses={pillClasses}
+            pillShadow={pillShadow}
+            transition={shellTransition}
           />
           <div className="relative z-[1] flex min-h-0 w-full flex-1 flex-col min-w-0">
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence initial={false}>
             {spotifyExpanded ? (
               <motion.div
                 key="expanded-spotify"
-                initial={{ opacity: 0, scale: 0.96, y: -4 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.98, y: -6 }}
-                transition={transition}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ opacity: contentFade(true) }}
                 className="flex flex-col gap-3 min-w-0"
               >
                 <div className="flex items-start justify-between gap-2">
@@ -648,7 +652,7 @@ export function TodayDynamicIsland() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={transition}
+                transition={{ opacity: contentFade(false) }}
                 className="flex h-12 w-full items-center justify-center gap-1.5 px-1.5 cursor-pointer"
               >
                 <SpotifyLogo size={18} className="shrink-0 text-[#1DB954]" />
@@ -666,6 +670,36 @@ export function TodayDynamicIsland() {
         </motion.div>
       )}
     </div>
+  );
+}
+
+function IslandGlassLayers({
+  expanded,
+  pillClasses,
+  pillShadow,
+  transition,
+}: {
+  expanded: boolean;
+  pillClasses: string;
+  pillShadow: string;
+  transition: typeof MOTION_SPRINGS.islandShell | { duration: number };
+}) {
+  return (
+    <>
+      <motion.span
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        animate={{ borderRadius: islandShellRadiusPx(expanded) }}
+        transition={transition}
+        style={{ boxShadow: pillShadow }}
+      />
+      <motion.span
+        aria-hidden
+        className={`pointer-events-none absolute inset-0 ${pillClasses}`}
+        animate={{ borderRadius: islandShellRadiusPx(expanded) }}
+        transition={transition}
+      />
+    </>
   );
 }
 
