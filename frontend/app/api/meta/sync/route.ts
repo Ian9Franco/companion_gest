@@ -14,11 +14,11 @@ const SYNC_COOLDOWN_MS = 90 * 1000;
 
 export async function POST(request: NextRequest) {
   try {
-    const { db } = await metaAdminSession();
+    const { db, flavor } = await metaAdminSession();
     const body = (await request.json().catch(() => ({}))) as Body;
     if (body.clientId) {
       const limited = checkRateLimit(
-        `meta-manual-sync:${body.clientId}`,
+        `meta-manual-sync:${flavor}:${body.clientId}`,
         1,
         SYNC_COOLDOWN_MS,
       );
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
       }
     }
     const days = body.days === 7 || body.days === 30 || body.days === 90 ? body.days : 30;
-    const result = await syncMetaAdMetrics(db, {
+    const result = await syncMetaAdMetrics(db, { flavor }, {
       days,
       clientId: body.clientId,
       linkId: body.linkId,

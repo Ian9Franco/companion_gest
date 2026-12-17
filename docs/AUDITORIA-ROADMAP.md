@@ -12,12 +12,13 @@ El contexto actual se guarda en `profiles.active_flavor_id`, así que dos pesta�
 
 Referencias: [membresías y selector](../supabase/migrations/20261213230000_multi_agency_isolation.sql), [acceso a clientes](CLIENT-ACCESS.md).
 
-## P0 · Corregir autorización y alcance de Meta
+## P0 · Meta Ads
 
-- La ruta de sync manual valida administración en el flavor activo y descarta el flavor antes de llamar a `syncMetaAdMetrics` con `service_role`. La consulta de cuentas y el conteo de pendientes carecen de alcance por agencia. Si Meta está configurado, el código permite procesar cuentas ajenas e incluir sus identificadores en el resultado. Evidencia en [ruta de sync manual](../frontend/app/api/meta/sync/route.ts) y [servicio de sync](../frontend/lib/meta/sync.ts).
-- La función SQL `is_flavor_admin` permite administración con una membresía y `profiles.app_role = 'admin'`, incluso si `user_flavors.role` es `member`. Acotar el sync al flavor resuelve el alcance de los datos, pero deja pendiente esta herencia de permisos. Inventariar los consumidores del helper, comparar las membresías y confirmar qué autorizaciones globales son intencionales antes de modificarlo. La autoridad de operaciones locales debería venir del rol de la membresía. Si hay administradores de plataforma, modelar esa autoridad explícitamente y limitar dónde se usa. Evidencia en [definición de is_flavor_admin](../supabase/migrations/20261216230000_meta_ads_metrics.sql#L65-L75).
-- Exigir alcance por agencia para el sync manual y aplicarlo a selección, procesamiento y resultados, incluido el conteo de pendientes. Validar la pertenencia de los identificadores recibidos al mismo alcance. El [cron](../frontend/app/api/cron/meta-sync/route.ts) conserva el alcance global bajo su autorización propia.
-- Aceptación. Con una misma cuenta y dos membresías, verificar que cada sync manual solo toca su agencia. Cubrir admin en ambas, admin en Palo Alto y miembro en Fanger, un usuario sin membresía y los permisos de portfolio. Verificar que cambiar de agencia no altera ninguna membresía y que el cron mantiene su función.
+**Implementado · Alcance del sync manual.** La ruta toma el flavor activo de la sesión autorizada y lo exige al invocar el servicio. La selección de cuentas y el conteo de pendientes se filtran por ese flavor, incluso cuando la solicitud incluye un identificador de cliente o vínculo. El cron conserva el alcance global bajo su propia autorización. [Ruta manual](../frontend/app/api/meta/sync/route.ts) · [Servicio de sync](../frontend/lib/meta/sync.ts) · [Cron](../frontend/app/api/cron/meta-sync/route.ts)
+
+**Verificado.** La prueba de regresión cubre Palo Alto y Fanger en ambos sentidos, incluidos los identificadores de la otra agencia. Pasaron TypeScript y los 29 tests de Vitest. [Prueba de regresión](../frontend/lib/meta/manualSyncScope.test.ts)
+
+**Pendiente · Revisión de roles.** La función SQL `is_flavor_admin` permite administrar una agencia si existe una membresía y `profiles.app_role = 'admin'`, incluso cuando `user_flavors.role` es `member`. Las asignaciones actuales se conservan. Antes de cambiar la regla, inventariar sus consumidores y confirmar qué permisos corresponden a cada membresía y cuáles son globales. Verificar los casos de administración en ambas agencias, administración en Palo Alto y membresía en Fanger, falta de membresía y permisos de portfolio. [Definición de is_flavor_admin](../supabase/migrations/20261216230000_meta_ads_metrics.sql#L65-L75)
 
 ## P1 · Hacer reproducible la base de datos
 
@@ -47,4 +48,4 @@ Empezar por extraer la persistencia de tareas, definir cómo se revierte o reint
 | RPC y RLS de acceso a clientes | Pasó en PGlite sobre un esquema mínimo |
 | ESLint | Falló con 34 errores y 38 advertencias |
 
-Orden sugerido para el próximo sprint. Primero autorización y alcance de Meta. Después reconciliación de migraciones y CI. Luego persistencia del store.
+Orden sugerido para el próximo sprint. Primero revisar la herencia de roles de Meta. Después reconciliación de migraciones y CI. Luego persistencia del store.

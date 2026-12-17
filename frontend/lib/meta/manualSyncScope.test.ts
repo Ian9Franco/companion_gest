@@ -1,0 +1,87 @@
+import { NextRequest } from "next/server";
+import { describe, expect, it, vi } from "vitest";
+import { POST } from "@/app/api/meta/sync/route";
+
+const { session, fetchInsights, syncStructure } = vi.hoisted(() => ({
+  session: vi.fn(),
+  fetchInsights: vi.fn(async () => []),
+  syncStructure: vi.fn(async () => ({ ok: true })),
+}));
+
+vi.mock("@/lib/meta/serverAuth", () => ({ metaAdminSession: session, DriveError: class extends Error {} }));
+vi.mock("@/lib/meta/config", () => ({ isMetaAdsConfigured: () => true }));
+vi.mock("@/lib/meta/accountGraph", () => ({
+  fetchAccountDailyInsights: fetchInsights,
+  resetMetaAccountTokenCache: vi.fn(),
+}));
+vi.mock("@/lib/meta/structureSync", () => ({ syncMetaCampaignStructure: syncStructure }));
+
+const links = ["palo-alto", "fanger"].map((flavor) => ({
+  id: `link-${flavor}`,
+  client_id: `client-${flavor}`,
+  flavor_id: flavor,
+  external_account_id: `account-${flavor}`,
+  source: "meta",
+  active: true,
+}));
+
+function database() {
+  const updated = vi.fn();
+  const db = {
+    from: () => ({
+      select: () => {
+        let rows = links;
+        const query = {
+          eq(column: keyof (typeof links)[number], value: unknown) {
+            rows = rows.filter((row) => row[column] === value);
+            return query;
+          },
+          order: () => query,
+          limit: () => query,
+          or: () => query, // Both fixtures have never synced.
+          then(resolve: (result: { data: typeof links; count: number }) => void) {
+            resolve({ data: rows, count: rows.length });
+          },
+        };
+        return query;
+      },
+      update: () => ({ eq: (_column: string, id: string) => updated(id) }),
+    }),
+  };
+  return { db, updated };
+}
+
+function sync(body: { clientId?: string; linkId?: string } = {}) {
+  return POST(new NextRequest("http://localhost/api/meta/sync", {
+    method: "POST",
+    body: JSON.stringify(body),
+  }));
+}
+
+describe("manual Meta sync", () => {
+  it.each(links)("uses only the active flavor $flavor_id", async (active) => {
+    const { db, updated } = database();
+    session.mockResolvedValue({ db, flavor: active.flavor_id });
+    fetchInsights.mockClear();
+
+    const response = await sync();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      processed: 1,
+      remaining: 1,
+      accounts: [{ linkId: active.id }],
+    });
+    expect(fetchInsights).toHaveBeenCalledTimes(1);
+    expect(fetchInsights).toHaveBeenCalledWith(active.external_account_id, expect.any(String), expect.any(String));
+    expect(updated.mock.calls).toEqual([[active.id]]);
+
+    const other = links.find((link) => link !== active)!;
+    for (const body of [{ clientId: other.client_id }, { linkId: other.id }]) {
+      const response = await sync(body);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ processed: 0, remaining: 1, accounts: [] });
+    }
+    expect(fetchInsights).toHaveBeenCalledTimes(1);
+    expect(updated).toHaveBeenCalledTimes(1);
+  });
+});

@@ -69,6 +69,7 @@ function formatDate(d: Date): string {
 
 export async function syncMetaAdMetrics(
   admin: SupabaseClient,
+  scope: { flavor: string } | "all-flavors",
   options: { days?: number; clientId?: string; linkId?: string; limit?: number } = {},
 ): Promise<SyncRunResult> {
   const startedAt = new Date().toISOString();
@@ -99,6 +100,7 @@ export async function syncMetaAdMetrics(
     .eq("source", "meta")
     .eq("active", true);
 
+  if (scope !== "all-flavors") query = query.eq("flavor_id", scope.flavor);
   if (options.clientId) query = query.eq("client_id", options.clientId);
   if (options.linkId) query = query.eq("id", options.linkId);
 
@@ -284,12 +286,15 @@ export async function syncMetaAdMetrics(
   }
 
   const staleThreshold = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
-  const { count: remainingCount } = await admin
+  let remainingQuery = admin
     .from("client_ad_account_links")
     .select("id", { count: "exact", head: true })
     .eq("source", "meta")
     .eq("active", true)
     .or(`last_synced_at.is.null,last_synced_at.lt.${staleThreshold}`);
+
+  if (scope !== "all-flavors") remainingQuery = remainingQuery.eq("flavor_id", scope.flavor);
+  const { count: remainingCount } = await remainingQuery;
 
   const succeeded = accounts.filter((a) => a.ok).length;
   const failed = accounts.length - succeeded;

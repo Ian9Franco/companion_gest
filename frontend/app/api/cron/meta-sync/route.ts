@@ -21,6 +21,6 @@ export async function GET(request: NextRequest) {
     Number.isFinite(rawLimit) && rawLimit > 0
       ? Math.min(15, Math.floor(rawLimit))
       : 10;
-  const result = await syncMetaAdMetrics(db, { days: 7, clientId, limit });
+  const result = await syncMetaAdMetrics(db, "all-flavors", { days: 7, clientId, limit });
   return NextResponse.json(result);
 }
