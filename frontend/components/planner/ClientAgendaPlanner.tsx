@@ -468,7 +468,7 @@ export function ClientAgendaPlanner({
         className="scope-results @container/agenda rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain"
       >
         {/* Renglón base fijo para identificar cada columna */}
-        <div className="agenda-columns hidden md:grid sticky top-0 z-10 grid-cols-[78px_minmax(0,1fr)_64px] items-center gap-x-2.5 px-3 py-2 bg-[var(--bg-surface)]/95 backdrop-blur-xs border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="agenda-columns hidden md:grid sticky top-0 z-10 grid-cols-[78px_minmax(0,1fr)_64px] items-center gap-x-2.5 px-3 py-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
           <span>Fecha</span>
           <div className={`min-w-0 px-[13px] ${agendaRowGrid}`}>
             <span aria-hidden className="w-5" />
@@ -526,7 +526,7 @@ export function ClientAgendaPlanner({
                 setDraggedId(null);
                 setOverDay(null);
               }}
-              className={`px-3 py-1.5 grid grid-cols-[78px_minmax(0,1fr)_auto] md:grid-cols-[78px_minmax(0,1fr)_64px] items-start gap-x-2.5 gap-y-1.5 transition-colors ${
+              className={`px-3 py-1.5 grid grid-cols-[78px_minmax(0,1fr)_auto] md:grid-cols-[78px_minmax(0,1fr)_64px] items-start gap-x-2.5 gap-y-1.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_88px] transition-colors ${
                 isOver
                   ? "bg-[var(--ui-accent-hover)]"
                   : isToday
