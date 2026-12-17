@@ -106,7 +106,6 @@ export function GanttTimeline({
             return (
               <div key={task.id} className="relative h-12 flex items-center z-10">
                 <motion.div
-                  layout
                   transition={MOTION_SPRINGS.tactile}
                   whileHover={{ y: -2, scale: 1.01 }}
                   onClick={() => onSelect(task.id)}

@@ -202,7 +202,7 @@ export function MonthGrid({
                 setDragId(null);
                 setOverDay(null);
               }}
-              className={`group min-w-0 max-w-full min-h-16 sm:min-h-[120px] rounded-xl p-1.5 sm:p-2 border transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden ${
+              className={`group min-w-0 max-w-full min-h-16 sm:min-h-[120px] rounded-xl p-1.5 sm:p-2 border cursor-pointer flex flex-col justify-between overflow-hidden [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_120px] transition-[border-color,background-color,box-shadow] duration-200 ${
                 isOver
                   ? "bg-[var(--ui-accent-soft)] border-[var(--ui-accent-ink)] border-dashed ring-2 ring-[var(--ui-accent-ink)]/30 shadow-[var(--ui-shadow-hover)]"
                   : isSelectedDay

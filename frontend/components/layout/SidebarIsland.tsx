@@ -601,26 +601,17 @@ function SidebarFrame({
 }>) {
   return (
     <aside
-      style={{ width: SIDEBAR_COLLAPSED_W }}
-      className="relative z-50 hidden shrink-0 lg:block lg:h-full"
       aria-expanded={expanded}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      onPointerDown={onPointerDown}
+      style={{ width: expanded ? SIDEBAR_EXPANDED_W : SIDEBAR_COLLAPSED_W }}
+      className="relative hidden shrink-0 overflow-hidden will-change-[width] bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none transition-[width] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-grab active:cursor-grabbing lg:block lg:h-full"
     >
-      <motion.div
-        initial={false}
-        animate={{ width: expanded ? SIDEBAR_EXPANDED_W : SIDEBAR_COLLAPSED_W }}
-        onMouseEnter={onMouseEnter}
-        onMouseLeave={onMouseLeave}
-        onPointerDown={onPointerDown}
-        transition={{
-          width: { duration: 0.34, ease: [0.22, 1, 0.36, 1] },
-        }}
-        className="absolute inset-y-0 left-0 overflow-hidden will-change-[width] bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none transition-colors cursor-grab active:cursor-grabbing"
-      >
-        {season && <SidebarSeason key={season} season={season} paused={effectsPaused} />}
-        <div className="relative flex h-full w-full flex-col justify-between overflow-y-auto overflow-x-hidden p-3.5">
-          {children}
-        </div>
-      </motion.div>
+      {season && <SidebarSeason key={season} season={season} paused={effectsPaused} />}
+      <div className="relative flex h-full w-full flex-col justify-between overflow-y-auto overflow-x-hidden p-3.5">
+        {children}
+      </div>
     </aside>
   );
 }

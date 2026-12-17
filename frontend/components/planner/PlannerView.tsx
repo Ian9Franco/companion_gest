@@ -81,7 +81,7 @@ const PLANNER_SIDE_COL =
  * calendario real posicionado en el día actual en sus 3 vistas,
  * Drag & Drop entre fechas, cambio de mes/año y generador de Informe PDF.
  */
-export function PlannerView() {
+function PlannerViewInner() {
   const {
     clients,
     tasks,
@@ -504,7 +504,7 @@ export function PlannerView() {
       className="flex w-full min-w-0 flex-col gap-4 lg:h-full lg:min-h-0 lg:flex-1"
       itemClassName={(index) =>
         index === 0
-          ? "section-sticky-header min-w-0 shrink-0 lg:sticky lg:-top-4 lg:z-30 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          ? "section-sticky-header min-w-0 shrink-0 lg:sticky lg:-top-4 lg:z-30 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)] border-b border-[var(--border-subtle)]/70"
           : "flex min-w-0 flex-col lg:min-h-0 lg:flex-1 lg:overflow-hidden"
       }
     >
@@ -629,7 +629,7 @@ export function PlannerView() {
         {shortcuts.length>0 && (
           <nav aria-label="Últimos clientes vistos" className="flex min-w-0 items-center gap-1.5 overflow-x-auto py-1 lg:flex-1 lg:basis-48">
             {shortcuts.map(c=>(
-              <motion.button key={c.id} type="button" layout="position" transition={MOTION_SPRINGS.snappy}
+              <motion.button key={c.id} type="button" transition={MOTION_SPRINGS.snappy}
                 aria-pressed={selectedClientId===c.id} title={c.name} onClick={()=>chooseClient(c.id)}
                 className="ui-option inline-flex min-h-8 min-w-0 max-w-32 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2 text-[11px] font-bold cursor-pointer">
                 <span aria-hidden className="size-2.5 shrink-0 rounded-sm" style={{backgroundColor:CLIENT_PALETTES[c.palette].bg}}/>
@@ -948,3 +948,6 @@ export function PlannerView() {
     </>
   );
 }
+
+/** Evita re-renders del árbol pesado cuando solo cambia chrome ajeno (p. ej. sidebar). */
+export const PlannerView = React.memo(PlannerViewInner);
