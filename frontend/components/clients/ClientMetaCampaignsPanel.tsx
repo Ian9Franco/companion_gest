@@ -66,6 +66,7 @@ export function ClientMetaCampaignsPanel({
   metaLastSyncedAt,
 }: ClientMetaCampaignsPanelProps) {
   const [expandedCampaigns, setExpandedCampaigns] = useState<Record<string, boolean>>({});
+  const [expandedAdSets, setExpandedAdSets] = useState<Record<string, boolean>>({});
   const [editingCampaignId, setEditingCampaignId] = useState<string | null>(null);
   const [addingAdSetFor, setAddingAdSetFor] = useState<string | null>(null);
   const [editingAdSetId, setEditingAdSetId] = useState<string | null>(null);
@@ -487,9 +488,9 @@ export function ClientMetaCampaignsPanel({
             return (
               <div
                 key={camp.id}
-                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden"
+                className="rounded-2xl border border-[var(--border-subtle)] border-l-4 border-l-[#3B82F6] bg-[var(--bg-surface)] overflow-hidden"
               >
-                <div className="p-3.5 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-muted)]/60">
+                <div className="p-3.5 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-muted)]/70">
                   <button
                     type="button"
                     onClick={() =>
@@ -498,16 +499,19 @@ export function ClientMetaCampaignsPanel({
                     className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
                   >
                     {expanded ? (
-                      <ChevronDown className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
+                      <ChevronDown className="w-4 h-4 shrink-0 text-[#3B82F6]" />
                     ) : (
-                      <ChevronRight className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
+                      <ChevronRight className="w-4 h-4 shrink-0 text-[#3B82F6]" />
                     )}
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="keep-light rounded-md bg-[#DBEAFE] text-[#1E3A8A] px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider">
+                          Campaña
+                        </span>
                         <span className="text-xs font-extrabold text-[var(--text-primary)]">
                           {camp.name}
                         </span>
-                        <span className="keep-light rounded-full bg-[#DBEAFE] text-[#1E3A8A] px-2 py-0.2 text-[10px] font-bold">
+                        <span className="keep-light rounded-full bg-[#DBEAFE]/70 text-[#1E3A8A] px-2 py-0.2 text-[10px] font-bold">
                           {camp.channel}
                         </span>
                         {camp.objective && (
@@ -591,7 +595,7 @@ export function ClientMetaCampaignsPanel({
                 </div>
 
                 {expanded && (
-                  <div className="p-3.5 space-y-3 border-t border-[var(--border-subtle)]">
+                  <div className="p-3.5 pl-4 sm:pl-6 space-y-3 border-t border-[var(--border-subtle)]">
                     {/* Form nuevo conjunto */}
                     {addingAdSetFor === camp.id && (
                       <form
@@ -681,18 +685,40 @@ export function ClientMetaCampaignsPanel({
                           audiences.find((a) => a.id === adSet.audienceId)?.name ??
                           adSet.audienceLabel;
 
+                        const isAdSetExpanded = expandedAdSets[adSet.id] ?? true;
+
                         return (
                           <div
                             key={adSet.id}
-                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 p-3 space-y-2.5"
+                            className="border-l-2 border-[#8B5CF6]/55 pl-3.5 space-y-2"
+                          >
+                          <div
+                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/45 p-3 space-y-2.5"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedAdSets((prev) => ({
+                                    ...prev,
+                                    [adSet.id]: !isAdSetExpanded,
+                                  }))
+                                }
+                                className="flex flex-wrap items-center gap-1.5 text-left cursor-pointer min-w-0"
+                              >
+                                {isAdSetExpanded ? (
+                                  <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[#8B5CF6]" />
+                                ) : (
+                                  <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#8B5CF6]" />
+                                )}
+                                <span className="keep-light rounded-md bg-[#E5DEFF] text-[#4C1D95] px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider">
+                                  Conjunto
+                                </span>
                                 <span className="text-xs font-bold text-[var(--text-primary)]">
                                   {adSet.name}
                                 </span>
                                 {audienceName && (
-                                  <span className="keep-light rounded-full bg-[#E5DEFF] text-[#4C1D95] px-2 py-0.2 text-[10px] font-bold">
+                                  <span className="keep-light rounded-full bg-[#E5DEFF]/70 text-[#4C1D95] px-2 py-0.2 text-[10px] font-bold">
                                     Público: {audienceName}
                                   </span>
                                 )}
@@ -710,7 +736,10 @@ export function ClientMetaCampaignsPanel({
                                 >
                                   {adSet.status}
                                 </span>
-                              </div>
+                                <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                                  · {(adSet.ads ?? []).length} {(adSet.ads ?? []).length === 1 ? "anuncio" : "anuncios"}
+                                </span>
+                              </button>
 
                               {!adSet.metaSynced && !camp.metaSynced && (
                               <div className="flex items-center gap-1.5">
@@ -936,8 +965,8 @@ export function ClientMetaCampaignsPanel({
                             )}
 
                             {/* Lista de anuncios del conjunto */}
-                            {(adSet.ads ?? []).length > 0 && (
-                              <div className="space-y-2">
+                            {isAdSetExpanded && (adSet.ads ?? []).length > 0 && (
+                              <div className="border-l-2 border-[#F59E0B]/55 pl-3.5 space-y-2">
                                 {(adSet.ads ?? []).map((ad) => (
                                   <div
                                     key={ad.id}
@@ -945,6 +974,9 @@ export function ClientMetaCampaignsPanel({
                                   >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="keep-light rounded-md bg-[#FEF3C7] text-[#92400E] px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider">
+                                          Anuncio
+                                        </span>
                                         <span className="text-xs font-bold text-[var(--text-primary)]">
                                           {ad.name}
                                         </span>
@@ -1096,6 +1128,7 @@ export function ClientMetaCampaignsPanel({
                                 ))}
                               </div>
                             )}
+                          </div>
                           </div>
                         );
                       })

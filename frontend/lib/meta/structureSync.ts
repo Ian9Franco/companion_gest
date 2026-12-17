@@ -196,16 +196,50 @@ function resolveActorForChange(
   return undefined;
 }
 
+function mapActivityEvent(
+  eventType?: string,
+): { kind: MetaSyncChange["kind"]; level: MetaSyncChange["level"]; field?: string } | null {
+  if (!eventType) return null;
+  const e = eventType.toLowerCase();
+
+  let level: MetaSyncChange["level"] | null = null;
+  if (e.includes("ad_set") || e.includes("adset")) level = "adset";
+  else if (e.includes("campaign")) level = "campaign";
+  else if (e.includes("_ad") || e.startsWith("ad_")) level = "ad";
+  if (!level) return null;
+
+  if (e.startsWith("create_") || e.includes("_created")) {
+    return { kind: "added", level };
+  }
+  if (
+    e.includes("pause") ||
+    e.includes("deactivate") ||
+    e.includes("delete") ||
+    e.includes("archive")
+  ) {
+    return { kind: "deactivated", level };
+  }
+  if (e.startsWith("update_") || e.includes("edit") || e.includes("change")) {
+    const field = e.includes("budget")
+      ? "dailyBudget"
+      : e.includes("status")
+        ? "status"
+        : e.includes("name")
+          ? "name"
+          : undefined;
+    return { kind: "changed", level, field };
+  }
+  return null;
+}
+
 async function enrichAndPersistStructureChanges(
   admin: SupabaseClient,
   link: AdAccountLink,
   changes: MetaSyncChange[],
 ): Promise<MetaSyncChange[]> {
-  if (!changes.length) return changes;
-
   let activities: MetaAccountActivityRow[] = [];
   try {
-    const sinceUnix = Math.floor((Date.now() - 48 * 60 * 60 * 1000) / 1000);
+    const sinceUnix = Math.floor((Date.now() - 7 * 24 * 60 * 60 * 1000) / 1000);
     activities = await fetchRecentAccountActivities(link.external_account_id, sinceUnix);
   } catch {
     // Best-effort: some accounts may not expose /activities with ads_read.
@@ -236,15 +270,51 @@ async function enrichAndPersistStructureChanges(
     actor_name: c.actorName ?? null,
   }));
 
-  const { error } = await admin
-    .from("client_ad_structure_changes")
-    .upsert(rows, {
-      onConflict: "account_link_id,sync_date,change_kind,entity_level,external_id",
-      ignoreDuplicates: true,
-    });
+  const seenKeys = new Set(
+    rows.map((r) => `${r.sync_date}:${r.change_kind}:${r.entity_level}:${r.external_id}`),
+  );
 
-  if (error) {
-    console.warn("[meta-structure-sync] structure changes upsert:", error.message);
+  for (const act of activities) {
+    if (!act.object_id || !act.object_name) continue;
+    const mapped = mapActivityEvent(act.event_type);
+    if (!mapped) continue;
+
+    const eventDate = act.event_time ? new Date(act.event_time) : now;
+    const actSyncDate = Number.isNaN(eventDate.getTime())
+      ? syncDate
+      : getLocalSyncDateArt(eventDate);
+    const key = `${actSyncDate}:${mapped.kind}:${mapped.level}:${act.object_id}`;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+
+    rows.push({
+      account_link_id: link.id,
+      client_id: link.client_id,
+      flavor_id: link.flavor_id,
+      source: "meta",
+      sync_date: actSyncDate,
+      synced_at: Number.isNaN(eventDate.getTime()) ? syncedAt : eventDate.toISOString(),
+      change_kind: mapped.kind,
+      entity_level: mapped.level,
+      external_id: act.object_id,
+      entity_name: act.object_name,
+      changed_fields: mapped.field ? [mapped.field] : [],
+      field_diffs: [],
+      actor_name: act.actor_name ?? null,
+    });
+  }
+
+  if (rows.length > 0) {
+    const { error } = await admin
+      .from("client_ad_structure_changes")
+      .upsert(rows, {
+        onConflict: "account_link_id,sync_date,change_kind,entity_level,external_id",
+        ignoreDuplicates: true,
+      });
+
+    if (error) {
+      console.warn("[meta-structure-sync] structure changes upsert:", error.message);
+    }
   }
 
   return enriched;

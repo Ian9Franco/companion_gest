@@ -293,10 +293,29 @@ export function ClientMetaStructureChangesPanel({
                           )}
                         </div>
 
-                        {details.length > 0 && (
-                          <p className="text-[11px] text-[var(--text-secondary)] pl-0.5">
-                            {details.join(" · ")}
-                          </p>
+                        {Array.isArray(item.field_diffs) && item.field_diffs.length > 0 ? (
+                          <div className="mt-1 space-y-1 font-mono text-[11px]">
+                            {item.field_diffs.map((d, idx) => (
+                              <div key={`${d.field}-${idx}`} className="space-y-0.5">
+                                {d.before && (
+                                  <div className="keep-light rounded px-2 py-0.5 bg-[#FEE2E2] text-[#991B1B]">
+                                    - {d.field}: {d.before}
+                                  </div>
+                                )}
+                                {d.after && (
+                                  <div className="keep-light rounded px-2 py-0.5 bg-[#DCFCE7] text-[#166534]">
+                                    + {d.field}: {d.after}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          details.length > 0 && (
+                            <p className="text-[11px] text-[var(--text-secondary)] pl-0.5">
+                              {details.join(" · ")}
+                            </p>
+                          )
                         )}
                       </li>
                     );

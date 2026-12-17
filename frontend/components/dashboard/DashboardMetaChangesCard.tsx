@@ -10,11 +10,12 @@ import {
   CHANGE_KIND_META,
   ENTITY_LEVEL_LABEL,
   formatChangeDetails,
-  formatSyncDateLabel,
   getArtDateString,
   type MetaStructureChangeRow,
 } from "@/lib/meta/changeFormat";
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
+
+const MAX_ITEMS_PER_CLIENT = 5;
 
 interface DashboardMetaChangesCardProps {
   clients: Client[];
@@ -32,7 +33,8 @@ export function DashboardMetaChangesCard({
 
   const load = useCallback(
     async (forceRefresh = false) => {
-      const cacheKey = `dashboard-changes:${selectedFlavorId ?? "default"}:${clientFilter}`;
+      const todayStr = getArtDateString(0);
+      const cacheKey = `dashboard-changes:${selectedFlavorId ?? "default"}:${clientFilter}:${todayStr}`;
       if (!forceRefresh) {
         const cached = readMetaCache<MetaStructureChangeRow[]>(cacheKey);
         if (cached) {
@@ -55,17 +57,15 @@ export function DashboardMetaChangesCard({
 
       setLoading(true);
       try {
-        const yesterdayStr = getArtDateString(-1);
         let query = supabase
           .from("client_ad_structure_changes")
           .select(
             "id,client_id,flavor_id,sync_date,synced_at,change_kind,entity_level,external_id,entity_name,changed_fields,field_diffs,actor_name",
           )
           .eq("source", "meta")
-          .gte("sync_date", yesterdayStr)
-          .order("sync_date", { ascending: false })
+          .eq("sync_date", todayStr)
           .order("synced_at", { ascending: false })
-          .limit(60);
+          .limit(200);
 
         if (clientFilter !== "all") {
           query = query.eq("client_id", clientFilter);
@@ -133,10 +133,10 @@ export function DashboardMetaChangesCard({
           </div>
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-[var(--text-primary)] truncate">
-              Cambios en Meta Ads (hoy y día anterior)
+              Cambios en Meta Ads (hoy)
             </h3>
             <p className="text-[11px] text-[var(--text-muted)]">
-              Agrupados por cliente para distinguir al instante qué cuentas tuvieron movimientos.
+              Movimientos detectados en las pasadas de hoy, agrupados por cliente.
             </p>
           </div>
         </div>
@@ -165,19 +165,21 @@ export function DashboardMetaChangesCard({
       {loading ? (
         <div className="flex items-center gap-2 py-3 text-xs text-[var(--text-muted)]">
           <Loader2 className="w-4 h-4 animate-spin" />
-          Consultando cambios recientes de Meta Ads...
+          Consultando cambios de hoy en Meta Ads...
         </div>
       ) : groupedByClient.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-muted)]/35 px-4 py-4 text-xs text-[var(--text-muted)]">
-          Sin cambios registrados en Meta Ads entre ayer y hoy.
+          Sin cambios registrados hoy en Meta Ads.
         </div>
       ) : (
-        <div className="max-h-[340px] space-y-2.5 overflow-y-auto overscroll-y-contain pr-1">
+        <div className="max-h-[360px] space-y-2.5 overflow-y-auto overscroll-y-contain pr-1">
           {groupedByClient.map(([cId, items]) => {
             const client = clientMap.get(cId);
             const palette = client
               ? CLIENT_PALETTES[client.palette] ?? CLIENT_PALETTES.amber
               : CLIENT_PALETTES.amber;
+            const visibleItems = items.slice(0, MAX_ITEMS_PER_CLIENT);
+            const hiddenCount = items.length - visibleItems.length;
 
             return (
               <div
@@ -209,7 +211,7 @@ export function DashboardMetaChangesCard({
                 </div>
 
                 <ul className="space-y-1.5">
-                  {items.map((item) => {
+                  {visibleItems.map((item) => {
                     const kindMeta = CHANGE_KIND_META[item.change_kind];
                     const details = formatChangeDetails(item);
                     return (
@@ -231,15 +233,12 @@ export function DashboardMetaChangesCard({
                               {item.entity_name}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2 text-[10.5px] text-[var(--text-muted)] shrink-0">
-                            <span>{formatSyncDateLabel(item.sync_date)}</span>
-                            {item.actor_name && (
-                              <span className="inline-flex items-center gap-1 font-semibold">
-                                <User className="w-3 h-3" />
-                                {item.actor_name}
-                              </span>
-                            )}
-                          </div>
+                          {item.actor_name && (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--text-muted)] shrink-0">
+                              <User className="w-3 h-3" />
+                              {item.actor_name}
+                            </span>
+                          )}
                         </div>
                         {details.length > 0 && (
                           <p className="text-[11px] text-[var(--text-secondary)]">
@@ -250,6 +249,15 @@ export function DashboardMetaChangesCard({
                     );
                   })}
                 </ul>
+
+                {hiddenCount > 0 && client && (
+                  <Link
+                    href={`/clients/${client.id}?tab=marketing`}
+                    className="inline-block text-[11px] font-bold text-[var(--accent-primary)] hover:underline pl-1"
+                  >
+                    + {hiddenCount} {hiddenCount === 1 ? "cambio más" : "cambios más"} en el dossier →
+                  </Link>
+                )}
               </div>
             );
           })}
