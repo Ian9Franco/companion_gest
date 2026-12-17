@@ -36,6 +36,7 @@ import { ClientDossierCustomTab } from "./ClientDossierCustomTab";
 import { ClientDossierActivityTab } from "./ClientDossierActivityTab";
 import { ClientMessageTemplatesPanel } from "./ClientMessageTemplatesPanel";
 import { ClientPrioritizeToggle } from "@/components/clients/ClientPrioritizeToggle";
+import { DossierHeaderSelect } from "@/components/clients/DossierHeaderSelect";
 
 const makeId = (prefix: string) =>
   `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
@@ -291,48 +292,36 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             </Link>
             <span className="text-xs opacity-40">/</span>
 
-            {/* Selector rápido de cliente */}
-            <select
-              aria-label="Cambiar de cliente"
+            <DossierHeaderSelect
+              ariaLabel="Cambiar de cliente"
               value={client.id}
-              onChange={(e) => {
-                if (e.target.value && e.target.value !== client.id) {
-                  router.push(`/clients/${e.target.value}`);
-                }
+              maxWidthClass="max-w-[11rem] sm:max-w-[13rem]"
+              options={activeClientsList.map((c) => ({ value: c.id, label: c.name }))}
+              onChange={(nextId) => {
+                if (nextId && nextId !== client.id) router.push(`/clients/${nextId}`);
               }}
-              className="keep-light rounded-full bg-white/85 hover:bg-white border border-black/10 px-2.5 py-0.5 text-[11px] font-bold text-[#141413] focus:outline-none cursor-pointer max-w-[200px] truncate"
-            >
-              {activeClientsList.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            />
 
             <ClientPrioritizeToggle clientId={client.id} variant="header" />
 
-            <select
-              aria-label={`Cambiar rubro de ${client.name}`}
+            <DossierHeaderSelect
+              ariaLabel={`Cambiar rubro de ${client.name}`}
               value={client.industryCategory}
-              onChange={(e) => {
-                const next = e.target.value;
+              maxWidthClass="max-w-[10rem] sm:max-w-[12rem]"
+              options={[
+                ...(!industryCategories.includes(client.industryCategory)
+                  ? [{ value: client.industryCategory, label: client.industryCategory }]
+                  : []),
+                ...industryCategories.map((cat) => ({ value: cat, label: cat })),
+              ]}
+              onChange={(next) => {
                 updateClientFields(client.id, {
                   industryCategory: next,
                   industry: next,
                   palette: getPaletteForIndustry(next),
                 });
               }}
-              className="keep-light rounded-full bg-white/70 hover:bg-white border border-black/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#141413] focus:outline-none cursor-pointer"
-            >
-              {!industryCategories.includes(client.industryCategory) && (
-                <option value={client.industryCategory}>{client.industryCategory}</option>
-              )}
-              {industryCategories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
+            />
 
             {client.archivedAt && (
               <span className="rounded-full bg-amber-900/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase">

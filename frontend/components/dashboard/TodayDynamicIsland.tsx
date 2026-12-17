@@ -14,6 +14,7 @@ import {
   Megaphone,
   Pause,
   Play,
+  RefreshCw,
   SkipBack,
   SkipForward,
   X,
@@ -262,10 +263,16 @@ export function TodayDynamicIsland() {
       ? Math.min(progress.completed + (metaRunning ? 1 : 0), progress.total)
       : 0;
 
+  const showMetaSyncControl =
+    Boolean(metaSync && (metaSync.linkedCount ?? 0) > 0 && !metaRunning && !metaDone);
+
   if (!currentUser) return null;
 
   return (
-    <div ref={islandRef} className="@container/island relative z-20 h-12 w-full max-w-xl min-w-0">
+    <div
+      ref={islandRef}
+      className="@container/island relative z-20 grid w-full max-w-xl min-w-0 [grid-template-areas:'island'] items-start"
+    >
       <motion.div
         layoutRoot
         layout={!reducedMotion}
@@ -277,11 +284,14 @@ export function TodayDynamicIsland() {
         animate={{ borderRadius: islandRadius(agendaExpanded) }}
         onPointerEnter={() => setAgendaHovered(true)}
         onPointerLeave={() => setAgendaHovered(false)}
-        className={`absolute left-0 z-10 flex flex-col overflow-hidden will-change-[transform,width,height] ${
+        style={{ gridArea: "island" }}
+        className={`relative z-10 flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] justify-self-stretch ${
           agendaExpanded
-            ? "top-13 w-full max-w-[22rem] p-3.5 max-lg:top-[calc(100%_+_3.5rem)] lg:@min-[27rem]/island:top-0"
-            : `top-0 h-12 justify-center px-2.5 sm:px-3 ${spotify ? "right-[4.5rem]" : "right-0"}`
-        }`}
+            ? "w-full p-4"
+            : `h-12 justify-center px-3 sm:px-3.5 ${
+                spotify && !spotifyExpanded ? "pr-[4.5rem]" : ""
+              }`
+        } ${spotifyExpanded ? "pointer-events-none opacity-0" : ""}`}
       >
         <IslandGlassLayers
           expanded={agendaExpanded}
@@ -296,20 +306,41 @@ export function TodayDynamicIsland() {
           {agendaExpanded ? (
             <motion.div
               key="expanded-agenda"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ opacity: contentFade(true) }}
-              className="flex flex-col gap-2.5 min-w-0"
+              initial={{ opacity: 0, y: reducedMotion ? 0 : -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: reducedMotion ? 0 : -4 }}
+              transition={
+                reducedMotion
+                  ? { duration: 0 }
+                  : {
+                      layout: shellTransition,
+                      opacity: { duration: 0.22, ease: MOTION_EASING.editorial },
+                      y: shellTransition,
+                    }
+              }
+              className="flex min-w-0 flex-col gap-3"
             >
-              <div className={`flex items-start justify-between gap-2 pb-1 border-b ${divider}`}>
-                <div className="min-w-0">
+              <div className={`flex items-start justify-between gap-2 border-b pb-2 ${divider}`}>
+                <div className="min-w-0 space-y-1">
                   <p className={`text-sm font-extrabold ${textPrimary}`}>Tu agenda · {dateLabel}</p>
-                  <p className={`text-[11px] ${muted}`}>
-                    {hasTasks
-                      ? `${doneCount}/${myTodayTasks.length} completadas`
-                      : "Sin entregas hoy"}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {showMetaSyncControl && metaSync ? (
+                      <IslandMetaSyncButton
+                        metaSync={metaSync}
+                        ghost={ghost}
+                        disabled={metaSyncBusy}
+                        compact={false}
+                      />
+                    ) : null}
+                    <p className={`text-[11px] ${muted}`}>
+                      {hasTasks
+                        ? `${doneCount}/${myTodayTasks.length} completadas`
+                        : "Sin entregas hoy"}
+                    </p>
+                  </div>
+                  {metaSync && (metaSync.linkedCount ?? 0) > 0 ? (
+                    <p className={`text-[10px] ${faint}`}>{metaSync.lastSyncLabel}</p>
+                  ) : null}
                 </div>
                 <button
                   type="button"
@@ -322,7 +353,7 @@ export function TodayDynamicIsland() {
               </div>
 
               {hasTasks ? (
-                <ul className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
+                <ul className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
                   {expandedTasks.map((task) => {
                     const client = clients.find((c) => c.id === task.clientId);
                     const palette = client
@@ -332,7 +363,7 @@ export function TodayDynamicIsland() {
                     return (
                       <li
                         key={task.id}
-                        className={`flex items-center justify-between gap-2 rounded-2xl px-2.5 py-2 ${inset}`}
+                        className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2.5 ${inset}`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <button
@@ -454,20 +485,31 @@ export function TodayDynamicIsland() {
               )}
             </motion.div>
           ) : (
-            <motion.button
+            <motion.div
               key="compact-leading"
-              type="button"
-              onClick={() => setExpandedMode("agenda")}
-              onPointerMove={trackButtonEdge}
-              disabled={Boolean(metaRunning || metaDone)}
-              aria-label={metaRunning || metaDone ? undefined : "Abrir agenda"}
-              aria-expanded={agendaExpanded}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ opacity: contentFade(false) }}
-              className={`flex h-12 w-full min-w-0 items-center gap-2 text-left enabled:cursor-pointer ${textPrimary}`}
+              className="flex h-12 w-full min-w-0 items-center gap-1.5"
             >
+              {showMetaSyncControl && metaSync ? (
+                <IslandMetaSyncButton
+                  metaSync={metaSync}
+                  ghost={ghost}
+                  disabled={metaSyncBusy}
+                  compact
+                />
+              ) : null}
+              <motion.button
+                type="button"
+                onClick={() => setExpandedMode("agenda")}
+                onPointerMove={trackButtonEdge}
+                disabled={Boolean(metaRunning || metaDone)}
+                aria-label={metaRunning || metaDone ? undefined : "Abrir agenda"}
+                aria-expanded={agendaExpanded}
+                className={`flex h-12 min-w-0 flex-1 items-center gap-2 text-left enabled:cursor-pointer ${textPrimary}`}
+              >
               {metaRunning && progress ? (
                 <PreviewMetaSync
                   progress={progress}
@@ -519,7 +561,8 @@ export function TodayDynamicIsland() {
               {!metaRunning && !metaDone && (
                 <ChevronDown className={`size-3.5 shrink-0 ${muted}`} />
               )}
-            </motion.button>
+              </motion.button>
+            </motion.div>
           )}
         </AnimatePresence>
         </div>
@@ -534,11 +577,12 @@ export function TodayDynamicIsland() {
             default: shellTransition,
           }}
           animate={{ borderRadius: islandRadius(spotifyExpanded) }}
-          className={`absolute right-0 z-20 flex flex-col overflow-hidden will-change-[transform,width,height] ${
+          style={{ gridArea: "island" }}
+          className={`relative z-20 flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
             spotifyExpanded
-              ? "top-13 w-full max-w-[21rem] p-3.5 max-lg:top-[calc(100%_+_3.5rem)]"
-              : "top-0 h-12 w-16 justify-center"
-          }`}
+              ? "w-full justify-self-stretch p-4"
+              : "h-12 w-[4.25rem] justify-center justify-self-end"
+          } ${agendaExpanded ? "pointer-events-none opacity-0" : ""}`}
         >
           <IslandGlassLayers
             expanded={spotifyExpanded}
@@ -553,11 +597,18 @@ export function TodayDynamicIsland() {
             {spotifyExpanded ? (
               <motion.div
                 key="expanded-spotify"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ opacity: contentFade(true) }}
-                className="flex flex-col gap-3 min-w-0"
+                initial={{ opacity: 0, y: reducedMotion ? 0 : -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: reducedMotion ? 0 : -4 }}
+                transition={
+                  reducedMotion
+                    ? { duration: 0 }
+                    : {
+                        opacity: { duration: 0.22, ease: MOTION_EASING.editorial },
+                        y: shellTransition,
+                      }
+                }
+                className="flex min-w-0 flex-col gap-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -695,6 +746,51 @@ export function TodayDynamicIsland() {
         </motion.div>
       )}
     </div>
+  );
+}
+
+type IslandMetaSyncApi = NonNullable<ReturnType<typeof useMetaSyncOptional>>;
+
+function IslandMetaSyncButton({
+  metaSync,
+  ghost,
+  disabled,
+  compact = false,
+}: {
+  metaSync: IslandMetaSyncApi;
+  ghost: string;
+  disabled: boolean;
+  compact?: boolean;
+}) {
+  const running = metaSync.displayProgress.status === "running";
+  const progressLabel =
+    running && metaSync.displayProgress.total > 0
+      ? `${metaSync.displayProgress.completed}/${metaSync.displayProgress.total}`
+      : null;
+
+  return (
+    <button
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
+        void metaSync.syncBatch(10);
+      }}
+      disabled={disabled || running}
+      title={metaSync.teamSyncBlockedMessage || "Actualizar Meta Ads (tanda 10)"}
+      aria-label="Actualizar Meta Ads"
+      className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl font-bold disabled:cursor-not-allowed disabled:opacity-45 ${
+        compact ? "size-8" : "px-2.5 py-1"
+      } text-[10px] ${ghost}`}
+    >
+      {running ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      ) : (
+        <RefreshCw className="h-3.5 w-3.5" />
+      )}
+      {!compact ? (
+        <span>{running && progressLabel ? progressLabel : "Actualizar"}</span>
+      ) : null}
+    </button>
   );
 }
 

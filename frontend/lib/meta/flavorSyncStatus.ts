@@ -5,6 +5,7 @@ import {
   isMetaSyncLockStale,
   type MetaSyncMode,
 } from "@/lib/meta/flavorSyncStatusTypes";
+import { isSupabaseSchemaCacheMiss } from "@/lib/meta/supabaseSchema";
 
 export type { FlavorMetaSyncRow, MetaSyncMode, MetaTeamSyncStatus } from "@/lib/meta/flavorSyncStatusTypes";
 export { META_SYNC_STALE_LOCK_MS, isMetaSyncLockStale } from "@/lib/meta/flavorSyncStatusTypes";
@@ -18,7 +19,10 @@ export async function loadFlavorMetaSyncRow(
     .select("*")
     .eq("flavor_id", flavorId)
     .maybeSingle();
-  if (error) throw error;
+  if (error) {
+    if (isSupabaseSchemaCacheMiss(error)) return null;
+    throw error;
+  }
   return data as FlavorMetaSyncRow | null;
 }
 

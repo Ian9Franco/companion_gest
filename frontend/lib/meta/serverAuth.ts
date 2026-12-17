@@ -39,11 +39,16 @@ export async function metaSession(): Promise<MetaSession> {
 /** Approved flavor member (any role) — manual Meta sync and linked-client reads. */
 export async function metaFlavorMemberSession(): Promise<MetaSession> {
   const session = await baseSession();
-  const isMember = assertSupabaseRow(
-    await session.supabase.rpc("is_flavor_member", { p_flavor: session.flavor }),
-    "No se pudo verificar membresía de agencia (is_flavor_member).",
+  const membership = assertSupabaseRow(
+    await session.db
+      .from("user_flavors")
+      .select("user_id")
+      .eq("user_id", session.uid)
+      .eq("flavor_id", session.flavor)
+      .maybeSingle(),
+    "No se pudo verificar membresía de agencia.",
   );
-  ensure(isMember, "No tenés acceso a esta agencia.", 403);
+  ensure(membership, "No tenés acceso a esta agencia.", 403);
   return session;
 }
 
