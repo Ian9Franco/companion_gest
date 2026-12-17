@@ -2,19 +2,18 @@
 
 import React, { useState } from "react";
 import { Check, Copy, Pencil, Trash2 } from "lucide-react";
+import type { CustomDossierTab, CustomTabStructured } from "@/lib/types";
 import { DossierTextEditor } from "./DossierTextEditor";
+import { ClientCustomTabStructuredPanel } from "./ClientCustomTabStructuredPanel";
 
-interface CustomTabItem {
-  id: string;
-  title: string;
-  content: string;
-}
+type CustomTabItem = CustomDossierTab;
 
 interface ClientDossierCustomTabProps {
   tab: CustomTabItem;
   isEditing: boolean;
   authorName?: string;
   onUpdateContent: (content: string) => void;
+  onUpdateStructured?: (structured: CustomTabStructured) => void;
   onRenameTab: (nextTitle: string) => void;
   onDeleteTab: () => void;
   onRecordDiff: (prevText: string, nextText: string) => void;
@@ -100,6 +99,7 @@ export function ClientDossierCustomTab({
   isEditing,
   authorName,
   onUpdateContent,
+  onUpdateStructured,
   onRenameTab,
   onDeleteTab,
   onRecordDiff,
@@ -191,6 +191,15 @@ export function ClientDossierCustomTab({
           )}
         </div>
       </div>
+
+      {(tab.structured?.enabledSections?.length || isEditing) && onUpdateStructured && (
+        <ClientCustomTabStructuredPanel
+          tabTitle={tab.title}
+          structured={tab.structured}
+          isEditing={isEditing}
+          onChange={onUpdateStructured}
+        />
+      )}
 
       {isEditing ? (
         <DossierTextEditor

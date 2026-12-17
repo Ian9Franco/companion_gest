@@ -245,6 +245,8 @@ export type MetaAccountActivityRow = {
   actor_name?: string;
   object_id?: string;
   object_name?: string;
+  /** Meta JSON string or object with old_value / new_value when available. */
+  extra_data?: string | Record<string, unknown>;
 };
 
 /**
@@ -260,7 +262,7 @@ export async function fetchRecentAccountActivities(
     adAccountId,
     `${account}/activities`,
     {
-      fields: "event_type,event_time,actor_name,object_id,object_name",
+      fields: "event_type,event_time,actor_name,object_id,object_name,extra_data",
       since: String(sinceUnixSeconds),
       limit: "100",
     },
