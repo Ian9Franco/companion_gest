@@ -265,6 +265,8 @@ export function ClientDossierMarketingTab({
         {/* Campañas, Conjuntos y Anuncios (después del timeline) */}
         <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5">
           <ClientMetaCampaignsPanel
+            metaAdAccountId={integrations?.adAccountId}
+            metaBusinessId={integrations?.businessId}
             clientId={client.id}
             clientName={client.name}
             campaigns={campaigns}
