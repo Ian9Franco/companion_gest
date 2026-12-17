@@ -2,6 +2,7 @@
 
 import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CircleCheck,
@@ -51,6 +52,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
   } = useAppStore();
 
   const [focused, setFocused] = useState(false);
+  const pathname = usePathname();
   const metaSync = useMetaSyncOptional();
   const metaSyncRunning = metaSync?.progress.status === "running";
   const showMetaGlobalSync = (metaSync?.linkedCount ?? 0) > 0;
@@ -146,7 +148,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
   return (
     <>
       <HeaderMentionToast />
-      <header className="relative z-50 flex flex-wrap items-center justify-between gap-2 sm:gap-3 pb-4 border-b border-[var(--border-subtle)]">
+      <header className="relative z-50 flex flex-col gap-2 pb-4 border-b border-[var(--border-subtle)] lg:flex-row lg:flex-wrap lg:items-center lg:gap-3 min-w-0 overflow-x-hidden">
       <AnimatePresence>
         {isOffline && (
           <motion.div
@@ -187,8 +189,8 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
           </motion.div>
         )}
       </AnimatePresence>
-      {/* Buscador a la izquierda */}
-      <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[200px] sm:max-w-md">
+      {/* Buscador — fila superior en móvil */}
+      <div className="relative order-1 w-full min-w-0 lg:flex-1 lg:min-w-[200px] lg:max-w-md">
         <div className="season-search ui-field flex min-h-10 items-center gap-2 rounded-2xl px-3 py-1.5 focus-within:border-[var(--ui-focus)] transition-colors">
           <span className="w-7 h-7 rounded-lg ui-accent flex items-center justify-center shrink-0">
             <Search className="w-3.5 h-3.5" />
@@ -248,8 +250,10 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
         </AnimatePresence>
       </div>
 
-      {/* Dynamic Island en el espacio central del header (compacta sin tareas, expandida con tareas) */}
-      <TodayDynamicIsland />
+      {/* Dynamic Island — visible en móvil y desktop */}
+      <motion.div layout className="order-2 w-full min-w-0 max-w-full lg:order-2 lg:flex lg:flex-1 lg:justify-center lg:min-w-[10rem]">
+        <TodayDynamicIsland key={pathname ?? "/"} />
+      </motion.div>
 
       {!paused && (
         <div aria-hidden="true" className="season-ribbon pointer-events-none absolute inset-x-0 bottom-0 hidden h-5 overflow-hidden">
@@ -259,7 +263,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
         </div>
       )}
       {/* Controles derechos — en móvil: fila equilibrada; en sm+: alineación clásica a la derecha */}
-      <div className="topbar-action-strip flex w-full min-w-0 flex-nowrap items-center justify-evenly gap-1 sm:w-auto sm:ml-auto sm:flex-wrap sm:justify-end sm:gap-2">
+      <div className="topbar-action-strip order-3 flex w-full min-w-0 flex-nowrap items-center justify-evenly gap-1 overflow-x-auto [scrollbar-width:none] lg:order-3 lg:w-auto lg:ml-auto lg:flex-wrap lg:justify-end lg:gap-2 lg:overflow-visible">
         {showMetaGlobalSync && metaSync && (
           <motion.button
             type="button"
