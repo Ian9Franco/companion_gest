@@ -429,11 +429,14 @@ export function NotificationCenter() {
         title="Centro de notificaciones"
         aria-label={unread ? `Notificaciones sin leer: ${unread}` : "Centro de notificaciones"}
         aria-expanded={open}
-        className="relative min-w-11 min-h-11 w-11 h-11 max-lg:touch-manipulation rounded-full bg-white border border-[#E6E2D8] flex items-center justify-center text-[#141413] hover:border-[#141413] transition-colors cursor-pointer"
+        className="relative shrink-0 min-w-10 min-h-10 w-10 h-10 max-lg:touch-manipulation rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer overflow-hidden"
       >
         <Bell className="w-4 h-4" />
         {unread > 0 && (
-          <span aria-hidden="true" className="absolute top-0 right-0 min-w-4 h-4 rounded-full ui-accent px-0.5 text-[10px] font-bold flex items-center justify-center tabular-nums">
+          <span
+            aria-hidden="true"
+            className="absolute top-0.5 right-0.5 z-[1] min-w-4 h-4 rounded-full ui-accent px-0.5 text-[10px] font-bold flex items-center justify-center tabular-nums pointer-events-none ring-2 ring-[var(--bg-surface)]"
+          >
             {unread > 99 ? "99+" : unread}
           </span>
         )}

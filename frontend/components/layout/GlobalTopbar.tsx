@@ -253,15 +253,15 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
           ))}
         </div>
       )}
-      {/* Controles derechos */}
-      <div className="flex w-full min-w-0 flex-wrap sm:w-auto sm:ml-auto items-center justify-end gap-1.5 sm:gap-2">
+      {/* Controles derechos — en móvil: fila equilibrada; en sm+: alineación clásica a la derecha */}
+      <div className="topbar-action-strip flex w-full min-w-0 flex-nowrap items-center justify-evenly gap-1 sm:w-auto sm:ml-auto sm:flex-wrap sm:justify-end sm:gap-2">
         <SeasonPicker paused={paused} onPause={onPause} />
         <motion.button
           type="button"
           transition={MOTION_SPRINGS.snappy}
           onClick={cycleTheme}
           title={`Tema: ${themePreference === "auto" ? `Automático (${resolvedTheme})` : themePreference}`}
-          className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+          className="shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
         >
           <AnimatePresence mode="wait" initial={false}>
             <motion.span
@@ -304,7 +304,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
           onClick={logout}
           title="Cerrar sesión"
           aria-label="Cerrar sesión"
-          className="lg:hidden inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[#EF4444]/50 hover:bg-[#EF4444]/10 hover:text-[#EF4444] transition-colors cursor-pointer"
+          className="lg:hidden shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[#EF4444]/50 hover:bg-[#EF4444]/10 hover:text-[#EF4444] transition-colors cursor-pointer overflow-hidden"
         >
           <motion.span
             variants={{
@@ -328,7 +328,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
               ? "Salir de Modo Ocupado / En llamada"
               : "Activar Modo Ocupado / En llamada (silencia avisos)"
           }
-          className={`inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+          className={`relative shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
             isBusy
               ? "ui-accent-soft"
               : "bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
@@ -354,8 +354,8 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
             {isBusy ? "En llamada" : "Disponible"}
           </span>
           {pendingMutations > 0 && (
-            <span className="ml-0.5 rounded-md bg-[#141413] text-white px-1.5 py-0.2 text-[10px] tabular-nums">
-              {pendingMutations}
+            <span className="absolute -top-1 -right-1 min-w-4 h-4 rounded-full bg-[#141413] text-white px-1 text-[10px] font-bold flex items-center justify-center tabular-nums pointer-events-none">
+              {pendingMutations > 9 ? "9+" : pendingMutations}
             </span>
           )}
         </motion.button>
@@ -366,7 +366,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
             transition={MOTION_SPRINGS.snappy}
             onClick={syncNow}
             title="Sincronizar ahora"
-            className="min-w-10 min-h-10 w-10 h-10 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-canvas-alt)] cursor-pointer"
+            className="shrink-0 min-w-10 min-h-10 w-10 h-10 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-canvas-alt)] cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </motion.button>
@@ -382,7 +382,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
           type="button"
           transition={MOTION_SPRINGS.snappy}
           onClick={() => setNewModalOpen(true)}
-          className="season-create inline-flex min-h-10 shrink-0 items-center gap-1.5 ui-action rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer"
+          className="season-create relative shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 ui-action rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer overflow-hidden"
         >
           <Plus className="w-3.5 h-3.5" />
           <span className="max-[440px]:sr-only">Nueva tarea</span>

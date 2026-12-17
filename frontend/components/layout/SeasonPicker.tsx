@@ -83,7 +83,7 @@ export function SeasonPicker({ paused, onPause, sidebar = false }: { sidebar?: b
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((visible) => !visible)}
-        className={`grid size-10 lg:size-8 cursor-pointer place-items-center rounded-full transition-colors ${sidebar?"text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)]":"text-[var(--ui-accent-ink)] hover:bg-[var(--ui-hover)]"}`}
+        className={`grid size-10 shrink-0 cursor-pointer place-items-center rounded-xl border transition-colors lg:size-8 lg:rounded-full lg:border-transparent ${sidebar?"text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)] border-transparent":"text-[var(--ui-accent-ink)] bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-strong)] lg:bg-transparent lg:hover:bg-[var(--ui-hover)]"}`}
       >
         {paused && season ? <Play className="size-4" /> : <Icon className="size-4" aria-hidden="true" />}
       </button>
