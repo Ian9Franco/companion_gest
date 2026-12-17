@@ -66,6 +66,9 @@ const TASK_CROSSFADE = { duration: 0.55, ease: MOTION_EASING.editorial };
 const ISLAND_CONTENT_ENTER_DELAY_S = 0.11;
 const ISLAND_COLLAPSE_DELAY_MS = 280;
 
+/** Desactiva expand por hover/tap hasta rehacer la interacción (evita flicker). */
+const ISLAND_INTERACTIVE_EXPAND = false;
+
 type ExpandedMode = "agenda" | "spotify" | null;
 
 function pointerLeftIsland(
@@ -126,6 +129,13 @@ export function TodayDynamicIsland() {
       collapseTimerRef.current = null;
     }
   }, []);
+
+  useEffect(() => {
+    if (ISLAND_INTERACTIVE_EXPAND) return;
+    clearCollapseTimer();
+    setExpandedMode(null);
+    setAgendaHovered(false);
+  }, [clearCollapseTimer]);
 
   const tone = islandGlassTone(resolvedTheme);
   const textPrimary = islandTextPrimary(tone);
@@ -295,18 +305,20 @@ export function TodayDynamicIsland() {
     Boolean(metaSync && (metaSync.linkedCount ?? 0) > 0 && !metaRunning && !metaDone);
 
   const openAgendaFromHover = useCallback(() => {
-    if (metaRunning || metaDone) return;
+    if (!ISLAND_INTERACTIVE_EXPAND || metaRunning || metaDone) return;
     clearCollapseTimer();
     setExpandedMode("agenda");
   }, [metaRunning, metaDone, clearCollapseTimer]);
 
   const openSpotifyFromHover = useCallback(() => {
+    if (!ISLAND_INTERACTIVE_EXPAND) return;
     clearCollapseTimer();
     if (expandedMode === "agenda") markAgendaSeen();
     setExpandedMode("spotify");
   }, [clearCollapseTimer, expandedMode, markAgendaSeen]);
 
-  const islandFloated = agendaExpanded || spotifyExpanded;
+  const islandFloated =
+    ISLAND_INTERACTIVE_EXPAND && (agendaExpanded || spotifyExpanded);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -360,19 +372,23 @@ export function TodayDynamicIsland() {
           default: shellTransition,
         }}
         animate={{ borderRadius: islandRadius(agendaExpanded) }}
-        onPointerEnter={() => {
-          setAgendaHovered(true);
-          openAgendaFromHover();
-        }}
-        onPointerLeave={(e) => {
-          setAgendaHovered(false);
-          if (
-            agendaExpanded &&
-            pointerLeftIsland(e, islandRef.current)
-          ) {
-            scheduleIslandCollapse();
-          }
-        }}
+        {...(ISLAND_INTERACTIVE_EXPAND
+          ? {
+              onPointerEnter: () => {
+                setAgendaHovered(true);
+                openAgendaFromHover();
+              },
+              onPointerLeave: (e: React.PointerEvent) => {
+                setAgendaHovered(false);
+                if (
+                  agendaExpanded &&
+                  pointerLeftIsland(e, islandRef.current)
+                ) {
+                  scheduleIslandCollapse();
+                }
+              },
+            }
+          : {})}
         style={{ gridArea: "island" }}
         className={`relative flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
           agendaExpanded
@@ -408,12 +424,16 @@ export function TodayDynamicIsland() {
               }
               data-dynamic-island-panel
               className="flex min-w-0 flex-col gap-3"
-              onPointerEnter={clearCollapseTimer}
-              onPointerLeave={(e) => {
-                if (pointerLeftIsland(e, islandRef.current)) {
-                  scheduleIslandCollapse();
-                }
-              }}
+              {...(ISLAND_INTERACTIVE_EXPAND
+                ? {
+                    onPointerEnter: clearCollapseTimer,
+                    onPointerLeave: (e: React.PointerEvent) => {
+                      if (pointerLeftIsland(e, islandRef.current)) {
+                        scheduleIslandCollapse();
+                      }
+                    },
+                  }
+                : {})}
             >
               <div className={`space-y-1 border-b pb-2 ${divider}`}>
                 <div className="min-w-0 space-y-1">
@@ -643,7 +663,7 @@ export function TodayDynamicIsland() {
                   timeLabel={timeLabel}
                 />
               )}
-              {!metaRunning && !metaDone && (
+              {ISLAND_INTERACTIVE_EXPAND && !metaRunning && !metaDone && (
                 <ChevronDown className={`size-3.5 shrink-0 ${muted}`} />
               )}
               </motion.div>
@@ -663,23 +683,23 @@ export function TodayDynamicIsland() {
           }}
           animate={{ borderRadius: islandRadius(spotifyExpanded) }}
           style={{ gridArea: "island" }}
-          onPointerEnter={openSpotifyFromHover}
-          onPointerLeave={(e) => {
-            if (
-              spotifyExpanded &&
-              pointerLeftIsland(e, islandRef.current)
-            ) {
-              scheduleIslandCollapse();
-            }
-          }}
+          {...(ISLAND_INTERACTIVE_EXPAND
+            ? {
+                onPointerEnter: openSpotifyFromHover,
+                onPointerLeave: (e: React.PointerEvent) => {
+                  if (
+                    spotifyExpanded &&
+                    pointerLeftIsland(e, islandRef.current)
+                  ) {
+                    scheduleIslandCollapse();
+                  }
+                },
+              }
+            : {})}
           className={`flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
             spotifyExpanded
               ? "absolute left-1/2 top-0 z-[3] w-[min(100%,24rem)] -translate-x-1/2 p-4 sm:w-full"
-              : `relative z-20 h-12 w-[4.25rem] justify-center justify-self-end ${
-                  agendaExpanded && !spotifyExpanded
-                    ? "absolute right-0 top-0 z-[4]"
-                    : ""
-                }`
+              : "relative z-20 h-12 w-[4.25rem] justify-center justify-self-end"
           }`}
         >
           <IslandGlassLayers
@@ -708,12 +728,16 @@ export function TodayDynamicIsland() {
                 }
                 data-dynamic-island-panel
                 className="flex min-w-0 flex-col gap-3"
-                onPointerEnter={clearCollapseTimer}
-                onPointerLeave={(e) => {
-                  if (pointerLeftIsland(e, islandRef.current)) {
-                    scheduleIslandCollapse();
-                  }
-                }}
+                {...(ISLAND_INTERACTIVE_EXPAND
+                  ? {
+                      onPointerEnter: clearCollapseTimer,
+                      onPointerLeave: (e: React.PointerEvent) => {
+                        if (pointerLeftIsland(e, islandRef.current)) {
+                          scheduleIslandCollapse();
+                        }
+                      },
+                    }
+                  : {})}
               >
                 <div className="flex items-center gap-2">
                   <SpotifyLogo size={24} className="text-[#1DB954]" />
