@@ -42,9 +42,13 @@ import {
   islandPillSurface,
   islandPlayButton,
   islandPopoverSurface,
+  islandLinkText,
   islandProgressTrack,
+  islandSoftAction,
+  islandTaskCountBadge,
   islandTextFaint,
   islandTextMuted,
+  islandTimeText,
 } from "@/lib/dynamicIsland/islandGlass";
 import { useIslandPopoverLayout } from "@/lib/dynamicIsland/useIslandPopoverLayout";
 import { MusicEqualizer } from "@/components/dashboard/MusicEqualizer";
@@ -243,6 +247,10 @@ export function TodayDynamicIsland() {
   const progressTrack = islandProgressTrack(tone);
   const divider = islandDivider(tone);
   const pillSurface = islandPillSurface(tone);
+  const timeText = islandTimeText(tone);
+  const linkText = islandLinkText(tone);
+  const countBadge = islandTaskCountBadge(tone);
+  const softAction = islandSoftAction(tone);
 
   const metaStatus = metaSync?.progress.status ?? "idle";
   const spotifyEngaged = Boolean(spotify?.engaged);
@@ -511,7 +519,9 @@ export function TodayDynamicIsland() {
                   transition={MOTION_SPRINGS.gentle}
                   className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2"
                 >
-                  <span className="ui-accent inline-flex items-center gap-1 rounded-xl px-1.5 sm:px-2 py-1 text-[10px] sm:text-[10.5px] font-extrabold tabular-nums shrink-0">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-xl px-1.5 sm:px-2 py-1 text-[10px] sm:text-[10.5px] font-extrabold tabular-nums shrink-0 ${countBadge}`}
+                  >
                     <CalendarDays className="w-3 h-3" />
                     {doneCount}/{myTodayTasks.length}
                   </span>
@@ -520,7 +530,9 @@ export function TodayDynamicIsland() {
                       <AvatarStack members={nextAssignees} max={2} size="xs" />
                     )}
                     {nextTask?.startTime && (
-                      <span className="hidden sm:inline text-[10px] font-mono font-bold text-[var(--ui-accent-ink)] shrink-0">
+                      <span
+                        className={`hidden sm:inline text-[10px] font-mono font-bold shrink-0 ${timeText}`}
+                      >
                         {nextTask.startTime}
                       </span>
                     )}
@@ -634,7 +646,7 @@ export function TodayDynamicIsland() {
                     <Link
                       href="/planner?assignee=mine"
                       onClick={() => setOpen(false)}
-                      className="ui-accent-soft inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold shrink-0"
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold shrink-0 ${softAction}`}
                     >
                       Planificador
                       <ArrowUpRight className="w-3 h-3" />
@@ -703,7 +715,7 @@ export function TodayDynamicIsland() {
                       <Link
                         href="/tasks?assignee=mine"
                         onClick={() => setOpen(false)}
-                        className="font-bold text-[var(--ui-accent-ink)] hover:underline"
+                        className={linkText}
                       >
                         Ver backlog →
                       </Link>

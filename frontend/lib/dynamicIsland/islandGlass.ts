@@ -50,3 +50,29 @@ export function islandPlayButton(tone: IslandGlassTone): string {
 export function islandDivider(tone: IslandGlassTone): string {
   return tone === "night" ? "border-black/10" : "border-white/12";
 }
+
+/** Time / mono accent on pill chrome — not `--ui-accent-ink` (meant for light app surfaces). */
+export function islandTimeText(tone: IslandGlassTone): string {
+  return tone === "night" ? "text-amber-700" : "text-amber-300";
+}
+
+/** Inline links on frosted pill / popover surfaces. */
+export function islandLinkText(tone: IslandGlassTone): string {
+  return tone === "night"
+    ? "text-amber-800 hover:text-amber-950 hover:underline"
+    : "text-amber-300 hover:text-amber-200 hover:underline";
+}
+
+/** Today task count chip on the pill. */
+export function islandTaskCountBadge(tone: IslandGlassTone): string {
+  return tone === "night"
+    ? "bg-amber-100/90 text-amber-900 border border-amber-200/70"
+    : "bg-white/12 text-amber-300 border border-white/15";
+}
+
+/** Small CTA chips inside the portaled popover (e.g. Planificador). */
+export function islandSoftAction(tone: IslandGlassTone): string {
+  return tone === "night"
+    ? "bg-amber-50 text-amber-900 border border-amber-200/60"
+    : "bg-white/12 text-amber-300 border border-white/15";
+}
