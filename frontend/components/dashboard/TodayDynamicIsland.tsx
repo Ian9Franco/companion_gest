@@ -11,6 +11,7 @@ import {
   Clock,
   Loader2,
   LogOut,
+  Megaphone,
   Pause,
   Play,
   SkipBack,
@@ -36,9 +37,11 @@ import {
   islandGlassTone,
   islandInsetSurface,
   islandLinkText,
-  islandPillSurface,
+  islandPillBoxShadow,
+  islandPillClasses,
   islandPlayButton,
   islandProgressTrack,
+  islandShellRadiusPx,
   islandShellShape,
   islandSoftAction,
   islandTaskCountBadge,
@@ -91,6 +94,8 @@ export function TodayDynamicIsland() {
 
   const [expandedMode, setExpandedMode] = useState<ExpandedMode>(null);
   const [seenAgendaSig, setSeenAgendaSig] = useState(readSeenAgendaSig);
+  const [taskRotateIndex, setTaskRotateIndex] = useState(0);
+  const [agendaHovered, setAgendaHovered] = useState(false);
   const [now, setNow] = useState<Date>(() => new Date());
   const islandRef = useRef<HTMLDivElement>(null);
 
@@ -101,7 +106,8 @@ export function TodayDynamicIsland() {
   const inset = islandInsetSurface(tone);
   const progressTrack = islandProgressTrack(tone);
   const divider = islandDivider(tone);
-  const pillSurface = islandPillSurface(tone);
+  const pillClasses = islandPillClasses(tone);
+  const pillShadow = islandPillBoxShadow(tone);
   const timeText = islandTimeText(tone);
   const linkText = islandLinkText(tone);
   const countBadge = islandTaskCountBadge(tone);
@@ -149,24 +155,59 @@ export function TodayDynamicIsland() {
     [myTodayTasks],
   );
 
-  const agendaIsFresh = incompleteCount > 0 && agendaSig !== seenAgendaSig;
+  const previewTasks = useMemo(() => incompleteTasks.slice(0, 4), [incompleteTasks]);
+  const previewTaskSig = useMemo(
+    () => previewTasks.map((t) => t.id).join(","),
+    [previewTasks],
+  );
+
+  const expandedTasks = useMemo(() => {
+    const pending = incompleteTasks.slice(0, 4);
+    if (pending.length >= 4) return pending;
+    const completed = myTodayTasks.filter((t) => t.status === "completada");
+    return [...pending, ...completed.slice(0, 4 - pending.length)];
+  }, [incompleteTasks, myTodayTasks]);
+
+  const extraTaskCount = Math.max(0, myTodayTasks.length - expandedTasks.length);
 
   const primaryMode = resolveIslandPrimaryMode(metaSync?.progress.status ?? "idle");
 
   const doneCount = myTodayTasks.filter((t) => t.status === "completada").length;
-  const nextTask =
-    myTodayTasks.find((t) => t.status !== "completada") ?? myTodayTasks[0];
-  const nextAssignees = nextTask
-    ? members.filter((m) => nextTask.assigneeIds.includes(m.id))
-    : [];
 
   const dateLabel = `${now.getDate()} ${MONTH_SHORT_ES[now.getMonth()]}`;
   const timeLabel = `${String(now.getHours()).padStart(2, "0")}:${String(
     now.getMinutes(),
   ).padStart(2, "0")}`;
 
-  const metaRunning = primaryMode === "meta-sync" && metaSync;
-  const metaDone = primaryMode === "meta-done" && metaSync;
+  const metaRunning = primaryMode === "meta-sync" && Boolean(metaSync);
+  const metaDone = primaryMode === "meta-done" && Boolean(metaSync);
+  const metaSyncBusy = metaSync?.progress.status === "running";
+  const spotifyPlaybackActive = Boolean(spotify?.engaged && spotify.media.playing);
+  const rotatePaused =
+    agendaExpanded ||
+    agendaHovered ||
+    metaRunning ||
+    metaDone ||
+    spotifyPlaybackActive;
+
+  const rotatingTask =
+    previewTasks[taskRotateIndex % Math.max(1, previewTasks.length)] ?? previewTasks[0];
+  const rotatingAssignees = rotatingTask
+    ? members.filter((m) => rotatingTask.assigneeIds.includes(m.id))
+    : [];
+
+  useEffect(() => {
+    setTaskRotateIndex(0);
+  }, [previewTaskSig]);
+
+  useEffect(() => {
+    if (previewTasks.length <= 1 || rotatePaused) return;
+    const ms = reducedMotion ? 8_000 : 3_000;
+    const id = window.setInterval(() => {
+      setTaskRotateIndex((i) => (i + 1) % previewTasks.length);
+    }, ms);
+    return () => window.clearInterval(id);
+  }, [previewTasks.length, rotatePaused, reducedMotion, previewTaskSig]);
 
   const markAgendaSeen = useCallback(() => {
     localStorage.setItem(AGENDA_SEEN_KEY, agendaSig);
@@ -211,11 +252,17 @@ export function TodayDynamicIsland() {
   return (
     <div ref={islandRef} className="@container/island relative z-20 h-12 w-full max-w-xl min-w-0">
       <motion.div
-        layout
+        layout={!reducedMotion}
         transition={transition}
-        className={`${pillSurface} ${islandShellShape(agendaExpanded)} absolute left-0 z-10 flex flex-col overflow-hidden ${
+        onPointerEnter={() => setAgendaHovered(true)}
+        onPointerLeave={() => setAgendaHovered(false)}
+        style={{
+          borderRadius: islandShellRadiusPx(agendaExpanded),
+          boxShadow: pillShadow,
+        }}
+        className={`${pillClasses} ${islandShellShape(agendaExpanded)} absolute left-0 z-10 flex flex-col overflow-hidden ${
           agendaExpanded
-            ? "top-13 w-full max-w-[22rem] p-3.5 shadow-xl max-lg:top-[calc(100%_+_3.5rem)] lg:@min-[27rem]/island:top-0"
+            ? "top-13 w-full max-w-[22rem] p-3.5 max-lg:top-[calc(100%_+_3.5rem)] lg:@min-[27rem]/island:top-0"
             : `top-0 h-12 justify-center px-2.5 sm:px-3 ${spotify ? "right-[4.5rem]" : "right-0"}`
         }`}
       >
@@ -250,7 +297,7 @@ export function TodayDynamicIsland() {
 
               {hasTasks ? (
                 <ul className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
-                  {myTodayTasks.map((task) => {
+                  {expandedTasks.map((task) => {
                     const client = clients.find((c) => c.id === task.clientId);
                     const palette = client
                       ? CLIENT_PALETTES[client.palette] ?? CLIENT_PALETTES.amber
@@ -310,6 +357,18 @@ export function TodayDynamicIsland() {
                 </div>
               )}
 
+              {hasTasks && (
+                <Link
+                  href="/tasks?assignee=mine"
+                  onClick={collapseIsland}
+                  className={`w-full inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2.5 text-[11px] font-bold ${softAction}`}
+                >
+                  Ir a tareas
+                  {extraTaskCount > 0 ? ` (+${extraTaskCount} más)` : ""}
+                  <ArrowUpRight className="w-3 h-3" />
+                </Link>
+              )}
+
               <div className="flex gap-2">
                 <Link
                   href="/planner?assignee=mine"
@@ -322,13 +381,40 @@ export function TodayDynamicIsland() {
               </div>
 
               {metaSync && (metaSync.linkedCount ?? 0) > 0 && (
-                <div className={`rounded-2xl px-3 py-2 text-[11px] ${inset}`}>
-                  <p className="font-bold">Meta Ads</p>
-                  <p className={muted}>
-                    {metaSync.progress.status === "running"
-                      ? `Sincronizando… ${metaSync.progress.percent}%`
-                      : `${metaSync.linkedCount} cuenta(s) vinculada(s)`}
-                  </p>
+                <div className={`rounded-2xl px-3 py-2.5 text-[11px] space-y-2 ${inset}`}>
+                  <div>
+                    <p className="font-bold inline-flex items-center gap-1.5">
+                      <Megaphone className="w-3.5 h-3.5" />
+                      Meta Ads
+                    </p>
+                    <p className={`mt-0.5 ${muted}`}>
+                      {metaSync.progress.status === "running"
+                        ? `Sincronizando… ${metaSync.progress.percent}%`
+                        : metaSync.progress.status === "done"
+                          ? `Última sync: ${metaSync.progress.succeededCount}/${metaSync.progress.total} ok`
+                          : `${metaSync.linkedCount} cuenta(s) vinculada(s) · ads_read`}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={metaSyncBusy || metaSync.loadingLinks}
+                      onClick={() => void metaSync.syncBatch(10)}
+                      className={`inline-flex flex-1 min-w-[9rem] items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed`}
+                    >
+                      Pasada (tanda 10)
+                    </button>
+                    {(metaSync.linkedCount ?? 0) > 10 && (
+                      <button
+                        type="button"
+                        disabled={metaSyncBusy || metaSync.loadingLinks}
+                        onClick={() => void metaSync.syncAllLinked()}
+                        className={`inline-flex flex-1 min-w-[9rem] items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed`}
+                      >
+                        Todas ({metaSync.linkedCount})
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </motion.div>
@@ -359,23 +445,20 @@ export function TodayDynamicIsland() {
                   <Check className="w-3.5 h-3.5" />
                   Meta · {progress.succeededCount}/{progress.total}
                 </span>
-              ) : hasTasks && incompleteCount > 0 && agendaIsFresh ? (
-                <PreviewAgendaWide
+              ) : hasTasks && incompleteCount > 0 && rotatingTask ? (
+                <PreviewAgendaRotating
                   doneCount={doneCount}
                   total={myTodayTasks.length}
                   countBadge={countBadge}
                   inset={inset}
-                  nextAssignees={nextAssignees}
-                  nextTask={nextTask}
+                  assignees={rotatingAssignees}
+                  task={rotatingTask}
                   timeText={timeText}
                   timeLabel={timeLabel}
                   faint={faint}
-                />
-              ) : hasTasks && incompleteCount > 0 ? (
-                <PreviewAgendaCompact
-                  incompleteCount={incompleteCount}
-                  muted={muted}
-                  countBadge={countBadge}
+                  stepIndex={taskRotateIndex}
+                  stepCount={previewTasks.length}
+                  reducedMotion={Boolean(reducedMotion)}
                 />
               ) : allCompleteToday ? (
                 <PreviewAllDone
@@ -407,9 +490,13 @@ export function TodayDynamicIsland() {
         <motion.div
           layout={!reducedMotion}
           transition={transition}
-          className={`${pillSurface} ${islandShellShape(spotifyExpanded)} absolute right-0 z-20 flex flex-col overflow-hidden ${
+          style={{
+            borderRadius: islandShellRadiusPx(spotifyExpanded),
+            boxShadow: pillShadow,
+          }}
+          className={`${pillClasses} ${islandShellShape(spotifyExpanded)} absolute right-0 z-20 flex flex-col overflow-hidden ${
             spotifyExpanded
-              ? "top-13 w-full max-w-[21rem] p-3.5 shadow-xl max-lg:top-[calc(100%_+_3.5rem)]"
+              ? "top-13 w-full max-w-[21rem] p-3.5 max-lg:top-[calc(100%_+_3.5rem)]"
               : "top-0 h-12 w-16 justify-center"
           }`}
         >
@@ -594,27 +681,34 @@ function PreviewMetaSync({
   );
 }
 
-function PreviewAgendaWide({
+function PreviewAgendaRotating({
   doneCount,
   total,
   countBadge,
   inset,
-  nextAssignees,
-  nextTask,
+  assignees,
+  task,
   timeText,
   timeLabel,
   faint,
+  stepIndex,
+  stepCount,
+  reducedMotion,
 }: {
   doneCount: number;
   total: number;
   countBadge: string;
   inset: string;
-  nextAssignees: Parameters<typeof AvatarStack>[0]["members"];
-  nextTask: TaskItem | undefined;
+  assignees: Parameters<typeof AvatarStack>[0]["members"];
+  task: TaskItem;
   timeText: string;
   timeLabel: string;
   faint: string;
+  stepIndex: number;
+  stepCount: number;
+  reducedMotion: boolean;
 }) {
+  const step = stepCount > 1 ? stepIndex + 1 : 0;
   return (
     <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2">
       <span
@@ -623,43 +717,36 @@ function PreviewAgendaWide({
         <CalendarDays className="w-3 h-3" />
         {doneCount}/{total}
       </span>
-      <div className={`flex items-center gap-2 min-w-0 flex-1 rounded-xl px-2 py-1 ${inset}`}>
-        {nextAssignees.length > 0 && <AvatarStack members={nextAssignees} max={2} size="xs" />}
-        {nextTask?.startTime && (
-          <span className={`hidden sm:inline text-[10px] font-mono font-bold shrink-0 ${timeText}`}>
-            {nextTask.startTime}
-          </span>
-        )}
-        <span className="text-[11px] sm:text-xs font-extrabold truncate min-w-0">
-          {nextTask?.title}
-        </span>
+      <div className={`relative flex min-w-0 flex-1 items-center overflow-hidden rounded-xl px-2 py-1 ${inset}`}>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={task.id}
+            initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reducedMotion ? undefined : { opacity: 0, y: -6 }}
+            transition={reducedMotion ? { duration: 0 } : MOTION_SPRINGS.gentle}
+            className="flex w-full min-w-0 items-center gap-2"
+          >
+            {assignees.length > 0 && <AvatarStack members={assignees} max={2} size="xs" />}
+            {task.startTime && (
+              <span className={`text-[10px] font-mono font-bold shrink-0 ${timeText}`}>
+                {task.startTime}
+              </span>
+            )}
+            <span className="text-[11px] sm:text-xs font-extrabold truncate min-w-0">{task.title}</span>
+          </motion.div>
+        </AnimatePresence>
       </div>
-      <span className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-mono font-bold tabular-nums shrink-0 ${faint}`}>
+      {stepCount > 1 && (
+        <span className={`shrink-0 text-[9px] font-mono font-bold tabular-nums ${faint}`} aria-hidden>
+          {step}/{stepCount}
+        </span>
+      )}
+      <span
+        className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-mono font-bold tabular-nums shrink-0 ${faint}`}
+      >
         <Clock className="w-2.5 h-2.5" />
         {timeLabel}
-      </span>
-    </div>
-  );
-}
-
-function PreviewAgendaCompact({
-  incompleteCount,
-  muted,
-  countBadge,
-}: {
-  incompleteCount: number;
-  muted: string;
-  countBadge: string;
-}) {
-  return (
-    <div className="flex w-full min-w-0 items-center gap-2 text-xs">
-      <span
-        className={`inline-flex items-center gap-1 rounded-xl px-2 py-1 text-[10px] font-extrabold tabular-nums ${countBadge}`}
-      >
-        {incompleteCount}
-      </span>
-      <span className={`font-semibold truncate ${muted}`}>
-        pendiente{incompleteCount === 1 ? "" : "s"} hoy
       </span>
     </div>
   );

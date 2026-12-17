@@ -7,10 +7,26 @@ export function islandGlassTone(resolvedTheme: TimeTheme): IslandGlassTone {
   return resolvedTheme === "night" ? "night" : "day";
 }
 
-export function islandPillSurface(tone: IslandGlassTone): string {
+/** Fill + border only — apply `islandPillBoxShadow` on the same node as `borderRadius`. */
+export function islandPillClasses(tone: IslandGlassTone): string {
   return tone === "night"
-    ? "bg-white/88 backdrop-blur-xl border border-black/10 text-neutral-950 shadow-[0_8px_28px_rgba(0,0,0,0.22)]"
-    : "bg-neutral-950/88 backdrop-blur-xl border border-white/15 text-white shadow-[0_12px_40px_rgba(0,0,0,0.45)]";
+    ? "bg-white/88 backdrop-blur-xl border border-black/10 text-neutral-950"
+    : "bg-neutral-950/88 backdrop-blur-xl border border-white/15 text-white";
+}
+
+export function islandPillBoxShadow(tone: IslandGlassTone): string {
+  return tone === "night"
+    ? "0 8px 28px rgba(0, 0, 0, 0.22)"
+    : "0 12px 40px rgba(0, 0, 0, 0.45)";
+}
+
+export function islandShellRadiusPx(expanded: boolean): number {
+  return expanded ? 32 : 22;
+}
+
+/** @deprecated Use islandPillClasses + islandPillBoxShadow on the rounded shell. */
+export function islandPillSurface(tone: IslandGlassTone): string {
+  return islandPillClasses(tone);
 }
 
 /** iOS-like pill (22px) vs expanded squircle (32px). */
@@ -19,7 +35,7 @@ export function islandShellShape(expanded: boolean): string {
 }
 
 export function islandPopoverSurface(tone: IslandGlassTone): string {
-  return islandPillSurface(tone);
+  return islandPillClasses(tone);
 }
 
 export function islandTextMuted(tone: IslandGlassTone): string {

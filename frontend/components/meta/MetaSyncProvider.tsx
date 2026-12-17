@@ -15,14 +15,24 @@ import {
   reduceMetaSyncProgress,
   type MetaSyncProgress,
 } from "@/lib/meta/metaSyncState";
+import { sortLinkedAccountsBySyncPriority } from "@/lib/meta/sortLinkedAccounts";
 
-type LinkedAccount = { clientId: string; clientName: string; linkId: string };
+type LinkedAccount = {
+  clientId: string;
+  clientName: string;
+  linkId: string;
+  lastSyncedAt?: string | null;
+};
+
+const META_BATCH_DEFAULT = 10;
 
 type MetaSyncContextValue = {
   progress: MetaSyncProgress;
   linkedCount: number | null;
   loadingLinks: boolean;
   syncClient: (clientId: string, clientName?: string, days?: 7 | 30 | 90) => Promise<void>;
+  /** Manual batch sync (default 10), oldest / never-synced links first — does not touch cron. */
+  syncBatch: (limit?: number) => Promise<void>;
   syncAllLinked: () => Promise<void>;
   dismissDone: () => void;
   refreshLinkedCount: () => Promise<void>;
@@ -69,16 +79,23 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       }
       const json = (await res.json()) as {
         configured?: boolean;
-        accounts?: LinkedAccount[];
+        accounts?: Array<{
+          clientId: string;
+          clientName: string;
+          linkId: string;
+          lastSyncedAt?: string | null;
+        }>;
         error?: string;
       };
       if (!res.ok) throw new Error(json.error || "No se pudo listar Meta");
-      const rows =
+      const rows = sortLinkedAccountsBySyncPriority(
         json.accounts?.map((a) => ({
           clientId: a.clientId,
           clientName: a.clientName,
           linkId: a.linkId,
-        })) ?? [];
+          lastSyncedAt: a.lastSyncedAt ?? null,
+        })) ?? [],
+      );
       accountsRef.current = rows;
       setLinkedCount(json.configured === false ? 0 : rows.length);
     } catch {
@@ -159,25 +176,41 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
     [runSingle],
   );
 
+  const runAccountBatch = useCallback(
+    async (accounts: LinkedAccount[]) => {
+      if (accounts.length === 0) return;
+      runningRef.current = true;
+      dispatch({ type: "start_batch", total: accounts.length });
+      try {
+        for (let i = 0; i < accounts.length; i++) {
+          const acc = accounts[i]!;
+          await runSingle(acc.clientId, acc.clientName, 7, i, accounts.length);
+        }
+      } finally {
+        dispatch({ type: "finish" });
+        invalidateMetaCache();
+        runningRef.current = false;
+      }
+    },
+    [runSingle],
+  );
+
+  const syncBatch = useCallback(
+    async (limit = META_BATCH_DEFAULT) => {
+      if (runningRef.current) return;
+      await refreshLinkedCount();
+      const cap = Math.min(META_BATCH_DEFAULT, Math.max(1, Math.floor(limit)));
+      const batch = accountsRef.current.slice(0, cap);
+      await runAccountBatch(batch);
+    },
+    [refreshLinkedCount, runAccountBatch],
+  );
+
   const syncAllLinked = useCallback(async () => {
     if (runningRef.current) return;
     await refreshLinkedCount();
-    const accounts = accountsRef.current;
-    if (accounts.length === 0) return;
-
-    runningRef.current = true;
-    dispatch({ type: "start_batch", total: accounts.length });
-    try {
-      for (let i = 0; i < accounts.length; i++) {
-        const acc = accounts[i]!;
-        await runSingle(acc.clientId, acc.clientName, 7, i, accounts.length);
-      }
-    } finally {
-      dispatch({ type: "finish" });
-      invalidateMetaCache();
-      runningRef.current = false;
-    }
-  }, [refreshLinkedCount, runSingle]);
+    await runAccountBatch(accountsRef.current);
+  }, [refreshLinkedCount, runAccountBatch]);
 
   const dismissDone = useCallback(() => dispatch({ type: "dismiss_done" }), []);
 
@@ -187,11 +220,21 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       linkedCount,
       loadingLinks,
       syncClient,
+      syncBatch,
       syncAllLinked,
       dismissDone,
       refreshLinkedCount,
     }),
-    [progress, linkedCount, loadingLinks, syncClient, syncAllLinked, dismissDone, refreshLinkedCount],
+    [
+      progress,
+      linkedCount,
+      loadingLinks,
+      syncClient,
+      syncBatch,
+      syncAllLinked,
+      dismissDone,
+      refreshLinkedCount,
+    ],
   );
 
   return <MetaSyncContext.Provider value={value}>{children}</MetaSyncContext.Provider>;
