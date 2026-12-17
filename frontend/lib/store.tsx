@@ -55,7 +55,11 @@ import {
   deleteClientChat as deleteClientChatRemote,
   deleteClientNote,
   ensureOwnProfile,
+  loadFlavorCategories,
   loadWorkspace,
+  insertFlavorCategory,
+  deleteFlavorCategory,
+  migrateLocalFlavorCategories,
   markAllNotificationsReadRemote,
   markNotificationReadRemote,
   openDirectMessage as openDirectMessageRemote,
@@ -74,6 +78,7 @@ import {
   updateClientChatMembers as updateClientChatMembersRemote,
   subscribeOpenMessages,
   subscribeWorkspace,
+  type FlavorCategoriesData,
   type WorkspaceData,
 } from "./supabase/workspace";
 import {
@@ -790,6 +795,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (snap.notifications) setNotifications(snap.notifications);
       if (snap.auditLog) setAuditLog(snap.auditLog);
       if (snap.chatChannels) setChatChannels(snap.chatChannels);
+      if (snap.flavorCategories) {
+        const flavor = snap.flavorId;
+        setCustomIndustryCategories(snap.flavorCategories.industry);
+        setCustomResourceCategories(snap.flavorCategories.resource);
+        writeStoredStringList(
+          `companion_industry_cats_v1_${flavor}`,
+          snap.flavorCategories.industry
+        );
+        writeStoredStringList(
+          `companion_resource_cats_v1_${flavor}`,
+          snap.flavorCategories.resource
+        );
+      }
+    };
+
+    const syncFlavorCategoriesAfterLoad = async (
+      flavor: string,
+      userId: string,
+      remoteCats: FlavorCategoriesData
+    ) => {
+      const localIndustry = readStoredStringList(
+        `companion_industry_cats_v1_${flavor}`,
+        INDUSTRY_CATEGORIES
+      );
+      const localResource = readStoredStringList(
+        `companion_resource_cats_v1_${flavor}`,
+        RESOURCE_CATEGORIES
+      );
+      const err = await migrateLocalFlavorCategories(
+        supabase,
+        flavor,
+        userId,
+        localIndustry,
+        localResource,
+        remoteCats
+      );
+      if (err) {
+        setSyncError(`Error al sincronizar categorías locales: ${err}`);
+        return;
+      }
+      const merged = await loadFlavorCategories(supabase, flavor);
+      if (!merged || cancelled) return;
+      setCustomIndustryCategories(merged.industry);
+      setCustomResourceCategories(merged.resource);
+      writeStoredStringList(`companion_industry_cats_v1_${flavor}`, merged.industry);
+      writeStoredStringList(`companion_resource_cats_v1_${flavor}`, merged.resource);
     };
 
     const readLocalMessages = (userId: string, flavorId: string): TeamMessage[] => {
@@ -937,6 +988,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void loadUserClientPriorities(supabase, snap.flavorId, user.id).then((ids) => {
         if (!cancelled && ids) setPrioritizedClientIds(ids);
       });
+      if (snap.flavorCategories) {
+        void syncFlavorCategoriesAfterLoad(snap.flavorId, user.id, snap.flavorCategories);
+      }
       initialDone = true;
 
       if (subscribed) return;
@@ -1318,31 +1372,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setFloatingVideo(null);
   };
 
-  const activeFlavorKeyForLists = selectedFlavorId ?? ENV_CONFIG.activeFlavor;
-
   useEffect(() => {
     const t = window.setTimeout(() => {
+      const key = flavorKey();
       setCustomResourceCategories(
-        readStoredStringList(
-          `companion_resource_cats_v1_${activeFlavorKeyForLists}`,
-          RESOURCE_CATEGORIES
-        )
+        readStoredStringList(`companion_resource_cats_v1_${key}`, RESOURCE_CATEGORIES)
       );
       setCustomIndustryCategories(
-        readStoredStringList(
-          `companion_industry_cats_v1_${activeFlavorKeyForLists}`,
-          INDUSTRY_CATEGORIES
-        )
+        readStoredStringList(`companion_industry_cats_v1_${key}`, INDUSTRY_CATEGORIES)
       );
-      setRecentClientIds(
-        readStoredStringList(`companion_recent_clients_v1_${activeFlavorKeyForLists}`, [])
-      );
-      const tasksView = readLastViews(activeFlavorKeyForLists).tasks;
+      setRecentClientIds(readStoredStringList(`companion_recent_clients_v1_${key}`, []));
+      const tasksView = readLastViews(key).tasks;
       if (tasksView?.clientId) setActiveClientFilterRaw(tasksView.clientId);
       if (typeof tasksView?.onlyMyTasks === "boolean") setOnlyMyTasksRaw(tasksView.onlyMyTasks);
     }, 0);
     return () => window.clearTimeout(t);
-  }, [activeFlavorKeyForLists]);
+  }, [selectedFlavorId, flavorEpoch]);
 
   const touchRecentClient = (clientId?: string | null) => {
     if (!clientId || clientId === "all" || clientId === "general") return;
@@ -1409,27 +1454,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const addResourceCategory = (name: string) => {
     const clean = name.trim();
     if (!clean) return;
-    setCustomResourceCategories((prev) => {
-      if (prev.some((c) => c.toLowerCase() === clean.toLowerCase())) return prev;
-      const next = [...prev, clean];
-      writeStoredStringList(`companion_resource_cats_v1_${flavorKey()}`, next);
-      return next;
+    const flavor = flavorKey();
+    const supabase = remote();
+    if (customResourceCategories.some((c) => c.toLowerCase() === clean.toLowerCase())) return;
+    const previous = customResourceCategories;
+    const next = [...previous, clean];
+    setCustomResourceCategories(next);
+    writeStoredStringList(`companion_resource_cats_v1_${flavor}`, next);
+    if (!supabase || !currentUserId) {
+      pushAudit("resources", "creó categoría", clean, "Categoría de recursos");
+      return;
+    }
+    void insertFlavorCategory(supabase, flavor, "resource", clean, currentUserId).then((err) => {
+      if (err) {
+        setCustomResourceCategories(previous);
+        writeStoredStringList(`companion_resource_cats_v1_${flavor}`, previous);
+        reportSaveError("guardar categoría de recurso", err);
+        return;
+      }
+      pushAudit("resources", "creó categoría", clean, "Categoría de recursos");
     });
-    pushAudit("resources", "creó categoría", clean, "Categoría de recursos");
   };
 
   const removeResourceCategory = (name: string) => {
     const clean = name.trim();
     if (!clean) return;
-    setCustomResourceCategories((prev) => {
-      const next = prev.filter((c) => c !== clean);
-      writeStoredStringList(`companion_resource_cats_v1_${flavorKey()}`, next);
-      return next;
-    });
+    const flavor = flavorKey();
+    const supabase = remote();
+    const previous = customResourceCategories;
+    const next = previous.filter((c) => c !== clean);
+    setCustomResourceCategories(next);
+    writeStoredStringList(`companion_resource_cats_v1_${flavor}`, next);
     // Quitar la categoría eliminada de los recursos existentes que la tenían
     const affected = resources.filter((r) => (r.categories ?? []).includes(clean));
     if (affected.length > 0) {
-      const supabase = remote();
       setResources((prev) =>
         prev.map((r) => {
           if (!(r.categories ?? []).includes(clean)) return r;
@@ -1438,35 +1496,61 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             categories: (r.categories ?? []).filter((c) => c !== clean),
           };
           if (supabase && currentUserId) {
-            void saveResource(supabase, flavorKey(), updated, currentUserId);
+            void saveResource(supabase, flavor, updated, currentUserId);
           }
           return updated;
         })
       );
     }
-    pushAudit("resources", "eliminó categoría", clean, "Categoría de recursos");
+    if (!supabase || !currentUserId) {
+      pushAudit("resources", "eliminó categoría", clean, "Categoría de recursos");
+      return;
+    }
+    void deleteFlavorCategory(supabase, flavor, "resource", clean).then((err) => {
+      if (err) {
+        setCustomResourceCategories(previous);
+        writeStoredStringList(`companion_resource_cats_v1_${flavor}`, previous);
+        reportSaveError("eliminar categoría de recurso", err);
+        return;
+      }
+      pushAudit("resources", "eliminó categoría", clean, "Categoría de recursos");
+    });
   };
 
   const addIndustryCategory = (name: string) => {
     const clean = name.trim();
     if (!clean) return;
-    setCustomIndustryCategories((prev) => {
-      if (prev.some((c) => c.toLowerCase() === clean.toLowerCase())) return prev;
-      const next = [...prev, clean];
-      writeStoredStringList(`companion_industry_cats_v1_${flavorKey()}`, next);
-      return next;
+    const flavor = flavorKey();
+    const supabase = remote();
+    if (customIndustryCategories.some((c) => c.toLowerCase() === clean.toLowerCase())) return;
+    const previous = customIndustryCategories;
+    const next = [...previous, clean];
+    setCustomIndustryCategories(next);
+    writeStoredStringList(`companion_industry_cats_v1_${flavor}`, next);
+    if (!supabase || !currentUserId) {
+      pushAudit("clients", "creó rubro", clean, "Rubro de clientes");
+      return;
+    }
+    void insertFlavorCategory(supabase, flavor, "industry", clean, currentUserId).then((err) => {
+      if (err) {
+        setCustomIndustryCategories(previous);
+        writeStoredStringList(`companion_industry_cats_v1_${flavor}`, previous);
+        reportSaveError("guardar rubro", err);
+        return;
+      }
+      pushAudit("clients", "creó rubro", clean, "Rubro de clientes");
     });
-    pushAudit("clients", "creó rubro", clean, "Rubro de clientes");
   };
 
   const removeIndustryCategory = (name: string) => {
     const clean = name.trim();
     if (!clean || clean === "Otros") return;
-    setCustomIndustryCategories((prev) => {
-      const next = prev.filter((c) => c !== clean);
-      writeStoredStringList(`companion_industry_cats_v1_${flavorKey()}`, next);
-      return next;
-    });
+    const flavor = flavorKey();
+    const supabase = remote();
+    const previous = customIndustryCategories;
+    const next = previous.filter((c) => c !== clean);
+    setCustomIndustryCategories(next);
+    writeStoredStringList(`companion_industry_cats_v1_${flavor}`, next);
     // Reasignar clientes de ese rubro a "Otros" para que no reaparezca automáticamente
     const affected = clients.filter((c) => c.industryCategory === clean);
     if (affected.length > 0) {
@@ -1479,7 +1563,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         })
       );
     }
-    pushAudit("clients", "eliminó rubro", clean, "Rubro de clientes");
+    if (!supabase || !currentUserId) {
+      pushAudit("clients", "eliminó rubro", clean, "Rubro de clientes");
+      return;
+    }
+    void deleteFlavorCategory(supabase, flavor, "industry", clean).then((err) => {
+      if (err) {
+        setCustomIndustryCategories(previous);
+        writeStoredStringList(`companion_industry_cats_v1_${flavor}`, previous);
+        reportSaveError("eliminar rubro", err);
+        return;
+      }
+      pushAudit("clients", "eliminó rubro", clean, "Rubro de clientes");
+    });
   };
 
   const clearSyncError = () => setSyncError(null);
@@ -2019,6 +2115,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         for (const channel of snap.chatChannels) {
           if (channel.kind === "dm") teamRealtimeRef.current?.watchDirect(channel.id);
         }
+      }
+      if (snap.flavorCategories) {
+        const flavor = snap.flavorId;
+        setCustomIndustryCategories(snap.flavorCategories.industry);
+        setCustomResourceCategories(snap.flavorCategories.resource);
+        writeStoredStringList(
+          `companion_industry_cats_v1_${flavor}`,
+          snap.flavorCategories.industry
+        );
+        writeStoredStringList(
+          `companion_resource_cats_v1_${flavor}`,
+          snap.flavorCategories.resource
+        );
       }
       if (currentUserId) {
         void loadUserClientPriorities(supabase, snap.flavorId, currentUserId).then((ids) => {
