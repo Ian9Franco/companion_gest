@@ -3,6 +3,8 @@
  * Funciona tanto en localhost:3000 como en Vercel.
  */
 
+import { interpretSpotifyPlayerCommandResponse } from "@/lib/spotify/commandErrors";
+
 const TOKEN_STORAGE_KEY = "companion_spotify_tokens_v1";
 const VERIFIER_STORAGE_KEY = "companion_spotify_pkce_verifier";
 
@@ -196,10 +198,10 @@ export async function fetchSpotifyPlayback(
 
 export async function sendSpotifyPlaybackCommand(
   clientId: string,
-  command: "play" | "pause" | "next" | "previous"
-): Promise<{ ok: boolean; premiumRequired?: boolean }> {
+  command: "play" | "pause" | "next" | "previous",
+) {
   const token = await getValidAccessToken(clientId);
-  if (!token) return { ok: false };
+  if (!token) return { ok: false as const, failure: "unknown" as const };
 
   const method = command === "play" || command === "pause" ? "PUT" : "POST";
   const res = await fetch(`https://api.spotify.com/v1/me/player/${command}`, {
@@ -207,8 +209,17 @@ export async function sendSpotifyPlaybackCommand(
     headers: { Authorization: `Bearer ${token}` },
   });
 
-  if (res.status === 403) {
-    return { ok: false, premiumRequired: true };
+  if (res.ok || res.status === 204) {
+    return { ok: true as const };
   }
-  return { ok: res.ok };
+
+  let apiMessage = "";
+  try {
+    const body = (await res.json()) as { error?: { message?: string } };
+    apiMessage = body.error?.message ?? "";
+  } catch {
+    /* empty body */
+  }
+
+  return interpretSpotifyPlayerCommandResponse(res.status, apiMessage);
 }
