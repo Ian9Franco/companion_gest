@@ -683,6 +683,18 @@ body {
   color: #141413 !important;
 }
 
+/* Ficha 360: dropdown custom (no <select>) — fondo claro + texto oscuro en modo noche */
+[data-theme="night"] .dossier-header-select-menu,
+[data-theme="night"] .dossier-header-select-menu button.keep-light:not(.keep-dark) {
+  background-color: #ffffff !important;
+  color: #141413 !important;
+  color-scheme: light;
+}
+
+[data-theme="night"] .dossier-header-select-menu button.keep-light:not(.keep-dark):hover {
+  background-color: #f4f4f5 !important;
+}
+
 /* Fanger night: keep dark ink on light pastel / keep-light surfaces (dashboard, chat, planner) */
 [data-flavor="fanger"][data-theme="night"] .pastel-surface {
   color: var(--fanger-pastel-ink, #0D0D0F);
