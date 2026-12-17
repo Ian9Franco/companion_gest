@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { AtSign, MessageCircle, Video, X } from "lucide-react";
@@ -28,9 +29,14 @@ function isChatMentionOrDm(n: NotificationItem): boolean {
 export function HeaderMentionToast() {
   const { notifications, currentUserId, hydrated, markNotificationRead } = useAppStore();
   const [activeToast, setActiveToast] = useState<NotificationItem | null>(null);
+  const [mounted, setMounted] = useState(false);
   const seededRef = useRef(false);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -68,10 +74,10 @@ export function HeaderMentionToast() {
   const isDm = Boolean(activeToast?.title.toLowerCase().includes("mensaje directo"));
   const isMeet = Boolean(activeToast?.title.toLowerCase().includes("meet"));
 
-  return (
+  const toastLayer = (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-3 z-[90] flex justify-center px-3"
+      className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-[90] flex justify-center px-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
     >
       <AnimatePresence mode="wait">
         {activeToast && (
@@ -135,4 +141,8 @@ export function HeaderMentionToast() {
       </AnimatePresence>
     </div>
   );
+
+  if (!mounted || typeof document === "undefined") return null;
+
+  return createPortal(toastLayer, document.body);
 }
