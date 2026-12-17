@@ -114,12 +114,14 @@ export function ShareMetaToChatButton({
         channelId = opened;
       }
 
+      const origin =
+        typeof window !== "undefined" ? window.location.origin : "https://companion-gest.vercel.app";
       const lines = [
-        `📊 **Meta Ads · ${resolvedClientName}**`,
-        `**${title}**`,
+        `📊 Meta Ads · ${resolvedClientName}`,
+        title,
         summary,
         note.trim() ? `💬 ${note.trim()}` : "",
-        `🔗 /clients/${clientId}?tab=marketing`,
+        `🔗 ${origin}/clients/${clientId}?tab=marketing`,
       ].filter(Boolean);
 
       sendMessage(channelId, lines.join("\n"));

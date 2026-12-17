@@ -4,7 +4,7 @@
  * has occurred or when a manual sync invalidates the cache.
  */
 
-const PREFIX = "companion_meta_cache:v1:";
+const PREFIX = "companion_meta_cache:v2:";
 export const META_SYNCED_EVENT = "companion:meta-synced";
 
 const SCHEDULED_PASS_HOURS_ART = [6, 9, 13, 19];

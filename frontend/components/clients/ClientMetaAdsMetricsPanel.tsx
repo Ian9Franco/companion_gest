@@ -224,44 +224,47 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
   return (
     <div className="rounded-[24px] ui-panel p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] flex items-center gap-1.5">
+        <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
           <BarChart3 className="w-3.5 h-3.5 text-[#3B82F6]" />
           Meta Ads — últimos {windowDays} días
         </h2>
-        <div className="inline-flex rounded-xl border border-[#E6E2D8] bg-[#FAF8F3] p-0.5 text-[11px] font-bold">
+        <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 text-[11px] font-bold">
           <button
             type="button"
             onClick={() => setWindowDays(7)}
-            className={`px-3 py-1 rounded-lg cursor-pointer ${windowDays === 7 ? "bg-white shadow-sm text-[#141413]" : "text-[#5C5A55]"}`}
+            className={`px-3 py-1 rounded-lg cursor-pointer transition-colors ${windowDays === 7 ? "bg-[var(--bg-surface)] shadow-sm text-[var(--text-primary)]" : "text-[var(--text-secondary)]"}`}
           >
             7d
           </button>
           <button
             type="button"
             onClick={() => setWindowDays(30)}
-            className={`px-3 py-1 rounded-lg cursor-pointer ${windowDays === 30 ? "bg-white shadow-sm text-[#141413]" : "text-[#5C5A55]"}`}
+            className={`px-3 py-1 rounded-lg cursor-pointer transition-colors ${windowDays === 30 ? "bg-[var(--bg-surface)] shadow-sm text-[var(--text-primary)]" : "text-[var(--text-secondary)]"}`}
           >
             30d
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
         {[
-          { label: "Gasto", value: formatMoney(totals.spend, totals.currency) },
+          { label: "Gasto", value: formatMoney(totals.spend, totals.currency), accent: "#3B82F6" },
           { label: "Impresiones", value: formatNum(totals.impressions) },
           { label: "Alcance", value: formatNum(totals.reach) },
           { label: "Clics", value: formatNum(totals.clicks) },
           { label: "CTR", value: `${avgCtr.toFixed(2)}%` },
           { label: "CPC", value: formatMoney(avgCpc, totals.currency) },
-          { label: "Resultados", value: formatNum(totals.results) },
+          { label: "Resultados", value: formatNum(totals.results), accent: "#22C55E" },
         ].map((kpi) => (
           <div
             key={kpi.label}
-            className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2.5 col-span-1"
+            className="rounded-2xl bg-[var(--bg-muted)]/55 border border-[var(--border-subtle)] px-3 py-2.5 flex flex-col justify-between"
+            style={kpi.accent ? { borderTopWidth: 3, borderTopColor: kpi.accent } : undefined}
           >
-            <p className="text-[10px] font-bold uppercase text-[#5C5A55]">{kpi.label}</p>
-            <p className="text-sm font-extrabold text-[#141413] mt-0.5 tabular-nums truncate">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              {kpi.label}
+            </p>
+            <p className="text-base font-extrabold text-[var(--text-primary)] mt-1 tabular-nums truncate">
               {kpi.value}
             </p>
           </div>
@@ -269,29 +272,44 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-xs text-[#9A968E] text-center py-4">
+        <p className="text-xs text-[var(--text-muted)] text-center py-4">
           Sin filas de métricas en este período. Un admin puede ejecutar un backfill desde el panel
           de vínculos.
         </p>
       ) : (
-        <div className="space-y-2">
-          <p className="text-[10px] font-bold uppercase text-[#5C5A55]">Tendencia diaria (gasto)</p>
-          <div className="flex items-end gap-1 h-28 sm:h-32 overflow-x-auto pb-1">
-            {rows.map((r) => (
-              <div
-                key={r.metric_date}
-                className="flex flex-col items-center gap-1 min-w-[28px] flex-1 max-w-[48px]"
-                title={`${r.metric_date}: ${formatMoney(r.spend, r.currency)}`}
-              >
-                <div
-                  className="w-full rounded-t-md bg-[#3B82F6]/85 min-h-[4px] transition-all"
-                  style={{ height: `${Math.max(4, (r.spend / maxSpend) * 100)}%` }}
-                />
-                <span className="text-[8px] font-mono text-[#9A968E] rotate-0 sm:-rotate-45 origin-top">
-                  {r.metric_date.slice(5)}
-                </span>
-              </div>
-            ))}
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            <span>Tendencia diaria (gasto)</span>
+            <span className="font-mono">Máx: {formatMoney(maxSpend, totals.currency)}</span>
+          </div>
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/35 p-3">
+            <div className="flex items-end gap-1.5 h-32 sm:h-36 overflow-x-auto">
+              {rows.map((r) => {
+                const pct = Math.max(6, Math.round((r.spend / maxSpend) * 100));
+                return (
+                  <div
+                    key={r.metric_date}
+                    className="h-full flex flex-col items-center justify-end gap-1 min-w-[30px] flex-1 max-w-[56px] group"
+                    title={`${r.metric_date}: ${formatMoney(r.spend, r.currency)} · ${formatNum(r.impressions)} imp · ${formatNum(r.clicks)} clics`}
+                  >
+                    {windowDays === 7 && (
+                      <span className="text-[9px] font-mono font-bold text-[var(--text-secondary)] tabular-nums truncate max-w-full">
+                        {formatMoney(r.spend, r.currency)}
+                      </span>
+                    )}
+                    <div className="w-full flex-1 flex items-end">
+                      <div
+                        className="w-full rounded-t-lg bg-[#3B82F6]/85 group-hover:bg-[#3B82F6] transition-all"
+                        style={{ height: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="text-[9px] font-mono text-[var(--text-muted)] shrink-0">
+                      {r.metric_date.slice(5)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
