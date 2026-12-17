@@ -10,7 +10,12 @@ export function islandGlassTone(resolvedTheme: TimeTheme): IslandGlassTone {
 export function islandPillSurface(tone: IslandGlassTone): string {
   return tone === "night"
     ? "bg-white/88 backdrop-blur-xl border border-black/10 text-neutral-950 shadow-[0_8px_28px_rgba(0,0,0,0.22)]"
-    : "bg-neutral-950/82 backdrop-blur-xl border border-white/15 text-white shadow-[0_8px_32px_rgba(0,0,0,0.35)]";
+    : "bg-neutral-950/88 backdrop-blur-xl border border-white/15 text-white shadow-[0_12px_40px_rgba(0,0,0,0.45)]";
+}
+
+/** iOS-like pill (22px) vs expanded squircle (32px). */
+export function islandShellShape(expanded: boolean): string {
+  return expanded ? "rounded-[32px]" : "rounded-[22px]";
 }
 
 export function islandPopoverSurface(tone: IslandGlassTone): string {
