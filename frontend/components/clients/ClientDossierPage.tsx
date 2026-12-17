@@ -35,6 +35,7 @@ import { ClientDossierMarketingTab } from "./ClientDossierMarketingTab";
 import { ClientDossierCustomTab } from "./ClientDossierCustomTab";
 import { ClientDossierActivityTab } from "./ClientDossierActivityTab";
 import { ClientMessageTemplatesPanel } from "./ClientMessageTemplatesPanel";
+import { ClientPrioritizeToggle } from "@/components/clients/ClientPrioritizeToggle";
 
 const makeId = (prefix: string) =>
   `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
@@ -307,6 +308,8 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
                 </option>
               ))}
             </select>
+
+            <ClientPrioritizeToggle clientId={client.id} variant="header" />
 
             <select
               aria-label={`Cambiar rubro de ${client.name}`}

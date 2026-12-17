@@ -559,6 +559,59 @@ export async function removeTask(supabase: SupabaseClient, taskId: string): Prom
   return null;
 }
 
+export async function loadUserClientPriorities(
+  supabase: SupabaseClient,
+  flavorId: string,
+  userId: string
+): Promise<string[] | null> {
+  if (!isUuid(userId)) return [];
+  const { data, error } = await supabase
+    .from("user_client_priorities")
+    .select("client_id")
+    .eq("flavor_id", flavorId)
+    .eq("user_id", userId);
+  if (error) {
+    logError("cargar prioridades de clientes", error);
+    return null;
+  }
+  return (data ?? []).map((row) => String(row.client_id));
+}
+
+export async function setUserClientPriority(
+  supabase: SupabaseClient,
+  flavorId: string,
+  userId: string,
+  clientId: string,
+  prioritized: boolean
+): Promise<string | null> {
+  if (!isUuid(userId) || !isUuid(clientId)) {
+    return "No se pudo guardar la prioridad del cliente.";
+  }
+  if (prioritized) {
+    const { error } = await supabase.from("user_client_priorities").insert({
+      user_id: userId,
+      flavor_id: flavorId,
+      client_id: clientId,
+    });
+    if (error) {
+      logError("priorizar cliente", error);
+      return error.message || "No se pudo priorizar el cliente.";
+    }
+    return null;
+  }
+  const { error } = await supabase
+    .from("user_client_priorities")
+    .delete()
+    .eq("user_id", userId)
+    .eq("flavor_id", flavorId)
+    .eq("client_id", clientId);
+  if (error) {
+    logError("quitar prioridad de cliente", error);
+    return error.message || "No se pudo quitar la prioridad del cliente.";
+  }
+  return null;
+}
+
 export async function saveResource(
   supabase: SupabaseClient,
   flavorId: string,
