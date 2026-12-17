@@ -1393,6 +1393,23 @@ select {
 }
 .calendar-day[aria-pressed="true"] .day-marker { background: currentColor; }
 
+.calendar-day[data-ar-holiday="true"]:not([aria-pressed="true"]) {
+  color: var(--calendar-ar-holiday-ink);
+  background-color: var(--calendar-ar-holiday-bg);
+}
+.calendar-day[data-ar-holiday="true"][aria-current="date"]:not([aria-pressed="true"]) {
+  box-shadow:
+    inset 0 0 0 1.5px var(--ui-accent-ink),
+    inset 0 0 0 3.5px color-mix(in srgb, var(--calendar-ar-holiday-marker) 55%, transparent);
+  font-weight: 800;
+}
+.calendar-day[data-ar-holiday="true"]:not([aria-pressed="true"]):is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--calendar-ar-holiday-marker) 18%, var(--calendar-ar-holiday-bg));
+}
+.calendar-day[data-ar-holiday="true"]:not([aria-pressed="true"]) .day-marker {
+  background: var(--calendar-ar-holiday-marker);
+}
+
 .dashboard-team .ui-option:not([aria-pressed="true"]) {
   color: var(--text-primary);
 }
