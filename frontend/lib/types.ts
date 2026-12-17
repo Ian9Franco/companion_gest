@@ -388,6 +388,9 @@ export interface ClientAdResults {
   costPerPurchase?: string;
   roas?: string;
   messages?: string;
+  /** Etiqueta legible según objetivo (mensajes, leads, compras, etc.) */
+  resultsLabel?: string;
+  resultsCount?: string;
 }
 
 export const AD_FORMATS = [
@@ -421,6 +424,8 @@ export interface ClientAd {
   /** Fecha de creación en Meta Ads (ISO) */
   createdTime?: string;
   notes?: string;
+  creativeThumbnailUrl?: string;
+  creativeImageUrl?: string;
 }
 
 export interface ClientAdSet {

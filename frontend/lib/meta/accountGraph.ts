@@ -173,7 +173,7 @@ export async function fetchAccountDailyInsights(
   const timeRange = JSON.stringify({ since, until });
   return graphFetchAllPagesForAccount<MetaInsightDay>(adAccountId, `${account}/insights`, {
     fields:
-      "spend,impressions,reach,clicks,ctr,cpc,cpm,actions,date_start,date_stop,account_currency",
+      "spend,impressions,reach,clicks,ctr,cpc,cpm,frequency,actions,action_values,purchase_roas,date_start,date_stop,account_currency",
     time_increment: "1",
     time_range: timeRange,
     level: "account",
@@ -181,12 +181,62 @@ export async function fetchAccountDailyInsights(
   });
 }
 
-export async function fetchAccountCurrency(adAccountId: string): Promise<string> {
+export type MetaAccountMetaRow = {
+  currency?: string;
+  account_status?: number;
+  disable_reason?: number;
+  balance?: string;
+  amount_spent?: string;
+  spend_cap?: string;
+};
+
+/** Single lightweight GET on the ad account (replaces currency-only fetch). */
+export async function fetchAccountMeta(adAccountId: string): Promise<MetaAccountMetaRow> {
   const account = normalizeActId(adAccountId);
-  const row = await graphGetObjectForAccount<{ currency?: string }>(adAccountId, account, {
-    fields: "currency",
+  return graphGetObjectForAccount<MetaAccountMetaRow>(adAccountId, account, {
+    fields:
+      "currency,account_status,disable_reason,balance,amount_spent,spend_cap",
   });
+}
+
+export async function fetchAccountCurrency(adAccountId: string): Promise<string> {
+  const row = await fetchAccountMeta(adAccountId);
   return row.currency ?? "USD";
+}
+
+export type MetaPlacementInsightRow = {
+  publisher_platform?: string;
+  platform_position?: string;
+  spend?: string;
+  impressions?: string;
+  clicks?: string;
+  ctr?: string;
+  actions?: { action_type: string; value: string }[];
+  date_start?: string;
+  date_stop?: string;
+};
+
+/** One account-level insights call with placement breakdown (throttle at sync layer). */
+export async function fetchAccountPlacementInsights(
+  adAccountId: string,
+  since: string,
+  until: string,
+): Promise<MetaPlacementInsightRow[]> {
+  const account = normalizeActId(adAccountId);
+  const timeRange = JSON.stringify({ since, until });
+  return graphFetchAllPagesForAccount<MetaPlacementInsightRow>(
+    adAccountId,
+    `${account}/insights`,
+    {
+      fields:
+        "spend,impressions,clicks,ctr,actions,publisher_platform,platform_position,date_start,date_stop",
+      time_range: timeRange,
+      breakdowns: "publisher_platform,platform_position",
+      time_increment: "all_days",
+      level: "account",
+      limit: "100",
+    },
+  );
 }
 
 export type MetaAccountActivityRow = {

@@ -16,6 +16,7 @@ import { ClientMetaCampaignsPanel } from "./ClientMetaCampaignsPanel";
 import { ClientBudgetIntegrationsPanel } from "./ClientBudgetIntegrationsPanel";
 import { ClientAudiencesPanel } from "./ClientAudiencesPanel";
 import { ClientMetaAdsMetricsPanel } from "./ClientMetaAdsMetricsPanel";
+import { ClientMetaAdsAgencyInsightsPanel } from "./ClientMetaAdsAgencyInsightsPanel";
 import { ClientMetaAdAccountsPanel } from "./ClientMetaAdAccountsPanel";
 import { ClientMetaAdsErrorBoundary } from "./ClientMetaAdsErrorBoundary";
 import { ClientMetaStructureChangesPanel } from "./ClientMetaStructureChangesPanel";
@@ -260,6 +261,8 @@ export function ClientDossierMarketingTab({
       <ClientMetaAdsErrorBoundary>
         {/* Métricas automáticas Meta (Business Portfolio) */}
         <ClientMetaAdsMetricsPanel clientId={client.id} />
+
+        <ClientMetaAdsAgencyInsightsPanel clientId={client.id} dossier={dossier} />
 
         {/* Historial de cambios estructurales en Meta Ads */}
         <ClientMetaStructureChangesPanel clientId={client.id} clientName={client.name} />

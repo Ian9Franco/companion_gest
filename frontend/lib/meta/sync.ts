@@ -5,8 +5,11 @@ import {
 } from "@/lib/meta/accountGraph";
 import {
   parseActionsSummary,
+  parsePurchaseValueFromActionValues,
+  parseRoasFromInsight,
   MetaApiError,
 } from "@/lib/meta/graph";
+import { accountDailyInsightsSince } from "@/lib/meta/syncWindow";
 import { isMetaAdsConfigured } from "@/lib/meta/config";
 import { syncMetaCampaignStructure } from "@/lib/meta/structureSync";
 import {
@@ -25,6 +28,10 @@ export type AdAccountLink = {
   external_account_id: string;
   name: string;
   active: boolean;
+  placement_synced_at?: string | null;
+  placement_insights?: unknown;
+  account_health?: unknown;
+  meta_alerts?: unknown;
 };
 
 export type SyncAccountResult = {
@@ -60,12 +67,6 @@ function formatDate(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-function addDays(d: Date, days: number): Date {
-  const x = new Date(d);
-  x.setUTCDate(x.getUTCDate() + days);
-  return x;
-}
-
 export async function syncMetaAdMetrics(
   admin: SupabaseClient,
   options: { days?: number; clientId?: string; linkId?: string; limit?: number } = {},
@@ -92,7 +93,9 @@ export async function syncMetaAdMetrics(
 
   let query = admin
     .from("client_ad_account_links")
-    .select("id, client_id, flavor_id, source, external_account_id, name, active")
+    .select(
+      "id, client_id, flavor_id, source, external_account_id, name, active, placement_synced_at, placement_insights, account_health, meta_alerts",
+    )
     .eq("source", "meta")
     .eq("active", true);
 
@@ -110,8 +113,7 @@ export async function syncMetaAdMetrics(
   if (error) throw error;
 
   const until = new Date();
-  const since = addDays(until, -(days - 1));
-  const sinceStr = formatDate(since);
+  const accountSinceStr = accountDailyInsightsSince(until);
   const untilStr = formatDate(until);
 
   const accountLinks = (links ?? []) as AdAccountLink[];
@@ -130,7 +132,7 @@ export async function syncMetaAdMetrics(
     try {
       const insights = await fetchAccountDailyInsights(
         link.external_account_id,
-        sinceStr,
+        accountSinceStr,
         untilStr,
       );
 
@@ -138,6 +140,8 @@ export async function syncMetaAdMetrics(
         const metricDate = row.date_start?.slice(0, 10);
         if (!metricDate) continue;
         const { results, conversions } = parseActionsSummary(row.actions);
+        const purchaseValue = parsePurchaseValueFromActionValues(row.action_values);
+        const roas = parseRoasFromInsight(row.purchase_roas);
         const payload = {
           account_link_id: link.id,
           client_id: link.client_id,
@@ -152,6 +156,9 @@ export async function syncMetaAdMetrics(
           ctr: row.ctr != null ? Number(row.ctr) : null,
           cpc: row.cpc != null ? Number(row.cpc) : null,
           cpm: row.cpm != null ? Number(row.cpm) : null,
+          frequency: row.frequency != null ? Number(row.frequency) : null,
+          roas,
+          purchase_value: purchaseValue > 0 ? purchaseValue : null,
           results,
           conversions,
           actions: row.actions ?? [],

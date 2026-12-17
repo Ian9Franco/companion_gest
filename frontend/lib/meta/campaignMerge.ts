@@ -21,6 +21,7 @@ import {
 } from "@/lib/meta/structureGraph";
 import { findAdMatchAcrossSets, findEntityMatch } from "@/lib/meta/mergeMatch";
 import { healMetaCampaigns } from "@/lib/meta/mergeHeal";
+import { resultLabelForObjective } from "@/lib/meta/metricsCompare";
 
 export type BuiltMetaTree = {
   campaign: MetaCampaignRow;
@@ -64,9 +65,25 @@ function formatCtr(ctr: number): string | undefined {
   return `${ctr.toFixed(2).replace(".", ",")}%`;
 }
 
-function buildAdResults(agg: AggregatedInsights, ctx: MergeContext): ClientAdResults | undefined {
+function primaryResultsCount(agg: AggregatedInsights, objective?: string): number {
+  const key = (objective ?? "").toUpperCase();
+  if (key.includes("TRAFFIC") || key.includes("LINK_CLICK")) {
+    return Math.round(agg.clicks);
+  }
+  if (agg.purchases > 0) return Math.round(agg.purchases);
+  if (key.includes("MESSAGE") || key.includes("LEAD")) return 0;
+  return Math.round(agg.clicks);
+}
+
+function buildAdResults(
+  agg: AggregatedInsights,
+  ctx: MergeContext,
+  campaignObjective?: string,
+): ClientAdResults | undefined {
   if (agg.spend <= 0 && agg.clicks <= 0 && agg.impressions <= 0) return undefined;
   const ctr = ctrFromAgg(agg);
+  const resultsLabel = resultLabelForObjective(campaignObjective);
+  const count = primaryResultsCount(agg, campaignObjective);
   return {
     period: formatInsightPeriodLabel(ctx.since, ctx.until),
     spend: formatMetaMoney(agg.spend, ctx.currency),
@@ -75,6 +92,8 @@ function buildAdResults(agg: AggregatedInsights, ctx: MergeContext): ClientAdRes
     ctr: formatCtr(ctr),
     purchases: agg.purchases > 0 ? String(Math.round(agg.purchases)) : undefined,
     roas: formatRoas(agg.roas),
+    resultsLabel,
+    resultsCount: count > 0 ? String(count) : undefined,
   };
 }
 
@@ -82,10 +101,12 @@ function mergeAd(
   prev: ClientAd | undefined,
   row: MetaAdRow,
   ctx: MergeContext,
+  campaignObjective?: string,
 ): ClientAd {
   const copy = extractCreativeCopy(row.creative);
   const agg = ctx.adInsights.get(row.id) ?? aggregateInsightRows([]);
-  const results = buildAdResults(agg, ctx);
+  const results = buildAdResults(agg, ctx, campaignObjective);
+  const thumb = row.creative?.thumbnail_url || row.creative?.image_url;
   const base: ClientAd = prev ?? {
     id: makeId("ad"),
     name: row.name?.trim() || `Anuncio ${row.id}`,
@@ -117,6 +138,8 @@ function mergeAd(
     utmParams: prev?.utmParams?.trim() ? prev.utmParams : base.utmParams,
     notes: unionNotes(prev?.notes, base.notes),
     results: nextResults,
+    creativeThumbnailUrl: thumb || prev?.creativeThumbnailUrl,
+    creativeImageUrl: row.creative?.image_url || prev?.creativeImageUrl,
   };
 }
 
@@ -125,6 +148,7 @@ function mergeAdsForSet(
   existingAds: ClientAd[],
   accountAdSets: ClientAdSet[],
   ctx: MergeContext,
+  campaignObjective?: string,
 ): ClientAd[] {
   const consumed = new Set<string>();
   const merged: ClientAd[] = [];
@@ -158,7 +182,7 @@ function mergeAdsForSet(
     }
     if (matched) consumed.add(matched.id);
     seenMeta.add(adRow.id);
-    merged.push(mergeAd(matched, adRow, ctx));
+    merged.push(mergeAd(matched, adRow, ctx, campaignObjective));
   }
 
   for (const manual of existingAds) {
@@ -187,6 +211,7 @@ function mergeAdSet(
   ads: MetaAdRow[],
   ctx: MergeContext,
   siblingSets: ClientAdSet[],
+  campaignObjective?: string,
 ): ClientAdSet {
   const audienceLabel = summarizeTargeting(row.targeting);
   const base: ClientAdSet = prev ?? {
@@ -209,7 +234,7 @@ function mergeAdSet(
     audienceId: base.audienceId,
     audienceLabel: audienceLabel || base.audienceLabel,
     notes: unionNotes(prev?.notes, base.notes),
-    ads: mergeAdsForSet(ads, existingAds, siblingSets, ctx),
+    ads: mergeAdsForSet(ads, existingAds, siblingSets, ctx, campaignObjective),
   };
 }
 
@@ -246,7 +271,8 @@ function mergeCampaign(
     });
     if (matched) consumedSetIds.add(matched.id);
     seenSetMeta.add(setRow.id);
-    const merged = mergeAdSet(matched, setRow, ads, ctx, siblingSetsAll);
+    const campaignObjective = row.objective;
+    const merged = mergeAdSet(matched, setRow, ads, ctx, siblingSetsAll, campaignObjective);
     for (const ad of merged.ads) {
       if (ad.metaAbsent) continue;
       const agg = ad.externalId ? ctx.adInsights.get(ad.externalId) : undefined;

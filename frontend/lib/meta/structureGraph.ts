@@ -34,6 +34,8 @@ export type MetaAdSetRow = {
 
 export type MetaCreativeRow = {
   id?: string;
+  thumbnail_url?: string;
+  image_url?: string;
   title?: string;
   body?: string;
   call_to_action_type?: string;
@@ -67,6 +69,7 @@ export type MetaEntityInsightRow = {
   actions?: { action_type: string; value: string }[];
   action_values?: { action_type: string; value: string }[];
   purchase_roas?: { action_type: string; value: string }[];
+  frequency?: string;
 };
 
 export type AggregatedInsights = {
@@ -77,16 +80,25 @@ export type AggregatedInsights = {
   roas: number | null;
 };
 
-const ACTIVE_ONLY_FILTER = JSON.stringify([
-  { field: "effective_status", operator: "IN", value: ["ACTIVE"] },
+const STRUCTURE_AD_STATUS_VALUES = [
+  "ACTIVE",
+  "DISAPPROVED",
+  "WITH_ISSUES",
+  "PENDING_REVIEW",
+];
+
+const ADS_STRUCTURE_FILTER = JSON.stringify([
+  { field: "effective_status", operator: "IN", value: STRUCTURE_AD_STATUS_VALUES },
 ]);
+
+const ALERT_AD_STATUSES = new Set(["DISAPPROVED", "WITH_ISSUES", "PENDING_REVIEW"]);
 
 const CAMPAIGN_FIELDS =
   "id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time,created_time";
 const ADSET_FIELDS =
   "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,created_time,targeting{age_min,age_max,genders,geo_locations}";
 const AD_FIELDS =
-  "id,name,status,effective_status,adset_id,created_time,creative{id,title,body,call_to_action_type,object_type,object_story_spec}";
+  "id,name,status,effective_status,adset_id,created_time,creative{id,thumbnail_url,image_url,title,body,call_to_action_type,object_type,object_story_spec}";
 
 function actPath(adAccountId: string, sub: string): string {
   return `${normalizeActId(adAccountId)}/${sub}`;
@@ -115,10 +127,24 @@ async function fetchByIdFilter<T>(
   return rows;
 }
 
-export async function fetchMetaAdsActive(adAccountId: string): Promise<MetaAdRow[]> {
+export function partitionStructureAds(allAds: MetaAdRow[]): {
+  activeAds: MetaAdRow[];
+  alertAds: MetaAdRow[];
+} {
+  const activeAds: MetaAdRow[] = [];
+  const alertAds: MetaAdRow[] = [];
+  for (const row of allAds) {
+    const st = (row.effective_status ?? row.status ?? "").toUpperCase();
+    if (st === "ACTIVE") activeAds.push(row);
+    else if (ALERT_AD_STATUSES.has(st)) alertAds.push(row);
+  }
+  return { activeAds, alertAds };
+}
+
+export async function fetchMetaAdsForStructure(adAccountId: string): Promise<MetaAdRow[]> {
   return graphFetchAllPagesForAccount<MetaAdRow>(adAccountId, actPath(adAccountId, "ads"), {
     fields: AD_FIELDS,
-    filtering: ACTIVE_ONLY_FILTER,
+    filtering: ADS_STRUCTURE_FILTER,
     limit: "100",
   });
 }
@@ -128,8 +154,10 @@ export async function fetchActiveMetaStructure(adAccountId: string): Promise<{
   campaigns: MetaCampaignRow[];
   adSets: MetaAdSetRow[];
   ads: MetaAdRow[];
+  alertAds: MetaAdRow[];
 }> {
-  const ads = await fetchMetaAdsActive(adAccountId);
+  const allAds = await fetchMetaAdsForStructure(adAccountId);
+  const { activeAds: ads, alertAds } = partitionStructureAds(allAds);
   const adSetIds = [...new Set(ads.map((a) => a.adset_id).filter(Boolean) as string[])];
   const adSets = await fetchByIdFilter<MetaAdSetRow>(adAccountId, "adsets", ADSET_FIELDS, adSetIds);
   const campaignIds = [...new Set(adSets.map((s) => s.campaign_id).filter(Boolean) as string[])];
@@ -139,7 +167,7 @@ export async function fetchActiveMetaStructure(adAccountId: string): Promise<{
     CAMPAIGN_FIELDS,
     campaignIds,
   );
-  return { campaigns, adSets, ads };
+  return { campaigns, adSets, ads, alertAds };
 }
 
 export async function fetchInsightsAtLevel(
@@ -157,7 +185,7 @@ export async function fetchInsightsAtLevel(
     actPath(adAccountId, "insights"),
     {
       level,
-      fields: `${idField},spend,impressions,clicks,ctr,actions,action_values,purchase_roas,date_start,date_stop`,
+      fields: `${idField},spend,impressions,clicks,ctr,frequency,actions,action_values,purchase_roas,date_start,date_stop`,
       time_increment: timeIncrement,
       time_range: timeRange,
       limit: "100",
