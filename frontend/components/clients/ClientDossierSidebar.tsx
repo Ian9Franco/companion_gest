@@ -397,7 +397,7 @@ export function ClientDossierSidebar({
                           return (
                             <div
                               key={i}
-                              className="px-2.5 py-1 bg-sky-500/10 text-sky-700 dark:text-sky-300 border-y border-[var(--border-subtle)]/60 select-none text-[10px]"
+                              className="dossier-git-diff-hunk px-2.5 py-1 border-y border-[var(--border-subtle)]/60 select-none text-[10px]"
                             >
                               {row.text}
                             </div>
@@ -412,32 +412,29 @@ export function ClientDossierSidebar({
                             key={i}
                             className={`flex items-stretch ${
                               isAdd
-                                ? "bg-emerald-500/12 text-emerald-800 dark:text-emerald-200"
+                                ? "dossier-git-diff-line--add"
                                 : isDel
-                                  ? "bg-rose-500/12 text-rose-800 dark:text-rose-200"
-                                  : "text-[var(--text-secondary)]"
+                                  ? "dossier-git-diff-line--del"
+                                  : "text-[var(--text-secondary)] bg-[var(--bg-surface)]"
                             }`}
                           >
-                            {/* Gutter de números de línea */}
-                            <span className="w-7 shrink-0 px-1 py-0.5 text-right select-none opacity-45 border-r border-[var(--border-subtle)]/50">
+                            <span className="dossier-git-diff-gutter w-7 shrink-0 px-1 py-0.5 text-right select-none border-r border-[var(--border-subtle)]/50">
                               {row.oldLine ?? ""}
                             </span>
-                            <span className="w-7 shrink-0 px-1 py-0.5 text-right select-none opacity-45 border-r border-[var(--border-subtle)]/50">
+                            <span className="dossier-git-diff-gutter w-7 shrink-0 px-1 py-0.5 text-right select-none border-r border-[var(--border-subtle)]/50">
                               {row.newLine ?? ""}
                             </span>
-                            {/* Signo +/- */}
                             <span
-                              className={`w-4 shrink-0 text-center py-0.5 select-none font-bold ${
+                              className={`w-4 shrink-0 text-center py-0.5 select-none ${
                                 isAdd
-                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  ? "dossier-git-diff-sign--add"
                                   : isDel
-                                    ? "text-rose-600 dark:text-rose-400"
-                                    : "opacity-30"
+                                    ? "dossier-git-diff-sign--del"
+                                    : "opacity-40"
                               }`}
                             >
                               {isAdd ? "+" : isDel ? "-" : " "}
                             </span>
-                            {/* Contenido de la línea */}
                             <span className="flex-1 px-1.5 py-0.5 whitespace-pre-wrap break-words">
                               {row.text || " "}
                             </span>
