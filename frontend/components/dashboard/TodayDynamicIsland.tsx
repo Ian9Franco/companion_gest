@@ -31,6 +31,7 @@ import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
 import { useSpotifyMediaOptional } from "@/components/spotify/SpotifyMediaProvider";
 import { resolveIslandPrimaryMode } from "@/lib/dynamicIsland/islandPriority";
 import type { MetaSyncProgress } from "@/lib/meta/metaSyncState";
+import { teamMetaRunningLabel } from "@/lib/meta/teamSyncDisplay";
 import {
   islandDivider,
   islandGhostButton,
@@ -182,7 +183,8 @@ export function TodayDynamicIsland() {
 
   const extraTaskCount = Math.max(0, myTodayTasks.length - expandedTasks.length);
 
-  const primaryMode = resolveIslandPrimaryMode(metaSync?.progress.status ?? "idle");
+  const islandProgress = metaSync?.displayProgress;
+  const primaryMode = resolveIslandPrimaryMode(islandProgress?.status ?? "idle");
 
   const doneCount = myTodayTasks.filter((t) => t.status === "completada").length;
 
@@ -193,7 +195,8 @@ export function TodayDynamicIsland() {
 
   const metaRunning = primaryMode === "meta-sync" && Boolean(metaSync);
   const metaDone = primaryMode === "meta-done" && Boolean(metaSync);
-  const metaSyncBusy = metaSync?.progress.status === "running";
+  const metaSyncBusy =
+    islandProgress?.status === "running" || Boolean(metaSync?.teamSyncBlocked);
   const spotifyPlaybackActive = Boolean(spotify?.engaged && spotify.media.playing);
   const rotatePaused =
     agendaExpanded ||
@@ -253,7 +256,7 @@ export function TodayDynamicIsland() {
     setExpandedMode("spotify");
   };
 
-  const progress = metaSync?.progress;
+  const progress = islandProgress;
   const metaIndex =
     progress && progress.total > 0
       ? Math.min(progress.completed + (metaRunning ? 1 : 0), progress.total)
@@ -413,12 +416,19 @@ export function TodayDynamicIsland() {
                       Meta Ads
                     </p>
                     <p className={`mt-0.5 ${muted}`}>
-                      {metaSync.progress.status === "running"
-                        ? `Sincronizando… ${metaSync.progress.percent}%`
-                        : metaSync.progress.status === "done"
-                          ? `Última sync: ${metaSync.progress.succeededCount}/${metaSync.progress.total} ok`
+                      {metaSync.displayProgress.status === "running"
+                        ? teamMetaRunningLabel(metaSync.teamSync) ||
+                          `Sincronizando… ${metaSync.displayProgress.percent}%`
+                        : metaSync.displayProgress.status === "done"
+                          ? `Última pasada: ${metaSync.displayProgress.succeededCount}/${metaSync.displayProgress.total} ok`
                           : `${metaSync.linkedCount} cuenta(s) vinculada(s) · ads_read`}
                     </p>
+                    <p className={`mt-1 text-[10px] ${faint}`}>{metaSync.lastSyncLabel}</p>
+                    {metaSync.teamSyncBlockedMessage ? (
+                      <p className={`mt-1 text-[10px] font-semibold ${muted}`}>
+                        {metaSync.teamSyncBlockedMessage}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     <button
@@ -427,7 +437,7 @@ export function TodayDynamicIsland() {
                       onClick={() => void metaSync.syncBatch(10)}
                       className={`inline-flex flex-1 min-w-[9rem] items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed`}
                     >
-                      Pasada (tanda 10)
+                      {metaSync.teamSyncBlocked ? "Sync en curso" : "Pasada (tanda 10)"}
                     </button>
                     {(metaSync.linkedCount ?? 0) > 10 && (
                       <button

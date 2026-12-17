@@ -1,0 +1,59 @@
+import { NextRequest, NextResponse } from "next/server";
+import {
+  acquireMetaSyncLock,
+  fetchProfileDisplayName,
+  releaseMetaSyncLock,
+  touchMetaSyncProgress,
+  type MetaSyncMode,
+} from "@/lib/meta/flavorSyncStatus";
+import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
+
+type Body = {
+  action?: "acquire" | "progress" | "release";
+  mode?: MetaSyncMode;
+  totalCount?: number;
+  completedCount?: number;
+  currentClientName?: string;
+  lastSummary?: string;
+};
+
+export async function POST(request: NextRequest) {
+  try {
+    const { db, flavor, uid } = await metaFlavorMemberSession();
+    const body = (await request.json().catch(() => ({}))) as Body;
+    const action = body.action;
+    if (action !== "acquire" && action !== "progress" && action !== "release") {
+      return NextResponse.json({ error: "Acción inválida" }, { status: 400 });
+    }
+
+    const userName = await fetchProfileDisplayName(db, uid);
+
+    if (action === "acquire") {
+      const mode = body.mode ?? "client";
+      const totalCount = Math.max(0, Math.floor(body.totalCount ?? 1));
+      const teamSync = await acquireMetaSyncLock(db, flavor, uid, userName, mode, totalCount);
+      return NextResponse.json({ teamSync });
+    }
+
+    if (action === "progress") {
+      const totalCount = Math.max(0, Math.floor(body.totalCount ?? 0));
+      const completedCount = Math.max(0, Math.floor(body.completedCount ?? 0));
+      const currentClientName = String(body.currentClientName ?? "").trim() || "…";
+      await touchMetaSyncProgress(db, flavor, uid, {
+        completedCount,
+        totalCount,
+        currentClientName,
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    const summary = String(body.lastSummary ?? "Sync manual completado").trim() || "Sync manual completado";
+    const teamSync = await releaseMetaSyncLock(db, flavor, uid, userName, summary);
+    return NextResponse.json({ teamSync });
+  } catch (e) {
+    if (e instanceof DriveError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
+    return NextResponse.json({ error: "No se pudo actualizar el lock de sync" }, { status: 500 });
+  }
+}
