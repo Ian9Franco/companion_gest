@@ -1,0 +1,56 @@
+import { NextResponse } from "next/server";
+import { isMetaAdsConfigured } from "@/lib/meta/credentials";
+import { DriveError, metaAdminSession } from "@/lib/meta/serverAuth";
+
+export type MetaLinkedClientRow = {
+  clientId: string;
+  clientName: string;
+  linkId: string;
+};
+
+/** Read-only list of active Meta ad account links for the session flavor (global sync loop). */
+export async function GET() {
+  try {
+    const { db, flavor } = await metaAdminSession();
+    if (!isMetaAdsConfigured(flavor)) {
+      return NextResponse.json({ configured: false, accounts: [] as MetaLinkedClientRow[] });
+    }
+
+    const { data: links, error } = await db
+      .from("client_ad_account_links")
+      .select("id, client_id")
+      .eq("source", "meta")
+      .eq("active", true)
+      .eq("flavor_id", flavor)
+      .order("updated_at", { ascending: true });
+
+    if (error) throw error;
+
+    const clientIds = [...new Set((links ?? []).map((l) => String(l.client_id)))];
+    const nameById = new Map<string, string>();
+    if (clientIds.length > 0) {
+      const { data: clients, error: clientErr } = await db
+        .from("clients")
+        .select("id, name")
+        .in("id", clientIds)
+        .is("deleted_at", null);
+      if (clientErr) throw clientErr;
+      for (const c of clients ?? []) {
+        nameById.set(String(c.id), String(c.name || "Cliente"));
+      }
+    }
+
+    const accounts: MetaLinkedClientRow[] = (links ?? []).map((row) => ({
+      clientId: String(row.client_id),
+      clientName: nameById.get(String(row.client_id)) ?? "Cliente",
+      linkId: String(row.id),
+    }));
+
+    return NextResponse.json({ configured: true, accounts });
+  } catch (e) {
+    if (e instanceof DriveError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
+    return NextResponse.json({ error: "No se pudieron listar cuentas Meta" }, { status: 500 });
+  }
+}

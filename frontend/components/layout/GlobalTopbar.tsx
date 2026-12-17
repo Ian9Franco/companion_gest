@@ -10,12 +10,14 @@ import {
   LogOut,
   Moon,
   Plus,
+  Megaphone,
   RefreshCw,
   Search,
   Sun,
   Sunset,
   X,
 } from "lucide-react";
+import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
 import { ThemePreference, useAppStore } from "@/lib/store";
 import { EXPAND_PANEL_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { SeasonPicker } from "./SeasonPicker";
@@ -49,6 +51,9 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
   } = useAppStore();
 
   const [focused, setFocused] = useState(false);
+  const metaSync = useMetaSyncOptional();
+  const metaSyncRunning = metaSync?.progress.status === "running";
+  const showMetaGlobalSync = (metaSync?.linkedCount ?? 0) > 0;
 
   const cycleTheme = () => {
     const order: ThemePreference[] = ["auto", "morning", "afternoon", "night"];
@@ -255,6 +260,20 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
       )}
       {/* Controles derechos — en móvil: fila equilibrada; en sm+: alineación clásica a la derecha */}
       <div className="topbar-action-strip flex w-full min-w-0 flex-nowrap items-center justify-evenly gap-1 sm:w-auto sm:ml-auto sm:flex-wrap sm:justify-end sm:gap-2">
+        {showMetaGlobalSync && metaSync && (
+          <motion.button
+            type="button"
+            transition={MOTION_SPRINGS.snappy}
+            onClick={() => void metaSync.syncAllLinked()}
+            disabled={metaSyncRunning}
+            title="Sincronizar todas las cuentas Meta del flavor"
+            aria-label="Sincronizar Meta"
+            className="shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-ink)] transition-colors cursor-pointer disabled:opacity-45"
+          >
+            <Megaphone className={`w-3.5 h-3.5 ${metaSyncRunning ? "animate-pulse" : ""}`} />
+          </motion.button>
+        )}
+
         <SeasonPicker paused={paused} onPause={onPause} />
         <motion.button
           type="button"
