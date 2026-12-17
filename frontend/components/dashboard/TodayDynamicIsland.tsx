@@ -103,10 +103,18 @@ export function TodayDynamicIsland() {
   const [agendaHovered, setAgendaHovered] = useState(false);
   const [now, setNow] = useState<Date>(() => new Date());
   const islandRef = useRef<HTMLDivElement>(null);
+  const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [portalMounted, setPortalMounted] = useState(false);
 
   useEffect(() => {
     setPortalMounted(true);
+  }, []);
+
+  const clearCollapseTimer = useCallback(() => {
+    if (collapseTimerRef.current) {
+      clearTimeout(collapseTimerRef.current);
+      collapseTimerRef.current = null;
+    }
   }, []);
 
   const tone = islandGlassTone(resolvedTheme);
@@ -241,6 +249,13 @@ export function TodayDynamicIsland() {
     setExpandedMode(null);
   }, [expandedMode, markAgendaSeen]);
 
+  const scheduleAgendaCollapse = useCallback(() => {
+    clearCollapseTimer();
+    collapseTimerRef.current = setTimeout(() => {
+      collapseIsland();
+    }, 280);
+  }, [clearCollapseTimer, collapseIsland]);
+
   useEffect(() => {
     if (!expandedMode) return;
     const onPointerDown = (e: PointerEvent) => {
@@ -274,9 +289,27 @@ export function TodayDynamicIsland() {
   const showMetaSyncControl =
     Boolean(metaSync && (metaSync.linkedCount ?? 0) > 0 && !metaRunning && !metaDone);
 
-  if (!currentUser) return null;
+  const openAgendaFromHover = useCallback(() => {
+    if (metaRunning || metaDone) return;
+    clearCollapseTimer();
+    setExpandedMode((prev) => (prev === "spotify" ? "spotify" : "agenda"));
+  }, [metaRunning, metaDone, clearCollapseTimer]);
 
   const islandFloated = agendaExpanded || spotifyExpanded;
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (islandFloated) {
+      document.documentElement.dataset.islandExpanded = "1";
+    } else {
+      delete document.documentElement.dataset.islandExpanded;
+    }
+    return () => {
+      delete document.documentElement.dataset.islandExpanded;
+    };
+  }, [islandFloated]);
+
+  if (!currentUser) return null;
 
   const overlayPortal =
     portalMounted && typeof document !== "undefined"
@@ -289,7 +322,7 @@ export function TodayDynamicIsland() {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={MOTION_SPRINGS.gentle}
-                className="fixed inset-0 z-[80]"
+                className="fixed inset-0 z-[90]"
                 role="presentation"
               >
                 <FrostedOverlayBackdrop onClose={collapseIsland} ariaLabel="Cerrar panel" />
@@ -301,11 +334,12 @@ export function TodayDynamicIsland() {
       : null;
 
   return (
-    <div
-      ref={islandRef}
-      className="@container/island relative z-20 grid h-12 w-full max-w-xl min-w-0 shrink-0 [grid-template-areas:'island'] items-start"
-    >
+    <>
       {overlayPortal}
+      <div
+        ref={islandRef}
+        className="@container/island relative z-20 grid h-12 w-full max-w-xl min-w-0 shrink-0 [grid-template-areas:'island'] items-start"
+      >
       <motion.div
         layoutRoot
         layout={!reducedMotion && !agendaExpanded}
@@ -315,12 +349,18 @@ export function TodayDynamicIsland() {
           default: shellTransition,
         }}
         animate={{ borderRadius: islandRadius(agendaExpanded) }}
-        onPointerEnter={() => setAgendaHovered(true)}
-        onPointerLeave={() => setAgendaHovered(false)}
+        onPointerEnter={() => {
+          setAgendaHovered(true);
+          openAgendaFromHover();
+        }}
+        onPointerLeave={() => {
+          setAgendaHovered(false);
+          if (agendaExpanded) scheduleAgendaCollapse();
+        }}
         style={{ gridArea: "island" }}
         className={`relative flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
           agendaExpanded
-            ? "absolute left-1/2 top-0 z-[81] w-[min(100%,24rem)] -translate-x-1/2 p-4 sm:w-full"
+            ? "absolute left-1/2 top-0 z-[2] w-[min(100%,24rem)] -translate-x-1/2 p-4 sm:w-full"
             : `z-10 h-12 justify-center justify-self-stretch px-3 sm:px-3.5 ${
                 spotify && !spotifyExpanded ? "pr-[4.5rem]" : ""
               }`
@@ -352,6 +392,8 @@ export function TodayDynamicIsland() {
               }
               data-dynamic-island-panel
               className="flex min-w-0 flex-col gap-3"
+              onPointerEnter={clearCollapseTimer}
+              onPointerLeave={scheduleAgendaCollapse}
             >
               <div className={`space-y-1 border-b pb-2 ${divider}`}>
                 <div className="min-w-0 space-y-1">
@@ -526,14 +568,12 @@ export function TodayDynamicIsland() {
                   compact
                 />
               ) : null}
-              <motion.button
-                type="button"
-                onClick={() => setExpandedMode("agenda")}
+              <motion.div
+                role="group"
                 onPointerMove={trackButtonEdge}
-                disabled={Boolean(metaRunning || metaDone)}
-                aria-label={metaRunning || metaDone ? undefined : "Abrir agenda"}
+                aria-label={metaRunning || metaDone ? undefined : "Agenda de hoy"}
                 aria-expanded={agendaExpanded}
-                className={`flex h-12 min-w-0 flex-1 items-center gap-2 text-left enabled:cursor-pointer ${textPrimary}`}
+                className={`flex h-12 min-w-0 flex-1 items-center gap-2 text-left ${textPrimary}`}
               >
               {metaRunning && progress ? (
                 <PreviewMetaSync
@@ -586,7 +626,7 @@ export function TodayDynamicIsland() {
               {!metaRunning && !metaDone && (
                 <ChevronDown className={`size-3.5 shrink-0 ${muted}`} />
               )}
-              </motion.button>
+              </motion.div>
             </motion.div>
           )}
         </AnimatePresence>
@@ -605,7 +645,7 @@ export function TodayDynamicIsland() {
           style={{ gridArea: "island" }}
           className={`flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
             spotifyExpanded
-              ? "absolute left-1/2 top-0 z-[81] w-[min(100%,24rem)] -translate-x-1/2 p-4 sm:w-full"
+              ? "absolute left-1/2 top-0 z-[2] w-[min(100%,24rem)] -translate-x-1/2 p-4 sm:w-full"
               : "relative z-20 h-12 w-[4.25rem] justify-center justify-self-end"
           } ${agendaExpanded ? "pointer-events-none opacity-0" : ""}`}
         >
@@ -762,6 +802,7 @@ export function TodayDynamicIsland() {
         </motion.div>
       )}
     </div>
+    </>
   );
 }
 

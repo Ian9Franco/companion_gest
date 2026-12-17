@@ -1120,6 +1120,69 @@ select {
   background: var(--bg-muted);
 }
 
+/* Dynamic Island expandida: topbar por encima del blur del viewport */
+html[data-island-expanded="1"] .responsive-topbar {
+  position: relative;
+  z-index: 100;
+}
+
+/* Historial Git en ficha 360 — diffs legibles día / noche */
+.dossier-git-diff-hunk {
+  background: color-mix(in srgb, #0ea5e9 14%, var(--bg-surface));
+  color: #0c4a6e;
+  font-weight: 700;
+}
+
+[data-theme="night"] .dossier-git-diff-hunk {
+  background: color-mix(in srgb, #38bdf8 16%, var(--bg-canvas-alt));
+  color: #e0f2fe;
+}
+
+.dossier-git-diff-line--add {
+  background: color-mix(in srgb, #22c55e 18%, var(--bg-surface));
+  color: #14532d;
+  font-weight: 600;
+}
+
+[data-theme="night"] .dossier-git-diff-line--add {
+  background: color-mix(in srgb, #22c55e 20%, var(--bg-canvas-alt));
+  color: #ecfdf5;
+}
+
+.dossier-git-diff-line--del {
+  background: color-mix(in srgb, #f43f5e 16%, var(--bg-surface));
+  color: #7f1d1d;
+  font-weight: 600;
+}
+
+[data-theme="night"] .dossier-git-diff-line--del {
+  background: color-mix(in srgb, #f43f5e 18%, var(--bg-canvas-alt));
+  color: #ffe4e6;
+}
+
+.dossier-git-diff-gutter {
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
+.dossier-git-diff-sign--add {
+  color: #047857;
+  font-weight: 800;
+}
+
+[data-theme="night"] .dossier-git-diff-sign--add {
+  color: #6ee7b7;
+}
+
+.dossier-git-diff-sign--del {
+  color: #be123c;
+  font-weight: 800;
+}
+
+[data-theme="night"] .dossier-git-diff-sign--del {
+  color: #fda4af;
+}
+
 .ui-accent-chip {
   background-color: var(--accent-soft);
   color: var(--text-primary);
