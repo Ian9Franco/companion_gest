@@ -6,6 +6,7 @@ export type MetaLinkedClientRow = {
   clientId: string;
   clientName: string;
   linkId: string;
+  lastSyncedAt: string | null;
 };
 
 /** Read-only list of active Meta ad account links for the session flavor (global sync loop). */
@@ -18,11 +19,11 @@ export async function GET() {
 
     const { data: links, error } = await db
       .from("client_ad_account_links")
-      .select("id, client_id")
+      .select("id, client_id, last_synced_at")
       .eq("source", "meta")
       .eq("active", true)
       .eq("flavor_id", flavor)
-      .order("updated_at", { ascending: true });
+      .order("last_synced_at", { ascending: true, nullsFirst: true });
 
     if (error) throw error;
 
@@ -44,6 +45,7 @@ export async function GET() {
       clientId: String(row.client_id),
       clientName: nameById.get(String(row.client_id)) ?? "Cliente",
       linkId: String(row.id),
+      lastSyncedAt: row.last_synced_at ? String(row.last_synced_at) : null,
     }));
 
     return NextResponse.json({ configured: true, accounts });
