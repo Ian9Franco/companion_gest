@@ -17,7 +17,16 @@ import {
   type TaskItem,
   type TeamMember,
   type TeamMessage,
+  INDUSTRY_CATEGORIES,
+  RESOURCE_CATEGORIES,
 } from "@/lib/types";
+
+export type FlavorCategoryKind = "industry" | "resource";
+
+export interface FlavorCategoriesData {
+  industry: string[];
+  resource: string[];
+}
 
 export interface WorkspaceData {
   flavorId: string;
@@ -30,6 +39,49 @@ export interface WorkspaceData {
   chatChannels: ChatChannel[] | null;
   notifications: NotificationItem[] | null;
   auditLog: AuditEntry[] | null;
+  flavorCategories: FlavorCategoriesData | null;
+}
+
+export function normalizeCategoryNameKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+export function mergeFlavorCategoryRows(
+  rows: { kind: string; name: string }[]
+): FlavorCategoriesData {
+  const industry = new Set<string>(INDUSTRY_CATEGORIES);
+  const resource = new Set<string>(RESOURCE_CATEGORIES);
+  for (const row of rows) {
+    const name = String(row.name ?? "").trim();
+    if (!name) continue;
+    if (row.kind === "industry") industry.add(name);
+    else if (row.kind === "resource") resource.add(name);
+  }
+  return {
+    industry: Array.from(industry),
+    resource: Array.from(resource),
+  };
+}
+
+/** Custom localStorage names not yet present in the DB list (defaults excluded). */
+export function localFlavorCategoriesToMigrate(
+  local: string[],
+  remote: string[],
+  defaults: readonly string[]
+): string[] {
+  const remoteKeys = new Set(remote.map(normalizeCategoryNameKey));
+  const defaultKeys = new Set(defaults.map(normalizeCategoryNameKey));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of local) {
+    const name = raw.trim();
+    if (!name) continue;
+    const key = normalizeCategoryNameKey(name);
+    if (defaultKeys.has(key) || remoteKeys.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+  }
+  return out;
 }
 
 const UUID_RE =
@@ -440,8 +492,17 @@ export async function loadWorkspace(
   supabase: SupabaseClient,
   activeFlavorId: string
 ): Promise<WorkspaceData | null> {
-  const [profilesRes, membershipsRes, clientsRes, tasksRes, resourcesRes, channelsRes, notificationsRes, auditRes] =
-    await Promise.all([
+  const [
+    profilesRes,
+    membershipsRes,
+    clientsRes,
+    tasksRes,
+    resourcesRes,
+    channelsRes,
+    notificationsRes,
+    auditRes,
+    flavorCategoriesRes,
+  ] = await Promise.all([
       supabase.from("profiles").select("*").order("created_at", { ascending: true }),
       supabase.from("user_flavors").select("user_id, role").eq("flavor_id", activeFlavorId),
       supabase
@@ -472,6 +533,11 @@ export async function loadWorkspace(
         .eq("flavor_id", activeFlavorId)
         .order("created_at", { ascending: false })
         .limit(120),
+      supabase
+        .from("flavor_categories")
+        .select("kind, name")
+        .eq("flavor_id", activeFlavorId)
+        .order("name", { ascending: true }),
     ]);
 
   if (profilesRes.error) {
@@ -487,6 +553,7 @@ export async function loadWorkspace(
     ["canales", channelsRes],
     ["avisos", notificationsRes],
     ["historial", auditRes],
+    ["categorías", flavorCategoriesRes],
   ] as const) {
     if (result.error) logError(`cargar ${name}`, result.error);
   }
@@ -510,7 +577,113 @@ export async function loadWorkspace(
       ? null
       : (notificationsRes.data ?? []).map((row) => mapNotification(row)),
     auditLog: auditRes.error ? null : (auditRes.data ?? []).map((row) => mapAudit(row)),
+    flavorCategories: flavorCategoriesRes.error
+      ? null
+      : mergeFlavorCategoryRows(flavorCategoriesRes.data ?? []),
   };
+}
+
+export async function loadFlavorCategories(
+  supabase: SupabaseClient,
+  flavorId: string
+): Promise<FlavorCategoriesData | null> {
+  const { data, error } = await supabase
+    .from("flavor_categories")
+    .select("kind, name")
+    .eq("flavor_id", flavorId)
+    .order("name", { ascending: true });
+  if (error) {
+    logError("cargar categorías", error);
+    return null;
+  }
+  return mergeFlavorCategoryRows(data ?? []);
+}
+
+export async function insertFlavorCategory(
+  supabase: SupabaseClient,
+  flavorId: string,
+  kind: FlavorCategoryKind,
+  name: string,
+  userId: string | null
+): Promise<string | null> {
+  const clean = name.trim();
+  if (!clean) return null;
+  const { error } = await supabase.from("flavor_categories").insert({
+    flavor_id: flavorId,
+    kind,
+    name: clean,
+    created_by: userId && isUuid(userId) ? userId : null,
+  });
+  if (error) {
+    if (error.code === "23505") return null;
+    logError("guardar categoría", error);
+    return error.message || "No se pudo guardar la categoría.";
+  }
+  return null;
+}
+
+export async function deleteFlavorCategory(
+  supabase: SupabaseClient,
+  flavorId: string,
+  kind: FlavorCategoryKind,
+  name: string
+): Promise<string | null> {
+  const targetKey = normalizeCategoryNameKey(name);
+  const { data, error } = await supabase
+    .from("flavor_categories")
+    .select("id, name")
+    .eq("flavor_id", flavorId)
+    .eq("kind", kind);
+  if (error) {
+    logError("buscar categoría", error);
+    return error.message || "No se pudo eliminar la categoría.";
+  }
+  const row = (data ?? []).find(
+    (entry) => normalizeCategoryNameKey(String(entry.name)) === targetKey
+  );
+  if (!row) return null;
+  const { error: delError } = await supabase
+    .from("flavor_categories")
+    .delete()
+    .eq("id", row.id);
+  if (delError) {
+    logError("eliminar categoría", delError);
+    return delError.message || "No se pudo eliminar la categoría.";
+  }
+  return null;
+}
+
+export async function migrateLocalFlavorCategories(
+  supabase: SupabaseClient,
+  flavorId: string,
+  userId: string | null,
+  localIndustry: string[],
+  localResource: string[],
+  remote: FlavorCategoriesData
+): Promise<string | null> {
+  const pending = [
+    ...localFlavorCategoriesToMigrate(
+      localIndustry,
+      remote.industry,
+      INDUSTRY_CATEGORIES
+    ).map((name) => ({ kind: "industry" as const, name })),
+    ...localFlavorCategoriesToMigrate(
+      localResource,
+      remote.resource,
+      RESOURCE_CATEGORIES
+    ).map((name) => ({ kind: "resource" as const, name })),
+  ];
+  for (const item of pending) {
+    const err = await insertFlavorCategory(
+      supabase,
+      flavorId,
+      item.kind,
+      item.name,
+      userId
+    );
+    if (err) return err;
+  }
+  return null;
 }
 
 export async function saveClient(
@@ -865,19 +1038,20 @@ export async function saveAudit(
   entry: AuditEntry
 ): Promise<void> {
   if (!isUuid(entry.id)) return;
-  const { error } = await supabase.from("audit_log").upsert(
-    {
-      id: entry.id,
-      flavor_id: flavorId,
-      actor_name: entry.actorName,
-      section: entry.section,
-      action: entry.action,
-      target: entry.target,
-      detail: entry.detail,
-    },
-    { onConflict: "id", ignoreDuplicates: true }
-  );
-  logError("guardar historial", error);
+  // Plain INSERT: upsert triggers a SELECT for conflict handling, but audit_log SELECT
+  // is restricted and returns 403 on rubro/client actions that are not team-visible.
+  const { error } = await supabase.from("audit_log").insert({
+    id: entry.id,
+    flavor_id: flavorId,
+    actor_name: entry.actorName,
+    section: entry.section,
+    action: entry.action,
+    target: entry.target,
+    detail: entry.detail,
+  });
+  if (error && error.code !== "23505") {
+    logError("guardar historial", error);
+  }
 }
 
 export async function saveOwnProfile(
