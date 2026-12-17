@@ -325,23 +325,27 @@ export function ClientMetaCampaignsPanel({
     <div className="rounded-[24px] ui-panel p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] flex items-center gap-1.5">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5 text-[var(--ui-accent-ink)]" />
             Campañas, Conjuntos y Anuncios ({campaigns.length})
           </h2>
-          <p className="text-[11px] text-[#9A968E] mt-0.5">
+          <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
             Estructura completa de Meta Ads: Campaña → Conjuntos (con público) → Anuncios (creativo, UTM y resultados).
           </p>
           {formatSyncedLabel(metaLastSyncedAt) && (
-            <p className="text-[10.5px] text-[#5C5A55] mt-1 font-semibold">
-              Actualizado automáticamente: {formatSyncedLabel(metaLastSyncedAt)}
+            <p className="text-[10.5px] text-[var(--text-secondary)] mt-1 font-semibold flex items-center gap-2">
+              <span>Actualizado automáticamente: {formatSyncedLabel(metaLastSyncedAt)}</span>
+              <span className="inline-flex items-center rounded-full bg-[var(--bg-muted)] border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
+                Solo lectura · Meta Ads
+              </span>
             </p>
           )}
         </div>
       </div>
 
-      {/* Formulario nueva campaña */}
-      <form
+      {/* Formulario nueva campaña (oculto cuando la estructura se sincroniza desde Meta Ads) */}
+      {!metaLastSyncedAt && (
+        <form
         onSubmit={handleAddCampaign}
         className="rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3.5 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end"
       >
@@ -466,6 +470,7 @@ export function ClientMetaCampaignsPanel({
           )}
         </div>
       </form>
+      )}
 
       {/* Árbol de campañas */}
       {campaigns.length === 0 ? (
@@ -475,16 +480,16 @@ export function ClientMetaCampaignsPanel({
       ) : (
         <div className="space-y-3">
           {campaigns.map((camp) => {
-            const expanded = expandedCampaigns[camp.id] ?? true;
+            const expanded = expandedCampaigns[camp.id] ?? false;
             const adSets = camp.adSets ?? [];
             const totalAds = adSets.reduce((sum, as) => sum + (as.ads?.length ?? 0), 0);
 
             return (
               <div
                 key={camp.id}
-                className="rounded-2xl border border-[#E6E2D8] bg-white overflow-hidden"
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden"
               >
-                <div className="p-3.5 flex flex-wrap items-center justify-between gap-2 bg-[#FAF8F3]/70">
+                <div className="p-3.5 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-muted)]/60">
                   <button
                     type="button"
                     onClick={() =>
@@ -493,20 +498,20 @@ export function ClientMetaCampaignsPanel({
                     className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
                   >
                     {expanded ? (
-                      <ChevronDown className="w-4 h-4 shrink-0 text-[#5C5A55]" />
+                      <ChevronDown className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
                     ) : (
-                      <ChevronRight className="w-4 h-4 shrink-0 text-[#5C5A55]" />
+                      <ChevronRight className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
                     )}
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-extrabold text-[#141413]">
+                        <span className="text-xs font-extrabold text-[var(--text-primary)]">
                           {camp.name}
                         </span>
                         <span className="keep-light rounded-full bg-[#DBEAFE] text-[#1E3A8A] px-2 py-0.2 text-[10px] font-bold">
                           {camp.channel}
                         </span>
                         {camp.objective && (
-                          <span className="rounded-full bg-white border border-[#E6E2D8] text-[#5C5A55] px-2 py-0.2 text-[10px] font-semibold">
+                          <span className="rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] px-2 py-0.2 text-[10px] font-semibold">
                             {camp.objective}
                           </span>
                         )}
@@ -520,7 +525,7 @@ export function ClientMetaCampaignsPanel({
                           {camp.status}
                         </span>
                       </div>
-                      <p className="text-[10.5px] text-[#5C5A55] mt-0.5 font-mono">
+                      <p className="text-[10.5px] text-[var(--text-secondary)] mt-0.5 font-mono">
                         {[
                           camp.externalId ? `ID: ${camp.externalId}` : "",
                           camp.dailyBudget ? `Diario: ${camp.dailyBudget}` : "",
@@ -536,6 +541,7 @@ export function ClientMetaCampaignsPanel({
                     </div>
                   </button>
 
+                  {!camp.metaSynced && (
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
@@ -581,10 +587,11 @@ export function ClientMetaCampaignsPanel({
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                  )}
                 </div>
 
                 {expanded && (
-                  <div className="p-3.5 space-y-3 border-t border-[#E6E2D8]">
+                  <div className="p-3.5 space-y-3 border-t border-[var(--border-subtle)]">
                     {/* Form nuevo conjunto */}
                     {addingAdSetFor === camp.id && (
                       <form
@@ -677,11 +684,11 @@ export function ClientMetaCampaignsPanel({
                         return (
                           <div
                             key={adSet.id}
-                            className="rounded-xl border border-[#E6E2D8] bg-[#FAF8F3]/50 p-3 space-y-2.5"
+                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 p-3 space-y-2.5"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-xs font-bold text-[#141413]">
+                                <span className="text-xs font-bold text-[var(--text-primary)]">
                                   {adSet.name}
                                 </span>
                                 {audienceName && (
@@ -690,7 +697,7 @@ export function ClientMetaCampaignsPanel({
                                   </span>
                                 )}
                                 {adSet.dailyBudget && (
-                                  <span className="text-[10px] font-mono font-semibold text-[#5C5A55]">
+                                  <span className="text-[10px] font-mono font-semibold text-[var(--text-secondary)]">
                                     {adSet.dailyBudget}
                                   </span>
                                 )}
@@ -705,6 +712,7 @@ export function ClientMetaCampaignsPanel({
                                 </span>
                               </div>
 
+                              {!adSet.metaSynced && !camp.metaSynced && (
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
@@ -762,6 +770,7 @@ export function ClientMetaCampaignsPanel({
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
+                              )}
                             </div>
 
                             {/* Form nuevo anuncio + resultados */}
@@ -932,22 +941,22 @@ export function ClientMetaCampaignsPanel({
                                 {(adSet.ads ?? []).map((ad) => (
                                   <div
                                     key={ad.id}
-                                    className="rounded-xl bg-white border border-[#E6E2D8] p-2.5 space-y-1.5"
+                                    className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-2.5 space-y-1.5"
                                   >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <div className="flex flex-wrap items-center gap-1.5">
-                                        <span className="text-xs font-bold text-[#141413]">
+                                        <span className="text-xs font-bold text-[var(--text-primary)]">
                                           {ad.name}
                                         </span>
                                         <span className="keep-light rounded-md bg-[#FEF3C7] text-[#92400E] px-1.5 py-0.2 text-[10px] font-bold">
                                           {ad.format}
                                         </span>
                                         {ad.cta && (
-                                          <span className="rounded-md bg-[#FAF8F3] border border-[#E6E2D8] px-1.5 py-0.2 text-[10px] font-semibold text-[#5C5A55]">
+                                          <span className="rounded-md bg-[var(--bg-muted)] border border-[var(--border-subtle)] px-1.5 py-0.2 text-[10px] font-semibold text-[var(--text-secondary)]">
                                             CTA: {ad.cta}
                                           </span>
                                         )}
-                                        <span className="text-[10px] font-bold uppercase text-[#5C5A55]">
+                                        <span className="text-[10px] font-bold uppercase text-[var(--text-secondary)]">
                                           · {ad.status}
                                         </span>
                                       </div>
@@ -985,56 +994,60 @@ export function ClientMetaCampaignsPanel({
                                             <ExternalLink className="w-3.5 h-3.5" />
                                           </a>
                                         )}
-                                        <button
-                                          type="button"
-                                          onClick={() => startEditAd(camp.id, adSet.id, ad)}
-                                          className="p-0.5 text-[#5C5A55] hover:text-[#141413] cursor-pointer"
-                                          title="Editar anuncio y resultados"
-                                        >
-                                          <Pencil className="w-3.5 h-3.5" />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            updateCampaign(camp.id, (c) => ({
-                                              ...c,
-                                              adSets: (c.adSets ?? []).map((as) =>
-                                                as.id === adSet.id
-                                                  ? {
-                                                      ...as,
-                                                      ads: (as.ads ?? []).filter((item) => item.id !== ad.id),
-                                                    }
-                                                  : as
-                                              ),
-                                            }))
-                                          }
-                                          className="text-[#9A968E] hover:text-[#EF4444] cursor-pointer"
-                                          title="Eliminar anuncio"
-                                        >
-                                          <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
+                                        {!ad.metaSynced && !adSet.metaSynced && !camp.metaSynced && (
+                                          <>
+                                            <button
+                                              type="button"
+                                              onClick={() => startEditAd(camp.id, adSet.id, ad)}
+                                              className="p-0.5 text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                                              title="Editar anuncio y resultados"
+                                            >
+                                              <Pencil className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                updateCampaign(camp.id, (c) => ({
+                                                  ...c,
+                                                  adSets: (c.adSets ?? []).map((as) =>
+                                                    as.id === adSet.id
+                                                      ? {
+                                                          ...as,
+                                                          ads: (as.ads ?? []).filter((item) => item.id !== ad.id),
+                                                        }
+                                                      : as
+                                                  ),
+                                                }))
+                                              }
+                                              className="text-[#9A968E] hover:text-[#EF4444] cursor-pointer"
+                                              title="Eliminar anuncio"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          </>
+                                        )}
                                       </div>
                                     </div>
 
                                     {ad.headline && (
-                                      <p className="text-[11px] font-bold text-[#141413]">
+                                      <p className="text-[11px] font-bold text-[var(--text-primary)]">
                                         {ad.headline}
                                       </p>
                                     )}
                                     {ad.primaryText && (
-                                      <p className="text-[11px] text-[#5C5A55] whitespace-pre-wrap">
+                                      <p className="text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap">
                                         {ad.primaryText}
                                       </p>
                                     )}
                                     {ad.utmParams && (
-                                      <p className="text-[10px] font-mono text-[#9A968E] truncate">
+                                      <p className="text-[10px] font-mono text-[var(--text-muted)] truncate">
                                         UTM: {ad.utmParams}
                                       </p>
                                     )}
 
                                     {ad.results && (
-                                      <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[#E6E2D8]/70 text-[10px] font-mono font-bold tabular-nums">
-                                        <span className="rounded bg-[#FAF8F3] border border-[#E6E2D8] px-1.5 py-0.5 text-[#5C5A55]">
+                                      <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--border-subtle)] text-[10px] font-mono font-bold tabular-nums">
+                                        <span className="rounded bg-[var(--bg-muted)] border border-[var(--border-subtle)] px-1.5 py-0.5 text-[var(--text-secondary)]">
                                           {ad.results.period}
                                         </span>
                                         {ad.results.spend && (
@@ -1043,17 +1056,17 @@ export function ClientMetaCampaignsPanel({
                                           </span>
                                         )}
                                         {ad.results.impressions && (
-                                          <span className="rounded bg-[#FAF8F3] px-1.5 py-0.5 text-[#141413]">
+                                          <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
                                             Imp: {ad.results.impressions}
                                           </span>
                                         )}
                                         {ad.results.clicks && (
-                                          <span className="rounded bg-[#FAF8F3] px-1.5 py-0.5 text-[#141413]">
+                                          <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
                                             Clics: {ad.results.clicks}
                                           </span>
                                         )}
                                         {ad.results.ctr && (
-                                          <span className="rounded bg-[#FAF8F3] px-1.5 py-0.5 text-[#141413]">
+                                          <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
                                             CTR: {ad.results.ctr}
                                           </span>
                                         )}
@@ -1063,7 +1076,7 @@ export function ClientMetaCampaignsPanel({
                                           </span>
                                         )}
                                         {ad.results.costPerPurchase && (
-                                          <span className="rounded bg-[#FAF8F3] px-1.5 py-0.5 text-[#141413]">
+                                          <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
                                             CPA: {ad.results.costPerPurchase}
                                           </span>
                                         )}

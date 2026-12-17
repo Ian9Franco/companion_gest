@@ -18,6 +18,7 @@ import { ClientAudiencesPanel } from "./ClientAudiencesPanel";
 import { ClientMetaAdsMetricsPanel } from "./ClientMetaAdsMetricsPanel";
 import { ClientMetaAdAccountsPanel } from "./ClientMetaAdAccountsPanel";
 import { ClientMetaAdsErrorBoundary } from "./ClientMetaAdsErrorBoundary";
+import { ClientMetaStructureChangesPanel } from "./ClientMetaStructureChangesPanel";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { useAppStore } from "@/lib/store";
@@ -259,6 +260,9 @@ export function ClientDossierMarketingTab({
       <ClientMetaAdsErrorBoundary>
         {/* Métricas automáticas Meta (Business Portfolio) */}
         <ClientMetaAdsMetricsPanel clientId={client.id} />
+
+        {/* Historial de cambios estructurales en Meta Ads */}
+        <ClientMetaStructureChangesPanel clientId={client.id} />
 
         {canManageAdLinks && (
           <section>

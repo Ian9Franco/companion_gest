@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { META_TOKEN_EXPIRED_MESSAGE } from "@/lib/meta/tokens";
 import { normalizeActId } from "@/lib/meta/graph";
+import { invalidateMetaCache } from "@/lib/meta/metaCache";
 
 function displayMetaSyncError(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -50,6 +51,7 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
   const [manualId, setManualId] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [cooldownSec, setCooldownSec] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const loadLinks = useCallback(async () => {
@@ -105,6 +107,7 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
       const json = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(json.error || "No se pudo vincular");
       await loadLinks();
+      invalidateMetaCache(clientId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al vincular");
     } finally {
@@ -122,6 +125,7 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
       const json = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(json.error || "No se pudo eliminar");
       await loadLinks();
+      invalidateMetaCache(clientId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al eliminar");
     } finally {
@@ -129,7 +133,14 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
     }
   };
 
-  const runBackfill = async (days: 30 | 90) => {
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const t = window.setTimeout(() => setCooldownSec((s) => Math.max(0, s - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [cooldownSec]);
+
+  const runBackfill = async (days: 7 | 30 | 90) => {
+    if (cooldownSec > 0) return;
     setSyncing(true);
     setError(null);
     try {
@@ -140,13 +151,19 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
       });
       const json = (await res.json()) as {
         error?: string;
+        retryAfterSec?: number;
         configured?: boolean;
         tokenExpired?: boolean;
         accounts?: { error?: string; structureError?: string; tokenExpired?: boolean }[];
       };
+      if (res.status === 429) {
+        setCooldownSec(json.retryAfterSec ?? 90);
+        throw new Error(json.error || "Esperá un momento antes de volver a sincronizar.");
+      }
       if (!res.ok) {
         throw new Error(displayMetaSyncError(json.error) || "Sync falló");
       }
+      setCooldownSec(90);
       if (json.configured === false) {
         setMetaConfigured(false);
         setMetaMessage("Faltan tokens de Meta en el servidor (sistema y/o usuario).");
@@ -164,6 +181,7 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
         setError(errText);
       }
       await loadLinks();
+      invalidateMetaCache(clientId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error en backfill");
     } finally {
@@ -317,11 +335,24 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
       </div>
 
       {links.length > 0 && (
-        <div className="flex flex-wrap gap-2 pt-1 border-t border-[#E6E2D8]">
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#E6E2D8]">
+          <button
+            type="button"
+            disabled={syncing || cooldownSec > 0}
+            onClick={() => void runBackfill(7)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] text-white px-3 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+          >
+            {syncing ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <RefreshCw className="w-3 h-3" />
+            )}
+            {cooldownSec > 0 ? `Sincronizar ahora (${cooldownSec}s)` : "Sincronizar ahora"}
+          </button>
           <span className="text-[11px] font-bold text-[#5C5A55] self-center">Backfill:</span>
           <button
             type="button"
-            disabled={syncing}
+            disabled={syncing || cooldownSec > 0}
             onClick={() => void runBackfill(30)}
             className="inline-flex items-center gap-1 rounded-xl border border-[#E6E2D8] bg-white px-3 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-50"
           >
@@ -330,7 +361,7 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
           </button>
           <button
             type="button"
-            disabled={syncing}
+            disabled={syncing || cooldownSec > 0}
             onClick={() => void runBackfill(90)}
             className="inline-flex items-center gap-1 rounded-xl border border-[#E6E2D8] bg-white px-3 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-50"
           >

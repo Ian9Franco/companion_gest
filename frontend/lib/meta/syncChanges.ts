@@ -1,11 +1,19 @@
 import type { ClientCampaign, ClientDossier } from "@/lib/types";
 
+export type MetaFieldDiff = {
+  field: string;
+  before?: string;
+  after?: string;
+};
+
 export type MetaSyncChange = {
   kind: "added" | "deactivated" | "changed";
   level: "campaign" | "adset" | "ad";
   externalId: string;
   name: string;
   changes?: string[];
+  fieldDiffs?: MetaFieldDiff[];
+  actorName?: string;
 };
 
 type EntitySnap = {
@@ -56,16 +64,28 @@ function walkSynced(dossier: ClientDossier): EntitySnap[] {
   return out;
 }
 
-function fieldChanges(before: EntitySnap, after: EntitySnap): string[] {
+function fieldChanges(
+  before: EntitySnap,
+  after: EntitySnap,
+): { fields: string[]; diffs: MetaFieldDiff[] } {
   const keys: (keyof EntitySnap)[] = ["status", "dailyBudget", "objective", "name"];
-  const changed: string[] = [];
+  const fields: string[] = [];
+  const diffs: MetaFieldDiff[] = [];
   for (const key of keys) {
     if (key === "level" || key === "externalId" || key === "metaAbsent") continue;
     const a = before[key];
     const b = after[key];
-    if (a !== b && (a || b)) changed.push(String(key));
+    if (a !== b && (a || b)) {
+      const field = String(key);
+      fields.push(field);
+      diffs.push({
+        field,
+        before: typeof a === "string" ? a : undefined,
+        after: typeof b === "string" ? b : undefined,
+      });
+    }
   }
-  return changed;
+  return { fields, diffs };
 }
 
 export function computeMetaStructureChanges(
@@ -99,14 +119,15 @@ export function computeMetaStructureChanges(
       continue;
     }
     if (afterSnap.metaAbsent) continue;
-    const diff = fieldChanges(beforeSnap, afterSnap);
-    if (diff.length) {
+    const { fields, diffs } = fieldChanges(beforeSnap, afterSnap);
+    if (fields.length) {
       changes.push({
         kind: "changed",
         level: afterSnap.level,
         externalId: afterSnap.externalId,
         name: afterSnap.name,
-        changes: diff,
+        changes: fields,
+        fieldDiffs: diffs,
       });
     }
   }

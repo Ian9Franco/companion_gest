@@ -188,3 +188,32 @@ export async function fetchAccountCurrency(adAccountId: string): Promise<string>
   });
   return row.currency ?? "USD";
 }
+
+export type MetaAccountActivityRow = {
+  event_type?: string;
+  event_time?: string;
+  actor_name?: string;
+  object_id?: string;
+  object_name?: string;
+};
+
+/**
+ * Best-effort read-only lookup of recent ad account activity (requires ads_read)
+ * to attribute structure changes to the actor when Meta exposes it.
+ */
+export async function fetchRecentAccountActivities(
+  adAccountId: string,
+  sinceUnixSeconds: number,
+): Promise<MetaAccountActivityRow[]> {
+  const account = normalizeActId(adAccountId);
+  const res = await graphGetObjectForAccount<{ data?: MetaAccountActivityRow[] }>(
+    adAccountId,
+    `${account}/activities`,
+    {
+      fields: "event_type,event_time,actor_name,object_id,object_name",
+      since: String(sinceUnixSeconds),
+      limit: "100",
+    },
+  );
+  return res.data ?? [];
+}

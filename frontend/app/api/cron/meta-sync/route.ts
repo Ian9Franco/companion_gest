@@ -15,6 +15,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "server_misconfigured" }, { status: 503 });
   }
 
-  const result = await syncMetaAdMetrics(db, { days: 7 });
+  const clientId = request.nextUrl.searchParams.get("clientId")?.trim() || undefined;
+  const result = await syncMetaAdMetrics(db, { days: 7, clientId });
   return NextResponse.json(result);
 }

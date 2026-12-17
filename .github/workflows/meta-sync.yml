@@ -1,0 +1,45 @@
+name: Meta Ads Sync
+
+on:
+  schedule:
+    # 06:00, 13:00 y 19:00 ART (UTC-3)
+    - cron: "0 9,16,22 * * *"
+  workflow_dispatch:
+    inputs:
+      clientId:
+        description: "Opcional: UUID de un cliente puntual a sincronizar"
+        required: false
+        type: string
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Trigger Meta Ads sync on Vercel
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CLIENT_ID: ${{ github.event.inputs.clientId }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "Falta configurar el secret CRON_SECRET en GitHub Actions."
+            exit 1
+          fi
+
+          URL="https://companion-gest.vercel.app/api/cron/meta-sync"
+          if [ -n "$CLIENT_ID" ]; then
+            URL="${URL}?clientId=${CLIENT_ID}"
+          fi
+
+          HTTP_STATUS=$(curl -sS -o /tmp/meta-sync-response.json -w "%{http_code}" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "$URL")
+
+          echo "HTTP status: ${HTTP_STATUS}"
+          cat /tmp/meta-sync-response.json
+          echo ""
+
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            echo "Meta sync falló con HTTP ${HTTP_STATUS}"
+            exit 1
+          fi

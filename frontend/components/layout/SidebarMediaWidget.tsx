@@ -1,6 +1,6 @@
 "use client";
 
-import { fetchNativeTool } from "@/lib/nativeFetch";
+import { fetchNativeTool, isLocalNativeHost } from "@/lib/nativeFetch";
 import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -46,6 +46,7 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
   const [media, setMedia] = useState<MediaState>({ active: false });
   const [miniOpen, setMiniOpen] = useState(false);
   const miniContainerRef = React.useRef<HTMLDivElement>(null);
+  const nativeMediaDisabledRef = React.useRef(false);
 
   useEffect(() => {
     if (!miniOpen) return;
@@ -66,6 +67,10 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
   }, [miniOpen]);
 
   const syncMedia = async () => {
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+      return;
+    }
+
     if (spotifyClientId && getStoredSpotifyTokens()) {
       const sp = await fetchSpotifyPlayback(spotifyClientId);
       setMedia({
@@ -79,8 +84,16 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
       return;
     }
 
+    if (!isLocalNativeHost() || nativeMediaDisabledRef.current) {
+      return;
+    }
+
     try {
       const res = await fetchNativeTool("/api/media-control");
+      if (res.status === 403 || res.status === 401) {
+        nativeMediaDisabledRef.current = true;
+        return;
+      }
       if (res.ok) {
         const data = (await res.json()) as MediaState;
         setMedia({ ...data, connectedSpotify: false });
@@ -91,6 +104,43 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
   };
 
   useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | null = null;
+    let cancelled = false;
+
+    const hasSpotify = () => Boolean(spotifyClientId && getStoredSpotifyTokens());
+    const shouldPoll = () => hasSpotify() || (isLocalNativeHost() && !nativeMediaDisabledRef.current);
+
+    const startPolling = () => {
+      if (interval || cancelled) return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      if (!shouldPoll()) return;
+      interval = setInterval(() => {
+        if (!shouldPoll()) {
+          if (interval) {
+            clearInterval(interval);
+            interval = null;
+          }
+          return;
+        }
+        void syncMedia();
+      }, 5000);
+    };
+
+    const stopPolling = () => {
+      if (interval) {
+        clearInterval(interval);
+        interval = null;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void syncMedia().then(() => startPolling());
+      } else {
+        stopPolling();
+      }
+    };
+
     const init = async () => {
       if (typeof window !== "undefined" && spotifyClientId) {
         const params = new URLSearchParams(window.location.search);
@@ -100,14 +150,18 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
           router.replace(pathname);
         }
       }
+      if (cancelled) return;
       await syncMedia();
+      startPolling();
     };
 
     const t = setTimeout(init, 250);
-    const interval = setInterval(syncMedia, 5000);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
+      cancelled = true;
       clearTimeout(t);
-      clearInterval(interval);
+      stopPolling();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [spotifyClientId, pathname, router]);
 
@@ -136,15 +190,23 @@ export function SidebarMediaWidget({ expanded }: { expanded: boolean }) {
       return;
     }
 
+    if (!isLocalNativeHost() || nativeMediaDisabledRef.current) {
+      return;
+    }
+
     if (action === "playpause") {
       setMedia((m) => ({ ...m, playing: !m.playing }));
     }
     try {
-      await fetchNativeTool("/api/media-control", {
+      const res = await fetchNativeTool("/api/media-control", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
+      if (res.status === 403 || res.status === 401) {
+        nativeMediaDisabledRef.current = true;
+        return;
+      }
       setTimeout(syncMedia, 350);
     } catch {
       // Ignorar

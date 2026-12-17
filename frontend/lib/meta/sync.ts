@@ -28,6 +28,7 @@ export type AdAccountLink = {
 
 export type SyncAccountResult = {
   linkId: string;
+  clientId: string;
   externalAccountId: string;
   ok: boolean;
   rowsUpserted: number;
@@ -94,10 +95,11 @@ export async function syncMetaAdMetrics(
   const sinceStr = formatDate(since);
   const untilStr = formatDate(until);
 
+  const accountLinks = (links ?? []) as AdAccountLink[];
   const accounts: SyncAccountResult[] = [];
   let runTokenExpired = false;
 
-  for (const link of (links ?? []) as AdAccountLink[]) {
+  const syncSingleLink = async (link: AdAccountLink): Promise<SyncAccountResult> => {
     let rowsUpserted = 0;
     let structureOk: boolean | undefined;
     let campaignsInMeta: number | undefined;
@@ -165,8 +167,9 @@ export async function syncMetaAdMetrics(
         })
         .eq("id", link.id);
 
-      accounts.push({
+      return {
         linkId: link.id,
+        clientId: link.client_id,
         externalAccountId: link.external_account_id,
         ok: true,
         rowsUpserted,
@@ -175,7 +178,7 @@ export async function syncMetaAdMetrics(
         structureError,
         structureChanges,
         tokenExpired,
-      });
+      };
     } catch (e) {
       const err = e as MetaApiError | Error;
       const message = formatMetaErrorMessage(err);
@@ -188,8 +191,9 @@ export async function syncMetaAdMetrics(
           updated_at: new Date().toISOString(),
         })
         .eq("id", link.id);
-      accounts.push({
+      return {
         linkId: link.id,
+        clientId: link.client_id,
         externalAccountId: link.external_account_id,
         ok: false,
         rowsUpserted,
@@ -199,7 +203,32 @@ export async function syncMetaAdMetrics(
         structureChanges,
         tokenExpired,
         error: message,
-      });
+      };
+    }
+  };
+
+  const BATCH_SIZE = 3;
+  for (let i = 0; i < accountLinks.length; i += BATCH_SIZE) {
+    const batch = accountLinks.slice(i, i + BATCH_SIZE);
+    const settled = await Promise.allSettled(batch.map((link) => syncSingleLink(link)));
+    for (let j = 0; j < settled.length; j++) {
+      const item = settled[j];
+      const link = batch[j];
+      if (item.status === "fulfilled") {
+        accounts.push(item.value);
+      } else {
+        const message = formatMetaErrorMessage(
+          item.reason instanceof Error ? item.reason : new Error("Sync failed"),
+        );
+        accounts.push({
+          linkId: link.id,
+          clientId: link.client_id,
+          externalAccountId: link.external_account_id,
+          ok: false,
+          rowsUpserted: 0,
+          error: message,
+        });
+      }
     }
   }
 

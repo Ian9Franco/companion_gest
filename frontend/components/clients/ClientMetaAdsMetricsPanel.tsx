@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { BarChart3, Loader2, Megaphone } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
 
 type MetricRow = {
   metric_date: string;
@@ -44,8 +45,18 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
   const [loading, setLoading] = useState(true);
   const [loadIssue, setLoadIssue] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceRefresh = false) => {
     setLoadIssue(null);
+    const cacheKey = `metrics:${clientId}:${windowDays}`;
+    if (!forceRefresh) {
+      const cached = readMetaCache<{ hasLinks: boolean; rows: MetricRow[] }>(cacheKey);
+      if (cached) {
+        setHasLinks(cached.hasLinks);
+        setRows(cached.rows);
+        setLoading(false);
+        return;
+      }
+    }
     if (!isSupabaseConfigured()) {
       setHasLinks(false);
       setRows([]);
@@ -86,6 +97,7 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
     setHasLinks((links?.length ?? 0) > 0);
     if (!links?.length) {
       setRows([]);
+      writeMetaCache(cacheKey, { hasLinks: false, rows: [] });
       return;
     }
 
@@ -140,6 +152,7 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
         row.cpc = row.clicks > 0 ? row.spend / row.clicks : row.cpc;
       }
       setRows(merged);
+      writeMetaCache(cacheKey, { hasLinks: true, rows: merged });
     }
     } catch (e) {
       console.error(e);
@@ -155,7 +168,15 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
     queueMicrotask(() => {
       void load();
     });
-  }, [load]);
+    const onSynced = (e: Event) => {
+      const detail = (e as CustomEvent<{ clientId?: string }>).detail;
+      if (!detail?.clientId || detail.clientId === clientId) {
+        void load(true);
+      }
+    };
+    window.addEventListener(META_SYNCED_EVENT, onSynced);
+    return () => window.removeEventListener(META_SYNCED_EVENT, onSynced);
+  }, [load, clientId]);
 
   const totals = useMemo(() => {
     const currency = rows[0]?.currency ?? "USD";

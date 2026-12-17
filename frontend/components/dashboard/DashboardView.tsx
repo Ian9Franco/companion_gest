@@ -31,6 +31,7 @@ import {
   TaskInspectorPanel,
 } from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
+import { DashboardMetaChangesCard } from "./DashboardMetaChangesCard";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import {
@@ -595,6 +596,15 @@ export function DashboardView() {
             </ul>
           </motion.section>
         )}
+
+        {/* Cambios registrados en Meta Ads respecto al día anterior */}
+        <motion.div variants={BENTO_ITEM_VARIANTS}>
+          <DashboardMetaChangesCard
+            clients={visibleClients}
+            clientFilter={clientFilter}
+            selectedFlavorId={selectedFlavorId}
+          />
+        </motion.div>
 
         {/* Selector de mes + Analítica de producción mensual */}
         <motion.div

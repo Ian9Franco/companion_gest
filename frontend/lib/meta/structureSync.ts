@@ -1,7 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AdAccountLink } from "@/lib/meta/sync";
 import { asDossier } from "@/lib/supabase/workspace";
-import { fetchAccountCurrency } from "@/lib/meta/accountGraph";
+import {
+  fetchAccountCurrency,
+  fetchRecentAccountActivities,
+  type MetaAccountActivityRow,
+} from "@/lib/meta/accountGraph";
 import {
   aggregateInsightRows,
   fetchActiveMetaStructure,
@@ -99,7 +103,9 @@ export async function syncMetaCampaignStructure(
 
     await upsertEntityMetricsDaily(admin, link, adInsightRows, currency);
 
-    return { ok: true, campaignsInMeta: campaigns.length, changes };
+    const enrichedChanges = await enrichAndPersistStructureChanges(admin, link, changes);
+
+    return { ok: true, campaignsInMeta: campaigns.length, changes: enrichedChanges };
   } catch (e) {
     const message = formatMetaErrorMessage(e as Error);
     return {
@@ -155,4 +161,87 @@ async function upsertEntityMetricsDaily(
       console.warn("[meta-structure-sync] entity metrics upsert:", error.message);
     }
   }
+}
+
+function getLocalSyncDateArt(now: Date): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Argentina/Buenos_Aires",
+    }).format(now);
+  } catch {
+    return now.toISOString().slice(0, 10);
+  }
+}
+
+function resolveActorForChange(
+  change: MetaSyncChange,
+  activities: MetaAccountActivityRow[],
+): string | undefined {
+  for (const act of activities) {
+    if (!act.actor_name) continue;
+    if (act.object_id && act.object_id === change.externalId) {
+      return act.actor_name;
+    }
+  }
+  for (const act of activities) {
+    if (!act.actor_name) continue;
+    if (act.object_name && act.object_name === change.name) {
+      return act.actor_name;
+    }
+  }
+  return undefined;
+}
+
+async function enrichAndPersistStructureChanges(
+  admin: SupabaseClient,
+  link: AdAccountLink,
+  changes: MetaSyncChange[],
+): Promise<MetaSyncChange[]> {
+  if (!changes.length) return changes;
+
+  let activities: MetaAccountActivityRow[] = [];
+  try {
+    const sinceUnix = Math.floor((Date.now() - 48 * 60 * 60 * 1000) / 1000);
+    activities = await fetchRecentAccountActivities(link.external_account_id, sinceUnix);
+  } catch {
+    // Best-effort: some accounts may not expose /activities with ads_read.
+  }
+
+  const enriched = changes.map((c) => {
+    const actorName = resolveActorForChange(c, activities);
+    return actorName ? { ...c, actorName } : c;
+  });
+
+  const now = new Date();
+  const syncedAt = now.toISOString();
+  const syncDate = getLocalSyncDateArt(now);
+
+  const rows = enriched.map((c) => ({
+    account_link_id: link.id,
+    client_id: link.client_id,
+    flavor_id: link.flavor_id,
+    source: "meta",
+    sync_date: syncDate,
+    synced_at: syncedAt,
+    change_kind: c.kind,
+    entity_level: c.level,
+    external_id: c.externalId,
+    entity_name: c.name,
+    changed_fields: c.changes ?? [],
+    field_diffs: c.fieldDiffs ?? [],
+    actor_name: c.actorName ?? null,
+  }));
+
+  const { error } = await admin
+    .from("client_ad_structure_changes")
+    .upsert(rows, {
+      onConflict: "account_link_id,sync_date,change_kind,entity_level,external_id",
+      ignoreDuplicates: true,
+    });
+
+  if (error) {
+    console.warn("[meta-structure-sync] structure changes upsert:", error.message);
+  }
+
+  return enriched;
 }
