@@ -30,8 +30,12 @@ export function TeamMemberFacepile({
   if (members.length === 0) return null;
 
   return (
-    <div className="flex min-w-0 items-center pl-1 pt-2" role="group" aria-label="Filtrar por integrante">
-      <ul className="isolate flex flex-wrap gap-y-3 items-center list-none m-0 p-0">
+    <div
+      className="flex min-w-0 max-w-full items-center pl-1 pt-1 md:pt-2 overflow-x-auto [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+      role="group"
+      aria-label="Filtrar por integrante"
+    >
+      <ul className="isolate flex flex-nowrap md:flex-wrap gap-y-3 items-center list-none m-0 p-0 pr-1">
         {members.map((m) => {
           const count = taskCountByMemberId[m.id] ?? 0;
           const active = activeMemberId === m.id;

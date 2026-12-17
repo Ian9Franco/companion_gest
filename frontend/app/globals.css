@@ -13,7 +13,7 @@
 @media (max-width: 1023px) {
   :root {
     --mobile-chrome-top-pad: 11.5rem;
-    --mobile-chrome-bottom-pad: 5.25rem;
+    --mobile-chrome-bottom-pad: 7.5rem;
     --mobile-chrome-duration: 300ms;
     --mobile-nav-label-duration: 300ms;
     --mobile-chrome-ease: cubic-bezier(0.32, 0.72, 0, 1);
@@ -35,6 +35,26 @@
     padding-bottom: calc(var(--mobile-chrome-bottom-pad) + env(safe-area-inset-bottom, 0px));
     padding-left: max(0.625rem, env(safe-area-inset-left, 0px));
     padding-right: max(0.625rem, env(safe-area-inset-right, 0px));
+  }
+
+  .topbar-action-strip {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .topbar-action-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .client-pill-strip {
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .client-pill-strip::-webkit-scrollbar {
+    display: none;
   }
 
   .responsive-topbar {
