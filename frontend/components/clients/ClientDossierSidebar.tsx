@@ -332,6 +332,38 @@ export function ClientDossierSidebar({
           </button>
         </div>
 
+        <details className="group rounded-xl border border-[var(--border-subtle)]/80 bg-[var(--bg-canvas)] px-2.5 py-2">
+          <summary className="cursor-pointer text-[10px] font-bold text-[var(--text-secondary)] list-none [&::-webkit-details-marker]:hidden">
+            ¿Cómo leer los colores?{" "}
+            <span className="font-normal text-[var(--text-muted)] group-open:hidden">
+              (sin saber Git)
+            </span>
+          </summary>
+          <ul className="mt-2 space-y-1.5 text-[10px] leading-relaxed text-[var(--text-secondary)]">
+            <li>
+              <span className="font-bold text-rose-600 dark:text-rose-400">Rojo con −</span>: lo que{" "}
+              <strong className="font-bold text-[var(--text-primary)]">había antes</strong> y se
+              quitó o reemplazó.
+            </li>
+            <li>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400">Verde con +</span>:
+              lo que{" "}
+              <strong className="font-bold text-[var(--text-primary)]">quedó nuevo</strong> después
+              del cambio.
+            </li>
+            <li>
+              <span className="font-bold text-sky-700 dark:text-sky-300">Azul con @@</span>: marca
+              de formato (estilo Git) que indica{" "}
+              <strong className="font-bold text-[var(--text-primary)]">dónde empieza este bloque</strong>
+              ; no es contenido del cliente — podés ignorarla si solo querés ver antes/después.
+            </li>
+            <li>
+              <span className="font-mono font-bold text-[var(--text-primary)]">+1 −1</span> en la
+              esquina: resumen de cuántas líneas se agregaron (+) y se sacaron (−).
+            </li>
+          </ul>
+        </details>
+
         {visibleHistory.length === 0 ? (
           <p className="text-[11px] text-[var(--text-muted)] py-1 leading-relaxed">
             Los cambios de texto (brief, protocolo, solapas) y de webs/redes al guardar generan un
