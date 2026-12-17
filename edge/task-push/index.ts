@@ -12,7 +12,13 @@ const STATUS_LABELS: Record<string, string> = {
   finalizada: "Finalizada",
 };
 
-const ICON = "/flavors/paloalto/Monograma%20PA%20en%20marfil%20sobre%20borgo%C3%B1a.png";
+const ICON_PATH = "/flavors/paloalto/icono.png";
+
+function notificationAssets() {
+  const origin = appOrigin();
+  const icon = `${origin}${ICON_PATH}`;
+  return { icon, badge: icon };
+}
 const MEET_JOIN_URL = "https://meet.google.com/new";
 const RESEND_FROM =
   Deno.env.get("RESEND_FROM") ??
@@ -136,11 +142,12 @@ async function deliver(
   if (error) return [{ status: 500, reason: error.message }];
   if (!subs?.length) return [{ status: 0, reason: "sin suscripciones" }];
 
+  const assets = notificationAssets();
   const payload = JSON.stringify({
     title: notice.title,
     body: notice.body,
-    icon: ICON,
-    badge: ICON,
+    icon: assets.icon,
+    badge: assets.badge,
     tag: notice.tag,
     url: notice.href,
   });
@@ -299,6 +306,8 @@ Deno.serve(async (request) => {
       .eq("flavor_id", body.flavor_id);
 
     const recipients = new Set<string>();
+    const mentioned = new Set<string>();
+    const content = String(body.content || "");
     if (channel?.kind === "dm") {
       for (const id of [channel.participant_low, channel.participant_high]) {
         if (id && id !== body.author_id) recipients.add(String(id));
@@ -307,6 +316,7 @@ Deno.serve(async (request) => {
       const allowed = members ? new Set(members.map(String)) : null;
       const channelMemberIds = channel?.member_ids?.length ? channel.member_ids : null;
       for (const profile of flavorProfiles ?? []) {
+        if (profile.is_agent) continue;
         if (profile.id === body.author_id) continue;
         if (channelMemberIds && !channelMemberIds.includes(profile.id)) continue;
         if (allowed && !allowed.has(String(profile.id))) continue;
@@ -315,11 +325,13 @@ Deno.serve(async (request) => {
     } else {
       const allowed = members ? new Set(members.map(String)) : null;
       for (const profile of flavorProfiles ?? []) {
+        if (profile.is_agent) continue;
         if (profile.id === body.author_id) continue;
-        if (channel?.member_ids && !channel.member_ids.includes(profile.id)) continue;
+        if (channel?.member_ids?.length && !channel.member_ids.includes(profile.id)) continue;
         if (allowed && !allowed.has(String(profile.id))) continue;
-        if (mentions(String(body.content || ""), String(profile.display_name || ""))) {
-          recipients.add(String(profile.id));
+        recipients.add(String(profile.id));
+        if (mentions(content, String(profile.display_name || ""))) {
+          mentioned.add(String(profile.id));
         }
       }
     }
@@ -350,17 +362,34 @@ Deno.serve(async (request) => {
       : place
         ? `${who} en ${place}`
         : `${who} · Mensaje directo`;
+    const mentionTitle = place ? `${who} te mencionó en ${place}` : `${who} te mencionó`;
     const chatPath = `/team?channel=${encodeURIComponent(String(body.channel_id))}&message=${encodeURIComponent(String(body.message_id))}`;
-    const sent = await deliver(admin, [...recipients], {
+    const tag = isMeetingInvite ? `meet:${body.message_id}` : `message:${body.message_id}`;
+    const baseNotice = {
       flavorId: body.flavor_id,
       actorId: body.author_id ?? null,
       kind: isMeetingInvite ? "meet_invite" : "team_message",
-      title,
       body: preview,
       href: chatPath,
-      tag: isMeetingInvite ? `meet:${body.message_id}` : `message:${body.message_id}`,
+      tag,
       sourceMessageId: body.message_id,
-    });
+    };
+
+    let sent: PushResult[] = [];
+    if (isMeetingInvite || channel?.kind === "dm") {
+      sent = await deliver(admin, [...recipients], { ...baseNotice, title });
+    } else {
+      const mentionedOnly = [...mentioned].filter((id) => recipients.has(id));
+      const others = [...recipients].filter((id) => !mentioned.has(id));
+      if (mentionedOnly.length) {
+        sent.push(
+          ...(await deliver(admin, mentionedOnly, { ...baseNotice, title: mentionTitle }))
+        );
+      }
+      if (others.length) {
+        sent.push(...(await deliver(admin, others, { ...baseNotice, title })));
+      }
+    }
     const emailResults: { to: string; ok: boolean; reason?: string }[] = [];
     if (isMeetingInvite && recipients.size > 0) {
       const origin = appOrigin();
@@ -415,6 +444,45 @@ Deno.serve(async (request) => {
       tag: `comment:${body.comment_id}`,
       sourceTaskId: body.task_id,
       sourceCommentId: body.comment_id,
+    });
+    const failed = sent.some((item) => item.status >= 400);
+    return json({ sent }, failed ? 502 : 200);
+  }
+
+  if (body.kind === "meta_structure") {
+    const clientId = String(body.client_id || "");
+    if (!clientId) return json({ sent: [] });
+
+    const { data: client, error: clientError } = await admin
+      .from("clients")
+      .select("name, archived_at")
+      .eq("id", clientId)
+      .maybeSingle();
+    if (clientError) return json({ step: "meta-client", message: clientError.message }, 500);
+    if (!client || client.archived_at) return json({ sent: [] });
+
+    const { data: recipientRows, error: recipError } = await admin.rpc(
+      "client_ad_push_recipients",
+      { p_client_id: clientId }
+    );
+    if (recipError) return json({ step: "meta-recipients", message: recipError.message }, 500);
+    const recipients = (recipientRows ?? []).map((id: string) => String(id));
+
+    const clientName = client.name || "Cliente";
+    const summary =
+      String(body.summary || "").trim() ||
+      `${Number(body.change_count) || 1} cambios nuevos en Meta Ads`;
+    const href = `/clients/${encodeURIComponent(clientId)}?tab=marketing`;
+    const batchKey = String(body.batch_synced_at || body.client_id || "batch").replace(/[:.]/g, "-");
+
+    const sent = await deliver(admin, recipients, {
+      flavorId: body.flavor_id || "palo-alto",
+      actorId: null,
+      kind: "meta_ads_structure",
+      title: `Meta Ads · ${clientName}`,
+      body: summary,
+      href,
+      tag: `meta-structure:${clientId}:${batchKey}`,
     });
     const failed = sent.some((item) => item.status >= 400);
     return json({ sent }, failed ? 502 : 200);

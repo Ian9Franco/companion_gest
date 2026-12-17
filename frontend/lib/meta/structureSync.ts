@@ -25,6 +25,7 @@ import {
 } from "@/lib/meta/structureGraph";
 import { buildTreesFromFlat, mergeMetaStructureIntoDossier } from "@/lib/meta/campaignMerge";
 import { computeMetaStructureChanges, type MetaSyncChange } from "@/lib/meta/syncChanges";
+import { buildMetaStructurePushSummary } from "@/lib/meta/structurePushSummary";
 import { formatMetaErrorMessage, isMetaRateLimitError } from "@/lib/meta/tokens";
 import { MetaApiError } from "@/lib/meta/graph";
 import { fieldDiffsFromActivityExtra } from "@/lib/meta/activityExtras";
@@ -371,6 +372,24 @@ async function enrichAndPersistStructureChanges(
 
     if (error) {
       console.warn("[meta-structure-sync] structure changes upsert:", error.message);
+    } else {
+      const summary = buildMetaStructurePushSummary(
+        rows.length,
+        rows.slice(0, 3).map((r) => ({
+          entity_name: r.entity_name,
+          change_kind: r.change_kind,
+        }))
+      );
+      const { error: pushEnqueueError } = await admin.rpc("enqueue_meta_structure_push", {
+        p_client_id: link.client_id,
+        p_flavor_id: link.flavor_id,
+        p_batch_synced_at: syncedAt,
+        p_change_count: rows.length,
+        p_summary: summary,
+      });
+      if (pushEnqueueError) {
+        console.warn("[meta-structure-sync] push enqueue:", pushEnqueueError.message);
+      }
     }
   }
 

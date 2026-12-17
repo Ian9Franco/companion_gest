@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { iosPushHint } from "@/lib/push/register";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, BellRing, CheckCheck, Loader2 } from "lucide-react";
@@ -54,7 +56,9 @@ export function NotificationCenter() {
   const unreadMentions = mentionNotifs.length;
   const hint = typeof window !== "undefined" ? iosPushHint() : "";
   const [hasSubscription, setHasSubscription] = useState(false);
+  const [hasDbSubscription, setHasDbSubscription] = useState(false);
   const [pushError, setPushError] = useState("");
+  const [pushTestPending, setPushTestPending] = useState(false);
   const bellRef = React.useRef<HTMLButtonElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
 
@@ -130,11 +134,30 @@ export function NotificationCenter() {
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.getSubscription();
       if (!cancelled) setHasSubscription(Boolean(subscription));
+      if (!subscription || !currentUserId || !isSupabaseConfigured()) {
+        if (!cancelled) setHasDbSubscription(false);
+        return;
+      }
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        if (!cancelled) setHasDbSubscription(false);
+        return;
+      }
+      const { data } = await supabase
+        .from("push_subscriptions")
+        .select("id")
+        .eq("user_id", currentUserId)
+        .eq("endpoint", subscription.endpoint)
+        .maybeSingle();
+      if (!cancelled) setHasDbSubscription(Boolean(data?.id));
     })();
     return () => {
       cancelled = true;
     };
-  }, [open, pushPermission]);
+  }, [open, pushPermission, currentUserId]);
+
+  const pushFullyActive =
+    pushPermission === "granted" && hasSubscription && hasDbSubscription;
 
   useEffect(() => {
     const nav = navigator as Navigator & {
@@ -197,9 +220,16 @@ export function NotificationCenter() {
             </button>
           </div>
 
-          {pushPermission === "granted" && hasSubscription && (
+          {pushFullyActive && (
             <p className="rounded-2xl bg-[#DCFCE7] px-3 py-2.5 text-xs font-semibold text-[#14532D]">
               Avisos del sistema activos en este dispositivo.
+            </p>
+          )}
+          {pushPermission === "granted" && !pushFullyActive && (
+            <p className="rounded-2xl bg-[#FEF9C3] px-3 py-2.5 text-xs font-semibold text-[#713F12]">
+              {hasSubscription && !hasDbSubscription
+                ? "Este dispositivo no quedó registrado en el servidor. Tocá Activar notificaciones para sincronizar."
+                : "El permiso está concedido pero falta activar los avisos en este dispositivo."}
             </p>
           )}
           {pushPermission === "denied" && (
@@ -207,7 +237,7 @@ export function NotificationCenter() {
               Las notificaciones están bloqueadas. En el iPhone: Ajustes, Notificaciones, Palo Alto.
             </p>
           )}
-          {pushPermission !== "unsupported" && pushPermission !== "denied" && !(pushPermission === "granted" && hasSubscription) && (
+          {pushPermission !== "unsupported" && pushPermission !== "denied" && !pushFullyActive && (
             <button
               type="button"
               onClick={() => {
@@ -221,6 +251,18 @@ export function NotificationCenter() {
                   const registration = await navigator.serviceWorker.ready;
                   const subscription = await registration.pushManager.getSubscription();
                   setHasSubscription(Boolean(subscription));
+                  if (subscription && currentUserId && isSupabaseConfigured()) {
+                    const supabase = getSupabaseClient();
+                    if (supabase) {
+                      const { data } = await supabase
+                        .from("push_subscriptions")
+                        .select("id")
+                        .eq("user_id", currentUserId)
+                        .eq("endpoint", subscription.endpoint)
+                        .maybeSingle();
+                      setHasDbSubscription(Boolean(data?.id));
+                    }
+                  }
                 });
               }}
               className="w-full min-h-11 flex items-center justify-between gap-2 rounded-2xl bg-[#FCE694] px-3 py-2.5 text-left text-sm font-bold text-[#452E04] hover:opacity-90 cursor-pointer"
@@ -231,8 +273,33 @@ export function NotificationCenter() {
               </span>
             </button>
           )}
+          {pushFullyActive && isSupabaseConfigured() && currentUserId && (
+            <button
+              type="button"
+              disabled={pushTestPending}
+              onClick={() => {
+                setPushError("");
+                setPushTestPending(true);
+                void (async () => {
+                  const supabase = getSupabaseClient();
+                  if (!supabase) {
+                    setPushError("Sin conexión con la base.");
+                    setPushTestPending(false);
+                    return;
+                  }
+                  const { error } = await supabase.rpc("send_push_test");
+                  if (error) setPushError(error.message);
+                  else setPushError("");
+                  setPushTestPending(false);
+                })();
+              }}
+              className="w-full min-h-10 rounded-2xl border border-[#E6E2D8] bg-white px-3 py-2 text-[11px] font-bold text-[#141413] hover:border-[#141413] cursor-pointer disabled:opacity-60"
+            >
+              {pushTestPending ? "Enviando prueba…" : "Enviar notificación de prueba"}
+            </button>
+          )}
           {pushError && <p className="text-[11px] font-semibold text-[#7C2D12]">{pushError}</p>}
-          {hint && pushPermission !== "unsupported" && pushPermission !== "granted" && (
+          {hint && pushPermission !== "unsupported" && !pushFullyActive && (
             <p className="text-[11px] text-[#5C5A55]">{hint}</p>
           )}
 

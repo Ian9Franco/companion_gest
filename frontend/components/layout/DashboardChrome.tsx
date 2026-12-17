@@ -80,7 +80,9 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
     const register = () => {
-      navigator.serviceWorker.register("/sw.js?v=5", { scope: "/" }).catch(() => {});
+      navigator.serviceWorker.register("/sw.js?v=6", { scope: "/" }).catch((error) => {
+        console.warn("[service-worker] register failed", error);
+      });
     };
     if (document.readyState === "complete") register();
     else window.addEventListener("load", register, { once: true });
