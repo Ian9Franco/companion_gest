@@ -13,7 +13,6 @@ import {
   Disc3,
   Loader2,
   LogOut,
-  Music2,
   Pause,
   Play,
   SkipBack,
@@ -50,6 +49,7 @@ import {
 } from "@/lib/dynamicIsland/islandGlass";
 import { resolveRouteIslandSnapshot } from "@/lib/dynamicIsland/islandRouteContext";
 import { MusicEqualizer } from "@/components/dashboard/MusicEqualizer";
+import { SpotifyLogo } from "@/components/dashboard/SpotifyLogo";
 
 const MONTH_SHORT_ES = [
   "ene", "feb", "mar", "abr", "may", "jun",
@@ -99,9 +99,14 @@ function SpotifyConnectPanel({
     className={`absolute inset-x-3 top-[calc(100%+10px)] z-50 max-w-sm mx-auto md:inset-x-auto md:left-1/2 md:-translate-x-1/2 rounded-[24px] p-4 space-y-3 ${islandPopoverSurface(tone)}`}
   >
     <div className="flex items-start justify-between gap-2">
-      <div>
-        <p className="text-sm font-extrabold">Spotify</p>
-        <p className={`text-[11px] ${muted}`}>Música en el header</p>
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span className="grid size-10 min-h-10 min-w-10 shrink-0 place-items-center rounded-full bg-[#1DB954]/15 border border-[#1DB954]/35">
+          <SpotifyLogo size={22} className="text-[#1DB954]" title="Spotify" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-extrabold">Spotify</p>
+          <p className={`text-[11px] ${muted}`}>Música en el header</p>
+        </div>
       </div>
       <button
         type="button"
@@ -354,12 +359,9 @@ export function TodayDynamicIsland() {
     showDashboardTasks ||
     spotifyExpanded;
 
-  const spotifyConnectVisible =
-    Boolean(spotify) &&
-    !spotify?.media.connectedSpotify &&
-    !spotifyPrimary &&
-    !metaRunning &&
-    !metaDone;
+  /** Disconnected Spotify: logo chip stays on the pill (incl. during Meta sync). */
+  const showSpotifyConnectChip =
+    Boolean(spotify) && !spotify!.media.connectedSpotify && !spotifyPrimary;
 
   const onIslandClick = () => {
     if (metaRunning || metaDone) return;
@@ -586,18 +588,19 @@ export function TodayDynamicIsland() {
           </AnimatePresence>
         </button>
 
-        {spotifyConnectVisible && (
+        {showSpotifyConnectChip && (
           <button
             type="button"
             title="Conectar Spotify"
+            aria-label="Conectar Spotify"
             onClick={(e) => {
               e.stopPropagation();
               setOpen(false);
               setSpotifyExpanded(true);
             }}
-            className="ml-1 grid size-9 min-h-9 min-w-9 shrink-0 place-items-center rounded-xl text-[#1DB954] hover:bg-[#1DB954]/15 cursor-pointer"
+            className="ml-1.5 grid size-9 min-h-9 min-w-9 shrink-0 place-items-center rounded-full border border-[#1DB954]/40 bg-[#1DB954]/20 shadow-[0_0_0_1px_rgba(29,185,84,0.12)] hover:bg-[#1DB954]/30 active:scale-[0.97] cursor-pointer"
           >
-            <Music2 className="w-4 h-4" />
+            <SpotifyLogo size={18} className="text-[#1DB954]" />
           </button>
         )}
       </motion.div>
@@ -720,7 +723,10 @@ export function TodayDynamicIsland() {
             {spotify && (
               <div className={`rounded-xl p-3 space-y-2 ${inset}`}>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-extrabold">Spotify</p>
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <SpotifyLogo size={14} className="text-[#1DB954]" />
+                    <p className="text-xs font-extrabold">Spotify</p>
+                  </span>
                   {spotify.media.playing && <MusicEqualizer className="text-[#1DB954]" />}
                 </div>
                 {spotify.media.connectedSpotify ? (
