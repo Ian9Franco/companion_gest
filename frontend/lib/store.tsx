@@ -68,6 +68,8 @@ import {
   saveOwnProfile,
   saveResource,
   saveTask,
+  loadUserClientPriorities,
+  setUserClientPriority,
   setChatArchived as setChatArchivedRemote,
   updateClientChatMembers as updateClientChatMembersRemote,
   subscribeOpenMessages,
@@ -92,6 +94,10 @@ import {
   requestSignupApprovalNotify,
 } from "./supabase/signupApproval";
 import { AgencyFlavor, getFlavorById } from "./flavors";
+import {
+  reconcileFailedTaskCreate,
+  reconcileFailedTaskSave,
+} from "@/lib/taskOptimisticRollback";
 
 export interface FloatingVideoItem {
   videoId: string;
@@ -281,6 +287,8 @@ interface AppState {
   resourceCategories: string[];
   industryCategories: string[];
   recentClientIds: string[];
+  /** Clientes que el usuario marcó como prioridad (avisos push). */
+  prioritizedClientIds: string[];
   pushPermission: NotificationPermission | "unsupported";
   syncError: string | null;
   /** True una vez leída la caché local (incluye flavor guardado) */
@@ -335,6 +343,8 @@ interface AppContextValue extends AppState {
   logout: () => void;
   setActiveClientFilter: (clientId: string | "all") => void;
   touchRecentClient: (clientId?: string | null) => void;
+  isClientPrioritized: (clientId: string) => boolean;
+  toggleClientPriority: (clientId: string) => Promise<void>;
   setOnlyMyTasks: (val: boolean) => void;
   setSearchQuery: (q: string) => void;
   setSearchScope: (scope: SearchScope) => void;
@@ -572,6 +582,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [activeClientFilter, setActiveClientFilterRaw] = useState<string | "all">("all");
   const [recentClientIds, setRecentClientIds] = useState<string[]>([]);
+  const [prioritizedClientIds, setPrioritizedClientIds] = useState<string[]>([]);
   const [onlyMyTasks, setOnlyMyTasksRaw] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchScope, setSearchScope] = useState<SearchScope>("all");
@@ -887,6 +898,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setTaskReads({});
           setChannelReads({});
           setActiveClientFilterRaw("all");
+          setPrioritizedClientIds([]);
           channelPages.current = {};
           latestByChannel.current = {};
         }
@@ -922,6 +934,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       void touchLastSeenRemote(supabase, user.id, isBusyRef.current ? "meeting" : "online");
       void syncPushSubscriptionIfGranted(supabase, user.id);
+      void loadUserClientPriorities(supabase, snap.flavorId, user.id).then((ids) => {
+        if (!cancelled && ids) setPrioritizedClientIds(ids);
+      });
       initialDone = true;
 
       if (subscribed) return;
@@ -1337,6 +1352,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       writeStoredStringList(`companion_recent_clients_v1_${flavorKey()}`, next);
       return next;
     });
+  };
+
+  const isClientPrioritized = useCallback(
+    (clientId: string) => prioritizedClientIds.includes(clientId),
+    [prioritizedClientIds]
+  );
+
+  const toggleClientPriority = async (clientId: string) => {
+    const supabase = remote();
+    const userId = currentUserId;
+    const flavor = flavorKey();
+    if (!supabase || !userId) return;
+    const was = prioritizedClientIds.includes(clientId);
+    const previous = prioritizedClientIds;
+    const optimistic = was
+      ? previous.filter((id) => id !== clientId)
+      : [...previous, clientId];
+    setPrioritizedClientIds(optimistic);
+    const err = await setUserClientPriority(supabase, flavor, userId, clientId, !was);
+    if (err) {
+      setPrioritizedClientIds(previous);
+      reportSaveError(was ? "quitar prioridad de cliente" : "priorizar cliente", err);
+    }
   };
 
   const setOnlyMyTasks = (val: boolean) => {
@@ -1982,21 +2020,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (channel.kind === "dm") teamRealtimeRef.current?.watchDirect(channel.id);
         }
       }
+      if (currentUserId) {
+        void loadUserClientPriorities(supabase, snap.flavorId, currentUserId).then((ids) => {
+          if (ids) setPrioritizedClientIds(ids);
+        });
+      }
     });
   };
 
-  const publishTask = (task: TaskItem, debounceMs = 0) => {
+  type PublishTaskFailureMode = "rollback" | "remove";
+
+  const publishTask = (
+    task: TaskItem,
+    debounceMs = 0,
+    rollbackBaseline?: TaskItem,
+    failureMode: PublishTaskFailureMode = "rollback"
+  ) => {
     const supabase = remote();
     if (!supabase) return;
     const existing = taskSaveTimers.current.get(task.id);
     if (existing) clearTimeout(existing);
     const run = () => {
       taskSaveTimers.current.delete(task.id);
-      void saveTask(supabase, flavorKey(), task, currentUserId ?? undefined).then((err) => {
+      const attempted = task;
+      void saveTask(supabase, flavorKey(), attempted, currentUserId ?? undefined).then((err) => {
         reportSaveError("guardar tarea", err);
         if (!err) {
           setTasks((prev) =>
-            prev.some((item) => item.id === task.id) ? prev : [task, ...prev]
+            prev.some((item) => item.id === attempted.id) ? prev : [attempted, ...prev]
+          );
+          return;
+        }
+        if (failureMode === "remove") {
+          setTasks((prev) => reconcileFailedTaskCreate(prev, attempted.id, attempted));
+          return;
+        }
+        if (rollbackBaseline) {
+          setTasks((prev) =>
+            reconcileFailedTaskSave(prev, attempted.id, attempted, rollbackBaseline)
           );
         }
       });
@@ -2101,7 +2162,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       status: allDone ? "completada" : target.status === "completada" ? "en_progreso" : target.status,
     }, currentUserId);
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
-    publishTask(next);
+    publishTask(next, 0, target);
     const sub = target.subtasks.find((s) => s.id === subtaskId);
     if (sub) {
       pushAudit(
@@ -2125,7 +2186,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
     const next = recordChanges(target, { ...target, status }, currentUserId);
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
-    publishTask(next);
+    publishTask(next, 0, target);
     touchRecentClient(target.clientId);
     pushAudit(detectCurrentSection("tasks"), "cambió estado", target.title, `Nuevo estado: ${status}`);
   };
@@ -2158,7 +2219,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const next = { ...targetTask, assigneeIds, assignedBy: nextAssignedBy };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
-    publishTask(next);
+    publishTask(next, 0, targetTask);
 
     const clientArchived = clients.some((client) => client.id === targetTask.clientId && client.archivedAt);
     if (!exists && !clientArchived && !remote()) {
@@ -2193,7 +2254,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
     const next = { ...target, dayIndex: clamped };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
-    publishTask(next);
+    publishTask(next, 0, target);
     pushAudit(detectCurrentSection("planner"), "reprogramó", target.title, "Movida de día");
   };
 
@@ -2216,7 +2277,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dueDate: `${target.planYear}-${String(target.planMonth + 1).padStart(2, "0")}-${String(clamped).padStart(2, "0")}`,
     };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
-    publishTask(next);
+    publishTask(next, 0, target);
     pushAudit(detectCurrentSection("planner"), "reprogramó", target.title, `Movida al día ${clamped}`);
   };
 
@@ -2246,7 +2307,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dueDate: `${year}-${String(month + 1).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`,
     };
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
-    publishTask(next);
+    publishTask(next, 0, target);
     pushAudit(
       detectCurrentSection("planner"),
       "reprogramó",
@@ -2279,7 +2340,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
     const next = recordChanges(target, { ...target, ...patch }, currentUserId);
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
-    publishTask(next, isTextEdit ? 350 : 0);
+    publishTask(next, isTextEdit ? 350 : 0, target);
     touchRecentClient(target.clientId);
   };
 
@@ -2309,7 +2370,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       timestamp: Date.now(),
     });
     setTasks((prev) => [copy, ...prev]);
-    publishTask(copy);
+    publishTask(copy, 0, undefined, "remove");
     pushAudit(detectCurrentSection("planner"), "duplicó", copy.title, `Copia de ${source.title}`);
   };
 
@@ -2356,7 +2417,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       timestamp: Date.now(),
     });
     setTasks((prev) => (prev.some((t) => t.id === newTask.id) ? prev : [newTask, ...prev]));
-    publishTask(newTask);
+    publishTask(newTask, 0, undefined, "remove");
     touchRecentClient(newTask.clientId);
     pushAudit(detectCurrentSection("planner"), "creó tarea", newTask.title, `Día ${newTask.planDay}`);
 
@@ -3246,6 +3307,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         resourceCategories,
         industryCategories,
         recentClientIds,
+        prioritizedClientIds,
         pushPermission,
         syncError,
         hydrated,
@@ -3270,6 +3332,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         logout,
         setActiveClientFilter,
         touchRecentClient,
+        isClientPrioritized,
+        toggleClientPriority,
         setOnlyMyTasks,
         setSearchQuery,
         setSearchScope,

@@ -27,6 +27,7 @@ import { AvatarStack } from "@/components/ui/AvatarStack";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { ClientPrioritizeToggle } from "@/components/clients/ClientPrioritizeToggle";
 
 const CLIENTS_INDUSTRY_FILTER_LAYOUT = "clients-industry-filter";
 
@@ -51,6 +52,7 @@ export function ClientsView() {
     addIndustryCategory,
     removeIndustryCategory,
     selectedFlavorId,
+    isClientPrioritized,
   } = useAppStore();
   const [showForm, setShowForm] = useState(false);
   const [pdfClientId, setPdfClientId] = useState<string | null>(null);
@@ -97,9 +99,17 @@ export function ClientsView() {
   const showCategoryDivision = scopedClients.length > 10 || manualGroupByCategory || manageRubros;
 
   const filteredClients = useMemo(() => {
-    if (!showCategoryDivision || selectedCategory === "all") return scopedClients;
-    return scopedClients.filter((c) => c.industryCategory === selectedCategory);
-  }, [scopedClients, showCategoryDivision, selectedCategory]);
+    const base =
+      !showCategoryDivision || selectedCategory === "all"
+        ? scopedClients
+        : scopedClients.filter((c) => c.industryCategory === selectedCategory);
+    return [...base].sort((a, b) => {
+      const ap = isClientPrioritized(a.id) ? 0 : 1;
+      const bp = isClientPrioritized(b.id) ? 0 : 1;
+      if (ap !== bp) return ap - bp;
+      return a.name.localeCompare(b.name, "es");
+    });
+  }, [scopedClients, showCategoryDivision, selectedCategory, isClientPrioritized]);
 
   const categoriesPresent = useMemo(() => {
     if (manageRubros) return industryCategories;
@@ -544,18 +554,26 @@ export function ClientsView() {
                   <Motif aria-hidden="true" strokeWidth={1.4}
                     className="client-industry-motif pointer-events-none absolute -bottom-4 right-0 size-28"
                     style={{ color: palette.textOnPastel }} />
-                  <div className="relative z-10 flex items-center justify-between">
+                  <div className="relative z-10 flex items-start justify-between gap-2">
                     <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#141413]">
                       {client.nextMilestone}
                     </span>
-                    <ProgressRing
-                      percent={pct}
-                      size={36}
-                      strokeWidth={4}
-                      color={palette.accent}
-                      trackColor="rgba(255,255,255,0.65)"
-                      showLabel
-                    />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isClientPrioritized(client.id) && (
+                        <span className="hidden sm:inline rounded-full bg-[#141413]/90 px-2 py-0.5 text-[9px] font-bold text-[#FCE694]">
+                          Priorizado
+                        </span>
+                      )}
+                      <ClientPrioritizeToggle clientId={client.id} variant="card" className="relative z-20" />
+                      <ProgressRing
+                        percent={pct}
+                        size={36}
+                        strokeWidth={4}
+                        color={palette.accent}
+                        trackColor="rgba(255,255,255,0.65)"
+                        showLabel
+                      />
+                    </div>
                   </div>
                   <div className="relative z-10 flex items-center">
                     <select

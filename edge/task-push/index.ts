@@ -12,6 +12,57 @@ const STATUS_LABELS: Record<string, string> = {
   finalizada: "Finalizada",
 };
 
+const PLATFORM_STATUS_LABELS: Record<string, string> = {
+  pendiente: "pendiente",
+  programado: "listo para subir",
+  publicado: "publicado",
+};
+
+type Admin = ReturnType<typeof createClient>;
+
+function plannerTaskHref(task: {
+  id: string;
+  client_id?: string | null;
+  plan_year?: number | null;
+  plan_month?: number | null;
+  plan_day?: number | null;
+}): string {
+  const params = new URLSearchParams();
+  params.set("task", String(task.id));
+  if (task.client_id) params.set("client", String(task.client_id));
+  if (task.plan_year != null) params.set("year", String(task.plan_year));
+  if (task.plan_month != null) params.set("month", String(task.plan_month));
+  if (task.plan_day != null) params.set("day", String(task.plan_day));
+  return `/planner?${params.toString()}`;
+}
+
+function platformStatusSummary(platformStatuses: unknown): string {
+  if (!platformStatuses || typeof platformStatuses !== "object") return "";
+  const record = platformStatuses as Record<string, unknown>;
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(record)) {
+    if (key === "_workflow") continue;
+    const label = PLATFORM_STATUS_LABELS[String(value)] ?? String(value);
+    parts.push(`${key}: ${label}`);
+  }
+  return parts.slice(0, 4).join(" · ");
+}
+
+async function appendPriorityWatchers(
+  admin: Admin,
+  flavorId: string,
+  clientId: string | null | undefined,
+  recipients: Set<string>
+) {
+  if (!clientId) return;
+  const { data, error } = await admin.rpc("client_priority_push_recipients", {
+    p_flavor_id: flavorId,
+    p_client_id: clientId,
+  });
+  if (error) return;
+  for (const id of data ?? []) recipients.add(String(id));
+}
+
 const ICON_PATH = "/flavors/paloalto/icono.png";
 
 function notificationAssets() {
@@ -85,8 +136,6 @@ function mentions(content: string, name: string) {
   const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(?:^|\\s)@${escaped}(?=$|[\\s.,;:!?])`, "i").test(content);
 }
-
-type Admin = ReturnType<typeof createClient>;
 
 type PushResult = { status: number; reason?: string };
 
@@ -223,7 +272,9 @@ Deno.serve(async (request) => {
   if (body.kind === "task") {
     const { data: task, error: taskError } = await admin
       .from("tasks")
-      .select("assignee_ids, assigned_to, client_id, created_by, title, status")
+      .select(
+        "assignee_ids, assigned_to, client_id, created_by, title, status, plan_year, plan_month, plan_day"
+      )
       .eq("id", body.task_id)
       .maybeSingle();
     if (taskError) return json({ step: "tasks", message: taskError.message }, 500);
@@ -245,6 +296,7 @@ Deno.serve(async (request) => {
     );
     if (task.assigned_to) assignees.add(String(task.assigned_to));
     if (assignees.size === 0 && task.created_by) assignees.add(String(task.created_by));
+    await appendPriorityWatchers(admin, body.flavor_id, task.client_id, assignees);
     if (body.actor_id) assignees.delete(String(body.actor_id));
 
     const { data: actor } = body.actor_id
@@ -252,18 +304,22 @@ Deno.serve(async (request) => {
       : { data: null };
     const actorName = actor?.display_name || "Equipo";
     const statusLabel = STATUS_LABELS[task.status] ?? task.status;
+    const plannerHref = plannerTaskHref(task);
     const title =
       body.op === "INSERT"
-        ? `Nueva tarea: ${task.title}${clientName} — por ${actorName}`
-        : `${actorName} cambió "${task.title}" a ${statusLabel}`;
+        ? `${actorName} sumó «${task.title}»${clientName}`
+        : `${actorName} cambió «${task.title}»${clientName} → ${statusLabel}`;
 
     const sent = await deliver(admin, [...assignees], {
       flavorId: body.flavor_id,
       actorId: body.actor_id ?? null,
       kind: body.op === "INSERT" ? "task_assigned" : "status_change",
       title,
-      body: body.op === "INSERT" ? task.title : `${task.title} · ${statusLabel}`,
-      href: `/tasks?task=${encodeURIComponent(String(body.task_id))}`,
+      body:
+        body.op === "INSERT"
+          ? `Nueva pieza en el planificador · estado ${statusLabel}`
+          : `${task.title} · ${statusLabel}`,
+      href: body.op === "INSERT" && task.client_id ? plannerHref : `/tasks?task=${encodeURIComponent(String(body.task_id))}`,
       tag: `task:${body.task_id}`,
       sourceTaskId: body.task_id,
     });
@@ -444,6 +500,53 @@ Deno.serve(async (request) => {
       tag: `comment:${body.comment_id}`,
       sourceTaskId: body.task_id,
       sourceCommentId: body.comment_id,
+    });
+    const failed = sent.some((item) => item.status >= 400);
+    return json({ sent }, failed ? 502 : 200);
+  }
+
+  if (body.kind === "planner_piece") {
+    const { data: task, error: taskError } = await admin
+      .from("tasks")
+      .select(
+        "title, status, client_id, plan_year, plan_month, plan_day, platform_statuses"
+      )
+      .eq("id", body.task_id)
+      .maybeSingle();
+    if (taskError) return json({ step: "planner-task", message: taskError.message }, 500);
+    if (!task?.client_id) return json({ sent: [] });
+
+    const { data: client } = await admin
+      .from("clients")
+      .select("name, archived_at")
+      .eq("id", task.client_id)
+      .maybeSingle();
+    if (client?.archived_at) return json({ sent: [] });
+
+    const recipients = new Set<string>();
+    await appendPriorityWatchers(admin, body.flavor_id, task.client_id, recipients);
+    if (body.actor_id) recipients.delete(String(body.actor_id));
+    if (recipients.size === 0) return json({ sent: [] });
+
+    const { data: actor } = body.actor_id
+      ? await admin.from("profiles").select("display_name").eq("id", body.actor_id).maybeSingle()
+      : { data: null };
+    const actorName = actor?.display_name || "Equipo";
+    const clientName = client?.name || "Cliente";
+    const statusLabel = STATUS_LABELS[task.status] ?? task.status;
+    const platforms = platformStatusSummary(task.platform_statuses);
+    const detail = platforms || statusLabel;
+    const href = plannerTaskHref({ ...task, id: body.task_id });
+
+    const sent = await deliver(admin, [...recipients], {
+      flavorId: body.flavor_id,
+      actorId: body.actor_id ?? null,
+      kind: "status_change",
+      title: `${actorName} actualizó «${task.title}» (${clientName})`,
+      body: `Planificador · ${detail}`,
+      href,
+      tag: `planner:${body.task_id}`,
+      sourceTaskId: body.task_id,
     });
     const failed = sent.some((item) => item.status >= 400);
     return json({ sent }, failed ? 502 : 200);
