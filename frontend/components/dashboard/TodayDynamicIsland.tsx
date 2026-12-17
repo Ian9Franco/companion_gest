@@ -42,6 +42,7 @@ import {
   islandPillBoxShadow,
   islandPillClasses,
   islandPlayButton,
+  islandProgressPercent,
   islandProgressTrack,
   islandShellRadiusPx,
   islandSoftAction,
@@ -144,6 +145,7 @@ export function TodayDynamicIsland() {
   const ghost = islandGhostButton(tone);
   const inset = islandInsetSurface(tone);
   const progressTrack = islandProgressTrack(tone);
+  const progressPercent = islandProgressPercent(tone);
   const divider = islandDivider(tone);
   const pillClasses = islandPillClasses(tone);
   const pillShadow = islandPillBoxShadow(tone);
@@ -619,7 +621,8 @@ export function TodayDynamicIsland() {
                 <PreviewMetaSync
                   progress={progress}
                   metaIndex={metaIndex}
-                  muted={muted}
+                  textPrimary={textPrimary}
+                  progressPercent={progressPercent}
                   progressTrack={progressTrack}
                 />
               ) : metaDone && progress ? (
@@ -639,8 +642,6 @@ export function TodayDynamicIsland() {
                   timeText={timeText}
                   timeLabel={timeLabel}
                   faint={faint}
-                  stepIndex={taskRotateIndex}
-                  stepCount={previewTasks.length}
                   reducedMotion={Boolean(reducedMotion)}
                 />
               ) : allCompleteToday ? (
@@ -963,12 +964,14 @@ function IslandGlassLayers({
 function PreviewMetaSync({
   progress,
   metaIndex,
-  muted,
+  textPrimary,
+  progressPercent,
   progressTrack,
 }: {
   progress: MetaSyncProgress;
   metaIndex: number;
-  muted: string;
+  textPrimary: string;
+  progressPercent: string;
   progressTrack: string;
 }) {
   return (
@@ -978,16 +981,18 @@ function PreviewMetaSync({
     >
       <div className="flex items-center gap-2 min-w-0">
         <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-[var(--ui-accent)]" />
-        <span className="text-[11px] font-bold truncate text-inherit">
+        <span className={`text-[11px] font-bold truncate min-w-0 ${textPrimary}`}>
           Meta · {progress.currentClientName || "…"} ({metaIndex}/{progress.total})
         </span>
-        <span className={`text-[10px] font-mono font-bold tabular-nums shrink-0 ${muted}`}>
+        <span
+          className={`ml-auto text-[10px] font-mono tabular-nums shrink-0 ${progressPercent}`}
+        >
           {progress.percent}%
         </span>
       </div>
-      <div className={`h-1 w-full rounded-full overflow-hidden ${progressTrack}`}>
+      <div className={`h-1.5 w-full rounded-full overflow-hidden ${progressTrack}`}>
         <motion.div
-          className="h-full rounded-full bg-[var(--ui-accent)]"
+          className="h-full rounded-full bg-[var(--ui-accent)] shadow-[0_0_0_1px_rgba(0,0,0,0.12)]"
           initial={false}
           animate={{ width: `${progress.percent}%` }}
           transition={MOTION_SPRINGS.gentle}
@@ -1008,8 +1013,6 @@ function PreviewAgendaRotating({
   timeText,
   timeLabel,
   faint,
-  stepIndex,
-  stepCount,
   reducedMotion,
 }: {
   doneCount: number;
@@ -1022,11 +1025,8 @@ function PreviewAgendaRotating({
   timeText: string;
   timeLabel: string;
   faint: string;
-  stepIndex: number;
-  stepCount: number;
   reducedMotion: boolean;
 }) {
-  const step = stepCount > 1 ? stepIndex + 1 : 0;
   return (
     <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2">
       <span
@@ -1063,11 +1063,6 @@ function PreviewAgendaRotating({
           </motion.div>
         </AnimatePresence>
       </div>
-      {stepCount > 1 && (
-        <span className={`shrink-0 text-[9px] font-mono font-bold tabular-nums ${faint}`} aria-hidden>
-          {step}/{stepCount}
-        </span>
-      )}
       <span
         className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-mono font-bold tabular-nums shrink-0 ${faint}`}
       >
