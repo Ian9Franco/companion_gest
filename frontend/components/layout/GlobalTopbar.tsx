@@ -251,9 +251,9 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
       </div>
 
       {/* Dynamic Island — visible en móvil y desktop */}
-      <motion.div layout className="order-2 w-full min-w-0 max-w-full overflow-visible lg:order-2 lg:flex lg:flex-1 lg:justify-center lg:min-w-[10rem]">
+      <div className="order-2 flex w-full min-w-0 max-w-full justify-center overflow-visible lg:flex-1 lg:min-w-[10rem]">
         <TodayDynamicIsland key={pathname ?? "/"} />
-      </motion.div>
+      </div>
 
       {!paused && (
         <div aria-hidden="true" className="season-ribbon pointer-events-none absolute inset-x-0 bottom-0 hidden h-5 overflow-hidden">

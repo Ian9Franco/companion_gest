@@ -2,14 +2,13 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowUpRight,
   CalendarDays,
   Check,
   ChevronDown,
   Clock,
-  Disc3,
   Loader2,
   LogOut,
   Pause,
@@ -21,7 +20,6 @@ import {
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
-  TASK_STATUS_META,
   type TaskItem,
 } from "@/lib/types";
 import { AvatarStack } from "@/components/ui/AvatarStack";
@@ -30,12 +28,8 @@ import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
 import { useSpotifyMediaOptional } from "@/components/spotify/SpotifyMediaProvider";
-import {
-  resolveIslandPrimaryMode,
-  shouldShowMetaEqPeek,
-} from "@/lib/dynamicIsland/islandPriority";
+import { resolveIslandPrimaryMode } from "@/lib/dynamicIsland/islandPriority";
 import type { MetaSyncProgress } from "@/lib/meta/metaSyncState";
-import type { SpotifyMediaState } from "@/components/spotify/SpotifyMediaProvider";
 import {
   islandDivider,
   islandGhostButton,
@@ -88,7 +82,7 @@ function readSeenAgendaSig(): string {
 }
 
 /**
- * Dynamic Island: morphs between compact pill and expanded squircle (iOS-style), inline in the header.
+ * A fixed-size header anchor with two surfaces that expand over the dashboard.
  */
 export function TodayDynamicIsland() {
   const { tasks, clients, members, currentUser, updateTaskStatus, resolvedTheme } = useAppStore();
@@ -114,7 +108,10 @@ export function TodayDynamicIsland() {
   const softAction = islandSoftAction(tone);
   const playBtn = islandPlayButton(tone);
 
-  const isExpanded = expandedMode !== null;
+  const agendaExpanded = expandedMode === "agenda";
+  const spotifyExpanded = expandedMode === "spotify";
+  const reducedMotion = useReducedMotion();
+  const transition = reducedMotion ? { duration: 0 } : ISLAND_MORPH;
 
   useEffect(() => {
     const tick = window.setInterval(() => {
@@ -154,14 +151,7 @@ export function TodayDynamicIsland() {
 
   const agendaIsFresh = incompleteCount > 0 && agendaSig !== seenAgendaSig;
 
-  const metaStatus = metaSync?.progress.status ?? "idle";
-  const spotifyEngaged = Boolean(spotify?.engaged);
-
-  const primaryMode = resolveIslandPrimaryMode({
-    metaStatus,
-    spotifyEngaged,
-    hasTodayTasks: hasTasks && (agendaIsFresh || isExpanded),
-  });
+  const primaryMode = resolveIslandPrimaryMode(metaSync?.progress.status ?? "idle");
 
   const doneCount = myTodayTasks.filter((t) => t.status === "completada").length;
   const nextTask =
@@ -177,12 +167,6 @@ export function TodayDynamicIsland() {
 
   const metaRunning = primaryMode === "meta-sync" && metaSync;
   const metaDone = primaryMode === "meta-done" && metaSync;
-  const spotifyPrimary = primaryMode === "spotify" && spotify;
-  const eqPeek = shouldShowMetaEqPeek({
-    metaStatus,
-    spotifyEngaged,
-    hasTodayTasks: hasTasks,
-  });
 
   const markAgendaSeen = useCallback(() => {
     localStorage.setItem(AGENDA_SEEN_KEY, agendaSig);
@@ -195,7 +179,7 @@ export function TodayDynamicIsland() {
   }, [expandedMode, markAgendaSeen]);
 
   useEffect(() => {
-    if (!isExpanded) return;
+    if (!expandedMode) return;
     const onPointerDown = (e: PointerEvent) => {
       if (islandRef.current?.contains(e.target as Node)) return;
       collapseIsland();
@@ -209,34 +193,11 @@ export function TodayDynamicIsland() {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [isExpanded, collapseIsland]);
+  }, [expandedMode, collapseIsland]);
 
-  const showSpotifyConnectChip =
-    Boolean(spotify) &&
-    !spotify!.media.connectedSpotify &&
-    !spotifyPrimary &&
-    !isExpanded;
-
-  const leadingWide =
-    metaRunning ||
-    metaDone ||
-    spotifyPrimary ||
-    isExpanded ||
-    (incompleteCount > 0 && agendaIsFresh);
-
-  const shellMaxW = isExpanded
-    ? "w-full max-w-[min(100%,22rem)]"
-    : leadingWide
-      ? "w-full max-w-lg xl:max-w-xl"
-      : "w-full sm:w-auto max-w-[15rem]";
-
-  const onLeadingClick = () => {
-    if (metaRunning || metaDone) return;
-    if (spotifyPrimary) {
-      setExpandedMode((m) => (m === "spotify" ? null : "spotify"));
-      return;
-    }
-    setExpandedMode((m) => (m === "agenda" ? null : "agenda"));
+  const openSpotify = () => {
+    if (agendaExpanded) markAgendaSeen();
+    setExpandedMode("spotify");
   };
 
   const progress = metaSync?.progress;
@@ -248,26 +209,24 @@ export function TodayDynamicIsland() {
   if (!currentUser) return null;
 
   return (
-    <motion.div
-      layout
-      className={`relative flex min-w-0 justify-center ${isExpanded ? "z-[80]" : "z-40"} ${shellMaxW}`}
-    >
+    <div ref={islandRef} className="@container/island relative z-20 h-12 w-full max-w-xl min-w-0">
       <motion.div
-        ref={islandRef}
         layout
-        transition={ISLAND_MORPH}
-        className={`${pillSurface} ${islandShellShape(isExpanded)} relative flex w-full flex-col overflow-hidden transition-shadow ${shellMaxW} ${
-          isExpanded ? "p-3.5 gap-3 shadow-[0_20px_50px_rgba(0,0,0,0.35)]" : "px-2.5 sm:px-3 py-1.5 min-h-10"
+        transition={transition}
+        className={`${pillSurface} ${islandShellShape(agendaExpanded)} absolute left-0 z-10 flex flex-col overflow-hidden ${
+          agendaExpanded
+            ? "top-13 w-full max-w-[22rem] p-3.5 shadow-xl max-lg:top-[calc(100%_+_3.5rem)] lg:@min-[27rem]/island:top-0"
+            : `top-0 h-12 justify-center px-2.5 sm:px-3 ${spotify ? "right-[4.5rem]" : "right-0"}`
         }`}
       >
         <AnimatePresence mode="wait" initial={false}>
-          {isExpanded && expandedMode === "agenda" ? (
+          {agendaExpanded ? (
             <motion.div
               key="expanded-agenda"
               initial={{ opacity: 0, scale: 0.96, y: -4 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.98, y: -6 }}
-              transition={ISLAND_MORPH}
+              transition={transition}
               className="flex flex-col gap-2.5 min-w-0"
             >
               <div className={`flex items-start justify-between gap-2 pb-1 border-b ${divider}`}>
@@ -283,7 +242,7 @@ export function TodayDynamicIsland() {
                   type="button"
                   onClick={collapseIsland}
                   className={`grid size-9 place-items-center rounded-full shrink-0 ${ghost} cursor-pointer`}
-                  aria-label="Cerrar"
+                  aria-label="Cerrar agenda"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -373,227 +332,228 @@ export function TodayDynamicIsland() {
                 </div>
               )}
             </motion.div>
-          ) : isExpanded && expandedMode === "spotify" && spotify ? (
-            <motion.div
-              key="expanded-spotify"
-              initial={{ opacity: 0, scale: 0.96, y: -4 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.98, y: -6 }}
-              transition={ISLAND_MORPH}
-              className="flex flex-col gap-3 min-w-0"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <SpotifyLogo size={24} className="text-[#1DB954]" title="Spotify" />
-                  <div>
-                    <p className="text-sm font-extrabold">Spotify</p>
-                    <p className={`text-[11px] ${muted}`}>Música en el header</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={collapseIsland}
-                  className={`grid size-9 place-items-center rounded-full ${ghost} cursor-pointer`}
-                  aria-label="Cerrar"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {spotify.media.connectedSpotify ? (
-                <>
-                  <div className="flex gap-3 items-center">
-                    {spotify.media.albumArt ? (
-                      <img
-                        src={spotify.media.albumArt}
-                        alt=""
-                        className="size-[4.5rem] rounded-2xl object-cover shrink-0 shadow-lg"
-                      />
-                    ) : (
-                      <span className="size-[4.5rem] rounded-2xl bg-[#1DB954]/20 grid place-items-center text-[#1DB954]">
-                        <Disc3 className="w-10 h-10" />
-                      </span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-extrabold truncate">
-                        {spotify.media.title ?? "Spotify"}
-                      </p>
-                      <p className={`text-xs truncate ${muted}`}>{spotify.media.artist ?? "—"}</p>
-                      {spotify.media.playing && (
-                        <MusicEqualizer className="text-[#1DB954] mt-2" />
-                      )}
-                    </div>
-                  </div>
-                  {spotify.media.notice && (
-                    <p className="text-[10px] text-amber-600">{spotify.media.notice}</p>
-                  )}
-                  <div className="flex items-center justify-center gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => void spotify.sendAction("prev")}
-                      className={`grid size-10 place-items-center rounded-full ${ghost} cursor-pointer`}
-                    >
-                      <SkipBack className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void spotify.sendAction("playpause")}
-                      className={`grid size-12 place-items-center rounded-full ${playBtn} cursor-pointer`}
-                    >
-                      {spotify.media.playing ? (
-                        <Pause className="w-5 h-5" />
-                      ) : (
-                        <Play className="w-5 h-5" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void spotify.sendAction("next")}
-                      className={`grid size-10 place-items-center rounded-full ${ghost} cursor-pointer`}
-                    >
-                      <SkipForward className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      spotify.disconnectSpotify();
-                      collapseIsland();
-                    }}
-                    className={`w-full flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-[11px] font-bold ${ghost} cursor-pointer`}
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    Desconectar
-                  </button>
-                </>
-              ) : spotify.spotifyClientId ? (
-                <>
-                  <p className={`text-xs leading-relaxed ${muted}`}>
-                    Conectá tu cuenta para reproducir y controlar música desde el header.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={spotify.connectSpotify}
-                    className="w-full min-h-11 rounded-2xl bg-[#1DB954] text-black text-sm font-extrabold cursor-pointer"
-                  >
-                    Conectar Spotify
-                  </button>
-                </>
-              ) : (
-                <p className={`text-xs leading-relaxed ${muted}`}>
-                  Configurá{" "}
-                  <code className="text-[10px]">NEXT_PUBLIC_SPOTIFY_CLIENT_ID</code> para habilitar la
-                  conexión.
-                </p>
-              )}
-            </motion.div>
           ) : (
-            <motion.div
+            <motion.button
               key="compact-leading"
-              layout
+              type="button"
+              onClick={() => setExpandedMode("agenda")}
+              onPointerMove={trackButtonEdge}
+              disabled={Boolean(metaRunning || metaDone)}
+              aria-label={metaRunning || metaDone ? undefined : "Abrir agenda"}
+              aria-expanded={agendaExpanded}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={ISLAND_MORPH}
-              className="flex w-full min-w-0 items-center gap-1.5"
+              transition={transition}
+              className="flex h-12 w-full min-w-0 items-center gap-2 text-left enabled:cursor-pointer"
             >
-              <button
-                type="button"
-                onClick={onLeadingClick}
-                onPointerMove={trackButtonEdge}
-                disabled={Boolean(metaRunning || metaDone)}
-                className={`flex flex-1 min-w-0 items-center gap-2 text-left cursor-pointer min-h-9 ${
-                  metaRunning || metaDone ? "cursor-default" : ""
-                }`}
-                aria-expanded={isExpanded}
-              >
-                {metaRunning && progress ? (
-                  <PreviewMetaSync
-                    progress={progress}
-                    metaIndex={metaIndex}
-                    muted={muted}
-                    progressTrack={progressTrack}
-                    eqPeek={eqPeek}
-                    onEqPeek={(e) => {
-                      e.stopPropagation();
-                      setExpandedMode("spotify");
-                    }}
-                  />
-                ) : metaDone && progress ? (
-                  <span className="flex items-center gap-2 text-[11px] font-bold text-[#4ADE80]">
-                    <Check className="w-3.5 h-3.5" />
-                    Meta · {progress.succeededCount}/{progress.total}
-                  </span>
-                ) : spotifyPrimary ? (
-                  <PreviewSpotify
-                    spotify={spotify!}
-                    muted={muted}
-                    ghost={ghost}
-                  />
-                ) : hasTasks && incompleteCount > 0 && agendaIsFresh ? (
-                  <PreviewAgendaWide
-                    doneCount={doneCount}
-                    total={myTodayTasks.length}
-                    countBadge={countBadge}
-                    inset={inset}
-                    nextAssignees={nextAssignees}
-                    nextTask={nextTask}
-                    timeText={timeText}
-                    timeLabel={timeLabel}
-                    faint={faint}
-                    muted={muted}
-                  />
-                ) : hasTasks && incompleteCount > 0 ? (
-                  <PreviewAgendaCompact
-                    incompleteCount={incompleteCount}
-                    muted={muted}
-                    countBadge={countBadge}
-                  />
-                ) : allCompleteToday ? (
-                  <PreviewAllDone
-                    doneCount={doneCount}
-                    total={myTodayTasks.length}
-                    countBadge={countBadge}
-                    dateLabel={dateLabel}
-                    muted={muted}
-                    faint={faint}
-                    timeLabel={timeLabel}
-                  />
-                ) : (
-                  <PreviewRest
-                    dateLabel={dateLabel}
-                    muted={muted}
-                    faint={faint}
-                    timeLabel={timeLabel}
-                  />
-                )}
-              </button>
-
-              {!metaRunning && !metaDone && !spotifyPrimary && (
-                <span className={`shrink-0 ${muted}`}>
-                  <ChevronDown className="w-3.5 h-3.5" />
+              {metaRunning && progress ? (
+                <PreviewMetaSync
+                  progress={progress}
+                  metaIndex={metaIndex}
+                  muted={muted}
+                  progressTrack={progressTrack}
+                />
+              ) : metaDone && progress ? (
+                <span className="flex items-center gap-2 text-[11px] font-bold text-[#4ADE80]">
+                  <Check className="w-3.5 h-3.5" />
+                  Meta · {progress.succeededCount}/{progress.total}
                 </span>
+              ) : hasTasks && incompleteCount > 0 && agendaIsFresh ? (
+                <PreviewAgendaWide
+                  doneCount={doneCount}
+                  total={myTodayTasks.length}
+                  countBadge={countBadge}
+                  inset={inset}
+                  nextAssignees={nextAssignees}
+                  nextTask={nextTask}
+                  timeText={timeText}
+                  timeLabel={timeLabel}
+                  faint={faint}
+                />
+              ) : hasTasks && incompleteCount > 0 ? (
+                <PreviewAgendaCompact
+                  incompleteCount={incompleteCount}
+                  muted={muted}
+                  countBadge={countBadge}
+                />
+              ) : allCompleteToday ? (
+                <PreviewAllDone
+                  doneCount={doneCount}
+                  total={myTodayTasks.length}
+                  countBadge={countBadge}
+                  dateLabel={dateLabel}
+                  muted={muted}
+                  faint={faint}
+                  timeLabel={timeLabel}
+                />
+              ) : (
+                <PreviewRest
+                  dateLabel={dateLabel}
+                  muted={muted}
+                  faint={faint}
+                  timeLabel={timeLabel}
+                />
               )}
-
-              {showSpotifyConnectChip && (
-                <button
-                  type="button"
-                  title="Conectar Spotify"
-                  aria-label="Conectar Spotify"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setExpandedMode("spotify");
-                  }}
-                  className="grid size-9 min-h-9 min-w-9 shrink-0 place-items-center rounded-full border border-[#1DB954]/40 bg-[#1DB954]/20 hover:bg-[#1DB954]/30 cursor-pointer"
-                >
-                  <SpotifyLogo size={18} className="text-[#1DB954]" />
-                </button>
+              {!metaRunning && !metaDone && (
+                <ChevronDown className={`size-3.5 shrink-0 ${muted}`} />
               )}
-            </motion.div>
+            </motion.button>
           )}
         </AnimatePresence>
       </motion.div>
-    </motion.div>
+
+      {spotify && (
+        <motion.div
+          layout={!reducedMotion}
+          transition={transition}
+          className={`${pillSurface} ${islandShellShape(spotifyExpanded)} absolute right-0 z-20 flex flex-col overflow-hidden ${
+            spotifyExpanded
+              ? "top-13 w-full max-w-[21rem] p-3.5 shadow-xl max-lg:top-[calc(100%_+_3.5rem)]"
+              : "top-0 h-12 w-16 justify-center"
+          }`}
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            {spotifyExpanded ? (
+              <motion.div
+                key="expanded-spotify"
+                initial={{ opacity: 0, scale: 0.96, y: -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.98, y: -6 }}
+                transition={transition}
+                className="flex flex-col gap-3 min-w-0"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <SpotifyLogo size={24} className="text-[#1DB954]" />
+                    <p className="text-sm font-extrabold">Spotify</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={collapseIsland}
+                    className={`grid size-9 place-items-center rounded-full ${ghost} cursor-pointer`}
+                    aria-label="Cerrar Spotify"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {spotify.engaged ? (
+                  <>
+                    <div className="flex gap-3 items-center">
+                      {spotify.media.albumArt ? (
+                        <img
+                          src={spotify.media.albumArt}
+                          alt=""
+                          className="size-[4.5rem] rounded-2xl object-cover shrink-0 shadow-lg"
+                        />
+                      ) : null}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-extrabold truncate">
+                          {spotify.media.title ?? "Spotify"}
+                        </p>
+                        <p className={`text-xs truncate ${muted}`}>{spotify.media.artist ?? "—"}</p>
+                        {spotify.media.playing && (
+                          <MusicEqualizer className="text-[#1DB954] mt-2" />
+                        )}
+                      </div>
+                    </div>
+                    {spotify.media.notice && (
+                      <p className="text-[10px] text-amber-600">{spotify.media.notice}</p>
+                    )}
+                    <div className="flex items-center justify-center gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void spotify.sendAction("prev")}
+                        aria-label="Pista anterior"
+                        className={`grid size-10 place-items-center rounded-full ${ghost} cursor-pointer`}
+                      >
+                        <SkipBack className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void spotify.sendAction("playpause")}
+                        aria-label={spotify.media.playing ? "Pausar" : "Reproducir"}
+                        className={`grid size-12 place-items-center rounded-full ${playBtn} cursor-pointer`}
+                      >
+                        {spotify.media.playing ? (
+                          <Pause className="w-5 h-5" />
+                        ) : (
+                          <Play className="w-5 h-5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void spotify.sendAction("next")}
+                        aria-label="Pista siguiente"
+                        className={`grid size-10 place-items-center rounded-full ${ghost} cursor-pointer`}
+                      >
+                        <SkipForward className="w-4 h-4" />
+                      </button>
+                    </div>
+                    {spotify.media.connectedSpotify && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          spotify.disconnectSpotify();
+                          collapseIsland();
+                        }}
+                        className={`w-full flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-[11px] font-bold ${ghost} cursor-pointer`}
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        Desconectar
+                      </button>
+                    )}
+                  </>
+                ) : spotify.spotifyClientId ? (
+                  <>
+                    <p className={`text-xs leading-relaxed ${muted}`}>
+                      Conectá tu cuenta para reproducir y controlar música desde el header.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={spotify.connectSpotify}
+                      className="w-full min-h-11 rounded-2xl bg-[#1DB954] text-black text-sm font-extrabold cursor-pointer"
+                    >
+                      Conectar Spotify
+                    </button>
+                  </>
+                ) : (
+                  <p className={`text-xs leading-relaxed ${muted}`}>
+                    Configurá{" "}
+                    <code className="text-[10px]">NEXT_PUBLIC_SPOTIFY_CLIENT_ID</code> para habilitar la
+                    conexión.
+                  </p>
+                )}
+              </motion.div>
+            ) : (
+              <motion.button
+                key="compact-spotify"
+                type="button"
+                onClick={openSpotify}
+                aria-label={spotify.media.title ? `Abrir Spotify: ${spotify.media.title}` : "Abrir Spotify"}
+                aria-expanded={spotifyExpanded}
+                title={spotify.media.title || "Spotify"}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={transition}
+                className="flex h-12 w-full items-center justify-center gap-1.5 px-1.5 cursor-pointer"
+              >
+                <SpotifyLogo size={18} className="shrink-0 text-[#1DB954]" />
+                {spotify.media.albumArt && (
+                  <img
+                    src={spotify.media.albumArt}
+                    alt=""
+                    className="size-6 shrink-0 rounded-md object-cover"
+                  />
+                )}
+              </motion.button>
+            )}
+          </AnimatePresence>
+        </motion.div>
+      )}
+    </div>
   );
 }
 
@@ -602,15 +562,11 @@ function PreviewMetaSync({
   metaIndex,
   muted,
   progressTrack,
-  eqPeek,
-  onEqPeek,
 }: {
   progress: MetaSyncProgress;
   metaIndex: number;
   muted: string;
   progressTrack: string;
-  eqPeek: boolean;
-  onEqPeek: (e: React.MouseEvent) => void;
 }) {
   return (
     <motion.div
@@ -625,16 +581,6 @@ function PreviewMetaSync({
         <span className={`text-[10px] font-mono font-bold tabular-nums shrink-0 ${muted}`}>
           {progress.percent}%
         </span>
-        {eqPeek && (
-          <button
-            type="button"
-            onClick={onEqPeek}
-            title="Spotify"
-            className="ml-auto text-[#1DB954] min-h-9 min-w-9 grid place-items-center cursor-pointer"
-          >
-            <MusicEqualizer />
-          </button>
-        )}
       </div>
       <div className={`h-1 w-full rounded-full overflow-hidden ${progressTrack}`}>
         <motion.div
@@ -648,52 +594,6 @@ function PreviewMetaSync({
   );
 }
 
-function PreviewSpotify({
-  spotify,
-  muted,
-  ghost,
-}: {
-  spotify: {
-    media: SpotifyMediaState;
-    sendAction: (action: "playpause" | "next" | "prev") => Promise<void>;
-  };
-  muted: string;
-  ghost: string;
-}) {
-  return (
-    <div className="flex w-full min-w-0 items-center gap-2">
-      {spotify.media.albumArt ? (
-        <img
-          src={spotify.media.albumArt}
-          alt=""
-          className="size-7 rounded-lg object-cover shrink-0"
-        />
-      ) : (
-        <span className="size-7 rounded-lg bg-[#1DB954]/25 text-[#1DB954] grid place-items-center shrink-0">
-          <Disc3 className="w-4 h-4" />
-        </span>
-      )}
-      <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-bold truncate">{spotify.media.title ?? "Spotify"}</p>
-        {spotify.media.artist && (
-          <p className={`text-[10px] truncate ${muted}`}>{spotify.media.artist}</p>
-        )}
-      </div>
-      {spotify.media.playing ? <MusicEqualizer className="text-[#1DB954] shrink-0" /> : null}
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          void spotify.sendAction("playpause");
-        }}
-        className={`grid size-9 place-items-center rounded-full shrink-0 cursor-pointer ${ghost}`}
-      >
-        {spotify.media.playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-      </button>
-    </div>
-  );
-}
-
 function PreviewAgendaWide({
   doneCount,
   total,
@@ -704,7 +604,6 @@ function PreviewAgendaWide({
   timeText,
   timeLabel,
   faint,
-  muted,
 }: {
   doneCount: number;
   total: number;
@@ -715,7 +614,6 @@ function PreviewAgendaWide({
   timeText: string;
   timeLabel: string;
   faint: string;
-  muted: string;
 }) {
   return (
     <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2">
