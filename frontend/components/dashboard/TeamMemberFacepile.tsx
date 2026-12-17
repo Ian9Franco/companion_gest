@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { TeamMember } from "@/lib/types";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 
@@ -9,6 +10,59 @@ const PRESENCE_RING: Record<string, string> = {
   meeting: "bg-[var(--ui-accent-ink)]",
   focus: "bg-[#F59E0B]",
 };
+
+const TOOLTIP_GAP_PX = 6;
+const VIEWPORT_PAD_PX = 8;
+
+type FacepileTooltipState = {
+  memberId: string;
+  name: string;
+  count: number;
+  rect: DOMRect;
+};
+
+function computeTooltipPosition(rect: DOMRect, width: number, height: number) {
+  const placeAbove = rect.top >= height + TOOLTIP_GAP_PX + VIEWPORT_PAD_PX;
+  const top = placeAbove
+    ? rect.top - TOOLTIP_GAP_PX - height
+    : rect.bottom + TOOLTIP_GAP_PX;
+  const centerX = rect.left + rect.width / 2;
+  const left = Math.max(
+    VIEWPORT_PAD_PX + width / 2,
+    Math.min(window.innerWidth - VIEWPORT_PAD_PX - width / 2, centerX),
+  );
+  return { top, left };
+}
+
+function FacepileMemberTooltip({ tooltip }: { tooltip: FacepileTooltipState }) {
+  const tipRef = useRef<HTMLSpanElement>(null);
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (!el) return;
+    setPosition(computeTooltipPosition(tooltip.rect, el.offsetWidth, el.offsetHeight));
+  }, [tooltip]);
+
+  return (
+    <span
+      ref={tipRef}
+      role="tooltip"
+      style={
+        position
+          ? { top: position.top, left: position.left, transform: "translateX(-50%)" }
+          : { top: -9999, left: -9999, visibility: "hidden" as const }
+      }
+      className="pointer-events-none fixed z-[9999] whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-float,0_4px_12px_rgba(20,20,19,0.12))]"
+    >
+      <span>{tooltip.name}</span>
+      <span className="mx-1.5 font-normal text-[var(--text-muted)]">·</span>
+      <span className="tabular-nums font-normal text-[var(--text-secondary)]">
+        {tooltip.count} activa{tooltip.count === 1 ? "" : "s"}
+      </span>
+    </span>
+  );
+}
 
 interface TeamMemberFacepileProps {
   members: TeamMember[];
@@ -27,11 +81,53 @@ export function TeamMemberFacepile({
   activeMemberId,
   onToggleMember,
 }: TeamMemberFacepileProps) {
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(false);
+  const [tooltip, setTooltip] = useState<FacepileTooltipState | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const hideTooltip = useCallback(() => {
+    setTooltip(null);
+  }, []);
+
+  const showTooltipFor = useCallback(
+    (member: TeamMember, target: HTMLElement) => {
+      setTooltip({
+        memberId: member.id,
+        name: member.name,
+        count: taskCountByMemberId[member.id] ?? 0,
+        rect: target.getBoundingClientRect(),
+      });
+    },
+    [taskCountByMemberId],
+  );
+
+  useEffect(() => {
+    if (!tooltip) return;
+
+    const onScrollOrResize = () => hideTooltip();
+
+    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onScrollOrResize);
+    const scroller = scrollContainerRef.current;
+    scroller?.addEventListener("scroll", onScrollOrResize, { passive: true });
+
+    return () => {
+      window.removeEventListener("scroll", onScrollOrResize, true);
+      window.removeEventListener("resize", onScrollOrResize);
+      scroller?.removeEventListener("scroll", onScrollOrResize);
+    };
+  }, [tooltip, hideTooltip]);
+
   if (members.length === 0) return null;
 
   return (
     <div
-      className="flex min-w-0 max-w-full items-center overflow-x-auto overflow-y-visible py-2 pl-1 pr-2 [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+      ref={scrollContainerRef}
+      className="flex min-w-0 max-w-full items-center overflow-x-auto py-2 pl-1 pr-2 [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
       role="group"
       aria-label="Filtrar por integrante"
     >
@@ -49,6 +145,10 @@ export function TeamMemberFacepile({
               <button
                 type="button"
                 onClick={() => onToggleMember(m.id)}
+                onMouseEnter={(e) => showTooltipFor(m, e.currentTarget)}
+                onMouseLeave={hideTooltip}
+                onFocus={(e) => showTooltipFor(m, e.currentTarget)}
+                onBlur={hideTooltip}
                 aria-pressed={active}
                 aria-label={`${m.name}, ${count} tarea${count === 1 ? "" : "s"} activa${count === 1 ? "" : "s"}${
                   presenceClass
@@ -88,21 +188,15 @@ export function TeamMemberFacepile({
                     {count > 99 ? "99+" : count}
                   </span>
                 )}
-                <span
-                  className="pointer-events-none absolute left-1/2 bottom-[calc(100%+6px)] -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--border-subtle,#E6E2D8)] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#141413] shadow-md opacity-0 scale-95 transition-all duration-150 group-hover:opacity-100 group-hover:scale-100 group-focus-visible:opacity-100 group-focus-visible:scale-100 z-[60]"
-                  role="tooltip"
-                >
-                  <span>{m.name}</span>
-                  <span className="mx-1.5 text-[#9A968E] font-normal">·</span>
-                  <span className="tabular-nums text-[#5C5A55]">
-                    {count} activa{count === 1 ? "" : "s"}
-                  </span>
-                </span>
               </button>
             </li>
           );
         })}
       </ul>
+      {mounted &&
+        tooltip &&
+        typeof document !== "undefined" &&
+        createPortal(<FacepileMemberTooltip tooltip={tooltip} />, document.body)}
     </div>
   );
 }
