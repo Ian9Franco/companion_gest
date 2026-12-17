@@ -41,13 +41,17 @@ export function ClientPrioritizeToggle({
         onClick={onClick}
         aria-pressed={active}
         title={active ? `${label} — recibís avisos de este cliente` : `${label} cliente — avisos push`}
-        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
+        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors shadow-sm ${
           active
-            ? "bg-[#141413] text-[#FCE694] border-[#141413]"
-            : "bg-white/85 text-[#141413] border-black/10 hover:bg-white"
+            ? "bg-neutral-950 text-amber-300 border-neutral-950 ring-1 ring-black/25"
+            : "bg-white/92 text-neutral-950 border-black/18 hover:bg-white ring-1 ring-black/10"
         } ${className}`}
       >
-        {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Icon className="size-3.5" />}
+        {busy ? (
+          <Loader2 className="size-3.5 animate-spin" />
+        ) : (
+          <Icon className="size-3.5 shrink-0" strokeWidth={2.25} />
+        )}
         Priorizar
       </button>
     );
@@ -59,13 +63,17 @@ export function ClientPrioritizeToggle({
       onClick={onClick}
       aria-pressed={active}
       title={active ? `${label} — recibís avisos` : `${label} — avisos del planificador y tareas`}
-      className={`inline-flex items-center justify-center size-7 rounded-lg border shrink-0 cursor-pointer transition-colors ${
+      className={`inline-flex items-center justify-center size-7 rounded-lg border shrink-0 cursor-pointer transition-colors shadow-sm ${
         active
-          ? "bg-[#141413] text-[#FCE694] border-[#141413]"
-          : "bg-[var(--bg-canvas)] text-[#5C5A55] border-[#E6E2D8] hover:border-[#141413] hover:text-[#141413]"
+          ? "bg-neutral-950 text-amber-300 border-neutral-950 shadow-md ring-1 ring-black/20"
+          : "bg-white/95 text-neutral-950 border-black/20 hover:border-black/45 hover:bg-white ring-1 ring-black/8"
       } ${className}`}
     >
-      {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Icon className="size-3.5" />}
+      {busy ? (
+        <Loader2 className="size-3.5 animate-spin" />
+      ) : (
+        <Icon className="size-3.5 shrink-0" strokeWidth={2.25} />
+      )}
     </button>
   );
 }

@@ -44,21 +44,28 @@ export function islandPopoverSurface(tone: IslandGlassTone): string {
 }
 
 export function islandTextMuted(tone: IslandGlassTone): string {
-  return tone === "night" ? "text-neutral-700" : "text-white/85";
+  return tone === "night" ? "text-neutral-800" : "text-white/90";
 }
 
 export function islandTextFaint(tone: IslandGlassTone): string {
-  return tone === "night" ? "text-neutral-600" : "text-white/72";
+  return tone === "night" ? "text-neutral-700" : "text-white/78";
 }
 
 export function islandInsetSurface(tone: IslandGlassTone): string {
   return tone === "night"
-    ? "bg-black/[0.06] border border-black/10"
-    : "bg-white/10 border border-white/12";
+    ? "bg-black/[0.08] border border-black/14"
+    : "bg-white/14 border border-white/20";
 }
 
 export function islandProgressTrack(tone: IslandGlassTone): string {
-  return tone === "night" ? "bg-black/10" : "bg-white/15";
+  return tone === "night" ? "bg-black/18" : "bg-white/22";
+}
+
+/** Porcentaje de sync Meta (tandas) — alto contraste sobre la píldora. */
+export function islandProgressPercent(tone: IslandGlassTone): string {
+  return tone === "night"
+    ? "text-neutral-950 font-extrabold"
+    : "text-white font-extrabold";
 }
 
 export function islandGhostButton(tone: IslandGlassTone): string {
@@ -79,7 +86,7 @@ export function islandDivider(tone: IslandGlassTone): string {
 
 /** Time / mono accent on pill chrome — not `--ui-accent-ink` (meant for light app surfaces). */
 export function islandTimeText(tone: IslandGlassTone): string {
-  return tone === "night" ? "text-amber-700" : "text-amber-300";
+  return tone === "night" ? "text-amber-900" : "text-amber-200";
 }
 
 /** Inline links on frosted pill / popover surfaces. */
@@ -92,8 +99,8 @@ export function islandLinkText(tone: IslandGlassTone): string {
 /** Today task count chip on the pill. */
 export function islandTaskCountBadge(tone: IslandGlassTone): string {
   return tone === "night"
-    ? "bg-amber-100/90 text-amber-900 border border-amber-200/70"
-    : "bg-white/12 text-amber-300 border border-white/15";
+    ? "bg-amber-100 text-amber-950 border border-amber-300/80"
+    : "bg-amber-400/22 text-amber-100 border border-amber-300/35";
 }
 
 /** Small CTA chips inside the portaled popover (e.g. Planificador). */
