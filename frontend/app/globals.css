@@ -770,6 +770,45 @@ select {
   color: var(--chat-other-text);
 }
 
+/* Tinte muy sutil del color de perfil del autor (--chat-member-tint en la burbuja) */
+.chat-bubble-other[data-member-tint] {
+  background-color: color-mix(in srgb, var(--chat-member-tint) 9%, var(--chat-other-bg));
+  border-color: color-mix(in srgb, var(--chat-member-tint) 16%, var(--chat-other-border));
+}
+
+[data-theme="night"] .chat-bubble-other[data-member-tint] {
+  background-color: color-mix(in srgb, var(--chat-member-tint) 12%, var(--chat-other-bg));
+  border-color: color-mix(in srgb, var(--chat-member-tint) 18%, var(--chat-other-border));
+}
+
+.chat-bubble-other[data-member-tint] .chat-bubble-other-quote,
+.chat-bubble-other[data-member-tint].chat-bubble-other-quote {
+  background-color: color-mix(in srgb, var(--chat-member-tint) 8%, var(--chat-other-quote-bg));
+}
+
+[data-theme="night"] .chat-bubble-other[data-member-tint] .chat-bubble-other-quote,
+[data-theme="night"] .chat-bubble-other[data-member-tint].chat-bubble-other-quote {
+  background-color: color-mix(in srgb, var(--chat-member-tint) 11%, var(--chat-other-quote-bg));
+}
+
+.chat-bubble-own[data-member-tint] {
+  background-color: color-mix(in srgb, var(--chat-member-tint) 8%, var(--chat-own-bg));
+}
+
+[data-theme="night"] .chat-bubble-own[data-member-tint] {
+  background-color: color-mix(in srgb, var(--chat-member-tint) 12%, var(--chat-own-bg));
+}
+
+.chat-bubble-own[data-member-tint] .chat-bubble-own-quote,
+.chat-bubble-own[data-member-tint].chat-bubble-own-quote {
+  background-color: color-mix(in srgb, var(--chat-member-tint) 10%, var(--chat-own-quote-bg));
+}
+
+[data-theme="night"] .chat-bubble-own[data-member-tint] .chat-bubble-own-quote,
+[data-theme="night"] .chat-bubble-own[data-member-tint].chat-bubble-own-quote {
+  background-color: color-mix(in srgb, var(--chat-member-tint) 14%, var(--chat-own-quote-bg));
+}
+
 .chat-task-link {
   cursor: pointer;
 }
