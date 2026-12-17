@@ -7,7 +7,22 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-const DEFAULT_ICON = "/flavors/paloalto/Monograma%20PA%20en%20marfil%20sobre%20borgo%C3%B1a.png";
+const DEFAULT_ICON = "/favicon.ico";
+
+function resolveNotificationUrl(relative) {
+  const raw = typeof relative === "string" && relative.trim() ? relative.trim() : "/";
+  try {
+    return new URL(raw, self.location.origin).href;
+  } catch {
+    return new URL("/", self.location.origin).href;
+  }
+}
+
+function resolveAssetUrl(path) {
+  if (typeof path !== "string" || !path.trim()) return resolveNotificationUrl(DEFAULT_ICON);
+  if (/^https?:\/\//i.test(path)) return path;
+  return resolveNotificationUrl(path);
+}
 
 self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
@@ -15,22 +30,25 @@ self.addEventListener("push", (event) => {
     try {
       data = event.data ? event.data.json() : {};
     } catch {
-      data = { title: "Palo Alto", body: event.data ? event.data.text() : "" };
+      const text = event.data ? event.data.text() : "";
+      data = { title: "Companion", body: text || "Tenés un aviso nuevo" };
     }
-    await self.registration.showNotification(data.title || "Palo Alto", {
+    const url = typeof data.url === "string" ? data.url : "/";
+    await self.registration.showNotification(data.title || "Companion", {
       body: data.body || "Tenés un aviso nuevo",
-      icon: data.icon || DEFAULT_ICON,
-      badge: data.badge || data.icon || DEFAULT_ICON,
-      tag: data.tag || "palo-alto",
-      data: { url: data.url || "/" },
+      icon: resolveAssetUrl(data.icon),
+      badge: resolveAssetUrl(data.badge || data.icon),
+      tag: data.tag || "companion-push",
+      data: { url },
     });
   })());
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const path = event.notification.data && event.notification.data.url ? event.notification.data.url : "/";
-  const target = new URL(path, self.location.origin).href;
+  const path =
+    event.notification.data && event.notification.data.url ? event.notification.data.url : "/";
+  const target = resolveNotificationUrl(path);
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clientList) => {
       const open = clientList.find((client) => client.url.startsWith(self.location.origin));
