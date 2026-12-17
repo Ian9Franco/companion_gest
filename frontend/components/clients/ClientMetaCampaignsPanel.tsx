@@ -31,6 +31,7 @@ import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButto
 import { MetaAdsManagerLinkButton } from "@/components/meta/MetaAdsManagerLinkButton";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import { buildMetaAdAccountCampaignsUrl } from "@/lib/meta/adsManagerUrl";
+import { isNewMetaEntity } from "@/lib/meta/isNewMetaEntity";
 import { metaSevenDayMetricParts } from "@/lib/meta/metaSevenDayMetrics";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -168,6 +169,20 @@ function formatCreatedDate(iso?: string): string | null {
     month: "short",
     year: "numeric",
   });
+}
+
+const META_NEW_ENTITY_SURFACE =
+  "bg-emerald-500/[0.07] border-emerald-500/30";
+
+function MetaNuevoBadge() {
+  return (
+    <span
+      title="Creado en los últimos 7 días"
+      className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300"
+    >
+      Nuevo
+    </span>
+  );
 }
 
 export function ClientMetaCampaignsPanel({
@@ -713,6 +728,8 @@ export function ClientMetaCampaignsPanel({
             const expanded = expandedCampaigns[camp.id] ?? false;
             const adSets = camp.adSets ?? [];
             const totalAds = adSets.reduce((sum, as) => sum + (as.ads?.length ?? 0), 0);
+            const campIsNew =
+              !camp.metaAbsent && isNewMetaEntity(camp.createdTime);
 
             return (
               <motion.div
@@ -721,7 +738,11 @@ export function ClientMetaCampaignsPanel({
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="rounded-2xl border border-[var(--border-subtle)] hover:border-[var(--border-strong)] bg-[var(--bg-surface)] overflow-hidden transition-colors"
+                className={`rounded-2xl border overflow-hidden transition-colors ${
+                  campIsNew
+                    ? META_NEW_ENTITY_SURFACE
+                    : "border-[var(--border-subtle)] hover:border-[var(--border-strong)] bg-[var(--bg-surface)]"
+                }`}
               >
                 <div
                   onPointerMove={trackButtonEdge}
@@ -767,6 +788,7 @@ export function ClientMetaCampaignsPanel({
                         >
                           {camp.status}
                         </span>
+                        {campIsNew && <MetaNuevoBadge />}
                       </div>
                       <p className="text-[10.5px] text-[var(--text-secondary)] mt-0.5 font-mono">
                         {[
@@ -964,6 +986,8 @@ export function ClientMetaCampaignsPanel({
 
                         const isAdSetExpanded = expandedAdSets[adSet.id] ?? true;
                         const adSetMetricParts = metaSevenDayMetricParts(adSet, camp.objective);
+                        const adSetIsNew =
+                          !adSet.metaAbsent && isNewMetaEntity(adSet.createdTime);
 
                         return (
                           <div
@@ -971,7 +995,11 @@ export function ClientMetaCampaignsPanel({
                             className="relative pl-4 space-y-2 before:content-[''] before:absolute before:left-1 before:top-3 before:bottom-3 before:w-px before:bg-[var(--border-subtle)]"
                           >
                           <div
-                            className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/30 p-3 space-y-2.5"
+                            className={`rounded-2xl border p-3 space-y-2.5 ${
+                              adSetIsNew
+                                ? META_NEW_ENTITY_SURFACE
+                                : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/30"
+                            }`}
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <button
@@ -1017,6 +1045,7 @@ export function ClientMetaCampaignsPanel({
                                 >
                                   {adSet.status}
                                 </span>
+                                {adSetIsNew && <MetaNuevoBadge />}
                                 <span className="text-[10px] font-mono text-[var(--text-muted)]">
                                   · {(adSet.ads ?? []).length} {(adSet.ads ?? []).length === 1 ? "anuncio" : "anuncios"}
                                   {formatCreatedDate(adSet.createdTime)
@@ -1291,11 +1320,19 @@ export function ClientMetaCampaignsPanel({
                                 className="overflow-hidden"
                               >
                               <div className="relative pl-4 space-y-2 pt-0.5 before:content-[''] before:absolute before:left-1 before:top-2 before:bottom-2 before:w-px before:bg-[var(--border-subtle)]">
-                                {(adSet.ads ?? []).map((ad) => (
+                                {(adSet.ads ?? []).map((ad) => {
+                                  const adIsNew =
+                                    !ad.metaAbsent && isNewMetaEntity(ad.createdTime);
+
+                                  return (
                                   <div
                                     key={ad.id}
                                     onPointerMove={trackButtonEdge}
-                                    className="ui-edge-light ui-selectable-surface rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-3 space-y-1.5 motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5"
+                                    className={`ui-edge-light ui-selectable-surface rounded-xl border p-3 space-y-1.5 motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5 ${
+                                      adIsNew
+                                        ? META_NEW_ENTITY_SURFACE
+                                        : "bg-[var(--bg-surface)] border-[var(--border-subtle)]"
+                                    }`}
                                   >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1317,6 +1354,7 @@ export function ClientMetaCampaignsPanel({
                                         <span className="text-[10px] font-bold uppercase text-[var(--text-secondary)]">
                                           · {ad.status}
                                         </span>
+                                        {adIsNew && <MetaNuevoBadge />}
                                         {formatCreatedDate(ad.createdTime) && (
                                           <span className="text-[10px] font-mono text-[var(--text-muted)]">
                                             · Creada: {formatCreatedDate(ad.createdTime)}
@@ -1463,7 +1501,8 @@ export function ClientMetaCampaignsPanel({
                                       />
                                     )}
                                   </div>
-                                ))}
+                                );
+                                })}
                               </div>
                               </motion.div>
                             )}
