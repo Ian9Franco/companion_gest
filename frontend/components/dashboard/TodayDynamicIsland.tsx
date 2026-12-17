@@ -46,6 +46,7 @@ import {
   islandTaskCountBadge,
   islandTextFaint,
   islandTextMuted,
+  islandTextPrimary,
   islandTimeText,
 } from "@/lib/dynamicIsland/islandGlass";
 import { MusicEqualizer } from "@/components/dashboard/MusicEqualizer";
@@ -101,6 +102,7 @@ export function TodayDynamicIsland() {
   const islandRef = useRef<HTMLDivElement>(null);
 
   const tone = islandGlassTone(resolvedTheme);
+  const textPrimary = islandTextPrimary(tone);
   const muted = islandTextMuted(tone);
   const faint = islandTextFaint(tone);
   const ghost = islandGhostButton(tone);
@@ -284,7 +286,9 @@ export function TodayDynamicIsland() {
           pillShadow={pillShadow}
           transition={shellTransition}
         />
-        <div className="relative z-[1] flex min-h-0 w-full flex-1 flex-col min-w-0">
+        <div
+          className={`relative z-[1] flex min-h-0 w-full flex-1 flex-col min-w-0 ${textPrimary}`}
+        >
         <AnimatePresence initial={false}>
           {agendaExpanded ? (
             <motion.div
@@ -297,7 +301,7 @@ export function TodayDynamicIsland() {
             >
               <div className={`flex items-start justify-between gap-2 pb-1 border-b ${divider}`}>
                 <div className="min-w-0">
-                  <p className="text-sm font-extrabold">Tu agenda · {dateLabel}</p>
+                  <p className={`text-sm font-extrabold ${textPrimary}`}>Tu agenda · {dateLabel}</p>
                   <p className={`text-[11px] ${muted}`}>
                     {hasTasks
                       ? `${doneCount}/${myTodayTasks.length} completadas`
@@ -343,7 +347,9 @@ export function TodayDynamicIsland() {
                           </button>
                           <div className="min-w-0">
                             <p
-                              className={`text-xs font-bold truncate ${isDone ? "line-through opacity-55" : ""}`}
+                              className={`text-xs font-bold truncate ${textPrimary} ${
+                                isDone ? "line-through opacity-55" : ""
+                              }`}
                             >
                               {task.title}
                             </p>
@@ -402,7 +408,7 @@ export function TodayDynamicIsland() {
               {metaSync && (metaSync.linkedCount ?? 0) > 0 && (
                 <div className={`rounded-2xl px-3 py-2.5 text-[11px] space-y-2 ${inset}`}>
                   <div>
-                    <p className="font-bold inline-flex items-center gap-1.5">
+                    <p className={`font-bold inline-flex items-center gap-1.5 ${textPrimary}`}>
                       <Megaphone className="w-3.5 h-3.5" />
                       Meta Ads
                     </p>
@@ -450,7 +456,7 @@ export function TodayDynamicIsland() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ opacity: contentFade(false) }}
-              className="flex h-12 w-full min-w-0 items-center gap-2 text-left enabled:cursor-pointer"
+              className={`flex h-12 w-full min-w-0 items-center gap-2 text-left enabled:cursor-pointer ${textPrimary}`}
             >
               {metaRunning && progress ? (
                 <PreviewMetaSync
@@ -470,6 +476,7 @@ export function TodayDynamicIsland() {
                   total={myTodayTasks.length}
                   countBadge={countBadge}
                   inset={inset}
+                  textPrimary={textPrimary}
                   assignees={rotatingAssignees}
                   task={rotatingTask}
                   timeText={timeText}
@@ -485,6 +492,7 @@ export function TodayDynamicIsland() {
                   total={myTodayTasks.length}
                   countBadge={countBadge}
                   dateLabel={dateLabel}
+                  textPrimary={textPrimary}
                   muted={muted}
                   faint={faint}
                   timeLabel={timeLabel}
@@ -492,6 +500,7 @@ export function TodayDynamicIsland() {
               ) : (
                 <PreviewRest
                   dateLabel={dateLabel}
+                  textPrimary={textPrimary}
                   muted={muted}
                   faint={faint}
                   timeLabel={timeLabel}
@@ -527,7 +536,9 @@ export function TodayDynamicIsland() {
             pillShadow={pillShadow}
             transition={shellTransition}
           />
-          <div className="relative z-[1] flex min-h-0 w-full flex-1 flex-col min-w-0">
+          <div
+            className={`relative z-[1] flex min-h-0 w-full flex-1 flex-col min-w-0 ${textPrimary}`}
+          >
           <AnimatePresence initial={false}>
             {spotifyExpanded ? (
               <motion.div
@@ -541,7 +552,7 @@ export function TodayDynamicIsland() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <SpotifyLogo size={24} className="text-[#1DB954]" />
-                    <p className="text-sm font-extrabold">Spotify</p>
+                    <p className={`text-sm font-extrabold ${textPrimary}`}>Spotify</p>
                   </div>
                   <button
                     type="button"
@@ -564,7 +575,7 @@ export function TodayDynamicIsland() {
                         />
                       ) : null}
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-extrabold truncate">
+                        <p className={`text-sm font-extrabold truncate ${textPrimary}`}>
                           {spotify.media.title ?? "Spotify"}
                         </p>
                         <p className={`text-xs truncate ${muted}`}>{spotify.media.artist ?? "—"}</p>
@@ -574,7 +585,11 @@ export function TodayDynamicIsland() {
                       </div>
                     </div>
                     {spotify.media.notice && (
-                      <p className="text-[10px] text-amber-600">{spotify.media.notice}</p>
+                      <p
+                        className={`text-[10px] ${tone === "night" ? "text-amber-800" : "text-amber-200"}`}
+                      >
+                        {spotify.media.notice}
+                      </p>
                     )}
                     <div className="flex items-center justify-center gap-3 pt-1">
                       <button
@@ -721,7 +736,7 @@ function PreviewMetaSync({
     >
       <div className="flex items-center gap-2 min-w-0">
         <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-[var(--ui-accent)]" />
-        <span className="text-[11px] font-bold truncate">
+        <span className="text-[11px] font-bold truncate text-inherit">
           Meta · {progress.currentClientName || "…"} ({metaIndex}/{progress.total})
         </span>
         <span className={`text-[10px] font-mono font-bold tabular-nums shrink-0 ${muted}`}>
@@ -745,6 +760,7 @@ function PreviewAgendaRotating({
   total,
   countBadge,
   inset,
+  textPrimary,
   assignees,
   task,
   timeText,
@@ -758,6 +774,7 @@ function PreviewAgendaRotating({
   total: number;
   countBadge: string;
   inset: string;
+  textPrimary: string;
   assignees: Parameters<typeof AvatarStack>[0]["members"];
   task: TaskItem;
   timeText: string;
@@ -798,7 +815,9 @@ function PreviewAgendaRotating({
                 {task.startTime}
               </span>
             )}
-            <span className="text-[11px] sm:text-xs font-extrabold truncate min-w-0">{task.title}</span>
+            <span className={`text-[11px] sm:text-xs font-extrabold truncate min-w-0 ${textPrimary}`}>
+              {task.title}
+            </span>
           </motion.div>
         </AnimatePresence>
       </div>
@@ -822,6 +841,7 @@ function PreviewAllDone({
   total,
   countBadge,
   dateLabel,
+  textPrimary,
   muted,
   faint,
   timeLabel,
@@ -830,6 +850,7 @@ function PreviewAllDone({
   total: number;
   countBadge: string;
   dateLabel: string;
+  textPrimary: string;
   muted: string;
   faint: string;
   timeLabel: string;
@@ -840,7 +861,7 @@ function PreviewAllDone({
         <Check className="w-3 h-3" />
         {doneCount}/{total}
       </span>
-      <span className="font-bold shrink-0">Hoy {dateLabel}</span>
+      <span className={`font-bold shrink-0 ${textPrimary}`}>Hoy {dateLabel}</span>
       <span className={`${muted} shrink-0`}>· Listo</span>
       <span className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-mono ml-auto ${faint}`}>
         <Clock className="w-2.5 h-2.5" />
@@ -852,11 +873,13 @@ function PreviewAllDone({
 
 function PreviewRest({
   dateLabel,
+  textPrimary,
   muted,
   faint,
   timeLabel,
 }: {
   dateLabel: string;
+  textPrimary: string;
   muted: string;
   faint: string;
   timeLabel: string;
@@ -864,7 +887,7 @@ function PreviewRest({
   return (
     <div className="flex w-full min-w-0 items-center gap-2 text-xs">
       <span className="size-2 rounded-full bg-[var(--ui-accent)] shrink-0" />
-      <span className="font-bold shrink-0">Hoy {dateLabel}</span>
+      <span className={`font-bold shrink-0 ${textPrimary}`}>Hoy {dateLabel}</span>
       <span className={`${muted} shrink-0`}>· Libre</span>
       <span className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-mono ml-auto ${faint}`}>
         <Clock className="w-2.5 h-2.5" />

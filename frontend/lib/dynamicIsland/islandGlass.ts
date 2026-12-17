@@ -10,8 +10,13 @@ export function islandGlassTone(resolvedTheme: TimeTheme): IslandGlassTone {
 /** Frosted fill + border (no box-shadow — shadow lives on a sibling layer). */
 export function islandPillClasses(tone: IslandGlassTone): string {
   return tone === "night"
-    ? "bg-white/88 backdrop-blur-xl border border-black/10 text-neutral-950"
-    : "bg-neutral-950/88 backdrop-blur-xl border border-white/15 text-white";
+    ? "bg-white/88 backdrop-blur-xl border border-black/10"
+    : "bg-neutral-950/88 backdrop-blur-xl border border-white/15";
+}
+
+/** Primary copy on the pill / expanded panel (content sits beside glass layers, not inside them). */
+export function islandTextPrimary(tone: IslandGlassTone): string {
+  return tone === "night" ? "text-neutral-950" : "text-white";
 }
 
 export function islandPillBoxShadow(tone: IslandGlassTone): string {
@@ -39,11 +44,11 @@ export function islandPopoverSurface(tone: IslandGlassTone): string {
 }
 
 export function islandTextMuted(tone: IslandGlassTone): string {
-  return tone === "night" ? "text-neutral-600" : "text-white/65";
+  return tone === "night" ? "text-neutral-600" : "text-white/80";
 }
 
 export function islandTextFaint(tone: IslandGlassTone): string {
-  return tone === "night" ? "text-neutral-500" : "text-white/50";
+  return tone === "night" ? "text-neutral-500" : "text-white/65";
 }
 
 export function islandInsetSurface(tone: IslandGlassTone): string {
@@ -95,5 +100,5 @@ export function islandTaskCountBadge(tone: IslandGlassTone): string {
 export function islandSoftAction(tone: IslandGlassTone): string {
   return tone === "night"
     ? "bg-amber-50 text-amber-900 border border-amber-200/60"
-    : "bg-white/12 text-amber-300 border border-white/15";
+    : "bg-white/20 text-white border border-white/25";
 }
