@@ -211,6 +211,8 @@ export interface TeamMember {
   id: string;
   name: string;
   email: string;
+  /** Gmail/Google opcional para invitaciones Meet; si falta, se usa `email` */
+  meetEmail?: string;
   role: string;
   /** Permiso en la plataforma: 'admin' o 'member' */
   appRole?: "admin" | "member";
@@ -228,6 +230,11 @@ export interface TeamMember {
   anydeskId?: string;
   /** Usuario para iniciar sesión (sin @); único en la plataforma */
   username?: string;
+}
+
+/** Dirección para invitaciones Meet (fallback al email de login). */
+export function meetInviteEmailFor(member: Pick<TeamMember, "meetEmail" | "email">): string {
+  return member.meetEmail?.trim() || member.email?.trim() || "";
 }
 
 export type AppSection =

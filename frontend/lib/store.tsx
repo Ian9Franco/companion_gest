@@ -329,6 +329,7 @@ interface AppContextValue extends AppState {
   updateOwnProfile: (icon: ProfileIconId, color: string) => { ok: boolean; error?: string };
   updateOwnAvatar: (avatarUrl: string) => Promise<void>;
   updateAnydeskId: (anydeskId: string) => void;
+  updateMeetEmail: (meetEmail: string) => void;
   updateOwnUsername: (username: string) => Promise<{ ok: boolean; error?: string }>;
   notifyIncomingEmail: (fromName: string, subject: string) => void;
   logout: () => void;
@@ -1796,6 +1797,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     pushAudit("team", "actualizó", "AnyDesk ID", clean);
   };
 
+  const updateMeetEmail = (meetEmail: string) => {
+    if (!currentUserId) return;
+    const clean = meetEmail.trim();
+    setMembers((prev) =>
+      prev.map((m) =>
+        m.id === currentUserId
+          ? { ...m, meetEmail: clean || undefined }
+          : m
+      )
+    );
+    const supabase = getSupabaseClient();
+    if (supabase && !useMocks) {
+      void supabase
+        .from("profiles")
+        .update({ meet_email: clean || null })
+        .eq("id", currentUserId);
+    }
+    pushAudit(
+      "team",
+      "actualizó",
+      "Email para Google Meet",
+      clean || "(usa email de login)"
+    );
+  };
+
   const updateOwnUsername = async (
     username: string
   ): Promise<{ ok: boolean; error?: string }> => {
@@ -3234,6 +3260,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updateOwnProfile,
         updateOwnAvatar,
         updateAnydeskId,
+        updateMeetEmail,
         updateOwnUsername,
         notifyIncomingEmail,
         logout,

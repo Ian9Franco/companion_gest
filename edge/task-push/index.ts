@@ -295,7 +295,7 @@ Deno.serve(async (request) => {
     const isMeetingInvite = Boolean(body.is_meeting_invite);
     const { data: flavorProfiles } = await admin
       .from("profiles")
-      .select("id, display_name, email, is_agent")
+      .select("id, display_name, email, meet_email, is_agent")
       .eq("flavor_id", body.flavor_id);
 
     const recipients = new Set<string>();
@@ -369,7 +369,7 @@ Deno.serve(async (request) => {
       const subject = title;
       for (const profile of flavorProfiles ?? []) {
         if (!recipients.has(String(profile.id))) continue;
-        const to = String(profile.email || "").trim();
+        const to = String(profile.meet_email || profile.email || "").trim();
         if (!to) continue;
         const result = await sendResendEmail({ to, subject, html });
         emailResults.push({ to, ok: result.ok, reason: result.reason });
