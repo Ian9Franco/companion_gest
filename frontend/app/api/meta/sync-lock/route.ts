@@ -6,6 +6,7 @@ import {
   touchMetaSyncProgress,
   type MetaSyncMode,
 } from "@/lib/meta/flavorSyncStatus";
+import { isSupabaseSchemaCacheMiss } from "@/lib/meta/supabaseSchema";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 
 type Body = {
@@ -51,6 +52,13 @@ export async function POST(request: NextRequest) {
     const teamSync = await releaseMetaSyncLock(db, flavor, uid, userName, summary);
     return NextResponse.json({ teamSync });
   } catch (e) {
+    if (isSupabaseSchemaCacheMiss(e)) {
+      return NextResponse.json({
+        teamSync: null,
+        teamSyncOptional: true,
+        hint: "Aplicá supabase/migrations/20261217220000_meta_sync_status.sql para sync en equipo.",
+      });
+    }
     if (e instanceof DriveError) {
       return NextResponse.json({ error: e.message }, { status: e.status });
     }

@@ -79,7 +79,11 @@ async function postSyncLock(body: Record<string, unknown>) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  const json = (await res.json()) as { error?: string; teamSync?: FlavorMetaSyncRow };
+  const json = (await res.json()) as {
+    error?: string;
+    teamSync?: FlavorMetaSyncRow;
+    teamSyncOptional?: boolean;
+  };
   return { res, json };
 }
 
@@ -218,6 +222,10 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       }
       if (!res.ok) {
         throw new Error(json.error || "No se pudo iniciar el sync en equipo");
+      }
+      if (json.teamSyncOptional) {
+        lockHeldRef.current = false;
+        return;
       }
       lockHeldRef.current = true;
       if (json.teamSync) setTeamSync(json.teamSync);
