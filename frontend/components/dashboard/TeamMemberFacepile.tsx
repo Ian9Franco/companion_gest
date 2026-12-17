@@ -31,11 +31,11 @@ export function TeamMemberFacepile({
 
   return (
     <div
-      className="flex min-w-0 max-w-full items-center pl-1 pt-1 md:pt-2 overflow-x-auto [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+      className="flex min-w-0 max-w-full items-center overflow-x-auto overflow-y-visible py-2 pl-1 pr-2 [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
       role="group"
       aria-label="Filtrar por integrante"
     >
-      <ul className="isolate flex flex-nowrap md:flex-wrap gap-y-3 items-center list-none m-0 p-0 pr-1">
+      <ul className="isolate flex flex-nowrap md:flex-wrap items-center gap-y-2 list-none m-0 px-0.5 py-1">
         {members.map((m) => {
           const count = taskCountByMemberId[m.id] ?? 0;
           const active = activeMemberId === m.id;
@@ -62,8 +62,10 @@ export function TeamMemberFacepile({
                 className={[
                   "group relative block rounded-full cursor-pointer motion-safe:transition-transform duration-200 ease-out",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] focus-visible:ring-offset-2",
-                  "motion-safe:hover:scale-110 motion-safe:hover:-translate-y-1 motion-safe:focus-visible:-translate-y-1",
-                  active ? "ring-2 ring-[#141413] ring-offset-2 ring-offset-[var(--bg-canvas,#FAF8F3)]" : "",
+                  "motion-safe:hover:scale-110 motion-safe:focus-visible:scale-110",
+                  active
+                    ? "ring-2 ring-[#141413] ring-offset-2 ring-offset-[var(--bg-canvas,#FAF8F3)]"
+                    : "motion-safe:hover:ring-2 motion-safe:hover:ring-[#141413]/35 motion-safe:hover:ring-offset-2 motion-safe:hover:ring-offset-[var(--bg-canvas,#FAF8F3)]",
                 ].join(" ")}
               >
                 <ProfileAvatar

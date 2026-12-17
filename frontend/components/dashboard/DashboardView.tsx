@@ -5,7 +5,7 @@ import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
-import { ArrowUpRight, ChevronDown, Layers, Lightbulb, Plus, UserCheck, UserPlus } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Layers, Lightbulb, UserCheck, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import {
@@ -30,7 +30,6 @@ import { ActiveTasksListPanel, TaskInspectorPanel } from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
 import { DashboardMetaChangesCard } from "./DashboardMetaChangesCard";
 import { DashboardDriveFoldersCard } from "./DashboardDriveFoldersCard";
-import { EdgeLightButton } from "@/components/ui/EdgeLight";
 import { useSidebarSide } from "@/lib/sidebarDock";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
@@ -98,7 +97,6 @@ export function DashboardView() {
     setOnlyMyTasks,
     searchQuery,
     selectedFlavorId,
-    setNewModalOpen,
   } = useAppStore();
   const [sidebarSide] = useSidebarSide();
   const [memberFilter, setMemberFilter] = useState<DashboardMemberFilter>("all");
@@ -360,7 +358,7 @@ export function DashboardView() {
           </div>
 
           <div className="flex w-full min-w-0 flex-col items-stretch gap-2.5 md:w-auto md:items-end">
-            {/* Toggle Mis Tareas / Todo el Equipo + Nueva Tarea */}
+            {/* Toggle Mis Tareas / Todo el Equipo (Nueva tarea vive en la topbar) */}
             <div className="flex w-full flex-col gap-2 min-[420px]:flex-row min-[420px]:flex-wrap min-[420px]:items-center md:w-auto md:justify-end md:gap-2.5">
               <SlidingGroup className="inline-flex w-full min-[420px]:w-auto max-w-full items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)]">
                 <button
@@ -387,20 +385,10 @@ export function DashboardView() {
                   </span>
                 </button>
               </SlidingGroup>
-
-              <EdgeLightButton
-                type="button"
-                variant="action"
-                className="w-full min-[420px]:w-auto justify-center"
-                onClick={() => setNewModalOpen(true)}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Nueva tarea</span>
-              </EdgeLightButton>
             </div>
 
             {/* Pulso del Equipo Hoy al costado del saludo */}
-            <div className="dashboard-team flex w-full min-w-0 flex-wrap items-center justify-start gap-x-2 gap-y-2 md:justify-end">
+            <div className="dashboard-team flex w-full min-w-0 flex-wrap items-center justify-start gap-x-2 gap-y-2 overflow-visible py-1 md:justify-end">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] shrink-0">
                 Equipo hoy
               </span>
