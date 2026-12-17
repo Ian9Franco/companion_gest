@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { META_TOKEN_EXPIRED_MESSAGE } from "@/lib/meta/tokens";
 import { normalizeActId } from "@/lib/meta/graph";
-import { invalidateMetaCache } from "@/lib/meta/metaCache";
+import { invalidateMetaCache, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
 
 function displayMetaSyncError(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -54,14 +54,25 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
   const [cooldownSec, setCooldownSec] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  const loadLinks = useCallback(async () => {
+  const loadLinks = useCallback(async (forceRefresh = false) => {
+    const cacheKey = `links:${clientId}`;
+    if (!forceRefresh) {
+      const cached = readMetaCache<ClientAdAccountLinkRow[]>(cacheKey);
+      if (cached) {
+        setLinks(cached);
+        setLoading(false);
+        return;
+      }
+    }
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(`/api/clients/${clientId}/ad-accounts`);
       const json = (await res.json()) as { links?: ClientAdAccountLinkRow[]; error?: string };
       if (!res.ok) throw new Error(json.error || "No se pudieron cargar vínculos");
-      setLinks(json.links ?? []);
+      const nextLinks = json.links ?? [];
+      setLinks(nextLinks);
+      writeMetaCache(cacheKey, nextLinks);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al cargar");
     } finally {
@@ -106,7 +117,7 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(json.error || "No se pudo vincular");
-      await loadLinks();
+      await loadLinks(true);
       invalidateMetaCache(clientId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al vincular");
@@ -124,7 +135,7 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
       );
       const json = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(json.error || "No se pudo eliminar");
-      await loadLinks();
+      await loadLinks(true);
       invalidateMetaCache(clientId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al eliminar");
@@ -180,7 +191,7 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
       } else if (errText) {
         setError(errText);
       }
-      await loadLinks();
+      await loadLinks(true);
       invalidateMetaCache(clientId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error en backfill");

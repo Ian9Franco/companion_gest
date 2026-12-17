@@ -2,13 +2,19 @@ name: Meta Ads Sync
 
 on:
   schedule:
-    # 06:00, 13:00 y 19:00 ART (UTC-3)
-    - cron: "0 9,16,22 * * *"
+    # Mañana ART: 06:00, 07:00, 08:00, 09:00 (4 tandas x 10 cuentas)
+    # Tarde ART:  13:00, 14:00, 15:00, 16:00 (4 tandas x 10 cuentas)
+    - cron: "0 9,10,11,12,16,17,18,19 * * *"
   workflow_dispatch:
     inputs:
       clientId:
         description: "Opcional: UUID de un cliente puntual a sincronizar"
         required: false
+        type: string
+      limit:
+        description: "Cantidad máxima de cuentas por tanda (1-15, default 10)"
+        required: false
+        default: "10"
         type: string
 
 jobs:
@@ -20,15 +26,17 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           CLIENT_ID: ${{ github.event.inputs.clientId }}
+          LIMIT: ${{ github.event.inputs.limit }}
         run: |
           if [ -z "$CRON_SECRET" ]; then
             echo "Falta configurar el secret CRON_SECRET en GitHub Actions."
             exit 1
           fi
 
-          URL="https://companion-gest.vercel.app/api/cron/meta-sync"
+          LIMIT_VAL="${LIMIT:-10}"
+          URL="https://companion-gest.vercel.app/api/cron/meta-sync?limit=${LIMIT_VAL}"
           if [ -n "$CLIENT_ID" ]; then
-            URL="${URL}?clientId=${CLIENT_ID}"
+            URL="${URL}&clientId=${CLIENT_ID}"
           fi
 
           HTTP_STATUS=$(curl -sS -o /tmp/meta-sync-response.json -w "%{http_code}" \

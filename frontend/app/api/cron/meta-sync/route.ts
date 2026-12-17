@@ -16,6 +16,11 @@ export async function GET(request: NextRequest) {
   }
 
   const clientId = request.nextUrl.searchParams.get("clientId")?.trim() || undefined;
-  const result = await syncMetaAdMetrics(db, { days: 7, clientId });
+  const rawLimit = Number(request.nextUrl.searchParams.get("limit"));
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.min(15, Math.floor(rawLimit))
+      : 10;
+  const result = await syncMetaAdMetrics(db, { days: 7, clientId, limit });
   return NextResponse.json(result);
 }

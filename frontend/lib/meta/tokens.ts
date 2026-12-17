@@ -36,6 +36,12 @@ export function isMetaTokenExpiredError(code?: number): boolean {
   return code === 190;
 }
 
+export function isMetaRateLimitError(code?: number, message?: string): boolean {
+  if (code === 17 || code === 4 || code === 80004) return true;
+  if (message && /user request limit reached/i.test(message)) return true;
+  return false;
+}
+
 export function formatMetaErrorMessage(err: MetaApiError | Error): string {
   if (err instanceof MetaApiError) {
     if (isMetaTokenExpiredError(err.code)) return META_TOKEN_EXPIRED_MESSAGE;

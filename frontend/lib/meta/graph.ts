@@ -54,13 +54,18 @@ export async function graphFetch<T>(url: string, attempt = 0): Promise<GraphPage
 
   if (!res.ok || body.error) {
     const code = body.error?.code;
-    if ((res.status === 429 || code === 4 || code === 17 || code === 32) && attempt < 4) {
-      const waitMs = Math.min(60_000, 2 ** attempt * 2000);
-      await new Promise((r) => setTimeout(r, waitMs));
+    const msg = body.error?.message || `Meta API error (${res.status})`;
+    const isHardRateLimit =
+      code === 4 ||
+      code === 17 ||
+      code === 80004 ||
+      /user request limit reached/i.test(msg);
+    if (!isHardRateLimit && (res.status === 429 || code === 32) && attempt < 1) {
+      await new Promise((r) => setTimeout(r, 1500));
       return graphFetch(url, attempt + 1);
     }
     throw new MetaApiError(
-      body.error?.message || `Meta API error (${res.status})`,
+      msg,
       res.status,
       code,
       body.error?.error_subcode,

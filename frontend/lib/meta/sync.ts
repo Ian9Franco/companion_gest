@@ -11,6 +11,7 @@ import { isMetaAdsConfigured } from "@/lib/meta/config";
 import { syncMetaCampaignStructure } from "@/lib/meta/structureSync";
 import {
   formatMetaErrorMessage,
+  isMetaRateLimitError,
   isMetaTokenExpiredError,
   META_TOKEN_EXPIRED_MESSAGE,
 } from "@/lib/meta/tokens";
@@ -37,6 +38,7 @@ export type SyncAccountResult = {
   structureError?: string;
   structureChanges?: MetaSyncChange[];
   tokenExpired?: boolean;
+  rateLimited?: boolean;
   error?: string;
 };
 
@@ -45,6 +47,11 @@ export type SyncRunResult = {
   days: number;
   startedAt: string;
   finishedAt: string;
+  processed: number;
+  succeeded: number;
+  failed: number;
+  rateLimited: boolean;
+  remaining: number;
   tokenExpired?: boolean;
   accounts: SyncAccountResult[];
 };
@@ -61,7 +68,7 @@ function addDays(d: Date, days: number): Date {
 
 export async function syncMetaAdMetrics(
   admin: SupabaseClient,
-  options: { days?: number; clientId?: string; linkId?: string } = {},
+  options: { days?: number; clientId?: string; linkId?: string; limit?: number } = {},
 ): Promise<SyncRunResult> {
   const startedAt = new Date().toISOString();
   const days = Math.min(90, Math.max(1, options.days ?? 7));
@@ -72,6 +79,11 @@ export async function syncMetaAdMetrics(
       days,
       startedAt,
       finishedAt: new Date().toISOString(),
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      rateLimited: false,
+      remaining: 0,
       accounts: [],
     };
   }
@@ -87,6 +99,13 @@ export async function syncMetaAdMetrics(
   if (options.clientId) query = query.eq("client_id", options.clientId);
   if (options.linkId) query = query.eq("id", options.linkId);
 
+  if (!options.clientId && !options.linkId) {
+    const batchLimit = Math.min(15, Math.max(1, options.limit ?? 10));
+    query = query
+      .order("last_synced_at", { ascending: true, nullsFirst: true })
+      .limit(batchLimit);
+  }
+
   const { data: links, error } = await query;
   if (error) throw error;
 
@@ -98,6 +117,7 @@ export async function syncMetaAdMetrics(
   const accountLinks = (links ?? []) as AdAccountLink[];
   const accounts: SyncAccountResult[] = [];
   let runTokenExpired = false;
+  let runRateLimited = false;
 
   const syncSingleLink = async (link: AdAccountLink): Promise<SyncAccountResult> => {
     let rowsUpserted = 0;
@@ -106,6 +126,7 @@ export async function syncMetaAdMetrics(
     let structureError: string | undefined;
     let structureChanges: MetaSyncChange[] | undefined;
     let tokenExpired = false;
+    let rateLimited = false;
     try {
       const insights = await fetchAccountDailyInsights(
         link.external_account_id,
@@ -152,38 +173,49 @@ export async function syncMetaAdMetrics(
       structureError = structure.error;
       structureChanges = structure.changes;
       tokenExpired = Boolean(structure.tokenExpired);
+      rateLimited = Boolean(structure.rateLimited);
       if (tokenExpired) runTokenExpired = true;
+      if (rateLimited) runRateLimited = true;
 
       const linkError = structure.ok
         ? null
         : (structure.error?.slice(0, 500) ?? null);
 
+      const updateFields: Record<string, unknown> = {
+        last_error: linkError,
+        updated_at: new Date().toISOString(),
+      };
+      if (!rateLimited) {
+        updateFields.last_synced_at = new Date().toISOString();
+      }
+
       await admin
         .from("client_ad_account_links")
-        .update({
-          last_synced_at: new Date().toISOString(),
-          last_error: linkError,
-          updated_at: new Date().toISOString(),
-        })
+        .update(updateFields)
         .eq("id", link.id);
 
       return {
         linkId: link.id,
         clientId: link.client_id,
         externalAccountId: link.external_account_id,
-        ok: true,
+        ok: !rateLimited,
         rowsUpserted,
         structureOk,
         campaignsInMeta,
         structureError,
         structureChanges,
         tokenExpired,
+        rateLimited: rateLimited || undefined,
+        error: rateLimited ? structureError : undefined,
       };
     } catch (e) {
       const err = e as MetaApiError | Error;
       const message = formatMetaErrorMessage(err);
-      tokenExpired = err instanceof MetaApiError && isMetaTokenExpiredError(err.code);
+      const code = err instanceof MetaApiError ? err.code : undefined;
+      tokenExpired = err instanceof MetaApiError && isMetaTokenExpiredError(code);
+      rateLimited = isMetaRateLimitError(code, err.message);
       if (tokenExpired) runTokenExpired = true;
+      if (rateLimited) runRateLimited = true;
       await admin
         .from("client_ad_account_links")
         .update({
@@ -202,13 +234,15 @@ export async function syncMetaAdMetrics(
         structureError,
         structureChanges,
         tokenExpired,
+        rateLimited: rateLimited || undefined,
         error: message,
       };
     }
   };
 
-  const BATCH_SIZE = 3;
+  const BATCH_SIZE = 2;
   for (let i = 0; i < accountLinks.length; i += BATCH_SIZE) {
+    if (runRateLimited) break;
     const batch = accountLinks.slice(i, i + BATCH_SIZE);
     const settled = await Promise.allSettled(batch.map((link) => syncSingleLink(link)));
     for (let j = 0; j < settled.length; j++) {
@@ -216,27 +250,53 @@ export async function syncMetaAdMetrics(
       const link = batch[j];
       if (item.status === "fulfilled") {
         accounts.push(item.value);
+        if (item.value.rateLimited) runRateLimited = true;
       } else {
-        const message = formatMetaErrorMessage(
-          item.reason instanceof Error ? item.reason : new Error("Sync failed"),
+        const err = item.reason instanceof Error ? item.reason : new Error("Sync failed");
+        const message = formatMetaErrorMessage(err);
+        const rateLimited = isMetaRateLimitError(
+          err instanceof MetaApiError ? err.code : undefined,
+          err.message,
         );
+        if (rateLimited) runRateLimited = true;
         accounts.push({
           linkId: link.id,
           clientId: link.client_id,
           externalAccountId: link.external_account_id,
           ok: false,
           rowsUpserted: 0,
+          rateLimited: rateLimited || undefined,
           error: message,
         });
       }
     }
+    if (runRateLimited) break;
+    if (i + BATCH_SIZE < accountLinks.length) {
+      await new Promise((r) => setTimeout(r, 400));
+    }
   }
+
+  const staleThreshold = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+  const { count: remainingCount } = await admin
+    .from("client_ad_account_links")
+    .select("id", { count: "exact", head: true })
+    .eq("source", "meta")
+    .eq("active", true)
+    .or(`last_synced_at.is.null,last_synced_at.lt.${staleThreshold}`);
+
+  const succeeded = accounts.filter((a) => a.ok).length;
+  const failed = accounts.length - succeeded;
 
   return {
     configured: true,
     days,
     startedAt,
     finishedAt: new Date().toISOString(),
+    processed: accounts.length,
+    succeeded,
+    failed,
+    rateLimited: runRateLimited,
+    remaining: remainingCount ?? 0,
     tokenExpired: runTokenExpired || undefined,
     accounts,
   };

@@ -17,7 +17,7 @@ import {
 } from "@/lib/meta/structureGraph";
 import { buildTreesFromFlat, mergeMetaStructureIntoDossier } from "@/lib/meta/campaignMerge";
 import { computeMetaStructureChanges, type MetaSyncChange } from "@/lib/meta/syncChanges";
-import { formatMetaErrorMessage } from "@/lib/meta/tokens";
+import { formatMetaErrorMessage, isMetaRateLimitError } from "@/lib/meta/tokens";
 import { MetaApiError } from "@/lib/meta/graph";
 
 export type StructureSyncResult = {
@@ -25,6 +25,7 @@ export type StructureSyncResult = {
   campaignsInMeta: number;
   error?: string;
   tokenExpired?: boolean;
+  rateLimited?: boolean;
   changes?: MetaSyncChange[];
 };
 
@@ -107,12 +108,15 @@ export async function syncMetaCampaignStructure(
 
     return { ok: true, campaignsInMeta: campaigns.length, changes: enrichedChanges };
   } catch (e) {
-    const message = formatMetaErrorMessage(e as Error);
+    const err = e as Error;
+    const message = formatMetaErrorMessage(err);
+    const code = e instanceof MetaApiError ? e.code : undefined;
     return {
       ok: false,
       campaignsInMeta: 0,
       error: message,
-      tokenExpired: e instanceof MetaApiError && e.code === 190,
+      tokenExpired: code === 190,
+      rateLimited: isMetaRateLimitError(code, err.message),
     };
   }
 }
