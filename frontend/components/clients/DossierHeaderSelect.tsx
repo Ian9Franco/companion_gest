@@ -58,7 +58,7 @@ export function DossierHeaderSelect({
         aria-controls={listId}
         aria-haspopup="listbox"
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex w-full min-w-[7rem] items-center gap-1.5 rounded-full border border-black/12 bg-white/92 px-3 py-1.5 text-[11px] font-bold text-[#141413] shadow-[0_1px_0_rgba(0,0,0,0.05)] hover:border-black/20 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141413]/12 cursor-pointer transition-[border-color,background-color,box-shadow] duration-200"
+        className="keep-light inline-flex w-full min-w-[7rem] items-center gap-1.5 rounded-full border border-black/12 bg-white px-3 py-1.5 text-[11px] font-bold text-[#141413] shadow-[0_1px_0_rgba(0,0,0,0.05)] hover:border-black/20 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141413]/12 cursor-pointer transition-[border-color,background-color,box-shadow] duration-200"
       >
         <span className="min-w-0 flex-1 truncate text-left">{selected?.label ?? value}</span>
         <ChevronDown
@@ -78,7 +78,7 @@ export function DossierHeaderSelect({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={MOTION_SPRINGS.snappy}
-            className="absolute left-0 z-50 mt-1.5 max-h-64 min-w-full w-max max-w-[min(100vw-2rem,20rem)] overflow-y-auto overflow-x-hidden rounded-2xl border border-black/10 bg-white p-2 shadow-[0_16px_48px_rgba(0,0,0,0.14)] [scrollbar-width:thin]"
+            className="keep-light dossier-header-select-menu absolute left-0 z-50 mt-1.5 max-h-64 min-w-full w-max max-w-[min(100vw-2rem,20rem)] overflow-y-auto overflow-x-hidden rounded-2xl border border-black/10 bg-white p-2 text-[#141413] shadow-[0_16px_48px_rgba(0,0,0,0.14)] [scrollbar-width:thin]"
           >
             {options.map((opt) => {
               const active = opt.value === value;
@@ -92,10 +92,10 @@ export function DossierHeaderSelect({
                       if (opt.value !== value) onChange(opt.value);
                       setOpen(false);
                     }}
-                    className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold cursor-pointer transition-colors ${
+                    className={`keep-light flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold cursor-pointer transition-colors ${
                       active
-                        ? "bg-[#141413] text-white"
-                        : "text-[#141413] hover:bg-black/[0.05]"
+                        ? "keep-dark bg-[#141413] text-white"
+                        : "text-[#141413] hover:bg-black/[0.06]"
                     }`}
                   >
                     <span className="min-w-0 flex-1 truncate">{opt.label}</span>
