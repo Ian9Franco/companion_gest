@@ -148,7 +148,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
   return (
     <>
       <HeaderMentionToast />
-      <header className="relative z-50 flex flex-col gap-2 pb-4 border-b border-[var(--border-subtle)] lg:flex-row lg:flex-wrap lg:items-center lg:gap-3 min-w-0 overflow-x-hidden">
+      <header className="relative z-50 flex flex-col gap-2 pb-4 border-b border-[var(--border-subtle)] lg:flex-row lg:flex-wrap lg:items-center lg:gap-3 min-w-0">
       <AnimatePresence>
         {isOffline && (
           <motion.div
