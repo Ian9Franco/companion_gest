@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import { BarChart3, Loader2, Megaphone } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 
 type MetricRow = {
   metric_date: string;
@@ -248,26 +250,40 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
 
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
         {[
-          { label: "Gasto", value: formatMoney(totals.spend, totals.currency), accent: "#3B82F6" },
+          { label: "Gasto", value: formatMoney(totals.spend, totals.currency), dot: "#3B82F6" },
           { label: "Impresiones", value: formatNum(totals.impressions) },
           { label: "Alcance", value: formatNum(totals.reach) },
           { label: "Clics", value: formatNum(totals.clicks) },
           { label: "CTR", value: `${avgCtr.toFixed(2)}%` },
           { label: "CPC", value: formatMoney(avgCpc, totals.currency) },
-          { label: "Resultados", value: formatNum(totals.results), accent: "#22C55E" },
-        ].map((kpi) => (
-          <div
+          { label: "Resultados", value: formatNum(totals.results), dot: "#22C55E" },
+        ].map((kpi, idx) => (
+          <motion.div
             key={kpi.label}
-            className="rounded-2xl bg-[var(--bg-muted)]/55 border border-[var(--border-subtle)] px-3 py-2.5 flex flex-col justify-between"
-            style={kpi.accent ? { borderTopWidth: 3, borderTopColor: kpi.accent } : undefined}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, delay: idx * 0.02, ease: [0.22, 1, 0.36, 1] }}
+            onPointerMove={trackButtonEdge}
+            className="ui-edge-light ui-selectable-surface group relative overflow-hidden rounded-2xl bg-[var(--bg-canvas-alt)]/55 border border-[var(--border-subtle)] px-3.5 py-3 flex flex-col justify-between motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5"
           >
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-              {kpi.label}
-            </p>
-            <p className="text-base font-extrabold text-[var(--text-primary)] mt-1 tabular-nums truncate">
+            <div className="flex items-center justify-between gap-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                {kpi.label}
+              </p>
+              {kpi.dot && (
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: kpi.dot,
+                    boxShadow: `0 0 8px ${kpi.dot}`,
+                  }}
+                />
+              )}
+            </div>
+            <p className="text-base font-extrabold text-[var(--text-primary)] mt-1.5 tabular-nums truncate">
               {kpi.value}
             </p>
-          </div>
+          </motion.div>
         ))}
       </div>
 
@@ -298,9 +314,11 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
                       </span>
                     )}
                     <div className="w-full flex-1 flex items-end">
-                      <div
-                        className="w-full rounded-t-lg bg-[#3B82F6]/85 group-hover:bg-[#3B82F6] transition-all"
-                        style={{ height: `${pct}%` }}
+                      <motion.div
+                        initial={{ height: 0 }}
+                        animate={{ height: `${pct}%` }}
+                        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                        className="w-full rounded-t-lg bg-[#3B82F6]/80 group-hover:bg-[#3B82F6] transition-colors"
                       />
                     </div>
                     <span className="text-[9px] font-mono text-[var(--text-muted)] shrink-0">

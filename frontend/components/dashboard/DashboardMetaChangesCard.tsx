@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, History, Loader2, User } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowUpRight, ChevronDown, History, Loader2, User } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { CLIENT_PALETTES, type Client } from "@/lib/types";
@@ -31,6 +32,7 @@ export function DashboardMetaChangesCard({
 }: DashboardMetaChangesCardProps) {
   const [rows, setRows] = useState<MetaStructureChangeRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
 
   const load = useCallback(
     async (forceRefresh = false) => {
@@ -128,19 +130,31 @@ export function DashboardMetaChangesCard({
   return (
     <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-4 sm:p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((prev) => !prev)}
+          className="flex items-center gap-2 min-w-0 text-left cursor-pointer hover:opacity-85"
+        >
           <div className="w-8 h-8 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
             <History className="w-4 h-4 text-[var(--accent-primary)]" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-bold text-[var(--text-primary)] truncate">
-              Cambios en Meta Ads (hoy)
+            <h3 className="text-sm font-bold text-[var(--text-primary)] truncate inline-flex items-center gap-1.5">
+              <span>Cambios en Meta Ads (hoy)</span>
+              <motion.span
+                animate={{ rotate: open ? 0 : -90 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="inline-flex text-[var(--text-muted)]"
+              >
+                <ChevronDown className="w-4 h-4" />
+              </motion.span>
             </h3>
             <p className="text-[11px] text-[var(--text-muted)]">
               Movimientos detectados en las pasadas de hoy, agrupados por cliente.
             </p>
           </div>
-        </div>
+        </button>
 
         {rows.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
@@ -163,6 +177,16 @@ export function DashboardMetaChangesCard({
         )}
       </div>
 
+      <AnimatePresence initial={false}>
+      {open && (
+        <motion.div
+          key="meta-changes-body"
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          className="overflow-hidden"
+        >
       {loading ? (
         <div className="flex items-center gap-2 py-3 text-xs text-[var(--text-muted)]">
           <Loader2 className="w-4 h-4 animate-spin" />
@@ -279,6 +303,9 @@ export function DashboardMetaChangesCard({
           })}
         </div>
       )}
+        </motion.div>
+      )}
+      </AnimatePresence>
     </section>
   );
 }

@@ -5,7 +5,7 @@ import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
-import { ArrowUpRight, Layers, Lightbulb, UserCheck, UserPlus } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Layers, Lightbulb, Plus, UserCheck, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import {
@@ -26,12 +26,12 @@ import {
   PublicacionesPorPlataformaCard,
 } from "./DashboardAnalytics";
 import { TeamMemberFacepile } from "./TeamMemberFacepile";
-import {
-  ActiveTasksListPanel,
-  TaskInspectorPanel,
-} from "./MasterDetailList";
+import { ActiveTasksListPanel, TaskInspectorPanel } from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
 import { DashboardMetaChangesCard } from "./DashboardMetaChangesCard";
+import { DashboardDriveFoldersCard } from "./DashboardDriveFoldersCard";
+import { EdgeLightButton } from "@/components/ui/EdgeLight";
+import { useSidebarSide } from "@/lib/sidebarDock";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import {
@@ -96,9 +96,12 @@ export function DashboardView() {
     setOnlyMyTasks,
     searchQuery,
     selectedFlavorId,
+    setNewModalOpen,
   } = useAppStore();
+  const [sidebarSide] = useSidebarSide();
   const [memberFilter, setMemberFilter] = useState<DashboardMemberFilter>("all");
   const [showAllClientPills, setShowAllClientPills] = useState(false);
+  const [poolOpen, setPoolOpen] = useState(false);
   const [statsMonth, setStatsMonth] = useState(11);
   const [statsYear, setStatsYear] = useState(2026);
 
@@ -295,26 +298,37 @@ export function DashboardView() {
   const doneDelta = formatMoM(monthDone, prevMonthDone);
 
   return (
-    <motion.div
-      initial="hidden"
-      animate="visible"
-      variants={{
-        hidden: {},
-        visible: { transition: { staggerChildren: 0.025 } },
-      }}
-      className="grid min-w-0 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,27rem)] gap-5 items-start"
-    >
+    <div className="space-y-4 min-w-0">
       <motion.div
+        layout
+        initial="hidden"
+        animate="visible"
         variants={{
           hidden: {},
-          visible: { transition: { staggerChildren: 0.022 } },
+          visible: { transition: { staggerChildren: 0.025 } },
         }}
-        className="min-w-0 space-y-5"
+        transition={{ layout: { duration: 0.44, ease: [0.22, 1, 0.36, 1] } }}
+        className={`grid min-w-0 grid-cols-1 gap-5 items-start ${
+          sidebarSide === "right"
+            ? "xl:grid-cols-[minmax(21rem,25.5rem)_minmax(0,1fr)]"
+            : "xl:grid-cols-[minmax(0,1fr)_minmax(21rem,25.5rem)]"
+        }`}
       >
-        {/* Saludo Editorial Dinámico + Prompt Asistente */}
+        <motion.div
+          layout
+          transition={{ layout: { duration: 0.44, ease: [0.22, 1, 0.36, 1] } }}
+          variants={{
+            hidden: {},
+            visible: { transition: { staggerChildren: 0.022 } },
+          }}
+          className={`min-w-0 space-y-5 ${
+            sidebarSide === "right" ? "xl:order-2" : "xl:order-1"
+          }`}
+        >
+        {/* Saludo Editorial Dinámico + Equipo hoy al costado */}
         <motion.div
           variants={BENTO_ITEM_VARIANTS}
-          className="flex flex-wrap items-center justify-between gap-4"
+          className="flex flex-wrap items-start justify-between gap-4"
         >
           <div className="min-w-0 flex-[1_1_18rem]">
             <h1 className="font-editorial text-2xl md:text-3xl font-bold tracking-tight text-[#141413]">
@@ -343,32 +357,80 @@ export function DashboardView() {
             </div>
           </div>
 
-          {/* Toggle Mis Tareas / Todo el Equipo con píldora animada */}
-          <SlidingGroup className="inline-flex max-w-full items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)]">
-            <button
-              type="button"
-              onClick={() => { setMemberFilter("all"); setOnlyMyTasks(false); }}
-              aria-pressed={!onlyMyTasks}
-              className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-2 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
-            >
-              <span className="relative z-10">Todo el equipo ({activeTasks.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMemberFilter("all"); setOnlyMyTasks(true); }}
-              aria-pressed={onlyMyTasks}
-              className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-2 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
-            >
-              <UserCheck className="w-3 h-3 relative z-10" />
-              <span className="relative z-10">
-                Mis tareas (
-                {currentUser
-                  ? activeTasks.filter((t) => t.assigneeIds.includes(currentUser.id)).length
-                  : 0}
-                )
+          <div className="flex flex-col items-end gap-2.5 min-w-0">
+            {/* Toggle Mis Tareas / Todo el Equipo + Nueva Tarea */}
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <SlidingGroup className="inline-flex max-w-full items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)]">
+                <button
+                  type="button"
+                  onClick={() => { setMemberFilter("all"); setOnlyMyTasks(false); }}
+                  aria-pressed={!onlyMyTasks}
+                  className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-2 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
+                >
+                  <span className="relative z-10">Todo el equipo ({activeTasks.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMemberFilter("all"); setOnlyMyTasks(true); }}
+                  aria-pressed={onlyMyTasks}
+                  className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-2 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
+                >
+                  <UserCheck className="w-3 h-3 relative z-10" />
+                  <span className="relative z-10">
+                    Mis tareas (
+                    {currentUser
+                      ? activeTasks.filter((t) => t.assigneeIds.includes(currentUser.id)).length
+                      : 0}
+                    )
+                  </span>
+                </button>
+              </SlidingGroup>
+
+              <EdgeLightButton
+                type="button"
+                variant="action"
+                onClick={() => setNewModalOpen(true)}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nueva tarea</span>
+              </EdgeLightButton>
+            </div>
+
+            {/* Pulso del Equipo Hoy al costado del saludo */}
+            <div className="dashboard-team flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] shrink-0">
+                Equipo hoy
               </span>
-            </button>
-          </SlidingGroup>
+              <button
+                type="button"
+                aria-pressed={memberFilter === UNASSIGNED_MEMBER_FILTER}
+                onClick={() => {
+                  setOnlyMyTasks(false);
+                  setMemberFilter((prev) =>
+                    prev === UNASSIGNED_MEMBER_FILTER ? "all" : UNASSIGNED_MEMBER_FILTER
+                  );
+                }}
+                className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold cursor-pointer transition-colors ${
+                  memberFilter === UNASSIGNED_MEMBER_FILTER
+                    ? "border-[#141413] bg-[#141413] text-white"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                }`}
+              >
+                <UserPlus className="w-3 h-3 shrink-0" />
+                <span>Sin asignar</span>
+                <span className="tabular-nums opacity-90">({unassignedActiveCount})</span>
+              </button>
+              <TeamMemberFacepile
+                members={members}
+                taskCountByMemberId={openTaskCountByMemberId}
+                activeMemberId={memberFilter === UNASSIGNED_MEMBER_FILTER ? "all" : memberFilter}
+                onToggleMember={(id) => {
+                  setOnlyMyTasks(false);
+                  setMemberFilter((prev) => (prev === id ? "all" : id));
+                }}
+              />
+            </div>
+          </div>
         </motion.div>
 
         {/* Tira de Filtros Pill por Cliente */}
@@ -414,49 +476,6 @@ export function DashboardView() {
                 : `Ver todos (${visibleClients.length})`}
             </button>
           )}
-        </motion.div>
-
-        {/* Pulso del Equipo Hoy (carga y filtro rápido por integrante) */}
-        <motion.div
-          variants={BENTO_CONTAINER_VARIANTS}
-          className="dashboard-team flex flex-wrap items-center gap-x-1.5 gap-y-2"
-        >
-          <motion.span
-            variants={BENTO_ITEM_VARIANTS}
-            className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E] shrink-0"
-          >
-            Equipo hoy
-          </motion.span>
-          <motion.div variants={BENTO_ITEM_VARIANTS} className="flex flex-wrap items-center gap-2 min-w-0">
-            <button
-              type="button"
-              aria-pressed={memberFilter === UNASSIGNED_MEMBER_FILTER}
-              onClick={() => {
-                setOnlyMyTasks(false);
-                setMemberFilter((prev) =>
-                  prev === UNASSIGNED_MEMBER_FILTER ? "all" : UNASSIGNED_MEMBER_FILTER
-                );
-              }}
-              className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
-                memberFilter === UNASSIGNED_MEMBER_FILTER
-                  ? "border-[#141413] bg-[#141413] text-white"
-                  : "border-[#E6E2D8] bg-white text-[#141413] hover:border-[#141413]"
-              }`}
-            >
-              <UserPlus className="w-3.5 h-3.5 shrink-0" />
-              <span>Sin asignar</span>
-              <span className="tabular-nums opacity-90">({unassignedActiveCount})</span>
-            </button>
-            <TeamMemberFacepile
-              members={members}
-              taskCountByMemberId={openTaskCountByMemberId}
-              activeMemberId={memberFilter === UNASSIGNED_MEMBER_FILTER ? "all" : memberFilter}
-              onToggleMember={(id) => {
-                setOnlyMyTasks(false);
-                setMemberFilter((prev) => (prev === id ? "all" : id));
-              }}
-            />
-          </motion.div>
         </motion.div>
 
         {/* Bento Grid KPIs */}
@@ -539,9 +558,21 @@ export function DashboardView() {
             className="rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-[var(--text-primary)]">
-                Pool sin asignar ({unassignedActiveCount})
-              </h3>
+              <button
+                type="button"
+                aria-expanded={poolOpen}
+                onClick={() => setPoolOpen((prev) => !prev)}
+                className="inline-flex items-center gap-2 text-sm font-bold text-[var(--text-primary)] cursor-pointer hover:opacity-80"
+              >
+                <motion.span
+                  animate={{ rotate: poolOpen ? 0 : -90 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="inline-flex text-[var(--text-muted)]"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </motion.span>
+                <span>Pool sin asignar ({unassignedActiveCount})</span>
+              </button>
               <div className="flex flex-wrap items-center gap-3">
                 <Link
                   href="/planner?assignee=unassigned&client=all"
@@ -557,47 +588,63 @@ export function DashboardView() {
                 </Link>
               </div>
             </div>
-            <ul className="max-h-[340px] space-y-2 overflow-y-auto overscroll-y-contain pr-1">
-              {unassignedActiveTasks.map((task) => {
-                const client = clients.find((c) => c.id === task.clientId);
-                const priorityMeta = TASK_PRIORITY_META[normalizeTaskPriority(task.priority)];
-                return (
-                  <li key={task.id}>
-                    <div
-                      onPointerMove={trackButtonEdge}
-                      className="ui-edge-light ui-row-control ui-selectable-surface relative flex flex-wrap items-center justify-between gap-2 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5"
-                    >
-                    <div className="relative z-10 min-w-0 flex-1 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                        <p className="text-sm font-bold text-[var(--text-primary)] truncate">{task.title}</p>
-                        <TaskTypeBadge task={task} size="sm" />
-                        <span
-                          className="keep-light inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0"
-                          style={{ backgroundColor: priorityMeta.bg, color: priorityMeta.fg }}
+            <AnimatePresence initial={false}>
+              {poolOpen && (
+                <motion.ul
+                  key="unassigned-pool-list"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  className="max-h-[340px] space-y-2 overflow-y-auto overflow-x-hidden overscroll-y-contain pr-1"
+                >
+                  {unassignedActiveTasks.map((task) => {
+                    const client = clients.find((c) => c.id === task.clientId);
+                    const priorityMeta = TASK_PRIORITY_META[normalizeTaskPriority(task.priority)];
+                    return (
+                      <li key={task.id}>
+                        <div
+                          onPointerMove={trackButtonEdge}
+                          className="ui-edge-light ui-row-control ui-selectable-surface relative flex flex-wrap items-center justify-between gap-2 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5"
                         >
-                          <span
-                            className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ backgroundColor: priorityMeta.dot }}
-                          />
-                          {priorityMeta.label}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[var(--text-secondary)] truncate">
-                        {client?.name ?? "Sin cliente"} · {task.category}
-                      </p>
-                    </div>
-                    <div className="relative z-10 shrink-0">
-                      <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} size="compact" />
-                    </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                        <div className="relative z-10 min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            <p className="text-sm font-bold text-[var(--text-primary)] truncate">{task.title}</p>
+                            <TaskTypeBadge task={task} size="sm" />
+                            <span
+                              className="keep-light inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0"
+                              style={{ backgroundColor: priorityMeta.bg, color: priorityMeta.fg }}
+                            >
+                              <span
+                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: priorityMeta.dot }}
+                              />
+                              {priorityMeta.label}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                            {client?.name ?? "Sin cliente"} · {task.category}
+                          </p>
+                        </div>
+                        <div className="relative z-10 shrink-0">
+                          <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} size="compact" />
+                        </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </motion.ul>
+              )}
+            </AnimatePresence>
           </motion.section>
         )}
 
-        {/* Cambios registrados en Meta Ads respecto al día anterior */}
+        {/* Showcase V2 de Carpetas y Espacios de Google Drive */}
+        <motion.div variants={BENTO_ITEM_VARIANTS}>
+          <DashboardDriveFoldersCard tasks={filteredTasks} />
+        </motion.div>
+
+        {/* Cambios registrados hoy en Meta Ads */}
         <motion.div variants={BENTO_ITEM_VARIANTS}>
           <DashboardMetaChangesCard
             clients={visibleClients}
@@ -606,23 +653,23 @@ export function DashboardView() {
           />
         </motion.div>
 
-        {/* Selector de mes + Analítica de producción mensual */}
+        {/* Selector de mes + Analítica de producción mensual e Inspector de tarea */}
         <motion.div
           variants={BENTO_ITEM_VARIANTS}
           className="space-y-2.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E]">
-              Producción del mes
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Producción del mes & detalle de tarea
             </span>
-            <div className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] px-2 py-1">
+            <div className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1">
               <select
                 value={statsMonth}
                 onChange={(e) => setStatsMonth(Number(e.target.value))}
-                className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
+                className="bg-transparent text-xs font-bold text-[var(--text-primary)] focus:outline-none cursor-pointer"
               >
                 {MONTHS.map((m, idx) => (
-                  <option key={m} value={idx}>
+                  <option key={m} value={idx} className="bg-white text-[#141413]">
                     {m}
                   </option>
                 ))}
@@ -630,17 +677,20 @@ export function DashboardView() {
               <select
                 value={statsYear}
                 onChange={(e) => setStatsYear(Number(e.target.value))}
-                className="bg-transparent text-xs font-bold font-mono focus:outline-none cursor-pointer"
+                className="bg-transparent text-xs font-bold font-mono text-[var(--text-primary)] focus:outline-none cursor-pointer"
               >
                 {[2025, 2026, 2027].map((y) => (
-                  <option key={y} value={y}>
+                  <option key={y} value={y} className="bg-white text-[#141413]">
                     {y}
                   </option>
                 ))}
               </select>
             </div>
           </div>
-          <div key={String(onlyMyTasks) + memberFilter + clientFilter} className="scope-results grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-3.5 xl:gap-4 items-stretch">
+          <div
+            key={String(onlyMyTasks) + memberFilter + clientFilter}
+            className="scope-results grid grid-cols-1 md:grid-cols-2 gap-3.5 xl:gap-4 items-stretch"
+          >
             <PublicacionesPorPlataformaCard
               className="order-1 xl:order-1 min-w-0"
               monthTasks={monthTasks}
@@ -671,10 +721,16 @@ export function DashboardView() {
         </motion.div>
       </motion.div>
 
-      {/* Right Rail */}
-      <motion.div variants={BENTO_ITEM_VARIANTS} className="min-w-0">
+      {/* Calendar Rail (se acomoda suavemente según de qué lado esté la Sidebar) */}
+      <motion.div
+        layout
+        transition={{ layout: { duration: 0.44, ease: [0.22, 1, 0.36, 1] } }}
+        variants={BENTO_ITEM_VARIANTS}
+        className={`min-w-0 ${sidebarSide === "right" ? "xl:order-1" : "xl:order-2"}`}
+      >
         <TodayRightRail tasks={filteredTasks} onSelectTask={setSelectedTaskId} />
       </motion.div>
-    </motion.div>
+      </motion.div>
+    </div>
   );
 }

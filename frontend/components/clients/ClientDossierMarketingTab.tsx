@@ -289,7 +289,7 @@ export function ClientDossierMarketingTab({
           <span className="text-[11px] font-bold text-[var(--text-muted)]">
             Sumar bloque:
           </span>
-          {!showAudiences && (
+          {false && !showAudiences && !dossier.metaCampaignsLastSyncedAt && (
             <button
               type="button"
               onClick={() => setOpenModules((m) => ({ ...m, audiences: true }))}

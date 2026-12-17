@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  ChevronDown,
   ChevronRight,
   Copy,
   Check,
@@ -23,6 +23,7 @@ import {
   ClientCampaign,
 } from "@/lib/types";
 import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
+import { trackButtonEdge } from "@/lib/trackButtonEdge";
 
 function makeId(prefix: string) {
   return `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
@@ -92,7 +93,7 @@ export function ClientMetaCampaignsPanel({
 
   // Nuevo formulario de campaña
   const [cName, setCName] = useState("");
-  const [cChannel, setCChannel] = useState<ClientCampaign["channel"]>("Meta Ads");
+  const [cChannel, setCChannel] = useState<ClientCampaign["channel"]>("Google Ads");
   const [cExternalId, setCExternalId] = useState("");
   const [cObjective, setCObjective] = useState(OBJECTIVES[0]);
   const [cDaily, setCDaily] = useState("");
@@ -360,8 +361,8 @@ export function ClientMetaCampaignsPanel({
         </div>
       </div>
 
-      {/* Formulario nueva campaña (oculto cuando la estructura se sincroniza desde Meta Ads) */}
-      {!metaLastSyncedAt && (
+      {/* Formulario nueva campaña: oculto para Meta Ads (solo lectura); disponible solo al editar una campaña manual */}
+      {editingCampaignId && (
         <form
         onSubmit={handleAddCampaign}
         className="rounded-2xl bg-[#FAF8F3] border border-[#E6E2D8] p-3.5 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end"
@@ -502,26 +503,36 @@ export function ClientMetaCampaignsPanel({
             const totalAds = adSets.reduce((sum, as) => sum + (as.ads?.length ?? 0), 0);
 
             return (
-              <div
+              <motion.div
                 key={camp.id}
-                className="rounded-2xl border border-[var(--border-subtle)] border-l-4 border-l-[#3B82F6] bg-[var(--bg-surface)] overflow-hidden"
+                layout="position"
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="rounded-2xl border border-[var(--border-subtle)] hover:border-[var(--border-strong)] bg-[var(--bg-surface)] overflow-hidden transition-colors"
               >
-                <div className="p-3.5 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-muted)]/70">
+                <div
+                  onPointerMove={trackButtonEdge}
+                  className="ui-edge-light ui-selectable-surface p-3.5 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-canvas-alt)]/45"
+                >
                   <button
                     type="button"
                     onClick={() =>
                       setExpandedCampaigns((prev) => ({ ...prev, [camp.id]: !expanded }))
                     }
-                    className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+                    className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
                   >
-                    {expanded ? (
-                      <ChevronDown className="w-4 h-4 shrink-0 text-[#3B82F6]" />
-                    ) : (
-                      <ChevronRight className="w-4 h-4 shrink-0 text-[#3B82F6]" />
-                    )}
+                    <motion.span
+                      animate={{ rotate: expanded ? 90 : 0 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="grid size-6 shrink-0 place-items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </motion.span>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="keep-light rounded-md bg-[#DBEAFE] text-[#1E3A8A] px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
+                          <span className="size-1.5 rounded-full bg-[#3B82F6] shadow-[0_0_6px_#3B82F6]" />
                           Campaña
                         </span>
                         <span className="text-xs font-extrabold text-[var(--text-primary)]">
@@ -629,8 +640,17 @@ export function ClientMetaCampaignsPanel({
                   )}
                 </div>
 
+                <AnimatePresence initial={false}>
                 {expanded && (
-                  <div className="p-3.5 pl-4 sm:pl-6 space-y-3 border-t border-[var(--border-subtle)]">
+                  <motion.div
+                    key={`camp-body-${camp.id}`}
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                    className="overflow-hidden border-t border-[var(--border-subtle)]"
+                  >
+                  <div className="p-3.5 pl-4 sm:pl-5 space-y-3">
                     {/* Form nuevo conjunto */}
                     {addingAdSetFor === camp.id && (
                       <form
@@ -725,10 +745,10 @@ export function ClientMetaCampaignsPanel({
                         return (
                           <div
                             key={adSet.id}
-                            className="border-l-2 border-[#8B5CF6]/55 pl-3.5 space-y-2"
+                            className="relative pl-4 space-y-2 before:content-[''] before:absolute before:left-1 before:top-3 before:bottom-3 before:w-px before:bg-[var(--border-subtle)]"
                           >
                           <div
-                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/45 p-3 space-y-2.5"
+                            className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/30 p-3 space-y-2.5"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <button
@@ -741,12 +761,15 @@ export function ClientMetaCampaignsPanel({
                                 }
                                 className="flex flex-wrap items-center gap-1.5 text-left cursor-pointer min-w-0"
                               >
-                                {isAdSetExpanded ? (
-                                  <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[#8B5CF6]" />
-                                ) : (
-                                  <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#8B5CF6]" />
-                                )}
-                                <span className="keep-light rounded-md bg-[#E5DEFF] text-[#4C1D95] px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider">
+                                <motion.span
+                                  animate={{ rotate: isAdSetExpanded ? 90 : 0 }}
+                                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                                  className="inline-flex text-[var(--text-muted)]"
+                                >
+                                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                                </motion.span>
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
+                                  <span className="size-1.5 rounded-full bg-[#8B5CF6]" />
                                   Conjunto
                                 </span>
                                 <span className="text-xs font-bold text-[var(--text-primary)]">
@@ -1021,16 +1044,27 @@ export function ClientMetaCampaignsPanel({
                             )}
 
                             {/* Lista de anuncios del conjunto */}
+                            <AnimatePresence initial={false}>
                             {isAdSetExpanded && (adSet.ads ?? []).length > 0 && (
-                              <div className="border-l-2 border-[#F59E0B]/55 pl-3.5 space-y-2">
+                              <motion.div
+                                key={`adset-ads-${adSet.id}`}
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: "auto", opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                                className="overflow-hidden"
+                              >
+                              <div className="relative pl-4 space-y-2 pt-0.5 before:content-[''] before:absolute before:left-1 before:top-2 before:bottom-2 before:w-px before:bg-[var(--border-subtle)]">
                                 {(adSet.ads ?? []).map((ad) => (
                                   <div
                                     key={ad.id}
-                                    className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-2.5 space-y-1.5"
+                                    onPointerMove={trackButtonEdge}
+                                    className="ui-edge-light ui-selectable-surface rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-3 space-y-1.5 motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5"
                                   >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <div className="flex flex-wrap items-center gap-1.5">
-                                        <span className="keep-light rounded-md bg-[#FEF3C7] text-[#92400E] px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider">
+                                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
+                                          <span className="size-1.5 rounded-full bg-[#F59E0B]" />
                                           Anuncio
                                         </span>
                                         <span className="text-xs font-bold text-[var(--text-primary)]">
@@ -1088,16 +1122,22 @@ export function ClientMetaCampaignsPanel({
                                             )}
                                           </button>
                                         )}
-                                        {ad.url && (
+                                        {(ad.externalId || ad.url) && (
                                           <a
                                             href={
-                                              /^https?:\/\//i.test(ad.url)
-                                                ? ad.url
-                                                : `https://${ad.url}`
+                                              ad.externalId
+                                                ? `https://adsmanager.facebook.com/adsmanager/manage/ads?selected_ad_ids=${encodeURIComponent(ad.externalId)}`
+                                                : /^https?:\/\//i.test(ad.url)
+                                                  ? ad.url
+                                                  : `https://${ad.url}`
                                             }
                                             target="_blank"
                                             rel="noreferrer"
-                                            title={ad.url}
+                                            title={
+                                              ad.externalId
+                                                ? "Ver anuncio en Meta Ads Manager"
+                                                : ad.url
+                                            }
                                             className="text-[#3B82F6] hover:opacity-80"
                                           >
                                             <ExternalLink className="w-3.5 h-3.5" />
@@ -1204,15 +1244,19 @@ export function ClientMetaCampaignsPanel({
                                   </div>
                                 ))}
                               </div>
+                              </motion.div>
                             )}
+                            </AnimatePresence>
                           </div>
                           </div>
                         );
                       })
                     )}
                   </div>
+                  </motion.div>
                 )}
-              </div>
+                </AnimatePresence>
+              </motion.div>
             );
           })}
         </div>

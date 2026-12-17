@@ -22,6 +22,7 @@ import { SeasonPicker } from "./SeasonPicker";
 import { NotificationCenter } from "./NotificationCenter";
 import { ActivityHistoryDrawer } from "./ActivityHistoryDrawer";
 import { HeaderMentionToast } from "./HeaderMentionToast";
+import { TodayDynamicIsland } from "@/components/dashboard/TodayDynamicIsland";
 
 /**
  * Topbar global limpia: solo el buscador (sin barra de tabs extra)
@@ -181,8 +182,8 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
           </motion.div>
         )}
       </AnimatePresence>
-      {/* Solo buscador arriba */}
-      <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[220px] sm:max-w-xl">
+      {/* Buscador a la izquierda */}
+      <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[200px] sm:max-w-md">
         <div className="season-search ui-field flex min-h-10 items-center gap-2 rounded-2xl px-3 py-1.5 focus-within:border-[var(--ui-focus)] transition-colors">
           <span className="w-7 h-7 rounded-lg ui-accent flex items-center justify-center shrink-0">
             <Search className="w-3.5 h-3.5" />
@@ -242,6 +243,9 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
         </AnimatePresence>
       </div>
 
+      {/* Dynamic Island en el espacio central del header (compacta sin tareas, expandida con tareas) */}
+      <TodayDynamicIsland />
+
       {!paused && (
         <div aria-hidden="true" className="season-ribbon pointer-events-none absolute inset-x-0 bottom-0 hidden h-5 overflow-hidden">
           {[8, 22, 41, 64, 79, 93].map((left, i) => (
@@ -250,7 +254,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
         </div>
       )}
       {/* Controles derechos */}
-      <div className="flex w-full min-w-0 flex-wrap sm:w-auto items-center justify-end gap-1.5 sm:gap-2">
+      <div className="flex w-full min-w-0 flex-wrap sm:w-auto sm:ml-auto items-center justify-end gap-1.5 sm:gap-2">
         <SeasonPicker paused={paused} onPause={onPause} />
         <motion.button
           type="button"

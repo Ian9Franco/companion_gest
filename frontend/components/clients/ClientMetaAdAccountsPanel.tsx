@@ -13,6 +13,7 @@ import {
 import { META_TOKEN_EXPIRED_MESSAGE } from "@/lib/meta/tokens";
 import { normalizeActId } from "@/lib/meta/graph";
 import { invalidateMetaCache, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
+import { EdgeLightButton, EdgeLightCard } from "@/components/ui/EdgeLight";
 
 function displayMetaSyncError(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -206,27 +207,28 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
     <div className="rounded-[24px] ui-panel p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55] flex items-center gap-1.5">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
             <Link2 className="w-3.5 h-3.5 text-[#3B82F6]" />
             Vínculo Meta Ads (admin)
           </h2>
-          <p className="text-[11px] text-[#9A968E] mt-0.5">
+          <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
             Conectá una o más cuentas publicitarias del Business Portfolio a este cliente.
           </p>
         </div>
-        <button
+        <EdgeLightButton
           type="button"
+          variant="surface"
+          size="sm"
           onClick={() => void loadRemote()}
           disabled={loadingRemote}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-3 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-50"
         >
           {loadingRemote ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
           ) : (
             <RefreshCw className="w-3.5 h-3.5" />
           )}
-          Listar cuentas Meta
-        </button>
+          <span>Listar cuentas Meta</span>
+        </EdgeLightButton>
       </div>
 
       {!metaConfigured && (
@@ -253,23 +255,24 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
         }}
       >
         <div className="flex-1 min-w-[200px]">
-          <label className="block text-[10px] font-bold uppercase text-[#5C5A55] mb-1">
+          <label className="block text-[10px] font-bold uppercase text-[var(--text-muted)] mb-1">
             ID manual (act_)
           </label>
           <input
             value={manualId}
             onChange={(e) => setManualId(e.target.value)}
             placeholder="act_1234567890"
-            className="w-full rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] px-3 py-2 text-xs font-mono"
+            className="w-full rounded-xl bg-[var(--bg-muted)]/55 border border-[var(--border-subtle)] px-3 py-2 text-xs font-mono text-[var(--text-primary)]"
           />
         </div>
-        <button
+        <EdgeLightButton
           type="submit"
+          variant="action"
           disabled={!manualId.trim() || !!busy}
-          className="inline-flex items-center gap-1 rounded-xl bg-[#141413] text-white px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
         >
-          <Plus className="w-3.5 h-3.5" /> Vincular
-        </button>
+          <Plus className="w-3.5 h-3.5" />
+          <span>Vincular</span>
+        </EdgeLightButton>
       </form>
 
       {remoteAccounts.length > 0 && (
@@ -313,14 +316,14 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
           <p className="text-xs text-[#9A968E]">Ninguna cuenta vinculada todavía.</p>
         ) : (
           links.map((link) => (
-            <div
+            <EdgeLightCard
               key={link.id}
-              className="rounded-2xl border border-[#E6E2D8] bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)]/55 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
             >
               <div className="min-w-0">
-                <p className="text-xs font-bold text-[#141413]">{link.name}</p>
-                <p className="text-[10px] font-mono text-[#5C5A55]">{link.external_account_id}</p>
-                <p className="text-[10px] text-[#9A968E] mt-0.5">
+                <p className="text-xs font-bold text-[var(--text-primary)]">{link.name}</p>
+                <p className="text-[10px] font-mono text-[var(--text-secondary)]">{link.external_account_id}</p>
+                <p className="text-[10px] text-[var(--text-muted)] mt-0.5">
                   {link.last_synced_at
                     ? `Última sync: ${new Date(link.last_synced_at).toLocaleString("es-AR")}`
                     : "Sin sincronizar"}
@@ -340,44 +343,51 @@ export function ClientMetaAdAccountsPanel({ clientId }: ClientMetaAdAccountsPane
               >
                 <Trash2 className="w-3.5 h-3.5" /> Quitar
               </button>
-            </div>
+            </EdgeLightCard>
           ))
         )}
       </div>
 
       {links.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#E6E2D8]">
-          <button
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
+          <EdgeLightButton
             type="button"
+            variant="action"
+            size="sm"
             disabled={syncing || cooldownSec > 0}
             onClick={() => void runBackfill(7)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] text-white px-3 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-50"
           >
             {syncing ? (
               <Loader2 className="w-3 h-3 animate-spin" />
             ) : (
               <RefreshCw className="w-3 h-3" />
             )}
-            {cooldownSec > 0 ? `Sincronizar ahora (${cooldownSec}s)` : "Sincronizar ahora"}
-          </button>
-          <span className="text-[11px] font-bold text-[#5C5A55] self-center">Backfill:</span>
-          <button
+            <span>
+              {cooldownSec > 0 ? `Sincronizar ahora (${cooldownSec}s)` : "Sincronizar ahora"}
+            </span>
+          </EdgeLightButton>
+          <span className="text-[11px] font-bold text-[var(--text-muted)] self-center pl-1">
+            Backfill:
+          </span>
+          <EdgeLightButton
             type="button"
+            variant="surface"
+            size="sm"
             disabled={syncing || cooldownSec > 0}
             onClick={() => void runBackfill(30)}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#E6E2D8] bg-white px-3 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-50"
           >
             {syncing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Unplug className="w-3 h-3" />}
-            Últimos 30 días
-          </button>
-          <button
+            <span>Últimos 30 días</span>
+          </EdgeLightButton>
+          <EdgeLightButton
             type="button"
+            variant="surface"
+            size="sm"
             disabled={syncing || cooldownSec > 0}
             onClick={() => void runBackfill(90)}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#E6E2D8] bg-white px-3 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-50"
           >
-            Últimos 90 días
-          </button>
+            <span>Últimos 90 días</span>
+          </EdgeLightButton>
         </div>
       )}
     </div>

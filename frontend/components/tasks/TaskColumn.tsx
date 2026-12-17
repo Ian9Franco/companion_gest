@@ -9,7 +9,7 @@ import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Eye } from "lucide-react";
+import { ArrowUpRight, Check, Clock, Eye, MessageSquare } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -23,7 +23,6 @@ import { EXPAND_PANEL_VARIANTS, MOTION_EASING, MOTION_SPRINGS } from "@/lib/moti
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { ShareTaskToTeamChat } from "@/components/team/ShareTaskToTeamChat";
-import { ProgressRing } from "@/components/ui/ProgressRing";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 import { TaskTypeBadge } from "@/components/tasks/TaskTypeBadge";
@@ -361,41 +360,66 @@ export const TaskCard = React.memo(function TaskCard({
   const { members, updateTaskFields } = useAppStore();
   const palette = client ? CLIENT_PALETTES[client.palette] : CLIENT_PALETTES.amber;
   const doneSubs = task.subtasks.filter((subtask) => subtask.done).length;
-  const pct =
+  const rawPct =
     task.subtasks.length > 0
       ? (doneSubs / task.subtasks.length) * 100
-      : task.status === "completada"
+      : task.status === "completada" || task.status === "finalizada"
         ? 100
-        : 20;
+        : task.progress
+          ? task.progress
+          : task.status === "en_revision"
+            ? 80
+            : task.status === "en_progreso"
+              ? 55
+              : 20;
+  const pct = Math.round(Math.max(0, Math.min(100, rawPct)));
+  const statusMeta = TASK_STATUS_META[task.status];
+  const timeLabel =
+    task.startTime && task.endTime
+      ? `${task.startTime} – ${task.endTime}`
+      : task.dueDate
+        ? task.dueDate.slice(5)
+        : null;
 
   return (
     <motion.div
       id={`task-${task.id}`}
       data-open={open}
       onPointerMove={trackButtonEdge}
-      initial={enterIndex != null ? { opacity: 0.65, y: 2 } : false}
+      initial={enterIndex != null ? { opacity: 0.65, y: 3 } : false}
       animate={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -1.5 }}
       transition={
         enterIndex != null
-          ? { duration: 0.2, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
-          : { duration: 0 }
+          ? { duration: 0.22, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
+          : { duration: 0.2, ease: MOTION_EASING.editorial }
       }
-      className={`relative ui-panel ui-edge-light ui-selectable-surface task-detail-card min-w-0 rounded-[18px] [--task-detail-radius:18px] ${compact ? "p-3 space-y-1.5" : "p-3.5 space-y-2.5"}`}
+      className={`group/card relative ui-panel ui-edge-light ui-selectable-surface task-detail-card min-w-0 rounded-[24px] [--task-detail-radius:24px] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition-colors ${
+        compact ? "p-3.5 space-y-2" : "p-4 space-y-3"
+      }`}
     >
-      <div className="flex items-center justify-between gap-2">
+      {/* Top header: Client + badges + rotating ImpactRail arrow button */}
+      <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
           {unread && (
             <span
               title="Sin leer"
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: "var(--ui-accent-ink)" }}
+              className="w-2 h-2 rounded-full shrink-0 shadow-[0_0_6px_currentColor]"
+              style={{ backgroundColor: "var(--ui-accent-ink)", color: "var(--ui-accent-ink)" }}
             />
           )}
           <span
-            className="rounded-full px-2.5 py-0.5 text-[11px] font-bold truncate"
-            style={{ backgroundColor: client ? palette.bg : "var(--ui-accent-soft)", color: client ? palette.textOnPastel : "var(--ui-accent-ink)" }}
+            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold truncate"
+            style={{
+              backgroundColor: client ? palette.bg : "var(--ui-accent-soft)",
+              color: client ? palette.textOnPastel : "var(--ui-accent-ink)",
+            }}
           >
-            {client?.name ?? "Interna"}
+            <span
+              className="size-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: palette.accent }}
+            />
+            <span className="truncate">{client?.name ?? "Interna"}</span>
           </span>
           <TaskTypeBadge task={task} />
           <TaskPriorityBadge priority={task.priority} taskId={task.id} editable />
@@ -409,22 +433,45 @@ export const TaskCard = React.memo(function TaskCard({
             </span>
           )}
         </div>
-        <ProgressRing
-          instant={enterIndex == null}
-          percent={task.progress && task.subtasks.length === 0 ? task.progress : pct}
-          size={26}
-          strokeWidth={3}
-          color={palette.accent}
-        />
+
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? "Ocultar detalles" : "Abrir detalles y comentarios"}
+          title={open ? "Ocultar detalles" : "Abrir detalles y comentarios"}
+          onClick={() => onToggleOpen(task.id)}
+          className={`grid size-8 shrink-0 place-items-center rounded-full border transition-colors cursor-pointer ${
+            open
+              ? "bg-[var(--text-primary)] text-[var(--bg-surface)] border-[var(--text-primary)]"
+              : "bg-[var(--bg-muted)]/60 text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          <motion.span
+            animate={{ rotate: open ? 90 : 0 }}
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            className="inline-flex"
+          >
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </motion.span>
+        </button>
       </div>
 
-      <div>
-        <span className="text-[10px] font-bold text-[#9A968E] uppercase">{task.category}</span>
-        <h3 className="text-sm font-bold text-[var(--text-primary,#141413)] leading-snug break-words">
+      {/* Time/Category metadata + Title */}
+      <div className="space-y-1">
+        <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+          <span>{task.category}</span>
+          {timeLabel && (
+            <span className="inline-flex items-center gap-1 font-mono normal-case text-[10.5px]">
+              · <Clock className="w-2.5 h-2.5" /> {timeLabel}
+            </span>
+          )}
+        </div>
+        <h3 className="text-[14.5px] font-extrabold text-[var(--text-primary,#141413)] leading-snug break-words tracking-tight">
           {task.title}
         </h3>
       </div>
 
+      {/* Subtasks quick-checks */}
       {task.subtasks.length > 0 && (
         <div className="space-y-1">
           {task.subtasks.slice(0, 2).map((subtask) => (
@@ -432,66 +479,101 @@ export const TaskCard = React.memo(function TaskCard({
               key={subtask.id}
               type="button"
               onClick={() => onToggleSubtask(task.id, subtask.id)}
-              className="w-full flex items-center gap-2 text-left text-[11px] text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+              className="w-full flex items-center gap-2 text-left text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               <motion.span
                 animate={{ scale: subtask.done ? [1, 1.2, 1] : 1 }}
                 transition={MOTION_SPRINGS.tactile}
                 className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                  subtask.done ? "bg-[#141413] border-[#141413] text-white" : "border-[#CFC9BC]"
+                  subtask.done
+                    ? "bg-[var(--text-primary)] border-[var(--text-primary)] text-[var(--bg-surface)]"
+                    : "border-[var(--border-strong)]"
                 }`}
               >
                 {subtask.done && <Check className="w-2.5 h-2.5 stroke-[3]" />}
               </motion.span>
-              <span className={subtask.done ? "line-through opacity-60" : ""}>{subtask.title}</span>
+              <span className={subtask.done ? "line-through opacity-55" : ""}>{subtask.title}</span>
             </button>
           ))}
         </div>
       )}
 
-      <div className="pt-2 border-t border-[#E6E2D8] flex items-center justify-between gap-2">
+      {/* Segmented / fluid progress bar + percentage */}
+      <div className="flex items-center gap-2.5">
+        <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--bg-muted)]">
+          <motion.div
+            initial={enterIndex == null ? false : { width: 0 }}
+            animate={{ width: `${pct}%` }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            className="h-full rounded-full"
+            style={{ backgroundColor: palette.accent }}
+          />
+        </div>
+        <span className="text-[10.5px] font-extrabold font-mono tabular-nums text-[var(--text-secondary)] shrink-0">
+          {pct}%
+        </span>
+      </div>
+
+      {/* Sculpted bottom pill bar: Avatars + Take + Status pill */}
+      <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <AvatarStack members={taskMembers} max={3} size="xs" />
           <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} size="compact" />
         </div>
-        {(!hasPublication(task) || task.status==="finalizada") && (
-        <select
-          value={task.status}
-          aria-label={`Estado de ${task.title}`}
-          onChange={(event) => {
-            const status = event.target.value as TaskStatus;
-            onStatus(task.id, status);
-            sparkleOnCompletion(event.currentTarget, status);
-          }}
-          className="ui-field rounded-full px-2 py-1 text-[10px] font-bold text-[#141413] focus:outline-none cursor-pointer max-w-[60%]"
-        >
-          {[...STATUS_COLUMNS, "finalizada" as TaskStatus].map((status) => (
-            <option key={status} value={status}>
-              {TASK_STATUS_META[status].label}
-            </option>
-          ))}
-        </select>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0 max-w-[62%]">
+          {(!hasPublication(task) || task.status === "finalizada") && (
+            <select
+              value={task.status}
+              aria-label={`Estado de ${task.title}`}
+              onChange={(event) => {
+                const status = event.target.value as TaskStatus;
+                onStatus(task.id, status);
+                sparkleOnCompletion(event.currentTarget, status);
+              }}
+              style={{ backgroundColor: statusMeta.bg, color: statusMeta.fg }}
+              className="keep-light rounded-full border border-black/5 px-2.5 py-1 text-[10px] font-extrabold focus:outline-none cursor-pointer truncate"
+            >
+              {[...STATUS_COLUMNS, "finalizada" as TaskStatus].map((status) => (
+                <option key={status} value={status} className="bg-white text-[#141413]">
+                  {TASK_STATUS_META[status].label}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => onToggleOpen(task.id)}
+            title={open ? "Ocultar hilo" : "Comentar / Ver detalles"}
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-muted)]/55 hover:border-[var(--border-strong)] px-2 py-1 text-[10px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+          >
+            <MessageSquare className="w-3 h-3" />
+            {readIds.length > 0 && (
+              <span className="inline-flex items-center gap-0.5 tabular-nums">
+                <Eye className="w-2.5 h-2.5 opacity-70" />
+                {readIds.length}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
-      {hasPublication(task) && task.status!=="finalizada" && (
+
+      {hasPublication(task) && task.status !== "finalizada" && (
         <div className="grid grid-cols-2 gap-1.5">
-          <StageSelect stage="production" task={task} members={members} patch={patch=>updateTaskFields(task.id,patch)} />
-          <StageSelect stage="publication" task={task} members={members} patch={patch=>updateTaskFields(task.id,patch)} />
+          <StageSelect
+            stage="production"
+            task={task}
+            members={members}
+            patch={(patch) => updateTaskFields(task.id, patch)}
+          />
+          <StageSelect
+            stage="publication"
+            task={task}
+            members={members}
+            patch={(patch) => updateTaskFields(task.id, patch)}
+          />
         </div>
       )}
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => onToggleOpen(task.id)}
-        className="min-h-10 text-left text-[11px] font-bold text-[#5C5A55] cursor-pointer flex items-center justify-between w-full"
-      >
-        <span>{open ? "Ocultar detalles" : "Comentar / Ver"}</span>
-        {readIds.length > 0 && (
-          <span className="inline-flex items-center gap-1 text-[10px] text-[#9A968E] font-semibold">
-            <Eye className="w-3 h-3" /> {readIds.length}
-          </span>
-        )}
-      </button>
       <AnimatePresence>
         {open && (
           <motion.div
@@ -583,7 +665,7 @@ export function TaskColumn({
       className={`flex w-full shrink-0 flex-col overflow-hidden rounded-[22px] border border-[#E6E2D8] bg-[#F2EFE9]/75 ${
         naturalScroll
           ? ""
-          : "h-full min-h-0 snap-start lg:w-[250px] 2xl:w-auto 2xl:min-w-[210px] 2xl:flex-1"
+          : "h-full min-h-0 snap-start lg:w-[272px] 2xl:w-auto 2xl:min-w-[232px] 2xl:flex-1"
       }`}
     >
       <header className="shrink-0 flex items-center justify-between gap-2 px-3 pt-3 pb-2.5">
@@ -608,8 +690,8 @@ export function TaskColumn({
         ref={scrollerRef}
         className={
           naturalScroll
-            ? "px-3 pt-2 pb-3"
-            : "min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pt-2 pb-3"
+            ? "px-3 pt-2 pb-3 overflow-x-hidden"
+            : "min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 pt-2 pb-3"
         }
         aria-label={meta.label}
       >

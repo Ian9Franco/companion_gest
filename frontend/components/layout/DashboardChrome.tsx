@@ -14,6 +14,7 @@ import { RouteBody } from "./RouteBody";
 import { SectionPreloadEffect } from "./SectionPreloadEffect";
 import { MobileScrollChromeProvider } from "./MobileScrollChromeContext";
 import { applyFlavorFavicon, flavorFaviconHref } from "@/lib/flavorFavicon";
+import { type SidebarSide, useSidebarSide } from "@/lib/sidebarDock";
 
 function ResponsiveTopbar(props: React.ComponentProps<typeof GlobalTopbar>) {
   return (
@@ -42,6 +43,8 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const season = useSeasonalEvent();
   const [paused, setPaused] = React.useState(false);
+  const [sidebarSide, setSidebarSide] = useSidebarSide();
+  const [dragPreviewSide, setDragPreviewSide] = React.useState<SidebarSide | null>(null);
   const fillsViewport =
     pathname === "/tasks" || pathname === "/team" || pathname === "/planner";
 
@@ -111,10 +114,41 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
       <SectionPreloadEffect />
       <div
         data-season={season}
-        className="app-shell-root flex h-dvh w-full max-w-[100vw] gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:p-3.5"
+        data-sidebar-side={sidebarSide}
+        className={`app-shell-root relative flex h-dvh w-full max-w-[100vw] gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:p-3.5 ${
+          sidebarSide === "right" ? "lg:flex-row-reverse" : "lg:flex-row"
+        }`}
       >
-        <SidebarIsland season={season} effectsPaused={paused} onPause={setPaused} />
-        <div
+        <AnimatePresence>
+          {dragPreviewSide && (
+            <motion.div
+              key={`dock-preview-${dragPreviewSide}`}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className={`pointer-events-none hidden lg:flex fixed top-3.5 bottom-3.5 w-[236px] z-50 rounded-[24px] border-2 border-dashed border-[var(--ui-accent-ink)] bg-[var(--ui-accent-soft)]/80 backdrop-blur-[2px] items-center justify-center ${
+                dragPreviewSide === "right" ? "right-3.5" : "left-3.5"
+              }`}
+            >
+              <span className="ui-action rounded-full px-3.5 py-1.5 text-xs font-extrabold shadow-[var(--shadow-float)]">
+                Soltar a la {dragPreviewSide === "right" ? "derecha" : "izquierda"}
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <SidebarIsland
+          season={season}
+          effectsPaused={paused}
+          onPause={setPaused}
+          side={sidebarSide}
+          onSideChange={setSidebarSide}
+          onDragPreviewSide={setDragPreviewSide}
+        />
+        <motion.div
+          layout
+          transition={{ layout: { duration: 0.44, ease: [0.22, 1, 0.36, 1] } }}
           id="app-scroll-capture-root"
           className="app-main-column relative flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden"
         >
@@ -155,7 +189,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
               </div>
             </main>
           </div>
-        </div>
+        </motion.div>
       </div>
       <NewItemModal />
       <FloatingMediaPlayer />

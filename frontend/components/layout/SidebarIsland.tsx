@@ -7,7 +7,6 @@ import { motion } from "framer-motion";
 import {
   CalendarDays,
   CheckSquare,
-  ChevronLeft,
   ClipboardList,
   Coins,
   Cloud,
@@ -30,6 +29,7 @@ import { HolidayHat, NewYearSky, SidebarSeason } from "./SidebarSeason";
 import { SeasonPicker } from "./SeasonPicker";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
 import { SectionNavLink } from "./SectionNavLink";
+import type { SidebarSide } from "@/lib/sidebarDock";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", Icon: LayoutDashboard },
@@ -44,13 +44,78 @@ const NAV_ITEMS = [
  * Barra lateral flotante con scroll independiente.
  * En modo Noche invierte su paleta a marfil claro (#F2EFE9) sobre el lienzo oscuro.
  */
-export function SidebarIsland({ season, effectsPaused, onPause }: { season: Season | null; effectsPaused: boolean; onPause: (value:boolean)=>void }) {
+export function SidebarIsland({
+  season,
+  effectsPaused,
+  onPause,
+  side = "left",
+  onSideChange,
+  onDragPreviewSide,
+}: {
+  season: Season | null;
+  effectsPaused: boolean;
+  onPause: (value: boolean) => void;
+  side?: SidebarSide;
+  onSideChange?: (next: SidebarSide) => void;
+  onDragPreviewSide?: (preview: SidebarSide | null) => void;
+}) {
   const pathname = usePathname();
   const mobileNavRef = useRef<HTMLElement>(null);
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const isHoveredRef = useRef(false);
+  const isDraggingRef = useRef(false);
+
+  const handleSurfacePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (!onSideChange || e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'a, button, input, select, textarea, label, [role="button"], [role="menuitem"], dialog',
+      )
+    ) {
+      return;
+    }
+
+    const startX = e.clientX;
+    let dragged = false;
+    let preview: SidebarSide = side;
+
+    const onMove = (ev: PointerEvent) => {
+      if (Math.abs(ev.clientX - startX) > 18) {
+        dragged = true;
+        isDraggingRef.current = true;
+      }
+      if (dragged) {
+        preview = ev.clientX >= window.innerWidth / 2 ? "right" : "left";
+        onDragPreviewSide?.(preview);
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      onDragPreviewSide?.(null);
+      if (dragged && preview !== side) {
+        onSideChange(preview);
+      }
+      isDraggingRef.current = false;
+      if (!isHoveredRef.current && !userMenuOpen) {
+        setExpanded(false);
+      }
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  useEffect(() => {
+    if (!userMenuOpen && !isHoveredRef.current && !isDraggingRef.current) {
+      setExpanded(false);
+    }
+  }, [userMenuOpen]);
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -154,15 +219,26 @@ export function SidebarIsland({ season, effectsPaused, onPause }: { season: Seas
   // ([data-flavor="palo-alto" | "fanger"][data-theme="morning" | "afternoon" | "night"])
   return (
     <>
-      <SidebarFrame expanded={expanded} season={season} effectsPaused={effectsPaused}>
+      <SidebarFrame
+        expanded={expanded}
+        season={season}
+        effectsPaused={effectsPaused}
+        onMouseEnter={() => {
+          isHoveredRef.current = true;
+          setExpanded(true);
+        }}
+        onMouseLeave={() => {
+          isHoveredRef.current = false;
+          if (!isDraggingRef.current && !userMenuOpen) {
+            setExpanded(false);
+          }
+        }}
+        onPointerDown={handleSurfacePointerDown}
+      >
         <div>
-          {/* Marca Flavor */}
+          {/* Marca Flavor (sin botones de colapso ni dock: expande al hover, arrastra desde espacio libre) */}
           <div
-            className={`relative flex ${
-              expanded
-                ? "items-center justify-between px-1.5"
-                : "flex-col items-center gap-2"
-            } py-2 mb-4`}
+            className="relative flex items-center justify-start px-1.5 py-2 mb-4"
           >
             <Link href="/" className="flex min-w-0 items-center gap-2.5">
               <span className="relative flex shrink-0">
@@ -183,8 +259,9 @@ export function SidebarIsland({ season, effectsPaused, onPause }: { season: Seas
               </span>
               {expanded && (
                 <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
+                  initial={{ opacity: 0, x: -4 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                   className="leading-tight whitespace-nowrap min-w-0 overflow-hidden"
                 >
                   <span className="font-editorial text-[15px] font-bold tracking-tight block text-[var(--text-sidebar)] leading-[1.1]">
@@ -196,30 +273,10 @@ export function SidebarIsland({ season, effectsPaused, onPause }: { season: Seas
                 </motion.div>
               )}
             </Link>
-
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.08 }}
-              whileTap={{ scale: 0.92 }}
-              transition={MOTION_SPRINGS.snappy}
-              layout="position"
-              aria-expanded={expanded}
-              onClick={() => setExpanded((e) => !e)}
-              title={expanded ? "Colapsar menú" : "Expandir menú"}
-              className="w-7 h-7 rounded-full bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[var(--text-sidebar)] transition-colors cursor-pointer shrink-0 z-20"
-            >
-              <motion.span
-                animate={{ rotate: expanded ? 0 : 180 }}
-                transition={MOTION_SPRINGS.snappy}
-                className="inline-flex items-center justify-center"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </motion.span>
-            </motion.button>
           </div>
 
           {/* Navegación */}
-          <motion.nav layout="position" transition={{duration:0.28,ease:[0.22,1,0.36,1]}} className="space-y-1">
+          <nav className="space-y-1">
             {navItems.map(({ href, label, Icon }) => (
               <SectionNavLink
                 key={href}
@@ -266,7 +323,7 @@ export function SidebarIsland({ season, effectsPaused, onPause }: { season: Seas
                 )}
               </SectionNavLink>
             ))}
-          </motion.nav>
+          </nav>
         </div>
 
         {season === "new-year" && <NewYearSky paused={effectsPaused} />}
@@ -442,9 +499,7 @@ export function SidebarIsland({ season, effectsPaused, onPause }: { season: Seas
           )}
 
           <div
-            className={`flex items-center ${
-              expanded ? "justify-between px-1 gap-1" : "justify-center flex-col gap-1"
-            } pt-1 text-[10px] text-[var(--text-sidebar-muted)]`}
+            className="flex items-center justify-between px-1 gap-1 pt-1 text-[10px] text-[var(--text-sidebar-muted)]"
           >
             {expanded && (
               <span
@@ -454,7 +509,7 @@ export function SidebarIsland({ season, effectsPaused, onPause }: { season: Seas
                 {APP_VERSION}
               </span>
             )}
-            <SeasonPicker sidebar paused={effectsPaused} onPause={onPause} />
+            {expanded && <SeasonPicker sidebar paused={effectsPaused} onPause={onPause} />}
             <a
               href="https://ian-pontorno-portfolio.vercel.app/"
               target="_blank"
@@ -525,20 +580,36 @@ export function SidebarIsland({ season, effectsPaused, onPause }: { season: Seas
   );
 }
 
-function SidebarFrame({ expanded, season, effectsPaused, children }: React.PropsWithChildren<{
+function SidebarFrame({
+  expanded,
+  season,
+  effectsPaused,
+  onMouseEnter,
+  onMouseLeave,
+  onPointerDown,
+  children,
+}: React.PropsWithChildren<{
   expanded: boolean;
   season: Season | null;
   effectsPaused: boolean;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
+  onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
 }>) {
   return (
     <motion.aside
       initial={false}
       animate={{ width: expanded ? 236 : 76 }}
-      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-      className="hidden lg:block shrink-0 lg:h-full overflow-hidden bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative transition-colors"
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      onPointerDown={onPointerDown}
+      transition={{
+        width: { duration: 0.34, ease: [0.22, 1, 0.36, 1] },
+      }}
+      className="hidden lg:block shrink-0 lg:h-full overflow-hidden will-change-[width] bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative transition-colors cursor-grab active:cursor-grabbing"
     >
       {season && <SidebarSeason key={season} season={season} paused={effectsPaused} />}
-      <div className="relative flex h-full flex-col justify-between overflow-y-auto overflow-x-hidden p-3.5">
+      <div className="relative flex h-full w-full flex-col justify-between overflow-y-auto overflow-x-hidden p-3.5">
         {children}
       </div>
     </motion.aside>
