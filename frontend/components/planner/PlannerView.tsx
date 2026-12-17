@@ -2,6 +2,7 @@
 import { useViewedClients } from "@/lib/useViewedClients";
 
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
+import { ListboxSelect } from "@/components/ui/ListboxSelect";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -648,30 +649,19 @@ export function PlannerView() {
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <select
-              aria-label="Mes del planificador"
+            <ListboxSelect
+              ariaLabel="Mes del planificador"
               value={month}
-              onChange={(e) => jumpToMonthYear(year, Number(e.target.value))}
-              className="bg-transparent text-xs font-bold px-1 focus:outline-none cursor-pointer"
-            >
-              {MONTHS.map((m, idx) => (
-                <option key={m} value={idx}>
-                  {m}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Año del planificador"
+              onChange={(idx) => jumpToMonthYear(year, idx)}
+              options={MONTHS.map((m, idx) => ({ value: idx, label: m }))}
+            />
+            <ListboxSelect
+              ariaLabel="Año del planificador"
               value={year}
-              onChange={(e) => jumpToMonthYear(Number(e.target.value), month)}
-              className="bg-transparent text-xs font-bold font-mono px-1 focus:outline-none cursor-pointer"
-            >
-              {YEARS.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
+              mono
+              onChange={(y) => jumpToMonthYear(y, month)}
+              options={YEARS.map((y) => ({ value: y, label: String(y) }))}
+            />
             <button
               type="button"
               onClick={nextMonth}
