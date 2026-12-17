@@ -37,6 +37,10 @@
   --accent-primary: #141413;
   --accent-secondary: #2563EB;
   --accent-alt: #B3C48A;
+
+  --calendar-ar-holiday-bg: color-mix(in srgb, #6cace4 26%, var(--bg-canvas));
+  --calendar-ar-holiday-ink: #1a4d73;
+  --calendar-ar-holiday-marker: #2b6cb0;
 }
 
 [data-theme="afternoon"] {
@@ -75,6 +79,10 @@
   --accent-primary: #1B1714;
   --accent-secondary: #1D4ED8;
   --accent-alt: #C3D7F7;
+
+  --calendar-ar-holiday-bg: color-mix(in srgb, #6cace4 22%, var(--bg-canvas));
+  --calendar-ar-holiday-ink: #1a4d73;
+  --calendar-ar-holiday-marker: #2b6cb0;
 }
 
 [data-theme="night"] {
@@ -113,6 +121,10 @@
   --accent-primary: #93C5FD;
   --accent-secondary: #F4F1EA;
   --accent-alt: #B3C48A;
+
+  --calendar-ar-holiday-bg: color-mix(in srgb, #6cace4 34%, var(--bg-surface));
+  --calendar-ar-holiday-ink: #b8d9f0;
+  --calendar-ar-holiday-marker: #93c5fd;
 }
 
 /* ============================================================================

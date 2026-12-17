@@ -10,6 +10,7 @@ import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { AvatarStack } from "@/components/ui/AvatarStack";
+import { getArgentineHoliday } from "@/lib/argentinaHolidays";
 
 const WEEKDAYS = ["LU", "MA", "MI", "JU", "VI", "SA", "DO"];
 const MONTH_NAMES = [
@@ -38,6 +39,10 @@ interface CalendarWeek {
 
 function dateKey(d: CalendarDate): string {
   return `${d.year}-${d.month}-${d.day}`;
+}
+
+function calendarDateIso(d: CalendarDate): string {
+  return `${d.year}-${String(d.month + 1).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`;
 }
 
 function sameDate(a: CalendarDate | null, b: CalendarDate | null): boolean {
@@ -208,6 +213,11 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
   }, [sourceTasks]);
 
   const selectedKey = dateKey(selectedDate);
+  const selectedIso = calendarDateIso(selectedDate);
+  const selectedHoliday = useMemo(
+    () => getArgentineHoliday(selectedIso),
+    [selectedIso],
+  );
   const selectedDayTasks = useMemo(() => {
     return sourceTasks
       .filter((t) => {
@@ -361,6 +371,17 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                 const active = sameDate(cell, selectedDate);
                 const isTodayCell = sameDate(cell, today);
                 const count = taskCountByDate.get(key) ?? 0;
+                const cellIso = calendarDateIso(cell);
+                const arHoliday = getArgentineHoliday(cellIso);
+                const taskHint =
+                  count > 0
+                    ? `${count} ${count === 1 ? "tarea" : "tareas"}`
+                    : null;
+                const titleParts = [
+                  arHoliday ? `🇦🇷 Feriado: ${arHoliday.name}` : null,
+                  `${cell.day} ${MONTH_SHORT[cell.month]}`,
+                  taskHint,
+                ].filter(Boolean);
 
                 return (
                   <motion.button
@@ -368,14 +389,11 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                     type="button"
                     whileTap={{ scale: 0.9 }}
                     onClick={() => handleSelectCell(cell)}
-                    title={
-                      count > 0
-                        ? `${cell.day} ${MONTH_SHORT[cell.month]}: ${count} ${count === 1 ? "tarea" : "tareas"}`
-                        : `${cell.day} ${MONTH_SHORT[cell.month]}`
-                    }
+                    title={titleParts.join(" · ")}
                     aria-pressed={active}
                     aria-current={isTodayCell ? "date" : undefined}
                     data-outside={!cell.inMonth}
+                    data-ar-holiday={arHoliday ? "true" : undefined}
                     className="calendar-day relative h-8 w-full max-w-8 mx-auto rounded-full text-xs font-semibold tabular-nums cursor-pointer flex items-center justify-center"
                   >
                     <span className="leading-none">{cell.day}</span>
@@ -390,13 +408,22 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           ))}
         </div>
 
+        <div className="mt-2 flex items-center justify-center gap-1.5 text-[10px] font-semibold text-[var(--text-muted)]">
+          <span
+            className="size-2.5 rounded-full shrink-0 border border-[color-mix(in_srgb,var(--calendar-ar-holiday-marker)_40%,var(--border-subtle))]"
+            style={{ backgroundColor: "var(--calendar-ar-holiday-bg)" }}
+            aria-hidden
+          />
+          <span>Feriado AR</span>
+        </div>
+
         <motion.button
           type="button"
           whileHover={{ scale: 1.01 }}
           whileTap={{ scale: 0.98 }}
           transition={MOTION_SPRINGS.snappy}
           onClick={() => openNewTaskModal(selectedDate)}
-          className="ui-accent mt-4 w-full rounded-xl py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:brightness-95 transition-[filter] cursor-pointer"
+          className="ui-accent mt-3 w-full rounded-xl py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:brightness-95 transition-[filter] cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Añadir evento · {selectedHeaderLabel}</span>
@@ -407,13 +434,25 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
       <div className="pt-3 border-t border-[#E6E2D8] space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <h3 className="text-sm font-bold text-[#141413]">
                 {selectedHeaderLabel}
               </h3>
               <span className="rounded-full bg-[#F2EFE9] px-2 py-0.5 text-[10px] font-bold text-[#5C5A55] tabular-nums">
                 {selectedDayTasks.length}
               </span>
+              {selectedHoliday && (
+                <span
+                  className="rounded-full px-2 py-0.5 text-[10px] font-bold max-w-full truncate border border-[color-mix(in_srgb,var(--calendar-ar-holiday-marker)_35%,var(--border-subtle))]"
+                  style={{
+                    backgroundColor: "var(--calendar-ar-holiday-bg)",
+                    color: "var(--calendar-ar-holiday-ink)",
+                  }}
+                  title={selectedHoliday.name}
+                >
+                  Feriado · {selectedHoliday.name}
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-[#5C5A55] truncate">{selectedLongSubtitle}</p>
           </div>
