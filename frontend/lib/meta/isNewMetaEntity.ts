@@ -1,7 +1,7 @@
 const MS_PER_DAY = 86_400_000;
 
 /** Meta sometimes returns offsets without a colon (`-0300`); normalize for parsers that need it. */
-function parseMetaCreatedTime(createdTime: string): Date | null {
+export function parseMetaCreatedTime(createdTime: string): Date | null {
   const trimmed = createdTime.trim();
   if (!trimmed) return null;
 
