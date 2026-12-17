@@ -418,6 +418,8 @@ export interface ClientAd {
   metaSynced?: boolean;
   /** Ya no aparece en Meta pero se conserva en el dossier */
   metaAbsent?: boolean;
+  /** Fecha de creación en Meta Ads (ISO) */
+  createdTime?: string;
   notes?: string;
 }
 
@@ -432,6 +434,7 @@ export interface ClientAdSet {
   externalId?: string;
   metaSynced?: boolean;
   metaAbsent?: boolean;
+  createdTime?: string;
   notes?: string;
 }
 
@@ -450,6 +453,7 @@ export interface ClientCampaign {
   adSets?: ClientAdSet[];
   metaSynced?: boolean;
   metaAbsent?: boolean;
+  createdTime?: string;
   /** Gasto agregado (últimos 7 días) — solo lectura desde sync */
   metaSevenDaySpend?: string;
   /** Compras agregadas (últimos 7 días) — solo lectura desde sync */

@@ -59,6 +59,17 @@ function formatSyncedLabel(iso?: string): string | null {
   });
 }
 
+function formatCreatedDate(iso?: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("es-AR", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export function ClientMetaCampaignsPanel({
   campaigns,
   audiences,
@@ -532,6 +543,9 @@ export function ClientMetaCampaignsPanel({
                       <p className="text-[10.5px] text-[var(--text-secondary)] mt-0.5 font-mono">
                         {[
                           camp.externalId ? `ID: ${camp.externalId}` : "",
+                          formatCreatedDate(camp.createdTime)
+                            ? `Creada: ${formatCreatedDate(camp.createdTime)}`
+                            : "",
                           camp.dailyBudget ? `Diario: ${camp.dailyBudget}` : "",
                           camp.monthlyBudget ? `Mensual: ${camp.monthlyBudget}` : "",
                           camp.startDate ? `${camp.startDate}${camp.endDate ? ` → ${camp.endDate}` : ""}` : "",
@@ -738,6 +752,9 @@ export function ClientMetaCampaignsPanel({
                                 </span>
                                 <span className="text-[10px] font-mono text-[var(--text-muted)]">
                                   · {(adSet.ads ?? []).length} {(adSet.ads ?? []).length === 1 ? "anuncio" : "anuncios"}
+                                  {formatCreatedDate(adSet.createdTime)
+                                    ? ` · Creada: ${formatCreatedDate(adSet.createdTime)}`
+                                    : ""}
                                 </span>
                               </button>
 
@@ -991,6 +1008,11 @@ export function ClientMetaCampaignsPanel({
                                         <span className="text-[10px] font-bold uppercase text-[var(--text-secondary)]">
                                           · {ad.status}
                                         </span>
+                                        {formatCreatedDate(ad.createdTime) && (
+                                          <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                                            · Creada: {formatCreatedDate(ad.createdTime)}
+                                          </span>
+                                        )}
                                       </div>
 
                                       <div className="flex items-center gap-1.5">

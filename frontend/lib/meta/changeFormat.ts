@@ -74,6 +74,49 @@ export function formatSyncDateLabel(syncDate: string): string {
   });
 }
 
+export function formatExactDateHeader(syncDate: string): string {
+  const parsed = new Date(`${syncDate}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return syncDate;
+  const formatted = parsed.toLocaleDateString("es-AR", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const today = getArtDateString(0);
+  const yesterday = getArtDateString(-1);
+  if (syncDate === today) return `Hoy · ${formatted}`;
+  if (syncDate === yesterday) return `Día anterior · ${formatted}`;
+  return formatted;
+}
+
+export function formatAntiquityLabel(syncDate: string): string | null {
+  const today = getArtDateString(0);
+  const t = new Date(`${today}T12:00:00Z`).getTime();
+  const d = new Date(`${syncDate}T12:00:00Z`).getTime();
+  if (Number.isNaN(t) || Number.isNaN(d)) return null;
+  const diffDays = Math.round((t - d) / (24 * 60 * 60 * 1000));
+  if (diffDays <= 0) return "Hoy";
+  if (diffDays === 1) return "Hace 1 día";
+  return `Hace ${diffDays} días`;
+}
+
+export function formatArtTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  try {
+    return d.toLocaleTimeString("es-AR", {
+      timeZone: "America/Argentina/Buenos_Aires",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+  } catch {
+    return "";
+  }
+}
+
 export function formatChangeDetails(row: MetaStructureChangeRow): string[] {
   if (row.change_kind !== "changed") return [];
   const diffs = Array.isArray(row.field_diffs) ? row.field_diffs : [];

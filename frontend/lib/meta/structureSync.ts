@@ -92,8 +92,13 @@ export async function syncMetaCampaignStructure(
     }
 
     const dossier = asDossier(clientRow.dossier);
+    const hadSyncedBefore =
+      Boolean(dossier.metaCampaignsLastSyncedAt) ||
+      (dossier.activeCampaigns ?? []).some((c) => c.metaSynced);
     const nextDossier = mergeMetaStructureIntoDossier(dossier, trees, mergeCtx);
-    const changes = computeMetaStructureChanges(dossier, nextDossier);
+    const changes = hadSyncedBefore
+      ? computeMetaStructureChanges(dossier, nextDossier)
+      : [];
 
     const { error: updateErr } = await admin
       .from("clients")

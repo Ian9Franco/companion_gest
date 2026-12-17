@@ -12,6 +12,7 @@ export type MetaCampaignRow = {
   lifetime_budget?: string;
   start_time?: string;
   stop_time?: string;
+  created_time?: string;
 };
 
 export type MetaAdSetRow = {
@@ -22,6 +23,7 @@ export type MetaAdSetRow = {
   effective_status?: string;
   daily_budget?: string;
   lifetime_budget?: string;
+  created_time?: string;
   targeting?: {
     age_min?: number;
     age_max?: number;
@@ -48,6 +50,7 @@ export type MetaAdRow = {
   status?: string;
   effective_status?: string;
   adset_id?: string;
+  created_time?: string;
   creative?: MetaCreativeRow;
 };
 
@@ -79,11 +82,11 @@ const ACTIVE_ONLY_FILTER = JSON.stringify([
 ]);
 
 const CAMPAIGN_FIELDS =
-  "id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time";
+  "id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time,created_time";
 const ADSET_FIELDS =
-  "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,targeting{age_min,age_max,genders,geo_locations}";
+  "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,created_time,targeting{age_min,age_max,genders,geo_locations}";
 const AD_FIELDS =
-  "id,name,status,effective_status,adset_id,creative{id,title,body,call_to_action_type,object_type,object_story_spec}";
+  "id,name,status,effective_status,adset_id,created_time,creative{id,title,body,call_to_action_type,object_type,object_story_spec}";
 
 function actPath(adAccountId: string, sub: string): string {
   return `${normalizeActId(adAccountId)}/${sub}`;
