@@ -18,7 +18,6 @@ import {
   RefreshCw,
   SkipBack,
   SkipForward,
-  X,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
