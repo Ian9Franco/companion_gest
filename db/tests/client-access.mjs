@@ -83,8 +83,8 @@ await db.exec(`
   insert into resources(task_id) select id from tasks where title='Web';
   insert into resources(client_id) values(null),('${client}');
 `);
-const migration = readFileSync(new URL("../migrations/20261215170000_client_access.sql",import.meta.url),"utf8");
-const crossFlavor = readFileSync(new URL("../migrations/20261215180000_client_access_admin_cross_flavor.sql",import.meta.url),"utf8");
+const migration = readFileSync(new URL("../../supabase/migrations/20261215170000_client_access.sql",import.meta.url),"utf8");
+const crossFlavor = readFileSync(new URL("../../supabase/migrations/20261215180000_client_access_admin_cross_flavor.sql",import.meta.url),"utf8");
 await db.exec(migration);
 await db.exec(crossFlavor);
 await db.exec("set role authenticated");

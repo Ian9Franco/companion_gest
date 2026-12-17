@@ -18,7 +18,7 @@ Las tablas nuevas tienen RLS y no admiten acceso directo desde el navegador. `li
 
 ## Puesta en marcha
 
-1. Después de revisar, ejecutá en `ealoanvogcbyrgdoimje` (en orden) `supabase/migrations/20261215170000_client_access.sql` y, si corresponde, `20261215180000_client_access_admin_cross_flavor.sql`, después de las migraciones hasta `20261215160000`. Las copias en `db/migrations` son idénticas.
+1. Después de revisar, ejecutá en `ealoanvogcbyrgdoimje` (en orden) `supabase/migrations/20261215170000_client_access.sql` y, si corresponde, `20261215180000_client_access_admin_cross_flavor.sql`, después de las migraciones hasta `20261215160000`.
 2. Actualizá la Edge Function `task-push` desde `edge/task-push/index.ts` junto con el despliegue del frontend. La función usa `task_push_recipients` para filtrar avisos de tareas y comentarios antes de enviarlos. No hay variables nuevas.
 3. Probá con dos cuentas de la misma agencia. Pedí Instagram, aceptá y comprobá que una tarea exclusiva de Web siga oculta. Asigná Web, revocá y actualizá el espacio. Verificá también una cuenta de otra agencia.
 
