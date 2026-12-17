@@ -277,10 +277,71 @@ export interface WebChangelogEntry {
   updatedBy?: string;
 }
 
+export const CUSTOM_TAB_STRUCTURE_SECTIONS = [
+  { id: "campaigns", label: "Campañas" },
+  { id: "manualAds", label: "Grupos / Anuncios" },
+  { id: "keywords", label: "Keywords" },
+  { id: "audiences", label: "Públicos" },
+] as const;
+
+export type CustomTabStructureSectionId =
+  (typeof CUSTOM_TAB_STRUCTURE_SECTIONS)[number]["id"];
+
+export const GOOGLE_ADS_CAMPAIGN_TYPES = [
+  "Search",
+  "Performance Max",
+  "Display",
+  "YouTube",
+  "Shopping",
+  "Demand Gen",
+  "Otro",
+] as const;
+
+export type GoogleAdsCampaignType = (typeof GOOGLE_ADS_CAMPAIGN_TYPES)[number];
+
+export interface CustomTabManualCampaign {
+  id: string;
+  name: string;
+  type: GoogleAdsCampaignType | string;
+  status: "activa" | "pausada" | "borrador";
+  dailyBudget?: string;
+  monthlyBudget?: string;
+  notes?: string;
+}
+
+export interface CustomTabManualAd {
+  id: string;
+  campaignId?: string;
+  name: string;
+  headlines?: string;
+  descriptions?: string;
+  finalUrl?: string;
+  status: "activo" | "pausado" | "borrador";
+}
+
+export type CustomTabKeywordMatchType = "broad" | "phrase" | "exact";
+
+export interface CustomTabManualKeyword {
+  id: string;
+  keyword: string;
+  matchType: CustomTabKeywordMatchType;
+  negative?: boolean;
+  notes?: string;
+}
+
+export interface CustomTabStructured {
+  enabledSections?: CustomTabStructureSectionId[];
+  campaigns?: CustomTabManualCampaign[];
+  manualAds?: CustomTabManualAd[];
+  keywords?: CustomTabManualKeyword[];
+  audiences?: ClientAudience[];
+}
+
 export interface CustomDossierTab {
   id: string;
   title: string;
   content: string;
+  structured?: CustomTabStructured;
 }
 
 export const INDUSTRY_CATEGORIES = [

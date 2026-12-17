@@ -580,6 +580,9 @@ export function SidebarIsland({
   );
 }
 
+const SIDEBAR_COLLAPSED_W = 76;
+const SIDEBAR_EXPANDED_W = 236;
+
 function SidebarFrame({
   expanded,
   season,
@@ -597,21 +600,18 @@ function SidebarFrame({
   onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
 }>) {
   return (
-    <motion.aside
-      initial={false}
-      animate={{ width: expanded ? 236 : 76 }}
+    <aside
+      aria-expanded={expanded}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onPointerDown={onPointerDown}
-      transition={{
-        width: { duration: 0.34, ease: [0.22, 1, 0.36, 1] },
-      }}
-      className="hidden lg:block shrink-0 lg:h-full overflow-hidden will-change-[width] bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none relative transition-colors cursor-grab active:cursor-grabbing"
+      style={{ width: expanded ? SIDEBAR_EXPANDED_W : SIDEBAR_COLLAPSED_W }}
+      className="relative hidden shrink-0 overflow-hidden will-change-[width] bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none transition-[width] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-grab active:cursor-grabbing lg:block lg:h-full"
     >
       {season && <SidebarSeason key={season} season={season} paused={effectsPaused} />}
       <div className="relative flex h-full w-full flex-col justify-between overflow-y-auto overflow-x-hidden p-3.5">
         {children}
       </div>
-    </motion.aside>
+    </aside>
   );
 }

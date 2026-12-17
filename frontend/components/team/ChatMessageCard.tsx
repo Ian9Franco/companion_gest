@@ -6,6 +6,7 @@ import { SharedTaskCard } from "./SharedTaskCard";
 import { motion } from "framer-motion";
 import { BookmarkPlus, CheckCheck, MessageCircle, Reply, Video } from "lucide-react";
 import { Client, TaskItem, TeamMember, TeamMessage } from "@/lib/types";
+import { memberBubbleTintColor } from "@/lib/chatBubbleMemberTint";
 import { formatMessagePreview, isEmojiOnly, parseChatMedia } from "@/lib/chatMedia";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { ChatMessageBody } from "./ChatMessageBody";
@@ -209,6 +210,11 @@ export function ChatMessageCard({
     !msg.replyToId &&
     !linkedTask &&
     !msg.isMeetingInvite;
+
+  const memberTint = !isFramelessEmoji ? memberBubbleTintColor(author?.color) : null;
+  const memberTintStyle = memberTint
+    ? ({ ["--chat-member-tint" as string]: memberTint } as React.CSSProperties)
+    : undefined;
 
   const bubbleRadius = isOwn
     ? `${isGroupedWithPrev ? "rounded-tr-md" : "rounded-tr-[20px]"} ${
@@ -421,6 +427,8 @@ export function ChatMessageCard({
         {/* Burbuja principal */}
         <div
           data-message-bubble
+          {...(memberTint ? { "data-member-tint": "" } : {})}
+          style={memberTintStyle}
           className={`relative w-fit max-w-[min(82%,calc(100vw-5.5rem))] sm:max-w-[72%] min-w-0 transition-colors ${bubbleRadius} ${
             isFramelessEmoji
               ? "px-1 py-0.5 bg-transparent"

@@ -44,7 +44,7 @@ import {
 import { ENV_CONFIG, isSupabaseConfigured, shouldUseMockData } from "./supabase/config";
 import { getSupabaseClient } from "./supabase/client";
 import { ensureRealtimeAuth, openTeamRealtime, type PresenceMode, type TeamRealtime } from "./supabase/teamRealtime";
-import { registerDevicePush } from "./push/register";
+import { registerDevicePush, syncPushSubscriptionIfGranted } from "./push/register";
 import { patchLastView, readLastViews } from "./viewCache";
 import {
   createClientChat as createClientChatRemote,
@@ -920,6 +920,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!cancelled) setChannelReads(reads);
       });
       void touchLastSeenRemote(supabase, user.id, isBusyRef.current ? "meeting" : "online");
+      void syncPushSubscriptionIfGranted(supabase, user.id);
       initialDone = true;
 
       if (subscribed) return;

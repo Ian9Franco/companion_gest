@@ -210,7 +210,7 @@ export function ActivityHistoryDrawer() {
           setOpen(true);
         }}
         title={`Historial de cambios · ${section.label}`}
-        className="flex h-10 w-10 min-h-10 min-w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+        className="shrink-0 flex h-10 w-10 min-h-10 min-w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] cursor-pointer"
       >
         <History className="w-4 h-4" />
       </button>

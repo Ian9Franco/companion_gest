@@ -34,6 +34,8 @@ import { EdgeLightButton } from "@/components/ui/EdgeLight";
 import { useSidebarSide } from "@/lib/sidebarDock";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { CollapsibleGrid } from "@/components/ui/CollapsibleGrid";
+import { buildPlannerTaskDeepLink, buildTasksDeepLink } from "@/lib/taskDeepLinks";
 import {
   countUnassignedActiveTasks,
   isTaskUnassigned,
@@ -357,10 +359,10 @@ export function DashboardView() {
             </div>
           </div>
 
-          <div className="flex flex-col items-end gap-2.5 min-w-0">
+          <div className="flex w-full min-w-0 flex-col items-stretch gap-2.5 md:w-auto md:items-end">
             {/* Toggle Mis Tareas / Todo el Equipo + Nueva Tarea */}
-            <div className="flex flex-wrap items-center justify-end gap-2.5">
-              <SlidingGroup className="inline-flex max-w-full items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)]">
+            <div className="flex w-full flex-col gap-2 min-[420px]:flex-row min-[420px]:flex-wrap min-[420px]:items-center md:w-auto md:justify-end md:gap-2.5">
+              <SlidingGroup className="inline-flex w-full min-[420px]:w-auto max-w-full items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)]">
                 <button
                   type="button"
                   onClick={() => { setMemberFilter("all"); setOnlyMyTasks(false); }}
@@ -389,6 +391,7 @@ export function DashboardView() {
               <EdgeLightButton
                 type="button"
                 variant="action"
+                className="w-full min-[420px]:w-auto justify-center"
                 onClick={() => setNewModalOpen(true)}
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -397,7 +400,7 @@ export function DashboardView() {
             </div>
 
             {/* Pulso del Equipo Hoy al costado del saludo */}
-            <div className="dashboard-team flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5">
+            <div className="dashboard-team flex w-full min-w-0 flex-wrap items-center justify-start gap-x-2 gap-y-2 md:justify-end">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] shrink-0">
                 Equipo hoy
               </span>
@@ -436,9 +439,9 @@ export function DashboardView() {
         {/* Tira de Filtros Pill por Cliente */}
         <motion.div
           variants={BENTO_CONTAINER_VARIANTS}
-          className="flex flex-wrap items-center gap-2 pb-1"
+          className="client-pill-strip flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1 md:mx-0 md:px-0 md:flex-wrap md:overflow-visible"
         >
-          <motion.div variants={BENTO_ITEM_VARIANTS}>
+          <motion.div variants={BENTO_ITEM_VARIANTS} className="shrink-0">
           <PillFilter
             label="Todos los clientes"
             active={clientFilter === "all"}
@@ -450,7 +453,7 @@ export function DashboardView() {
           {displayedClientPills.map((client) => {
             const palette = CLIENT_PALETTES[client.palette];
             return (
-              <motion.div key={client.id} variants={BENTO_ITEM_VARIANTS}>
+              <motion.div key={client.id} variants={BENTO_ITEM_VARIANTS} className="shrink-0">
               <PillFilter
                 label={client.name}
                 active={clientFilter === client.id}
@@ -469,7 +472,7 @@ export function DashboardView() {
             <button
               type="button"
               onClick={() => setShowAllClientPills((prev) => !prev)}
-              className="rounded-xl px-3 py-2.5 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--ui-accent-soft)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+              className="shrink-0 rounded-xl px-3 py-2.5 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--ui-accent-soft)] hover:text-[var(--text-primary)] cursor-pointer transition-colors whitespace-nowrap"
             >
               {showAllClientPills
                 ? "Mostrar menos"
@@ -588,54 +591,61 @@ export function DashboardView() {
                 </Link>
               </div>
             </div>
-            <AnimatePresence initial={false}>
-              {poolOpen && (
-                <motion.ul
-                  key="unassigned-pool-list"
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                  className="max-h-[340px] space-y-2 overflow-y-auto overflow-x-hidden overscroll-y-contain pr-1"
-                >
-                  {unassignedActiveTasks.map((task) => {
-                    const client = clients.find((c) => c.id === task.clientId);
-                    const priorityMeta = TASK_PRIORITY_META[normalizeTaskPriority(task.priority)];
-                    return (
-                      <li key={task.id}>
-                        <div
-                          onPointerMove={trackButtonEdge}
-                          className="ui-edge-light ui-row-control ui-selectable-surface relative flex flex-wrap items-center justify-between gap-2 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5"
-                        >
-                        <div className="relative z-10 min-w-0 flex-1 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                            <p className="text-sm font-bold text-[var(--text-primary)] truncate">{task.title}</p>
+            <CollapsibleGrid open={poolOpen} innerClassName="transition-opacity duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]">
+              <ul className="space-y-1.5 pt-0.5">
+                {unassignedActiveTasks.map((task) => {
+                  const client = clients.find((c) => c.id === task.clientId);
+                  const priorityMeta = TASK_PRIORITY_META[normalizeTaskPriority(task.priority)];
+                  return (
+                    <li key={task.id}>
+                      <div
+                        onPointerMove={trackButtonEdge}
+                        className="ui-edge-light ui-row-control ui-selectable-surface relative flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5"
+                      >
+                        <div className="relative z-10 min-w-0 flex-1 space-y-0">
+                          <div className="flex items-center gap-1 min-w-0">
+                            <p className="text-[13px] font-bold text-[var(--text-primary)] truncate leading-tight">
+                              {task.title}
+                            </p>
                             <TaskTypeBadge task={task} size="sm" />
                             <span
-                              className="keep-light inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0"
+                              className="keep-light inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[9px] font-bold shrink-0"
                               style={{ backgroundColor: priorityMeta.bg, color: priorityMeta.fg }}
                             >
                               <span
-                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                className="w-1 h-1 rounded-full shrink-0"
                                 style={{ backgroundColor: priorityMeta.dot }}
                               />
                               {priorityMeta.label}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                          <p className="text-[10px] text-[var(--text-secondary)] truncate leading-tight">
                             {client?.name ?? "Sin cliente"} · {task.category}
                           </p>
                         </div>
-                        <div className="relative z-10 shrink-0">
+                        <div className="relative z-10 flex items-center gap-1 shrink-0">
+                          <Link
+                            href={buildTasksDeepLink(task.id)}
+                            title="Ver tarea"
+                            className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-2 py-1 text-[10px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                          >
+                            Tarea
+                          </Link>
+                          <Link
+                            href={buildPlannerTaskDeepLink(task)}
+                            title="Abrir en Planificador"
+                            className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-2 py-1 text-[10px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                          >
+                            Plan
+                          </Link>
                           <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} size="compact" />
                         </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </motion.ul>
-              )}
-            </AnimatePresence>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </CollapsibleGrid>
           </motion.section>
         )}
 

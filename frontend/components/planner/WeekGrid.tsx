@@ -310,7 +310,7 @@ export function WeekGrid({
                 setDragId(null);
                 setOverCol(null);
               }}
-              className={`min-w-0 max-w-full rounded-xl border flex flex-col transition-all duration-200 overflow-hidden ${
+              className={`min-w-0 max-w-full rounded-xl border flex flex-col overflow-hidden [contain:layout_style] transition-colors duration-200 ${
                 isOver
                   ? "bg-[var(--ui-accent-soft)] border-[var(--ui-accent-ink)] border-dashed ring-2 ring-[var(--ui-accent-ink)]/30 shadow-[var(--ui-shadow-hover)]"
                   : col.isToday
@@ -396,7 +396,7 @@ export function WeekGrid({
                         });
                       }}
                       onMouseLeave={scheduleHide}
-                      className={`ui-edge-light week-planner-card group relative w-full min-w-0 max-w-full overflow-hidden text-left rounded-xl p-2 border cursor-grab active:cursor-grabbing motion-safe:transition-all duration-200 ease-out motion-safe:hover:scale-[1.025] motion-safe:hover:-translate-y-0.5 hover:z-20 ${
+                      className={`ui-edge-light week-planner-card group relative w-full min-w-0 max-w-full overflow-hidden text-left rounded-xl p-2 border cursor-grab active:cursor-grabbing [contain:layout_style] motion-safe:transition-[transform,box-shadow,border-color,background-color,opacity] motion-safe:duration-200 motion-safe:ease-out motion-safe:hover:scale-[1.025] motion-safe:hover:-translate-y-0.5 hover:z-20 ${
                         isInProgress
                           ? "ui-action border-transparent shadow-xs"
                           : isDraft

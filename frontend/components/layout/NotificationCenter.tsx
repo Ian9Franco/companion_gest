@@ -3,11 +3,21 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { iosPushHint } from "@/lib/push/register";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, BellRing, CheckCheck } from "lucide-react";
+import { Bell, BellRing, CheckCheck, Loader2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { useMetaAdsHeaderQuickView } from "@/lib/meta/useMetaAdsHeaderQuickView";
+import {
+  CHANGE_KIND_META,
+  ENTITY_LEVEL_LABEL,
+  formatArtTime,
+} from "@/lib/meta/changeFormat";
+import { getMetaChangeEventIso } from "@/lib/meta/structureChangeSort";
+import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
 
 /**
  * Centro de Notificaciones + activación de notificaciones Web Push (PWA móvil/desktop).
@@ -16,6 +26,7 @@ export function NotificationCenter() {
   const {
     notifications,
     currentUserId,
+    clients,
     markNotificationRead,
     markAllNotificationsRead,
     pushPermission,
@@ -25,6 +36,9 @@ export function NotificationCenter() {
   const [notifTab, setNotifTab] = useState<"all" | "mentions">("all");
   const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
   const [hasOpened, setHasOpened] = useState(false);
+  const { rows: metaQuickView, loading: metaQuickViewLoading } = useMetaAdsHeaderQuickView(
+    hasOpened || open,
+  );
 
   // Las notificaciones leídas se ocultan automáticamente para mantener el centro limpio
   const myNotifs = notifications.filter(
@@ -42,7 +56,9 @@ export function NotificationCenter() {
   const unreadMentions = mentionNotifs.length;
   const hint = typeof window !== "undefined" ? iosPushHint() : "";
   const [hasSubscription, setHasSubscription] = useState(false);
+  const [hasDbSubscription, setHasDbSubscription] = useState(false);
   const [pushError, setPushError] = useState("");
+  const [pushTestPending, setPushTestPending] = useState(false);
   const bellRef = React.useRef<HTMLButtonElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
 
@@ -118,11 +134,30 @@ export function NotificationCenter() {
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.getSubscription();
       if (!cancelled) setHasSubscription(Boolean(subscription));
+      if (!subscription || !currentUserId || !isSupabaseConfigured()) {
+        if (!cancelled) setHasDbSubscription(false);
+        return;
+      }
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        if (!cancelled) setHasDbSubscription(false);
+        return;
+      }
+      const { data } = await supabase
+        .from("push_subscriptions")
+        .select("id")
+        .eq("user_id", currentUserId)
+        .eq("endpoint", subscription.endpoint)
+        .maybeSingle();
+      if (!cancelled) setHasDbSubscription(Boolean(data?.id));
     })();
     return () => {
       cancelled = true;
     };
-  }, [open, pushPermission]);
+  }, [open, pushPermission, currentUserId]);
+
+  const pushFullyActive =
+    pushPermission === "granted" && hasSubscription && hasDbSubscription;
 
   useEffect(() => {
     const nav = navigator as Navigator & {
@@ -185,9 +220,16 @@ export function NotificationCenter() {
             </button>
           </div>
 
-          {pushPermission === "granted" && hasSubscription && (
+          {pushFullyActive && (
             <p className="rounded-2xl bg-[#DCFCE7] px-3 py-2.5 text-xs font-semibold text-[#14532D]">
               Avisos del sistema activos en este dispositivo.
+            </p>
+          )}
+          {pushPermission === "granted" && !pushFullyActive && (
+            <p className="rounded-2xl bg-[#FEF9C3] px-3 py-2.5 text-xs font-semibold text-[#713F12]">
+              {hasSubscription && !hasDbSubscription
+                ? "Este dispositivo no quedó registrado en el servidor. Tocá Activar notificaciones para sincronizar."
+                : "El permiso está concedido pero falta activar los avisos en este dispositivo."}
             </p>
           )}
           {pushPermission === "denied" && (
@@ -195,7 +237,7 @@ export function NotificationCenter() {
               Las notificaciones están bloqueadas. En el iPhone: Ajustes, Notificaciones, Palo Alto.
             </p>
           )}
-          {pushPermission !== "unsupported" && pushPermission !== "denied" && !(pushPermission === "granted" && hasSubscription) && (
+          {pushPermission !== "unsupported" && pushPermission !== "denied" && !pushFullyActive && (
             <button
               type="button"
               onClick={() => {
@@ -209,6 +251,18 @@ export function NotificationCenter() {
                   const registration = await navigator.serviceWorker.ready;
                   const subscription = await registration.pushManager.getSubscription();
                   setHasSubscription(Boolean(subscription));
+                  if (subscription && currentUserId && isSupabaseConfigured()) {
+                    const supabase = getSupabaseClient();
+                    if (supabase) {
+                      const { data } = await supabase
+                        .from("push_subscriptions")
+                        .select("id")
+                        .eq("user_id", currentUserId)
+                        .eq("endpoint", subscription.endpoint)
+                        .maybeSingle();
+                      setHasDbSubscription(Boolean(data?.id));
+                    }
+                  }
                 });
               }}
               className="w-full min-h-11 flex items-center justify-between gap-2 rounded-2xl bg-[#FCE694] px-3 py-2.5 text-left text-sm font-bold text-[#452E04] hover:opacity-90 cursor-pointer"
@@ -219,12 +273,96 @@ export function NotificationCenter() {
               </span>
             </button>
           )}
+          {pushFullyActive && isSupabaseConfigured() && currentUserId && (
+            <button
+              type="button"
+              disabled={pushTestPending}
+              onClick={() => {
+                setPushError("");
+                setPushTestPending(true);
+                void (async () => {
+                  const supabase = getSupabaseClient();
+                  if (!supabase) {
+                    setPushError("Sin conexión con la base.");
+                    setPushTestPending(false);
+                    return;
+                  }
+                  const { error } = await supabase.rpc("send_push_test");
+                  if (error) setPushError(error.message);
+                  else setPushError("");
+                  setPushTestPending(false);
+                })();
+              }}
+              className="w-full min-h-10 rounded-2xl border border-[#E6E2D8] bg-white px-3 py-2 text-[11px] font-bold text-[#141413] hover:border-[#141413] cursor-pointer disabled:opacity-60"
+            >
+              {pushTestPending ? "Enviando prueba…" : "Enviar notificación de prueba"}
+            </button>
+          )}
           {pushError && <p className="text-[11px] font-semibold text-[#7C2D12]">{pushError}</p>}
-          {hint && pushPermission !== "unsupported" && pushPermission !== "granted" && (
+          {hint && pushPermission !== "unsupported" && !pushFullyActive && (
             <p className="text-[11px] text-[#5C5A55]">{hint}</p>
           )}
 
-          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+          <motion.div
+            layout
+            className="rounded-2xl border border-[#E6E2D8] bg-[#FAF8F3]/80 p-2.5 space-y-2"
+          >
+            <motion.p layout="position" className="text-[11px] font-extrabold text-[#141413] px-0.5">
+              Meta Ads (hoy)
+            </motion.p>
+            {metaQuickViewLoading && metaQuickView.length === 0 ? (
+              <p className="flex items-center gap-2 text-[11px] text-[#9A968E] px-1 py-1">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Cargando cambios de Meta...
+              </p>
+            ) : metaQuickView.length === 0 ? (
+              <p className="text-[11px] text-[#9A968E] px-1 py-0.5">Sin cambios de Meta hoy.</p>
+            ) : (
+              <ul className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                {metaQuickView.map((row) => {
+                  const client = clients.find((c) => c.id === row.client_id);
+                  const kindMeta = CHANGE_KIND_META[row.change_kind];
+                  const timeStr = formatArtTime(getMetaChangeEventIso(row));
+                  return (
+                    <li
+                      key={row.id}
+                      className="rounded-xl border border-[#E6E2D8] bg-white px-2.5 py-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <Link
+                          href={`/clients/${row.client_id}?tab=marketing`}
+                          onClick={() => setOpen(false)}
+                          className="min-w-0 flex-1 hover:opacity-90"
+                        >
+                          <div className="flex flex-wrap items-center gap-1 min-w-0">
+                            <span
+                              className={`keep-light rounded-full border px-1.5 py-px text-[9px] font-bold ${kindMeta.badgeClass}`}
+                            >
+                              {kindMeta.label}
+                            </span>
+                            <span className="text-[10px] font-bold text-[#141413] truncate">
+                              {client?.name ?? "Cliente"} · {ENTITY_LEVEL_LABEL[row.entity_level]}
+                            </span>
+                          </div>
+                          <p className="text-[10.5px] text-[#5C5A55] mt-0.5 line-clamp-2">
+                            {row.entity_name}
+                            {timeStr ? ` · ${timeStr}` : ""}
+                          </p>
+                        </Link>
+                        <MetaChangeAdsManagerButton
+                          clients={clients}
+                          clientId={row.client_id}
+                          row={row}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </motion.div>
+
+          <motion.div layout className="space-y-2 max-h-72 overflow-y-auto pr-1">
             <AnimatePresence mode="popLayout">
               {visibleNotifs.length === 0 ? (
                 <motion.p
@@ -272,7 +410,7 @@ export function NotificationCenter() {
                 ))
               )}
             </AnimatePresence>
-          </div>
+          </motion.div>
         </motion.div>
       )}
     </AnimatePresence>
@@ -291,11 +429,14 @@ export function NotificationCenter() {
         title="Centro de notificaciones"
         aria-label={unread ? `Notificaciones sin leer: ${unread}` : "Centro de notificaciones"}
         aria-expanded={open}
-        className="relative min-w-11 min-h-11 w-11 h-11 max-lg:touch-manipulation rounded-full bg-white border border-[#E6E2D8] flex items-center justify-center text-[#141413] hover:border-[#141413] transition-colors cursor-pointer"
+        className="relative shrink-0 min-w-10 min-h-10 w-10 h-10 max-lg:touch-manipulation rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer overflow-hidden"
       >
         <Bell className="w-4 h-4" />
         {unread > 0 && (
-          <span aria-hidden="true" className="absolute top-0 right-0 min-w-4 h-4 rounded-full ui-accent px-0.5 text-[10px] font-bold flex items-center justify-center tabular-nums">
+          <span
+            aria-hidden="true"
+            className="absolute top-0.5 right-0.5 z-[1] min-w-4 h-4 rounded-full ui-accent px-0.5 text-[10px] font-bold flex items-center justify-center tabular-nums pointer-events-none ring-2 ring-[var(--bg-surface)]"
+          >
             {unread > 99 ? "99+" : unread}
           </span>
         )}

@@ -80,7 +80,9 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
     const register = () => {
-      navigator.serviceWorker.register("/sw.js?v=5", { scope: "/" }).catch(() => {});
+      navigator.serviceWorker.register("/sw.js?v=6", { scope: "/" }).catch((error) => {
+        console.warn("[service-worker] register failed", error);
+      });
     };
     if (document.readyState === "complete") register();
     else window.addEventListener("load", register, { once: true });
@@ -146,11 +148,9 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
           onSideChange={setSidebarSide}
           onDragPreviewSide={setDragPreviewSide}
         />
-        <motion.div
-          layout
-          transition={{ layout: { duration: 0.44, ease: [0.22, 1, 0.36, 1] } }}
+        <div
           id="app-scroll-capture-root"
-          className="app-main-column relative flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden"
+          className="app-main-column relative flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden [contain:layout]"
         >
           <ResponsiveTopbar paused={paused} onPause={setPaused} />
 
@@ -189,7 +189,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
               </div>
             </main>
           </div>
-        </motion.div>
+        </div>
       </div>
       <NewItemModal />
       <FloatingMediaPlayer />
