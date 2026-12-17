@@ -143,6 +143,7 @@ function mapMember(row: Record<string, unknown>): TeamMember {
     id: String(row.id),
     name: String(row.display_name || "Usuario"),
     email: isAgent ? "" : String(row.email || ""),
+    meetEmail: row.meet_email ? String(row.meet_email) : undefined,
     role: String(row.role || "Colaborador"),
     appRole: row.app_role === "admin" ? "admin" : "member",
     isAgent,

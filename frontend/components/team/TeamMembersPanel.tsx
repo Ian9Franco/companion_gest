@@ -57,6 +57,7 @@ interface TeamMembersPanelProps {
   members: TeamMember[];
   currentUser: TeamMember | null;
   onSaveAnydesk: (anydeskId: string) => void;
+  onSaveMeetEmail?: (meetEmail: string) => void;
   onSaveUsername?: (username: string) => Promise<{ ok: boolean; error?: string }>;
   onStartDirectMeet?: (member: TeamMember) => void;
 }
@@ -70,10 +71,12 @@ export function TeamMembersPanel({
   members,
   currentUser,
   onSaveAnydesk,
+  onSaveMeetEmail,
   onSaveUsername,
   onStartDirectMeet,
 }: TeamMembersPanelProps) {
   const [myAnydesk, setMyAnydesk] = useState(currentUser?.anydeskId ?? "");
+  const [myMeetEmail, setMyMeetEmail] = useState(currentUser?.meetEmail ?? "");
   const [myUsername, setMyUsername] = useState(currentUser?.username ?? "");
   const [usernameError, setUsernameError] = useState("");
   const [usernameSaving, setUsernameSaving] = useState(false);
@@ -82,6 +85,10 @@ export function TeamMembersPanel({
   useEffect(() => {
     setMyUsername(currentUser?.username ?? "");
   }, [currentUser?.username, currentUser?.id]);
+
+  useEffect(() => {
+    setMyMeetEmail(currentUser?.meetEmail ?? "");
+  }, [currentUser?.meetEmail, currentUser?.id]);
 
   useEffect(() => {
     const initial = window.setTimeout(() => setNowMs(Date.now()), 0);
@@ -139,6 +146,35 @@ export function TeamMembersPanel({
           {usernameError && (
             <p className="text-[10px] font-semibold text-[#EF4444]">{usernameError}</p>
           )}
+        </div>
+      )}
+
+      {currentUser && onSaveMeetEmail && (
+        <div className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2.5 space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#9A968E] shrink-0 max-w-[4.5rem] leading-tight">
+              Email para Google Meet
+            </span>
+            <input
+              type="email"
+              value={myMeetEmail}
+              onChange={(e) => setMyMeetEmail(e.target.value)}
+              placeholder="ej. tu@gmail.com"
+              autoComplete="email"
+              className="flex-1 bg-transparent text-xs focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => onSaveMeetEmail(myMeetEmail)}
+              className="rounded-lg bg-[#141413] text-white px-2.5 py-1 text-[10px] font-bold cursor-pointer"
+            >
+              Guardar
+            </button>
+          </div>
+          <p className="text-[10px] text-[#9A968E]">
+            Email para Google Meet: si lo dejás vacío, las invitaciones y avisos de Meet usan tu
+            email de login ({currentUser.email || "sin email"}).
+          </p>
         </div>
       )}
 
