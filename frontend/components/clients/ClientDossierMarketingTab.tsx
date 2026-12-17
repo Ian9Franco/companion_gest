@@ -315,7 +315,7 @@ export function ClientDossierMarketingTab({
             campaigns={campaigns}
             audiences={dossier.audiences ?? []}
             metaLastSyncedAt={dossier.metaCampaignsLastSyncedAt}
-            canSyncMeta={canManageAdLinks}
+            canSyncMeta={Boolean(linkedMetaAdAccountId || integrations?.adAccountId)}
             onChange={(activeCampaigns) => onUpdateDossier({ ...dossier, activeCampaigns })}
           />
         </section>

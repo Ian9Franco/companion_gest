@@ -54,7 +54,9 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
   const [focused, setFocused] = useState(false);
   const pathname = usePathname();
   const metaSync = useMetaSyncOptional();
-  const metaSyncRunning = metaSync?.progress.status === "running";
+  const metaSyncRunning = metaSync?.displayProgress.status === "running";
+  const metaSyncDisabled =
+    metaSyncRunning || Boolean(metaSync?.teamSyncBlocked) || metaSync?.loadingLinks;
   const showMetaGlobalSync = (metaSync?.linkedCount ?? 0) > 0;
 
   const cycleTheme = () => {
@@ -269,8 +271,11 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
             type="button"
             transition={MOTION_SPRINGS.snappy}
             onClick={() => void metaSync.syncAllLinked()}
-            disabled={metaSyncRunning}
-            title="Sincronizar todas las cuentas Meta del flavor"
+            disabled={metaSyncDisabled}
+            title={
+              metaSync?.teamSyncBlockedMessage ||
+              "Sincronizar todas las cuentas Meta del flavor"
+            }
             aria-label="Sincronizar Meta"
             className="shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-ink)] transition-colors cursor-pointer disabled:opacity-45"
           >

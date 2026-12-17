@@ -10,12 +10,22 @@ import React, {
   useRef,
 } from "react";
 import { invalidateMetaCache } from "@/lib/meta/metaCache";
+import type { FlavorMetaSyncRow, MetaSyncMode } from "@/lib/meta/flavorSyncStatusTypes";
+import { formatMetaTeamLastSyncLabel } from "@/lib/meta/lastSyncLabel";
 import {
   initialMetaSyncProgress,
   reduceMetaSyncProgress,
   type MetaSyncProgress,
 } from "@/lib/meta/metaSyncState";
 import { sortLinkedAccountsBySyncPriority } from "@/lib/meta/sortLinkedAccounts";
+import {
+  isTeamMetaSyncRunning,
+  mapTeamSyncRowToProgress,
+  teamMetaSyncBlocksUser,
+} from "@/lib/meta/teamSyncDisplay";
+import { useAppStore } from "@/lib/store";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 type LinkedAccount = {
   clientId: string;
@@ -28,6 +38,12 @@ const META_BATCH_DEFAULT = 10;
 
 type MetaSyncContextValue = {
   progress: MetaSyncProgress;
+  /** Local or team-wide progress for UI (island, topbar). */
+  displayProgress: MetaSyncProgress;
+  teamSync: FlavorMetaSyncRow | null;
+  teamSyncBlocked: boolean;
+  teamSyncBlockedMessage: string | null;
+  lastSyncLabel: string;
   linkedCount: number | null;
   loadingLinks: boolean;
   syncClient: (clientId: string, clientName?: string, days?: 7 | 30 | 90) => Promise<void>;
@@ -57,7 +73,18 @@ async function postSync(body: { clientId?: string; days?: number }) {
   return { res, json };
 }
 
+async function postSyncLock(body: Record<string, unknown>) {
+  const res = await fetch("/api/meta/sync-lock", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const json = (await res.json()) as { error?: string; teamSync?: FlavorMetaSyncRow };
+  return { res, json };
+}
+
 export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
+  const { currentUserId, selectedFlavorId } = useAppStore();
   const [progress, dispatch] = useReducer(
     reduceMetaSyncProgress,
     undefined,
@@ -65,16 +92,26 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
   );
   const [linkedCount, setLinkedCount] = React.useState<number | null>(null);
   const [loadingLinks, setLoadingLinks] = React.useState(false);
+  const [teamSync, setTeamSync] = React.useState<FlavorMetaSyncRow | null>(null);
   const runningRef = useRef(false);
   const accountsRef = useRef<LinkedAccount[]>([]);
+  const lockHeldRef = useRef(false);
 
   const refreshLinkedCount = useCallback(async () => {
+    if (!currentUserId || !selectedFlavorId) {
+      setLinkedCount(0);
+      accountsRef.current = [];
+      setTeamSync(null);
+      return;
+    }
+
     setLoadingLinks(true);
     try {
       const res = await fetch("/api/meta/linked-clients");
       if (res.status === 403 || res.status === 401) {
         setLinkedCount(0);
         accountsRef.current = [];
+        setTeamSync(null);
         return;
       }
       const json = (await res.json()) as {
@@ -85,6 +122,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
           linkId: string;
           lastSyncedAt?: string | null;
         }>;
+        teamSync?: FlavorMetaSyncRow | null;
         error?: string;
       };
       if (!res.ok) throw new Error(json.error || "No se pudo listar Meta");
@@ -98,23 +136,94 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       );
       accountsRef.current = rows;
       setLinkedCount(json.configured === false ? 0 : rows.length);
+      setTeamSync(json.teamSync ?? null);
     } catch {
       accountsRef.current = [];
       setLinkedCount(null);
     } finally {
       setLoadingLinks(false);
     }
-  }, []);
+  }, [currentUserId, selectedFlavorId]);
 
   useEffect(() => {
+    dispatch({ type: "reset" });
     void refreshLinkedCount();
-  }, [refreshLinkedCount]);
+  }, [currentUserId, selectedFlavorId, refreshLinkedCount]);
+
+  useEffect(() => {
+    if (!currentUserId || !selectedFlavorId || !isSupabaseConfigured()) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    const topic = `meta-sync:${selectedFlavorId}`;
+    const channel = supabase
+      .channel(topic)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "meta_sync_status",
+          filter: `flavor_id=eq.${selectedFlavorId}`,
+        },
+        (payload) => {
+          const row = (payload.new ?? payload.old) as FlavorMetaSyncRow | undefined;
+          if (row?.flavor_id === selectedFlavorId) {
+            setTeamSync(row);
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [currentUserId, selectedFlavorId]);
 
   useEffect(() => {
     if (progress.status !== "done" || !progress.doneShownAt) return;
     const t = window.setTimeout(() => dispatch({ type: "dismiss_done" }), DONE_VISIBLE_MS);
     return () => window.clearTimeout(t);
   }, [progress.status, progress.doneShownAt]);
+
+  const releaseLock = useCallback(async (summary: string) => {
+    if (!lockHeldRef.current) return;
+    lockHeldRef.current = false;
+    const { res, json } = await postSyncLock({ action: "release", lastSummary: summary });
+    if (res.ok && json.teamSync) setTeamSync(json.teamSync);
+  }, []);
+
+  const publishProgress = useCallback(
+    async (completedCount: number, totalCount: number, currentClientName: string) => {
+      if (!lockHeldRef.current) return;
+      await postSyncLock({
+        action: "progress",
+        completedCount,
+        totalCount,
+        currentClientName,
+      });
+    },
+    [],
+  );
+
+  const acquireLock = useCallback(
+    async (mode: MetaSyncMode, totalCount: number) => {
+      const { res, json } = await postSyncLock({
+        action: "acquire",
+        mode,
+        totalCount,
+      });
+      if (res.status === 409) {
+        throw new Error(json.error || "Ya hay un sync en curso");
+      }
+      if (!res.ok) {
+        throw new Error(json.error || "No se pudo iniciar el sync en equipo");
+      }
+      lockHeldRef.current = true;
+      if (json.teamSync) setTeamSync(json.teamSync);
+    },
+    [],
+  );
 
   const runSingle = useCallback(
     async (
@@ -130,6 +239,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
         index,
         total,
       });
+      await publishProgress(index, total, clientName);
       const { res, json } = await postSync({ clientId, days });
       const cooldown = res.status === 429;
       const ok = res.ok && !cooldown;
@@ -141,6 +251,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       if (ok) {
         invalidateMetaCache(clientId);
       }
+      await publishProgress(index + 1, total, clientName);
       return {
         ok,
         cooldown,
@@ -148,20 +259,26 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
         retryAfterSec: json.retryAfterSec,
       };
     },
-    [],
+    [publishProgress],
   );
 
   const syncClient = useCallback(
     async (clientId: string, clientName = "Cliente", days: 7 | 30 | 90 = 7) => {
-      if (runningRef.current) return;
+      if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
       runningRef.current = true;
       dispatch({ type: "start_batch", total: 1 });
       let outcome: Awaited<ReturnType<typeof runSingle>> | undefined;
       try {
+        await acquireLock("client", 1);
         outcome = await runSingle(clientId, clientName, days, 0, 1);
       } finally {
+        const summary = outcome?.ok
+          ? `Manual: ${clientName} ok`
+          : `Manual: ${clientName} ${outcome?.cooldown ? "cooldown" : "con errores"}`;
+        await releaseLock(summary);
         dispatch({ type: "finish" });
         runningRef.current = false;
+        void refreshLinkedCount();
       }
       if (outcome?.cooldown) {
         throw new Error(
@@ -173,50 +290,82 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
         throw new Error(outcome.message || "Sync falló");
       }
     },
-    [runSingle],
+    [acquireLock, currentUserId, refreshLinkedCount, releaseLock, runSingle, teamSync],
   );
 
   const runAccountBatch = useCallback(
-    async (accounts: LinkedAccount[]) => {
+    async (accounts: LinkedAccount[], mode: MetaSyncMode) => {
       if (accounts.length === 0) return;
       runningRef.current = true;
       dispatch({ type: "start_batch", total: accounts.length });
+      let okCount = 0;
       try {
+        await acquireLock(mode, accounts.length);
         for (let i = 0; i < accounts.length; i++) {
           const acc = accounts[i]!;
-          await runSingle(acc.clientId, acc.clientName, 7, i, accounts.length);
+          const outcome = await runSingle(acc.clientId, acc.clientName, 7, i, accounts.length);
+          if (outcome.ok) okCount += 1;
         }
       } finally {
+        await releaseLock(`Manual: ${okCount}/${accounts.length} ok`);
         dispatch({ type: "finish" });
         invalidateMetaCache();
         runningRef.current = false;
+        void refreshLinkedCount();
       }
     },
-    [runSingle],
+    [acquireLock, refreshLinkedCount, releaseLock, runSingle],
   );
 
   const syncBatch = useCallback(
     async (limit = META_BATCH_DEFAULT) => {
-      if (runningRef.current) return;
+      if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
       await refreshLinkedCount();
       const cap = Math.min(META_BATCH_DEFAULT, Math.max(1, Math.floor(limit)));
       const batch = accountsRef.current.slice(0, cap);
-      await runAccountBatch(batch);
+      await runAccountBatch(batch, "batch10");
     },
-    [refreshLinkedCount, runAccountBatch],
+    [currentUserId, refreshLinkedCount, runAccountBatch, teamSync],
   );
 
   const syncAllLinked = useCallback(async () => {
-    if (runningRef.current) return;
+    if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
     await refreshLinkedCount();
-    await runAccountBatch(accountsRef.current);
-  }, [refreshLinkedCount, runAccountBatch]);
+    await runAccountBatch(accountsRef.current, "all");
+  }, [currentUserId, refreshLinkedCount, runAccountBatch, teamSync]);
 
   const dismissDone = useCallback(() => dispatch({ type: "dismiss_done" }), []);
+
+  const teamSyncBlocked = teamMetaSyncBlocksUser(teamSync, currentUserId);
+  const teamSyncBlockedMessage = teamSyncBlocked
+    ? teamSync?.started_by_name
+      ? `Ya hay un sync en curso (por ${teamSync.started_by_name})`
+      : "Ya hay un sync en curso"
+    : null;
+
+  const displayProgress = useMemo(() => {
+    if (progress.status === "running" || progress.status === "done" || progress.status === "error") {
+      return progress;
+    }
+    if (isTeamMetaSyncRunning(teamSync)) {
+      return mapTeamSyncRowToProgress(teamSync!);
+    }
+    return progress;
+  }, [progress, teamSync]);
+
+  const lastSyncLabel = useMemo(
+    () => formatMetaTeamLastSyncLabel(teamSync?.last_synced_at),
+    [teamSync?.last_synced_at],
+  );
 
   const value = useMemo(
     () => ({
       progress,
+      displayProgress,
+      teamSync,
+      teamSyncBlocked,
+      teamSyncBlockedMessage,
+      lastSyncLabel,
       linkedCount,
       loadingLinks,
       syncClient,
@@ -227,6 +376,11 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       progress,
+      displayProgress,
+      teamSync,
+      teamSyncBlocked,
+      teamSyncBlockedMessage,
+      lastSyncLabel,
       linkedCount,
       loadingLinks,
       syncClient,

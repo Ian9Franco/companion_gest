@@ -1,0 +1,30 @@
+export type MetaSyncMode = "batch10" | "all" | "client" | "cron";
+export type MetaTeamSyncStatus = "idle" | "running";
+
+export type FlavorMetaSyncRow = {
+  flavor_id: string;
+  status: MetaTeamSyncStatus;
+  mode: MetaSyncMode | null;
+  started_by_user_id: string | null;
+  started_by_name: string | null;
+  started_at: string | null;
+  completed_count: number;
+  total_count: number;
+  current_client_name: string | null;
+  last_synced_at: string | null;
+  last_synced_by_name: string | null;
+  last_summary: string | null;
+  updated_at: string;
+};
+
+export const META_SYNC_STALE_LOCK_MS = 5 * 60 * 1000;
+
+export function isMetaSyncLockStale(
+  row: Pick<FlavorMetaSyncRow, "status" | "updated_at">,
+  nowMs = Date.now(),
+): boolean {
+  if (row.status !== "running") return false;
+  const updated = Date.parse(row.updated_at);
+  if (Number.isNaN(updated)) return true;
+  return nowMs - updated > META_SYNC_STALE_LOCK_MS;
+}

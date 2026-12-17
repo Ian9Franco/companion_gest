@@ -8,7 +8,16 @@ const { session, fetchInsights, syncStructure } = vi.hoisted(() => ({
   syncStructure: vi.fn(async () => ({ ok: true })),
 }));
 
-vi.mock("@/lib/meta/serverAuth", () => ({ metaAdminSession: session, DriveError: class extends Error {} }));
+vi.mock("@/lib/meta/serverAuth", () => ({
+  metaFlavorMemberSession: session,
+  DriveError: class extends Error {
+    status = 403;
+    constructor(message: string, status = 403) {
+      super(message);
+      this.status = status;
+    }
+  },
+}));
 vi.mock("@/lib/meta/credentials", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/meta/credentials")>(),
   isMetaAdsConfigured: () => true,

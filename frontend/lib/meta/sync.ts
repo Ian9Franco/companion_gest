@@ -36,6 +36,7 @@ export type AdAccountLink = {
 export type SyncAccountResult = {
   linkId: string;
   clientId: string;
+  flavorId: string;
   externalAccountId: string;
   ok: boolean;
   rowsUpserted: number;
@@ -206,6 +207,7 @@ export async function syncMetaAdMetrics(
       return {
         linkId: link.id,
         clientId: link.client_id,
+        flavorId: link.flavor_id,
         externalAccountId: link.external_account_id,
         ok: !rateLimited,
         rowsUpserted,
@@ -235,6 +237,7 @@ export async function syncMetaAdMetrics(
       return {
         linkId: link.id,
         clientId: link.client_id,
+        flavorId: link.flavor_id,
         externalAccountId: link.external_account_id,
         ok: false,
         rowsUpserted,
@@ -271,6 +274,7 @@ export async function syncMetaAdMetrics(
         accounts.push({
           linkId: link.id,
           clientId: link.client_id,
+          flavorId: link.flavor_id,
           externalAccountId: link.external_account_id,
           ok: false,
           rowsUpserted: 0,

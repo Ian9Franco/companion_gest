@@ -181,7 +181,8 @@ export function ClientMetaCampaignsPanel({
   metaBusinessId,
   canSyncMeta = false,
 }: ClientMetaCampaignsPanelProps) {
-  const { syncClient, progress: metaProgress } = useMetaSync();
+  const { syncClient, progress: metaProgress, teamSyncBlocked, teamSyncBlockedMessage } =
+    useMetaSync();
   const [syncError, setSyncError] = useState<string | null>(null);
   const [cooldownSec, setCooldownSec] = useState(0);
   const clientSyncing =
@@ -197,7 +198,7 @@ export function ClientMetaCampaignsPanel({
   }, [cooldownSec]);
 
   const handleActualizarMeta = async () => {
-    if (!clientId || cooldownSec > 0 || clientSyncing) return;
+    if (!clientId || cooldownSec > 0 || clientSyncing || teamSyncBlocked) return;
     setSyncError(null);
     try {
       await syncClient(clientId, clientName ?? "Cliente", 7);
@@ -543,11 +544,12 @@ export function ClientMetaCampaignsPanel({
             <button
               type="button"
               onClick={() => void handleActualizarMeta()}
-              disabled={clientSyncing || cooldownSec > 0}
+              disabled={clientSyncing || cooldownSec > 0 || teamSyncBlocked}
               title={
-                cooldownSec > 0
+                teamSyncBlockedMessage ||
+                (cooldownSec > 0
                   ? `Esperá ${cooldownSec}s (límite por cliente)`
-                  : "Actualizar métricas y estructura Meta (7 días)"
+                  : "Actualizar métricas y estructura Meta (7 días)")
               }
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] hover:border-[var(--ui-accent-border)] disabled:opacity-50 cursor-pointer"
             >

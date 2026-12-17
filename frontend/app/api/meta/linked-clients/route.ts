@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isMetaAdsConfigured } from "@/lib/meta/credentials";
-import { DriveError, metaAdminSession } from "@/lib/meta/serverAuth";
+import { loadFlavorMetaSyncRow } from "@/lib/meta/flavorSyncStatus";
+import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 
 export type MetaLinkedClientRow = {
   clientId: string;
@@ -12,7 +13,7 @@ export type MetaLinkedClientRow = {
 /** Read-only list of active Meta ad account links for the session flavor (global sync loop). */
 export async function GET() {
   try {
-    const { db, flavor } = await metaAdminSession();
+    const { db, flavor } = await metaFlavorMemberSession();
     if (!isMetaAdsConfigured(flavor)) {
       return NextResponse.json({ configured: false, accounts: [] as MetaLinkedClientRow[] });
     }
@@ -48,7 +49,9 @@ export async function GET() {
       lastSyncedAt: row.last_synced_at ? String(row.last_synced_at) : null,
     }));
 
-    return NextResponse.json({ configured: true, accounts });
+    const teamSync = await loadFlavorMetaSyncRow(db, flavor);
+
+    return NextResponse.json({ configured: true, accounts, teamSync });
   } catch (e) {
     if (e instanceof DriveError) {
       return NextResponse.json({ error: e.message }, { status: e.status });

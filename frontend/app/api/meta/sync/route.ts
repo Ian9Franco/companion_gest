@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/auth/rateLimit";
 import { syncMetaAdMetrics } from "@/lib/meta/sync";
 import { formatMetaErrorMessage } from "@/lib/meta/tokens";
-import { DriveError, metaAdminSession } from "@/lib/meta/serverAuth";
+import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 
 type Body = {
   clientId?: string;
@@ -14,7 +14,7 @@ const SYNC_COOLDOWN_MS = 90 * 1000;
 
 export async function POST(request: NextRequest) {
   try {
-    const { db, flavor } = await metaAdminSession();
+    const { db, flavor } = await metaFlavorMemberSession();
     const body = (await request.json().catch(() => ({}))) as Body;
     if (body.clientId) {
       const limited = checkRateLimit(
