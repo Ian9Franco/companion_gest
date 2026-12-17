@@ -133,7 +133,7 @@ export function asDossier(value: unknown): ClientDossier {
   };
 }
 
-function mapMember(row: Record<string, unknown>): TeamMember {
+function mapMember(row: Record<string, unknown>, appRole: TeamMember["appRole"] = "member"): TeamMember {
   const rawRates =
     row.commission_rates && typeof row.commission_rates === "object"
       ? (row.commission_rates as Record<string, unknown>)
@@ -145,7 +145,7 @@ function mapMember(row: Record<string, unknown>): TeamMember {
     email: isAgent ? "" : String(row.email || ""),
     meetEmail: row.meet_email ? String(row.meet_email) : undefined,
     role: String(row.role || "Colaborador"),
-    appRole: row.app_role === "admin" ? "admin" : "member",
+    appRole,
     isAgent,
     commissionRates: normalizeCommissionRates(rawRates),
     icon: (String(row.profile_icon || "sparkles") as ProfileIconId) || "sparkles",
@@ -440,9 +440,10 @@ export async function loadWorkspace(
   supabase: SupabaseClient,
   activeFlavorId: string
 ): Promise<WorkspaceData | null> {
-  const [profilesRes, clientsRes, tasksRes, resourcesRes, channelsRes, notificationsRes, auditRes] =
+  const [profilesRes, membershipsRes, clientsRes, tasksRes, resourcesRes, channelsRes, notificationsRes, auditRes] =
     await Promise.all([
       supabase.from("profiles").select("*").order("created_at", { ascending: true }),
+      supabase.from("user_flavors").select("user_id, role").eq("flavor_id", activeFlavorId),
       supabase
         .from("clients")
         .select("*")
@@ -479,6 +480,7 @@ export async function loadWorkspace(
   }
 
   for (const [name, result] of [
+    ["membresías", membershipsRes],
     ["clientes", clientsRes],
     ["tareas", tasksRes],
     ["recursos", resourcesRes],
@@ -489,7 +491,10 @@ export async function loadWorkspace(
     if (result.error) logError(`cargar ${name}`, result.error);
   }
 
-  const members = (profilesRes.data ?? []).map((row) => mapMember(row));
+  const membershipRoles = new Map((membershipsRes.data ?? []).map(({ user_id, role }) => [user_id, role]));
+  const members = (profilesRes.data ?? []).map((row) =>
+    mapMember(row, membershipRoles.get(row.id) === "admin" ? "admin" : "member")
+  );
 
   return {
     flavorId: activeFlavorId,

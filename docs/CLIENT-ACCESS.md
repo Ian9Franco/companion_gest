@@ -14,7 +14,7 @@ El acceso completo sigue en `clients.member_ids`. No requiere migrar datos. El p
 
 Las tareas sin cliente y sin responsable se comparten con la agencia activa. Las internas asignadas quedan para su creador y responsables. Un cliente sin responsables en una tarea sigue siendo privado. Se conservan el canal general y los recursos generales. Se bloquean los snapshots de agencia y se limita el historial global a eventos de perfil porque el texto histórico carece de una referencia confiable al cliente.
 
-Las tablas nuevas tienen RLS y no admiten acceso directo desde el navegador. `list_client_access`, `request_client_access` y `admin_set_client_access` validan la cuenta aprobada y la agencia activa. El último exige `profiles.app_role = 'admin'`. Las decisiones bloquean el cliente, verifican el pedido guardado en `client_access_requests` y rechazan ediciones desactualizadas.
+Las tablas nuevas tienen RLS y no admiten acceso directo desde el navegador. `list_client_access`, `request_client_access` y `admin_set_client_access` validan la cuenta aprobada y la agencia activa. El último exige una membresía `user_flavors.role = 'admin'` en la agencia del cliente. Las asignaciones directas también requieren que esa agencia esté activa. Las decisiones bloquean el cliente, verifican el pedido guardado en `client_access_requests` y rechazan ediciones desactualizadas.
 
 ## Puesta en marcha
 

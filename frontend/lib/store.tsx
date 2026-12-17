@@ -959,7 +959,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       {
         const stopRows = subscribeWorkspace(supabase, snap.flavorId, {
           onMember: (event, member, id) => {
-            setMembers((prev) => applyRow(prev, event, member, id));
+            setMembers((prev) => {
+              const appRole = prev.find((entry) => entry.id === id)?.appRole ?? "member";
+              return applyRow(prev, event, member ? { ...member, appRole } : null, id);
+            });
           },
           onClient: (event, client, id) => {
             if (event === "DELETE") {

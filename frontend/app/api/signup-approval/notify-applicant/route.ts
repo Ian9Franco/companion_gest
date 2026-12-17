@@ -15,16 +15,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const { data: me } = await supabase
-    .from("profiles")
-    .select("app_role, approval_status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (me?.app_role !== "admin" || me?.approval_status !== "approved") {
-    return NextResponse.json({ error: "forbidden" }, { status: 403 });
-  }
-
   const body = (await request.json().catch(() => ({}))) as {
     email?: string;
     name?: string;
@@ -33,8 +23,15 @@ export async function POST(request: NextRequest) {
   };
 
   const decision = body.decision;
-  if (!body.email || (decision !== "approved" && decision !== "rejected")) {
+  if (!body.email || !body.flavor_id || (decision !== "approved" && decision !== "rejected")) {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+  }
+
+  const { data: isAdmin, error } = await supabase.rpc("is_flavor_admin", {
+    p_flavor: body.flavor_id,
+  });
+  if (error || !isAdmin) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
   await sendApplicantDecisionEmail({

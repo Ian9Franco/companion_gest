@@ -23,9 +23,21 @@ await db.exec(`
   create schema auth;
   create function auth.uid() returns uuid language sql stable as $$ select current_setting('test.uid')::uuid $$;
   create function auth.role() returns text language sql stable as $$ select 'authenticated'::text $$;
+  create type public.profile_approval_status as enum ('pending','approved','rejected');
+  create table signup_approval_tokens (
+    token text primary key, user_id uuid, target_flavor_id text,
+    expires_at timestamptz default now() + interval '1 hour',
+    used_at timestamptz, decision profile_approval_status
+  );
+  create table flavor_access_requests (
+    id uuid primary key default gen_random_uuid(), user_id uuid, target_flavor_id text,
+    created_at timestamptz default now(), decided_at timestamptz,
+    status profile_approval_status default 'pending'
+  );
   create table profiles(id uuid primary key, flavor_id text, active_flavor_id text, display_name text, email text,
-    approval_status text default 'approved', app_role text default 'member');
-  create table user_flavors(user_id uuid, flavor_id text);
+    approval_status profile_approval_status default 'approved', app_role text default 'member',
+    created_at timestamptz default now(), is_agent boolean default false);
+  create table user_flavors(user_id uuid, flavor_id text, role text, primary key(user_id, flavor_id));
   create function current_user_flavor() returns text language sql stable security definer as $$
     select coalesce(active_flavor_id,flavor_id) from public.profiles where id=auth.uid() and approval_status='approved'
   $$;
@@ -67,8 +79,8 @@ await db.exec(`
     ('${admin}','palo-alto','admin','approved'), ('${foreign}','companion','admin','approved'),
     ('${pending}','fanger','member','pending');
   update profiles set active_flavor_id='fanger' where id='${admin}';
-  insert into user_flavors select id,flavor_id from profiles;
-  insert into user_flavors values ('${admin}','fanger');
+  insert into user_flavors select id,flavor_id,app_role from profiles;
+  insert into user_flavors values ('${admin}','fanger','admin');
   insert into clients values
     ('${client}','fanger','Local','{"brief":"secret","socialLinks":[{"platform":"Brevo"}],
        "services":[{"type":"Branding & Diseño"},{"type":"Marketing Digital","active":false}]}',
@@ -167,5 +179,49 @@ assert.deepEqual((await run("select member_ids from clients"))[0].member_ids,[ow
 await db.exec("reset role");
 const delivered = await run("select task_push_recipients(id,$1) as recipient from tasks where title='Web'", [[owner,member,admin]]);
 assert.deepEqual(delivered,[{recipient:owner}]);
+// Apply both follow-up migrations against the same schema used by the existing tests.
+for (const name of [
+  "20261217190000_flavor_access_member_default.sql",
+  "20261217200000_authorize_by_flavor_membership.sql",
+]) {
+  await db.exec(readFileSync(new URL("../../supabase/migrations/" + name, import.meta.url), "utf8"));
+}
+await run("update user_flavors set role='member' where user_id=$1 and flavor_id='fanger'", [admin]);
+await run("insert into profiles(id,flavor_id,app_role,approval_status) values ($1,'palo-alto','member','pending')", [id(9)]);
+const paloClient = id(10);
+await run("insert into clients(id,flavor_id,name,member_ids) values ($1,'palo-alto','Palo Alto','{}')", [paloClient]);
+await run("insert into flavor_access_requests(user_id,target_flavor_id) values ($1,'palo-alto'), ($1,'fanger')", [foreign]);
+await run("insert into signup_approval_tokens(token,user_id,target_flavor_id) values ('fixture-email',$1,'palo-alto')", [member]);
+
+await as(admin);
+assert.deepEqual(await run("select is_flavor_admin('palo-alto') as palo, is_flavor_admin('fanger') as fanger"), [{ palo: true, fanger: false }]);
+assert.deepEqual(await run("select client_ad_push_recipients($1) as recipient", [client]), [{ recipient: owner }]);
+assert.deepEqual(await run("select client_ad_push_recipients($1) as recipient", [paloClient]), [{ recipient: admin }]);
+await db.exec("set role authenticated");
+
+// The active flavor is Fanger. A Palo Alto admin can still manage requests for Palo Alto.
+assert.equal((await list()).admin, false);
+await assert.rejects(assign(["all"]), {code:"42501"});
+assert.deepEqual(await run("select flavor_id from admin_list_pending_signups()"), [{ flavor_id: "palo-alto" }]);
+assert.deepEqual(await run("select flavor_id from admin_list_pending_flavor_requests()"), [{ flavor_id: "palo-alto" }]);
+const signupDecision = async (user) => (await run("select admin_apply_signup_approval($1,'approved') as data", [user]))[0].data;
+assert.equal((await signupDecision(pending)).error, "forbidden");
+assert.equal((await signupDecision(id(9))).ok, true);
+const flavorDecision = async (flavor) => (await run("select admin_apply_flavor_access($1,$2,'approved') as data", [foreign, flavor]))[0].data;
+assert.equal((await flavorDecision("fanger")).error, "forbidden");
+assert.equal((await flavorDecision("palo-alto")).ok, true);
+await assert.rejects(run("select apply_signup_approval_decision('fixture-email','approved')"), {code:"42501"});
+
+await run("update profiles set active_flavor_id='palo-alto' where id=$1", [admin]);
+assert.equal((await list()).admin, true);
+await db.exec("reset role");
+await db.exec("set role service_role");
+await run("select apply_signup_approval_decision('fixture-email','approved')");
+await db.exec("reset role");
+assert.deepEqual(await run("select flavor_id, role from user_flavors where user_id=$1 order by flavor_id", [admin]), [
+  { flavor_id: "fanger", role: "member" },
+  { flavor_id: "palo-alto", role: "admin" },
+]);
+assert.deepEqual(await run("select role from user_flavors where user_id in ($1,$2) and flavor_id='palo-alto' order by user_id", [foreign, member]), [{ role: "member" }, { role: "member" }]);
 await db.close();
 console.log("Client access RPC and RLS checks passed.");

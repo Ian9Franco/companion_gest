@@ -18,7 +18,9 @@ Referencias: [membresías y selector](../supabase/migrations/20261213230000_mult
 
 **Verificado.** La prueba de regresión cubre Palo Alto y Fanger en ambos sentidos, incluidos los identificadores de la otra agencia. Pasaron TypeScript y los 29 tests de Vitest. [Prueba de regresión](../frontend/lib/meta/manualSyncScope.test.ts)
 
-**Pendiente · Revisión de roles.** La función SQL `is_flavor_admin` permite administrar una agencia si existe una membresía y `profiles.app_role = 'admin'`, incluso cuando `user_flavors.role` es `member`. Las asignaciones actuales se conservan. Antes de cambiar la regla, inventariar sus consumidores y confirmar qué permisos corresponden a cada membresía y cuáles son globales. Verificar los casos de administración en ambas agencias, administración en Palo Alto y membresía en Fanger, falta de membresía y permisos de portfolio. [Definición de is_flavor_admin](../supabase/migrations/20261216230000_meta_ads_metrics.sql#L65-L75)
+**Implementado en el repo · Roles por membresía.** Las nuevas aprobaciones cross-flavor crean una membresía `member` desde el panel y por correo. Las comprobaciones de administración de Meta, aprobaciones y accesos a clientes consultan la membresía del flavor de la operación. Las notificaciones de Meta y los controles de la interfaz también usan el rol de la agencia. Las asignaciones existentes se conservan. Las pruebas locales cubren una misma cuenta admin en Palo Alto y member en Fanger.
+
+**Aplicación manual en Supabase.** Ejecutar en orden [membresía member por defecto](../supabase/migrations/20261217190000_flavor_access_member_default.sql) y [autorización por membresía](../supabase/migrations/20261217200000_authorize_by_flavor_membership.sql). Antes de aplicar, verificar que los administradores de cada agencia tengan el rol `admin` en `user_flavors`. La migración conserva las filas actuales. El acceso administrativo que dependía solo de `profiles.app_role` deja de ser efectivo cuando se aplica.
 
 ### Configurar las credenciales de Meta por flavor
 
@@ -63,4 +65,4 @@ Empezar por extraer la persistencia de tareas, definir cómo se revierte o reint
 | RPC y RLS de acceso a clientes | Pasó en PGlite sobre un esquema mínimo |
 | ESLint | Falló con 34 errores y 38 advertencias |
 
-Orden sugerido para el próximo sprint. Primero revisar la herencia de roles de Meta. Después reconciliación de migraciones y CI. Luego persistencia del store.
+Orden sugerido para el próximo sprint. Primero aplicar y verificar las migraciones de roles. Después reconciliación de migraciones y CI. Luego persistencia del store.
