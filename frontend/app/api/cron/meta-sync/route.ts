@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCronSecret } from "@/lib/meta/config";
-import { syncMetaAdMetrics } from "@/lib/meta/sync";
 import { recordCronMetaSyncComplete } from "@/lib/meta/flavorSyncStatus";
+import { syncMetaAdMetrics } from "@/lib/meta/sync";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(request: NextRequest) {
@@ -22,7 +22,13 @@ export async function GET(request: NextRequest) {
     Number.isFinite(rawLimit) && rawLimit > 0
       ? Math.min(15, Math.floor(rawLimit))
       : 10;
-  const result = await syncMetaAdMetrics(db, "all-flavors", { days: 7, clientId, limit });
+  const cronFlavorLocks = new Set<string>();
+  const result = await syncMetaAdMetrics(db, "all-flavors", {
+    days: 7,
+    clientId,
+    limit,
+    cronFlavorLocks,
+  });
   if (result.processed > 0) {
     const byFlavor = new Map<string, { ok: number; total: number }>();
     for (const account of result.accounts) {

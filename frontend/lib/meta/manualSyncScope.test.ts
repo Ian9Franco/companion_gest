@@ -39,25 +39,40 @@ const links = ["palo-alto", "fanger"].map((flavor) => ({
 function database() {
   const updated = vi.fn();
   const db = {
-    from: () => ({
-      select: () => {
-        let rows = links;
-        const query = {
-          eq(column: keyof (typeof links)[number], value: unknown) {
-            rows = rows.filter((row) => row[column] === value);
-            return query;
-          },
-          order: () => query,
-          limit: () => query,
-          or: () => query, // Both fixtures have never synced.
-          then(resolve: (result: { data: typeof links; count: number }) => void) {
-            resolve({ data: rows, count: rows.length });
-          },
+    from: (table: string) => {
+      if (table === "meta_sync_status") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: null, error: null }),
+            }),
+          }),
         };
-        return query;
-      },
-      update: () => ({ eq: (_column: string, id: string) => updated(id) }),
-    }),
+      }
+      return {
+        select: () => {
+          let rows = links;
+          const query = {
+            eq(column: keyof (typeof links)[number], value: unknown) {
+              rows = rows.filter((row) => row[column] === value);
+              return query;
+            },
+            order: () => query,
+            limit: () => query,
+            or: () => query,
+            maybeSingle: async () => ({
+              data: rows[0] ?? null,
+              error: null,
+            }),
+            then(resolve: (result: { data: typeof links; count: number }) => void) {
+              resolve({ data: rows, count: rows.length });
+            },
+          };
+          return query;
+        },
+        update: () => ({ eq: (_column: string, id: string) => updated(id) }),
+      };
+    },
   };
   return { db, updated };
 }
@@ -72,7 +87,7 @@ function sync(body: { clientId?: string; linkId?: string } = {}) {
 describe("manual Meta sync", () => {
   it.each(links)("uses only the active flavor $flavor_id", async (active) => {
     const { db, updated } = database();
-    session.mockResolvedValue({ db, flavor: active.flavor_id });
+    session.mockResolvedValue({ db, flavor: active.flavor_id, uid: "user-test" });
     fetchInsights.mockClear();
 
     const response = await sync();

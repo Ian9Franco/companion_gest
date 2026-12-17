@@ -7,7 +7,7 @@ import {
   type MetaSyncMode,
 } from "@/lib/meta/flavorSyncStatus";
 import { isSupabaseSchemaCacheMiss } from "@/lib/meta/supabaseSchema";
-import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
+import { DriveError, metaAdminSession, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 
 type Body = {
   action?: "acquire" | "progress" | "release";
@@ -20,17 +20,22 @@ type Body = {
 
 export async function POST(request: NextRequest) {
   try {
-    const { db, flavor, uid } = await metaFlavorMemberSession();
     const body = (await request.json().catch(() => ({}))) as Body;
     const action = body.action;
     if (action !== "acquire" && action !== "progress" && action !== "release") {
       return NextResponse.json({ error: "Acción inválida" }, { status: 400 });
     }
 
+    const mode = body.mode ?? "client";
+    const session =
+      mode === "all" && action === "acquire"
+        ? await metaAdminSession()
+        : await metaFlavorMemberSession();
+    const { db, flavor, uid } = session;
+
     const userName = await fetchProfileDisplayName(db, uid);
 
     if (action === "acquire") {
-      const mode = body.mode ?? "client";
       const totalCount = Math.max(0, Math.floor(body.totalCount ?? 1));
       const teamSync = await acquireMetaSyncLock(db, flavor, uid, userName, mode, totalCount);
       return NextResponse.json({ teamSync });
@@ -56,7 +61,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         teamSync: null,
         teamSyncOptional: true,
-        hint: "Aplicá supabase/migrations/20261217220000_meta_sync_status.sql para sync en equipo.",
+        hint: "Aplicá supabase/migrations/20261217220000_meta_sync_status.sql y 20261217231500_meta_sync_lock_and_batch_cooldown.sql para sync en equipo.",
       });
     }
     if (e instanceof DriveError) {
