@@ -147,6 +147,7 @@ export function ClientDossierSummaryTab({
             dossier={dossier}
             onUpdateClientWebsite={onUpdateClientWebsite}
             onUpdateDossier={onUpdateDossier}
+            onRecordDiff={onRecordDiff}
           />
         ) : (
           (websites.length > 0 || socials.length > 0) && (

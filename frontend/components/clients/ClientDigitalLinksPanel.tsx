@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { ExternalLink, Globe, Plus, Share2, Trash2 } from "lucide-react";
 import {
   Client,
@@ -8,6 +8,10 @@ import {
   ClientPlatformLink,
   ClientWebsiteLink,
 } from "@/lib/types";
+import {
+  formatDossierSocialsSnapshot,
+  formatDossierWebsitesSnapshot,
+} from "@/lib/dossierLinkHistory";
 
 const PLATFORM_OPTIONS = [
   { id: "Instagram", bg: "var(--ui-accent-soft)", fg: "var(--ui-accent-ink)" },
@@ -46,6 +50,7 @@ interface ClientDigitalLinksPanelProps {
   dossier: ClientDossier;
   onUpdateClientWebsite: (websiteUrl: string) => void;
   onUpdateDossier: (next: ClientDossier) => void;
+  onRecordDiff?: (sectionLabel: string, prevText: string, nextText: string) => void;
 }
 
 /**
@@ -57,7 +62,9 @@ export function ClientDigitalLinksPanel({
   dossier,
   onUpdateClientWebsite,
   onUpdateDossier,
+  onRecordDiff,
 }: ClientDigitalLinksPanelProps) {
+  const mainSiteSnapshotRef = useRef(client.websiteUrl ?? "");
   const [siteLabel, setSiteLabel] = useState("");
   const [siteUrl, setSiteUrl] = useState("");
   const [platform, setPlatform] = useState<string>("Instagram");
@@ -76,16 +83,30 @@ export function ClientDigitalLinksPanel({
       label: siteLabel.trim() || "Sitio adicional",
       url: href,
     };
-    onUpdateDossier({ ...dossier, websites: [...extraWebsites, item] });
+    const prev = formatDossierWebsitesSnapshot(client, dossier);
+    const nextDossier = { ...dossier, websites: [...extraWebsites, item] };
+    onUpdateDossier(nextDossier);
+    onRecordDiff?.(
+      "Resumen · Sitios web",
+      prev,
+      formatDossierWebsitesSnapshot(client, nextDossier),
+    );
     setSiteLabel("");
     setSiteUrl("");
   };
 
   const handleRemoveWebsite = (id: string) => {
-    onUpdateDossier({
+    const prev = formatDossierWebsitesSnapshot(client, dossier);
+    const nextDossier = {
       ...dossier,
       websites: extraWebsites.filter((w) => w.id !== id),
-    });
+    };
+    onUpdateDossier(nextDossier);
+    onRecordDiff?.(
+      "Resumen · Sitios web",
+      prev,
+      formatDossierWebsitesSnapshot(client, nextDossier),
+    );
   };
 
   const handleAddSocial = (e: React.FormEvent) => {
@@ -98,16 +119,42 @@ export function ClientDigitalLinksPanel({
       label: platformLabel.trim() || undefined,
       url: href,
     };
-    onUpdateDossier({ ...dossier, socialLinks: [...socialLinks, item] });
+    const prev = formatDossierSocialsSnapshot(dossier);
+    const nextDossier = { ...dossier, socialLinks: [...socialLinks, item] };
+    onUpdateDossier(nextDossier);
+    onRecordDiff?.(
+      "Resumen · Redes y plataformas",
+      prev,
+      formatDossierSocialsSnapshot(nextDossier),
+    );
     setPlatformLabel("");
     setPlatformUrl("");
   };
 
   const handleRemoveSocial = (id: string) => {
-    onUpdateDossier({
+    const prev = formatDossierSocialsSnapshot(dossier);
+    const nextDossier = {
       ...dossier,
       socialLinks: socialLinks.filter((s) => s.id !== id),
-    });
+    };
+    onUpdateDossier(nextDossier);
+    onRecordDiff?.(
+      "Resumen · Redes y plataformas",
+      prev,
+      formatDossierSocialsSnapshot(nextDossier),
+    );
+  };
+
+  const commitMainWebsiteHistory = (nextUrl: string) => {
+    const prev = mainSiteSnapshotRef.current;
+    const normalized = nextUrl.trim();
+    if (prev.trim() === normalized) return;
+    onRecordDiff?.(
+      "Resumen · Sitio web principal",
+      prev.trim() ? `principal: ${prev.trim()}` : "(vacío)",
+      normalized ? `principal: ${normalized}` : "(vacío)",
+    );
+    mainSiteSnapshotRef.current = normalized;
   };
 
   return (
@@ -122,7 +169,11 @@ export function ClientDigitalLinksPanel({
           <input
             type="url"
             value={client.websiteUrl ?? ""}
+            onFocus={() => {
+              mainSiteSnapshotRef.current = client.websiteUrl ?? "";
+            }}
             onChange={(e) => onUpdateClientWebsite(e.target.value)}
+            onBlur={(e) => commitMainWebsiteHistory(e.target.value)}
             placeholder="Sitio principal (https://...)"
             className="flex-1 rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#141413]"
           />
