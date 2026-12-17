@@ -20,9 +20,38 @@ export type MetaInsightDay = {
   ctr?: string;
   cpc?: string;
   cpm?: string;
+  frequency?: string;
   actions?: { action_type: string; value: string }[];
+  action_values?: { action_type: string; value: string }[];
+  purchase_roas?: { action_type: string; value: string }[];
   account_currency?: string;
 };
+
+export function parsePurchaseValueFromActionValues(
+  actionValues: { action_type: string; value: string }[] | undefined,
+): number {
+  if (!actionValues?.length) return 0;
+  let total = 0;
+  for (const a of actionValues) {
+    if (
+      a.action_type === "purchase" ||
+      a.action_type === "omni_purchase" ||
+      a.action_type.includes("purchase")
+    ) {
+      total += Number(a.value) || 0;
+    }
+  }
+  return total;
+}
+
+export function parseRoasFromInsight(
+  purchaseRoas: { action_type: string; value: string }[] | undefined,
+): number | null {
+  if (!purchaseRoas?.length) return null;
+  const hit = purchaseRoas.find((r) => r.action_type.includes("purchase")) ?? purchaseRoas[0];
+  const v = Number(hit?.value);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
 
 export class MetaApiError extends Error {
   constructor(

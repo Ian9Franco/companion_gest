@@ -1,0 +1,160 @@
+import { parseActionsSummary } from "@/lib/meta/graph";
+
+export type MetricTotals = {
+  spend: number;
+  impressions: number;
+  clicks: number;
+  results: number;
+  ctr: number;
+  frequency: number | null;
+  roas: number | null;
+  purchaseValue: number;
+};
+
+export type PeriodDelta = {
+  current: number;
+  previous: number;
+  pctChange: number | null;
+};
+
+export function aggregateAccountMetricRows(
+  rows: Array<{
+    spend?: number | null;
+    impressions?: number | null;
+    clicks?: number | null;
+    results?: number | null;
+    frequency?: number | null;
+    roas?: number | null;
+    purchase_value?: number | null;
+  }>,
+): MetricTotals {
+  let spend = 0;
+  let impressions = 0;
+  let clicks = 0;
+  let results = 0;
+  let freqWeighted = 0;
+  let freqWeight = 0;
+  let roasSum = 0;
+  let roasWeight = 0;
+  let purchaseValue = 0;
+
+  for (const r of rows) {
+    const s = Number(r.spend ?? 0);
+    spend += s;
+    impressions += Number(r.impressions ?? 0);
+    clicks += Number(r.clicks ?? 0);
+    results += Number(r.results ?? 0);
+    const freq = r.frequency != null ? Number(r.frequency) : null;
+    const imp = Number(r.impressions ?? 0);
+    if (freq != null && Number.isFinite(freq) && imp > 0) {
+      freqWeighted += freq * imp;
+      freqWeight += imp;
+    }
+    const roas = r.roas != null ? Number(r.roas) : null;
+    if (roas != null && Number.isFinite(roas) && s > 0) {
+      roasSum += roas * s;
+      roasWeight += s;
+    }
+    purchaseValue += Number(r.purchase_value ?? 0);
+  }
+
+  const ctr = impressions > 0 ? (clicks / impressions) * 100 : 0;
+  const frequency = freqWeight > 0 ? freqWeighted / freqWeight : null;
+  const roas =
+    roasWeight > 0 ? roasSum / roasWeight : purchaseValue > 0 && spend > 0 ? purchaseValue / spend : null;
+
+  return { spend, impressions, clicks, results, ctr, frequency, roas, purchaseValue };
+}
+
+export function pctDelta(current: number, previous: number): number | null {
+  if (previous === 0) {
+    if (current === 0) return null;
+    return 100;
+  }
+  return ((current - previous) / Math.abs(previous)) * 100;
+}
+
+export function buildPeriodDelta(current: number, previous: number): PeriodDelta {
+  return { current, previous, pctChange: pctDelta(current, previous) };
+}
+
+export function costPerResult(spend: number, results: number): number | null {
+  if (results <= 0 || spend <= 0) return null;
+  return spend / results;
+}
+
+export function formatDeltaBadge(pct: number | null): string {
+  if (pct == null) return "—";
+  const sign = pct > 0 ? "+" : "";
+  return `${sign}${pct.toFixed(0)}%`;
+}
+
+const OBJECTIVE_RESULT_LABELS: Record<string, string> = {
+  MESSAGE: "Mensajes",
+  LEAD: "Leads",
+  SALE: "Compras",
+  CONVERSION: "Conversiones",
+  TRAFFIC: "Clics",
+  LINK_CLICK: "Clics",
+  AWARENESS: "Alcance",
+  REACH: "Alcance",
+  ENGAGEMENT: "Interacciones",
+};
+
+export function resultLabelForObjective(objective?: string): string {
+  const key = (objective ?? "").toUpperCase();
+  for (const [fragment, label] of Object.entries(OBJECTIVE_RESULT_LABELS)) {
+    if (key.includes(fragment)) return label;
+  }
+  return "Resultados";
+}
+
+export function resultsFromActions(
+  actions: { action_type: string; value: string }[] | undefined,
+  objective?: string,
+): { label: string; count: number } {
+  const { results } = parseActionsSummary(actions);
+  return { label: resultLabelForObjective(objective), count: results };
+}
+
+export type ObjectiveRollup = {
+  objectiveKey: string;
+  label: string;
+  spend: number;
+  results: number;
+  currentResults: number;
+  previousResults: number;
+};
+
+export function rollupByObjective(
+  campaigns: Array<{ objective?: string; externalId?: string }>,
+  currentByCampaign: Map<string, number>,
+  previousByCampaign: Map<string, number>,
+  currentSpendByCampaign: Map<string, number>,
+): ObjectiveRollup[] {
+  const map = new Map<string, ObjectiveRollup>();
+
+  for (const c of campaigns) {
+    if (!c.externalId) continue;
+    const objKey = (c.objective ?? "Otros").trim() || "Otros";
+    const label = c.objective?.trim() || objKey;
+    const cur = currentByCampaign.get(c.externalId) ?? 0;
+    const prev = previousByCampaign.get(c.externalId) ?? 0;
+    const spend = currentSpendByCampaign.get(c.externalId) ?? 0;
+    const row = map.get(objKey) ?? {
+      objectiveKey: objKey,
+      label,
+      spend: 0,
+      results: 0,
+      currentResults: 0,
+      previousResults: 0,
+    };
+    row.spend += spend;
+    row.currentResults += cur;
+    row.previousResults += prev;
+    row.results += cur;
+    map.set(objKey, row);
+  }
+
+  return [...map.values()].sort((a, b) => b.spend - a.spend);
+}

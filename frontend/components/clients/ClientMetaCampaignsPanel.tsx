@@ -1178,15 +1178,30 @@ export function ClientMetaCampaignsPanel({
                                       </div>
                                     </div>
 
-                                    {ad.headline && (
-                                      <p className="text-[11px] font-bold text-[var(--text-primary)]">
-                                        {ad.headline}
-                                      </p>
-                                    )}
-                                    {ad.primaryText && (
-                                      <p className="text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap">
-                                        {ad.primaryText}
-                                      </p>
+                                    {(ad.creativeThumbnailUrl || ad.headline || ad.primaryText) && (
+                                      <div className="flex gap-2.5 pt-0.5">
+                                        {ad.creativeThumbnailUrl && (
+                                          <img
+                                            src={ad.creativeThumbnailUrl}
+                                            alt=""
+                                            className="w-14 h-14 rounded-lg object-cover border border-[var(--border-subtle)] shrink-0 bg-[var(--bg-muted)]"
+                                            loading="lazy"
+                                            referrerPolicy="no-referrer"
+                                          />
+                                        )}
+                                        <div className="min-w-0 flex-1 space-y-0.5">
+                                          {ad.headline && (
+                                            <p className="text-[11px] font-bold text-[var(--text-primary)] line-clamp-2">
+                                              {ad.headline}
+                                            </p>
+                                          )}
+                                          {ad.primaryText && (
+                                            <p className="text-[11px] text-[var(--text-secondary)] line-clamp-3 whitespace-pre-wrap">
+                                              {ad.primaryText}
+                                            </p>
+                                          )}
+                                        </div>
+                                      </div>
                                     )}
                                     {ad.utmParams && (
                                       <p className="text-[10px] font-mono text-[var(--text-muted)] truncate">
@@ -1219,7 +1234,12 @@ export function ClientMetaCampaignsPanel({
                                             CTR: {ad.results.ctr}
                                           </span>
                                         )}
-                                        {ad.results.purchases && (
+                                        {ad.results.resultsCount && ad.results.resultsLabel && (
+                                          <span className="keep-light rounded bg-[#DCFCE7] text-[#14532D] px-1.5 py-0.5">
+                                            {ad.results.resultsLabel}: {ad.results.resultsCount}
+                                          </span>
+                                        )}
+                                        {!ad.results.resultsCount && ad.results.purchases && (
                                           <span className="keep-light rounded bg-[#DCFCE7] text-[#14532D] px-1.5 py-0.5">
                                             Compras: {ad.results.purchases}
                                           </span>

@@ -2,10 +2,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AdAccountLink } from "@/lib/meta/sync";
 import { asDossier } from "@/lib/supabase/workspace";
 import {
-  fetchAccountCurrency,
+  fetchAccountMeta,
   fetchRecentAccountActivities,
   type MetaAccountActivityRow,
 } from "@/lib/meta/accountGraph";
+import { persistMetaAccountExtras } from "@/lib/meta/accountExtrasSync";
+import { parseActionsSummary } from "@/lib/meta/graph";
+import {
+  ENTITY_METRICS_DISPLAY_DAYS,
+  ENTITY_METRICS_STORAGE_DAYS,
+  formatDateUtc,
+  addDaysUtc,
+} from "@/lib/meta/syncWindow";
 import {
   aggregateInsightRows,
   fetchActiveMetaStructure,
@@ -29,42 +37,42 @@ export type StructureSyncResult = {
   changes?: MetaSyncChange[];
 };
 
-function formatDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
-
-function addDays(d: Date, days: number): Date {
-  const x = new Date(d);
-  x.setUTCDate(x.getUTCDate() + days);
-  return x;
-}
-
 export async function syncMetaCampaignStructure(
   admin: SupabaseClient,
   link: AdAccountLink,
   options: { insightDays?: number } = {},
 ): Promise<StructureSyncResult> {
   const days = Math.min(7, Math.max(1, options.insightDays ?? 7));
+  const displayDays = Math.min(ENTITY_METRICS_DISPLAY_DAYS, days);
   const until = new Date();
-  const since = addDays(until, -(days - 1));
-  const sinceStr = formatDate(since);
-  const untilStr = formatDate(until);
+  const sinceStorage = addDaysUtc(until, -(ENTITY_METRICS_STORAGE_DAYS - 1));
+  const sinceDisplay = addDaysUtc(until, -(displayDays - 1));
+  const sinceStorageStr = formatDateUtc(sinceStorage);
+  const sinceDisplayStr = formatDateUtc(sinceDisplay);
+  const untilStr = formatDateUtc(until);
 
   try {
-    const { campaigns, adSets, ads } = await fetchActiveMetaStructure(link.external_account_id);
+    const { campaigns, adSets, ads, alertAds } = await fetchActiveMetaStructure(
+      link.external_account_id,
+    );
     const activeAdIds = new Set(ads.map((a) => a.id));
 
-    const [adInsightRows, currency] = await Promise.all([
+    const [adInsightRowsAll, accountMeta] = await Promise.all([
       fetchInsightsAtLevel(
         link.external_account_id,
         "ad",
-        sinceStr,
+        sinceStorageStr,
         untilStr,
         "1",
         { activeAdIds },
       ),
-      fetchAccountCurrency(link.external_account_id),
+      fetchAccountMeta(link.external_account_id),
     ]);
+
+    const currency = accountMeta.currency ?? "USD";
+    const adInsightRows = adInsightRowsAll.filter(
+      (r) => r.date_start && r.date_start.slice(0, 10) >= sinceDisplayStr,
+    );
 
     const grouped = groupInsightsByEntity(adInsightRows, "ad_id");
     const adInsights = new Map<string, ReturnType<typeof aggregateInsightRows>>();
@@ -75,7 +83,7 @@ export async function syncMetaCampaignStructure(
     const trees = buildTreesFromFlat(campaigns, adSets, ads);
     const mergeCtx = {
       currency,
-      since: sinceStr,
+      since: sinceDisplayStr,
       until: untilStr,
       adInsights,
     };
@@ -107,7 +115,20 @@ export async function syncMetaCampaignStructure(
 
     if (updateErr) throw updateErr;
 
-    await upsertEntityMetricsDaily(admin, link, adInsightRows, currency);
+    await upsertEntityMetricsDaily(admin, link, adInsightRowsAll, currency);
+
+    const adNames = new Map<string, string>();
+    for (const a of ads) adNames.set(a.id, a.name?.trim() || a.id);
+    for (const a of alertAds) adNames.set(a.id, a.name?.trim() || a.id);
+
+    await persistMetaAccountExtras(admin, link, accountMeta, {
+      since7: sinceDisplayStr,
+      until7: untilStr,
+      alertAds,
+      adInsightRows: adInsightRowsAll,
+      nextDossier,
+      adNames,
+    });
 
     const enrichedChanges = await enrichAndPersistStructureChanges(admin, link, changes);
 
@@ -141,6 +162,7 @@ async function upsertEntityMetricsDaily(
     const spend = Number(row.spend ?? 0);
     const purchases = parsePurchasesFromActions(row.actions);
     const roas = parseRoas(row.purchase_roas);
+    const results = parseActionsSummary(row.actions).results;
 
     const payload = {
       account_link_id: link.id,
@@ -157,6 +179,8 @@ async function upsertEntityMetricsDaily(
       ctr: row.ctr != null ? Number(row.ctr) : null,
       purchases,
       roas,
+      results,
+      frequency: row.frequency != null ? Number(row.frequency) : null,
       updated_at: now,
     };
 
