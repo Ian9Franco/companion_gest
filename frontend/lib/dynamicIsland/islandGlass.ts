@@ -44,11 +44,11 @@ export function islandPopoverSurface(tone: IslandGlassTone): string {
 }
 
 export function islandTextMuted(tone: IslandGlassTone): string {
-  return tone === "night" ? "text-neutral-600" : "text-white/80";
+  return tone === "night" ? "text-neutral-700" : "text-white/85";
 }
 
 export function islandTextFaint(tone: IslandGlassTone): string {
-  return tone === "night" ? "text-neutral-500" : "text-white/65";
+  return tone === "night" ? "text-neutral-600" : "text-white/72";
 }
 
 export function islandInsetSurface(tone: IslandGlassTone): string {
@@ -99,6 +99,6 @@ export function islandTaskCountBadge(tone: IslandGlassTone): string {
 /** Small CTA chips inside the portaled popover (e.g. Planificador). */
 export function islandSoftAction(tone: IslandGlassTone): string {
   return tone === "night"
-    ? "bg-amber-50 text-amber-900 border border-amber-200/60"
-    : "bg-white/20 text-white border border-white/25";
+    ? "bg-amber-100/95 text-amber-950 border border-amber-300/65"
+    : "bg-white/22 text-white border border-white/28";
 }

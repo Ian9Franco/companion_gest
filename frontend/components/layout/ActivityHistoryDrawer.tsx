@@ -9,6 +9,7 @@ import { useAppStore } from "@/lib/store";
 import { AppSection } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { FrostedOverlayBackdrop } from "@/components/ui/FrostedOverlayBackdrop";
 
 function resolveSection(pathname: string): { id: AppSection; label: string } {
   if (pathname.startsWith("/planner")) return { id: "planner", label: "Planificador" };
@@ -118,11 +119,9 @@ export function ActivityHistoryDrawer() {
               className="fixed inset-0 z-[80] flex h-dvh w-full justify-end"
               role="presentation"
             >
-              <button
-                type="button"
-                aria-label="Cerrar historial"
-                className="absolute inset-0 bg-black/30 backdrop-blur-[1px] cursor-default"
-                onClick={() => setOpen(false)}
+              <FrostedOverlayBackdrop
+                ariaLabel="Cerrar historial"
+                onClose={() => setOpen(false)}
               />
               <motion.aside
                 data-activity-history-drawer
