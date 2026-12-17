@@ -22,6 +22,7 @@ import {
   ClientAudience,
   ClientCampaign,
 } from "@/lib/types";
+import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
 
 function makeId(prefix: string) {
   return `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
@@ -37,6 +38,8 @@ const OBJECTIVES = [
 ];
 
 interface ClientMetaCampaignsPanelProps {
+  clientId?: string;
+  clientName?: string;
   campaigns: ClientCampaign[];
   audiences: ClientAudience[];
   onChange: (next: ClientCampaign[]) => void;
@@ -71,6 +74,8 @@ function formatCreatedDate(iso?: string): string | null {
 }
 
 export function ClientMetaCampaignsPanel({
+  clientId,
+  clientName,
   campaigns,
   audiences,
   onChange,
@@ -559,6 +564,22 @@ export function ClientMetaCampaignsPanel({
                     </div>
                   </button>
 
+                  {clientId && (
+                    <ShareMetaToChatButton
+                      compact
+                      clientId={clientId}
+                      clientName={clientName}
+                      title={`Campaña: ${camp.name}`}
+                      summary={[
+                        camp.objective,
+                        camp.status,
+                        camp.dailyBudget ? `Diario: ${camp.dailyBudget}` : "",
+                        camp.metaSevenDaySpend ? `7d: ${camp.metaSevenDaySpend}` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    />
+                  )}
                   {!camp.metaSynced && (
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -758,8 +779,25 @@ export function ClientMetaCampaignsPanel({
                                 </span>
                               </button>
 
-                              {!adSet.metaSynced && !camp.metaSynced && (
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {clientId && (
+                                  <ShareMetaToChatButton
+                                    compact
+                                    clientId={clientId}
+                                    clientName={clientName}
+                                    title={`Conjunto: ${adSet.name}`}
+                                    summary={[
+                                      `Campaña: ${camp.name}`,
+                                      audienceName ? `Público: ${audienceName}` : "",
+                                      adSet.dailyBudget ?? "",
+                                      adSet.status,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  />
+                                )}
+                                {!adSet.metaSynced && !camp.metaSynced && (
+                                <>
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -815,8 +853,9 @@ export function ClientMetaCampaignsPanel({
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
+                                </>
+                                )}
                               </div>
-                              )}
                             </div>
 
                             {/* Form nuevo anuncio + resultados */}
@@ -1016,6 +1055,22 @@ export function ClientMetaCampaignsPanel({
                                       </div>
 
                                       <div className="flex items-center gap-1.5">
+                                        {clientId && (
+                                          <ShareMetaToChatButton
+                                            compact
+                                            clientId={clientId}
+                                            clientName={clientName}
+                                            title={`Anuncio: ${ad.name}`}
+                                            summary={[
+                                              `Conjunto: ${adSet.name}`,
+                                              ad.format,
+                                              ad.status,
+                                              ad.results?.spend ? `Gasto: ${ad.results.spend}` : "",
+                                            ]
+                                              .filter(Boolean)
+                                              .join(" · ")}
+                                          />
+                                        )}
                                         {ad.primaryText && (
                                           <button
                                             type="button"

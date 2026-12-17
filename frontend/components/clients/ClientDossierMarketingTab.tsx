@@ -262,7 +262,7 @@ export function ClientDossierMarketingTab({
         <ClientMetaAdsMetricsPanel clientId={client.id} />
 
         {/* Historial de cambios estructurales en Meta Ads */}
-        <ClientMetaStructureChangesPanel clientId={client.id} />
+        <ClientMetaStructureChangesPanel clientId={client.id} clientName={client.name} />
 
         {canManageAdLinks && (
           <section>
@@ -274,6 +274,8 @@ export function ClientDossierMarketingTab({
       {/* 2. Campañas, Conjuntos y Anuncios */}
       <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5">
         <ClientMetaCampaignsPanel
+          clientId={client.id}
+          clientName={client.name}
           campaigns={campaigns}
           audiences={audiences}
           metaLastSyncedAt={dossier.metaCampaignsLastSyncedAt}

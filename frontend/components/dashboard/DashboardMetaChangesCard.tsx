@@ -14,6 +14,7 @@ import {
   type MetaStructureChangeRow,
 } from "@/lib/meta/changeFormat";
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
+import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
 
 const MAX_ITEMS_PER_CLIENT = 5;
 
@@ -233,12 +234,27 @@ export function DashboardMetaChangesCard({
                               {item.entity_name}
                             </span>
                           </div>
-                          {item.actor_name && (
-                            <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--text-muted)] shrink-0">
-                              <User className="w-3 h-3" />
-                              {item.actor_name}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-2 text-[10.5px] text-[var(--text-muted)] shrink-0">
+                            {item.actor_name && (
+                              <span className="inline-flex items-center gap-1 font-semibold">
+                                <User className="w-3 h-3" />
+                                {item.actor_name}
+                              </span>
+                            )}
+                            <ShareMetaToChatButton
+                              compact
+                              clientId={cId}
+                              clientName={client?.name}
+                              title={`${kindMeta.label} · ${ENTITY_LEVEL_LABEL[item.entity_level]}: ${item.entity_name}`}
+                              summary={[
+                                "Hoy",
+                                item.actor_name ? `por ${item.actor_name}` : "",
+                                details.length > 0 ? details.join(" · ") : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            />
+                          </div>
                         </div>
                         {details.length > 0 && (
                           <p className="text-[11px] text-[var(--text-secondary)]">
