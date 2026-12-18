@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -72,11 +71,12 @@ const TASK_CROSSFADE = { duration: 0.55, ease: MOTION_EASING.editorial };
 const COMPACT_HEIGHT_PX = 44;
 /** Anchos tipo iOS: la píldora nunca ocupa todo el anclaje; se capan a estos
  *  topes y además a `max-w-full` (ancho del header) en pantallas chicas. */
-const COMPACT_WIDTH_PX = 430;
-const AGENDA_WIDTH_PX = 380;
-const SPOTIFY_WIDTH_PX = 340;
+const COMPACT_WIDTH_PX = 340;
+const HOVER_WIDTH_PX = 400;
+const AGENDA_WIDTH_PX = 444;
+const SPOTIFY_WIDTH_PX = 400;
 const SEARCH_WIDTH_PX = 440;
-const NEWTASK_WIDTH_PX = 380;
+const NEWTASK_WIDTH_PX = 400;
 const AGENDA_PANEL_ID = "dynamic-island-agenda-panel";
 const SPOTIFY_PANEL_ID = "dynamic-island-spotify-panel";
 const SEARCH_PANEL_ID = "dynamic-island-search-panel";
@@ -115,10 +115,11 @@ function readSeenAgendaSig(): string {
  * - Anclaje estable de 44px en el header: el shell es siempre `absolute`
  *   sobre ese anclaje y solo anima altura/radio; nada cambia el layout
  *   de los hermanos (buscador, acciones) al abrir/cerrar.
- * - Apertura/cierre únicamente por clic/tap explícito en los segmentos
- *   compactos (o en el botón de cambio del panel expandido), clic fuera
- *   o Escape. Sin hover que dispare morph: el hover compacto es solo un
- *   micro-scale del botón, sin tocar `expandedMode`.
+ * - Apertura/cierre por clic/tap explícito en los segmentos compactos
+ *   (o en el botón de cambio del panel expandido), clic fuera o Escape.
+ *   El hover (solo mouse) ensancha la píldora y, si hay tareas pendientes
+ *   de hoy, despliega un peek hacia abajo — visual únicamente, sin
+ *   cambiar `expandedMode`; el clic sobre el peek fija la Agenda abierta.
  * - La altura expandida se mide con ResizeObserver sobre el contenido
  *   (flex-none, independiente de la altura animada del shell) y el shell
  *   la interpola con spring lento sin rebote.
@@ -151,11 +152,7 @@ export function TodayDynamicIsland() {
     useState(COMPACT_HEIGHT_PX);
   const islandRef = useRef<HTMLDivElement>(null);
   const contentMeasureRef = useRef<HTMLDivElement>(null);
-  const [portalMounted, setPortalMounted] = useState(false);
-
-  useEffect(() => {
-    setPortalMounted(true);
-  }, []);
+  const [hoverWidened, setHoverWidened] = useState(false);
 
   const tone = islandGlassTone(resolvedTheme);
   const textPrimary = islandTextPrimary(tone);
@@ -303,6 +300,11 @@ export function TodayDynamicIsland() {
   const spotifyPlaybackActive = Boolean(spotify?.engaged && spotify.media.playing);
   const rotatePaused =
     agendaExpanded || metaRunning || metaDone || spotifyPlaybackActive;
+
+  // Hover con mouse: ensancha la píldora; si hay pendientes, despliega el
+  // peek de agenda hacia abajo. Nunca pisa la prioridad de Meta Sync.
+  const hoverPeek =
+    hoverWidened && !isExpanded && !metaRunning && !metaDone && incompleteCount > 0;
 
   const rotatingTask =
     previewTasks[taskRotateIndex % Math.max(1, previewTasks.length)] ?? previewTasks[0];
@@ -456,28 +458,6 @@ export function TodayDynamicIsland() {
 
   if (!currentUser) return null;
 
-  const overlayPortal =
-    portalMounted && typeof document !== "undefined"
-      ? createPortal(
-          <AnimatePresence>
-            {isExpanded ? (
-              <motion.div
-                key="island-frosted-overlay"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: reducedMotion ? 0 : 0.35, ease: MOTION_EASING.editorial }}
-                className="fixed inset-0 z-[90]"
-                role="presentation"
-              >
-                <FrostedOverlayBackdrop onClose={collapseIsland} ariaLabel="Cerrar panel" />
-              </motion.div>
-            ) : null}
-          </AnimatePresence>,
-          document.body,
-        )
-      : null;
-
   const compactPreview = metaRunning && progress ? (
     <PreviewMetaSync
       progress={progress}
@@ -528,17 +508,41 @@ export function TodayDynamicIsland() {
 
   return (
     <>
-      {overlayPortal}
-      {/* Anclaje estable: reserva siempre 48px en el header, nunca cambia
+      {/* Anclaje estable: reserva siempre 44px en el header, nunca cambia
           de tamaño ni desplaza hermanos. El shell vive encima (absolute)
-          y al expandirse crece hacia abajo como overlay. */}
+          y al expandirse crece hacia abajo como overlay. El backdrop
+          frosted se renderiza DENTRO de este árbol (mismo contexto que
+          el shell, z menor): si fuera un portal al body con z alto,
+          quedaría por encima de la isla a través del contain:layout de
+          la columna principal y la difuminaría. */}
       <div
         ref={islandRef}
         className="relative z-20 mx-auto h-11 w-full max-w-xl min-w-0 shrink-0"
       >
+        <AnimatePresence>
+          {isExpanded ? (
+            <motion.div
+              key="island-frosted-overlay"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reducedMotion ? 0 : 0.35, ease: MOTION_EASING.editorial }}
+              className="fixed inset-0 z-0"
+              role="presentation"
+            >
+              <FrostedOverlayBackdrop onClose={collapseIsland} ariaLabel="Cerrar panel" />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
         <motion.div
           initial={false}
           style={{ x: "-50%" }}
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse") setHoverWidened(true);
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse") setHoverWidened(false);
+          }}
           animate={{
             width: agendaExpanded
               ? AGENDA_WIDTH_PX
@@ -548,11 +552,13 @@ export function TodayDynamicIsland() {
                   ? SEARCH_WIDTH_PX
                   : newtaskExpanded
                     ? NEWTASK_WIDTH_PX
-                    : COMPACT_WIDTH_PX,
-            height: isExpanded
+                    : hoverWidened
+                      ? HOVER_WIDTH_PX
+                      : COMPACT_WIDTH_PX,
+            height: isExpanded || hoverPeek
               ? Math.max(COMPACT_HEIGHT_PX, expandedContentHeight)
               : COMPACT_HEIGHT_PX,
-            borderRadius: islandRadius(isExpanded),
+            borderRadius: islandRadius(isExpanded || hoverPeek),
           }}
           transition={{
             width: shellTransition,
@@ -562,7 +568,7 @@ export function TodayDynamicIsland() {
           className="absolute left-1/2 top-0 z-20 flex w-full max-w-[88%] flex-col overflow-hidden origin-top will-change-[height,width] lg:max-w-full"
         >
           <IslandGlassLayers
-            expanded={isExpanded}
+            expanded={isExpanded || hoverPeek}
             pillClasses={pillClasses}
             pillShadow={pillShadow}
             transition={shellTransition}
@@ -799,6 +805,51 @@ export function TodayDynamicIsland() {
                       </div>
                     </div>
                   )}
+                </motion.div>
+              ) : hoverPeek ? (
+                <motion.div
+                  key="peek-agenda"
+                  variants={contentVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  className="flex min-w-0 flex-col p-3.5"
+                >
+                  <div
+                    className="cursor-pointer space-y-2"
+                    onClick={() => setMode("agenda")}
+                    role="presentation"
+                  >
+                    <div className="pointer-events-none flex items-center justify-between gap-2">
+                      <p className={`text-[11px] font-extrabold uppercase tracking-wider ${textPrimary}`}>
+                        Hoy · {incompleteCount} pendiente{incompleteCount === 1 ? "" : "s"}
+                      </p>
+                      <span className={`font-mono text-[10px] tabular-nums ${muted}`}>
+                        {doneCount}/{myTodayTasks.length}
+                      </span>
+                    </div>
+                    <div className="pointer-events-none space-y-1.5">
+                      {incompleteTasks.slice(0, 3).map((task) => (
+                        <div
+                          key={task.id}
+                          className={`flex items-center gap-2 rounded-xl px-3 py-2 ${inset}`}
+                        >
+                          {task.startTime ? (
+                            <span className={`shrink-0 font-mono text-[10px] font-bold tabular-nums ${muted}`}>
+                              {task.startTime}
+                            </span>
+                          ) : null}
+                          <span className={`min-w-0 flex-1 truncate text-xs font-bold ${textPrimary}`}>
+                            {task.title}
+                          </span>
+                          <span className="size-1.5 shrink-0 rounded-full bg-[var(--ui-accent)]" />
+                        </div>
+                      ))}
+                    </div>
+                    <p className={`pointer-events-none text-center text-[10px] ${muted}`}>
+                      Clic para abrir tu agenda
+                    </p>
+                  </div>
                 </motion.div>
               ) : spotifyExpanded && spotify ? (
                 <motion.div
