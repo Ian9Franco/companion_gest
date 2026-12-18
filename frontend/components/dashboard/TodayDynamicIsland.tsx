@@ -17,8 +17,10 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Search,
   SkipBack,
   SkipForward,
+  X,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
@@ -56,6 +58,7 @@ import {
 import { MusicEqualizer } from "@/components/dashboard/MusicEqualizer";
 import { SpotifyLogo } from "@/components/dashboard/SpotifyLogo";
 import { FrostedOverlayBackdrop } from "@/components/ui/FrostedOverlayBackdrop";
+import { computeLiveSearchResults } from "@/lib/search/liveSearchResults";
 
 const MONTH_SHORT_ES = [
   "ene", "feb", "mar", "abr", "may", "jun",
@@ -72,10 +75,18 @@ const COMPACT_HEIGHT_PX = 44;
 const COMPACT_WIDTH_PX = 430;
 const AGENDA_WIDTH_PX = 380;
 const SPOTIFY_WIDTH_PX = 340;
+const SEARCH_WIDTH_PX = 440;
+const NEWTASK_WIDTH_PX = 380;
 const AGENDA_PANEL_ID = "dynamic-island-agenda-panel";
 const SPOTIFY_PANEL_ID = "dynamic-island-spotify-panel";
+const SEARCH_PANEL_ID = "dynamic-island-search-panel";
+const NEWTASK_PANEL_ID = "dynamic-island-newtask-panel";
 
-type ExpandedMode = "agenda" | "spotify" | null;
+/** El header mobile dispara estos modos con botones chicos (lupa / +). */
+export const ISLAND_OPEN_SEARCH_EVENT = "companion:island-open-search";
+export const ISLAND_OPEN_NEWTASK_EVENT = "companion:island-open-newtask";
+
+type ExpandedMode = "agenda" | "spotify" | "search" | "newtask" | null;
 
 function isTaskForToday(task: TaskItem, now: Date): boolean {
   const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
@@ -113,11 +124,26 @@ function readSeenAgendaSig(): string {
  *   la interpola con spring lento sin rebote.
  */
 export function TodayDynamicIsland() {
-  const { tasks, clients, members, currentUser, updateTaskStatus, resolvedTheme } = useAppStore();
+  const {
+    tasks,
+    clients,
+    members,
+    currentUser,
+    updateTaskStatus,
+    resolvedTheme,
+    resources,
+    messages,
+    searchQuery,
+    setSearchQuery,
+    addTask,
+    setNewModalOpen,
+    activeFlavor,
+  } = useAppStore();
   const metaSync = useMetaSyncOptional();
   const spotify = useSpotifyMediaOptional();
 
   const [expandedMode, setExpandedMode] = useState<ExpandedMode>(null);
+  const [quickTitle, setQuickTitle] = useState("");
   const [seenAgendaSig, setSeenAgendaSig] = useState(readSeenAgendaSig);
   const [taskRotateIndex, setTaskRotateIndex] = useState(0);
   const [now, setNow] = useState<Date>(() => new Date());
@@ -154,6 +180,8 @@ export function TodayDynamicIsland() {
 
   const agendaExpanded = expandedMode === "agenda";
   const spotifyExpanded = expandedMode === "spotify";
+  const searchExpanded = expandedMode === "search";
+  const newtaskExpanded = expandedMode === "newtask";
   const isExpanded = expandedMode !== null;
   const reducedMotion = useReducedMotion();
   const shellTransition = reducedMotion ? { duration: 0 } : MOTION_SPRINGS.islandShell;
@@ -323,6 +351,63 @@ export function TodayDynamicIsland() {
     setMode(spotifyExpanded ? null : "spotify");
   }, [setMode, spotifyExpanded]);
 
+  // Apertura desde los botones chicos del header mobile (lupa / +).
+  useEffect(() => {
+    const openSearch = () => setMode(expandedMode === "search" ? null : "search");
+    const openNewTask = () => setMode(expandedMode === "newtask" ? null : "newtask");
+    window.addEventListener(ISLAND_OPEN_SEARCH_EVENT, openSearch);
+    window.addEventListener(ISLAND_OPEN_NEWTASK_EVENT, openNewTask);
+    return () => {
+      window.removeEventListener(ISLAND_OPEN_SEARCH_EVENT, openSearch);
+      window.removeEventListener(ISLAND_OPEN_NEWTASK_EVENT, openNewTask);
+    };
+  }, [expandedMode, setMode]);
+
+  const liveResults = useMemo(
+    () => computeLiveSearchResults({ query: searchQuery, clients, tasks, resources, messages }),
+    [searchQuery, clients, tasks, resources, messages],
+  );
+
+  const handleQuickCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = quickTitle.trim();
+    if (!title || !currentUser) return;
+    const nowDate = new Date();
+    const jsDay = nowDate.getDay();
+    const iso = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(
+      nowDate.getDate(),
+    ).padStart(2, "0")}`;
+    addTask({
+      clientId: activeFlavor.features.allowInternalTasks
+        ? ""
+        : (clients.find((c) => !c.archivedAt)?.id ?? ""),
+      itemType: "task",
+      title,
+      description: "",
+      status: "en_progreso",
+      priority: "media",
+      category: activeFlavor.services[0] ?? "Redes",
+      contentType: "Diseño",
+      platforms: [],
+      platformStatuses: {},
+      notes: "",
+      internalNotes: "",
+      planYear: nowDate.getFullYear(),
+      planMonth: nowDate.getMonth(),
+      planDay: nowDate.getDate(),
+      dayIndex: jsDay === 0 ? 6 : jsDay - 1,
+      durationDays: 1,
+      startTime: "10:00",
+      endTime: "11:00",
+      dueDate: iso,
+      assigneeIds: [currentUser.id],
+      tags: ["Diseño"],
+      subtasks: [],
+    });
+    setQuickTitle("");
+    setMode("agenda");
+  };
+
   // Si el provider de Spotify deja de existir con su panel abierto, cerrar.
   useEffect(() => {
     if (spotifyExpanded && !spotify) setExpandedMode(null);
@@ -459,7 +544,11 @@ export function TodayDynamicIsland() {
               ? AGENDA_WIDTH_PX
               : spotifyExpanded
                 ? SPOTIFY_WIDTH_PX
-                : COMPACT_WIDTH_PX,
+                : searchExpanded
+                  ? SEARCH_WIDTH_PX
+                  : newtaskExpanded
+                    ? NEWTASK_WIDTH_PX
+                    : COMPACT_WIDTH_PX,
             height: isExpanded
               ? Math.max(COMPACT_HEIGHT_PX, expandedContentHeight)
               : COMPACT_HEIGHT_PX,
@@ -470,7 +559,7 @@ export function TodayDynamicIsland() {
             height: shellTransition,
             borderRadius: shellTransition,
           }}
-          className="absolute left-1/2 top-0 z-20 flex w-full max-w-full flex-col overflow-hidden origin-top will-change-[height,width]"
+          className="absolute left-1/2 top-0 z-20 flex w-full max-w-[88%] flex-col overflow-hidden origin-top will-change-[height,width] lg:max-w-full"
         >
           <IslandGlassLayers
             expanded={isExpanded}
@@ -843,6 +932,142 @@ export function TodayDynamicIsland() {
                       conexión.
                     </p>
                   )}
+                </motion.div>
+              ) : searchExpanded ? (
+                <motion.div
+                  key="expanded-search"
+                  id={SEARCH_PANEL_ID}
+                  role="dialog"
+                  aria-label="Buscar"
+                  variants={contentVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  data-dynamic-island-panel
+                  className="flex max-h-[min(34rem,72dvh)] min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain p-4"
+                >
+                  <div className={`flex items-center gap-2 rounded-full px-3 py-1.5 ${inset}`}>
+                    <Search className={`size-4 shrink-0 ${muted}`} aria-hidden />
+                    <input
+                      autoFocus
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Buscar clientes, tareas, recursos o mensajes…"
+                      aria-label="Buscar en Companion"
+                      className={`min-w-0 flex-1 bg-transparent text-sm ${textPrimary} ${tone === "night" ? "placeholder:text-neutral-500" : "placeholder:text-white/50"} focus:outline-none`}
+                    />
+                    {searchQuery ? (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery("")}
+                        aria-label="Limpiar búsqueda"
+                        className={`grid size-7 shrink-0 cursor-pointer place-items-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={collapseIsland}
+                      aria-label="Cerrar búsqueda"
+                      title="Cerrar (Esc)"
+                      className={`grid size-7 shrink-0 cursor-pointer place-items-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
+                    >
+                      <ChevronUp className="size-4" />
+                    </button>
+                  </div>
+
+                  {searchQuery.trim() ? (
+                    liveResults.length === 0 ? (
+                      <p className={`px-1 py-2 text-xs ${muted}`}>
+                        Sin resultados para “{searchQuery.trim()}”.
+                      </p>
+                    ) : (
+                      <ul className="space-y-1 pr-1">
+                        {liveResults.map((res) => (
+                          <li key={res.id}>
+                            <Link
+                              href={res.href}
+                              onClick={collapseIsland}
+                              className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 ${inset} ${focusRing}`}
+                            >
+                              <span className="min-w-0">
+                                <span className={`block text-[9px] font-bold uppercase tracking-wider ${muted}`}>
+                                  {res.group}
+                                </span>
+                                <span className={`block truncate text-xs font-bold ${textPrimary}`}>
+                                  {res.title}
+                                </span>
+                              </span>
+                              <ArrowUpRight className={`size-3.5 shrink-0 ${muted}`} />
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )
+                  ) : (
+                    <p className={`px-1 py-1 text-xs ${muted}`}>
+                      Buscá clientes, tareas, recursos o mensajes del equipo.
+                    </p>
+                  )}
+                </motion.div>
+              ) : newtaskExpanded ? (
+                <motion.div
+                  key="expanded-newtask"
+                  id={NEWTASK_PANEL_ID}
+                  role="dialog"
+                  aria-label="Nueva tarea rápida"
+                  variants={contentVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  data-dynamic-island-panel
+                  className="flex max-h-[min(34rem,72dvh)] min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className={`text-sm font-extrabold ${textPrimary}`}>Nueva tarea rápida</p>
+                    <button
+                      type="button"
+                      onClick={collapseIsland}
+                      aria-label="Cerrar"
+                      title="Cerrar (Esc)"
+                      className={`grid size-8 shrink-0 cursor-pointer place-items-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
+                    >
+                      <ChevronUp className="size-4" />
+                    </button>
+                  </div>
+                  <form onSubmit={handleQuickCreate} className="space-y-2">
+                    <input
+                      autoFocus
+                      value={quickTitle}
+                      onChange={(e) => setQuickTitle(e.target.value)}
+                      placeholder="¿Qué hay que hacer?"
+                      aria-label="Título de la tarea"
+                      className={`w-full rounded-2xl px-3.5 py-3 text-sm ${inset} ${textPrimary} ${tone === "night" ? "placeholder:text-neutral-500" : "placeholder:text-white/50"} focus:outline-none`}
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        disabled={!quickTitle.trim()}
+                        className={`ui-accent flex-1 cursor-pointer rounded-xl px-3 py-2.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`}
+                      >
+                        Crear para hoy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          collapseIsland();
+                          setNewModalOpen(true);
+                        }}
+                        className={`cursor-pointer rounded-xl px-3 py-2.5 text-xs font-bold touch-manipulation ${ghost} ${focusRing}`}
+                      >
+                        Formulario completo
+                      </button>
+                    </div>
+                  </form>
+                  <p className={`text-[11px] ${muted}`}>
+                    Queda asignada a vos, para hoy. Después la editás en Tareas.
+                  </p>
                 </motion.div>
               ) : (
                 <motion.div

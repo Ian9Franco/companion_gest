@@ -23,7 +23,12 @@ import { SeasonPicker } from "./SeasonPicker";
 import { NotificationCenter } from "./NotificationCenter";
 import { ActivityHistoryDrawer } from "./ActivityHistoryDrawer";
 import { HeaderMentionToast } from "./HeaderMentionToast";
-import { TodayDynamicIsland } from "@/components/dashboard/TodayDynamicIsland";
+import {
+  TodayDynamicIsland,
+  ISLAND_OPEN_NEWTASK_EVENT,
+  ISLAND_OPEN_SEARCH_EVENT,
+} from "@/components/dashboard/TodayDynamicIsland";
+import { computeLiveSearchResults } from "@/lib/search/liveSearchResults";
 
 /**
  * Topbar global limpia: solo el buscador (sin barra de tabs extra)
@@ -65,85 +70,15 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
       ? Sunset
       : Sun;
 
-  const liveResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-
-    const results: { id: string; group: string; title: string; href: string }[] =
-      [];
-
-    const archivedIds = new Set(clients.filter((client) => client.archivedAt).map((client) => client.id));
-    clients
-      .filter(
-        (c) =>
-          !c.archivedAt &&
-          (c.name.toLowerCase().includes(q) ||
-          c.industryCategory.toLowerCase().includes(q))
-      )
-      .slice(0, 4)
-      .forEach((c) =>
-        results.push({
-          id: `c-${c.id}`,
-          group: "Cliente",
-          title: `${c.name} · ${c.industryCategory}`,
-          href: `/clients/${c.id}`,
-        })
-      );
-
-    tasks
-      .filter(
-        (t) =>
-          t.status !== "finalizada" &&
-          !archivedIds.has(t.clientId) &&
-          (t.title.toLowerCase().includes(q) ||
-          t.contentType.toLowerCase().includes(q))
-      )
-      .slice(0, 4)
-      .forEach((t) =>
-        results.push({
-          id: `t-${t.id}`,
-          group: "Tarea",
-          title: `${t.title} (${t.contentType})`,
-          href: `/tasks?task=${encodeURIComponent(t.id)}`,
-        })
-      );
-
-    resources
-      .filter(
-        (r) =>
-          (!r.clientId || !archivedIds.has(r.clientId)) &&
-          (r.title.toLowerCase().includes(q) ||
-          r.description.toLowerCase().includes(q))
-      )
-      .slice(0, 3)
-      .forEach((r) =>
-        results.push({
-          id: `r-${r.id}`,
-          group: "Recurso",
-          title: r.title,
-          href: "/resources",
-        })
-      );
-
-    messages
-      .filter((m) => m.content.toLowerCase().includes(q))
-      .slice(0, 3)
-      .forEach((m) =>
-        results.push({
-          id: `m-${m.id}`,
-          group: "Mensaje",
-          title: m.content,
-          href: "/team",
-        })
-      );
-
-    return results;
-  }, [searchQuery, clients, tasks, resources, messages]);
+  const liveResults = useMemo(
+    () => computeLiveSearchResults({ query: searchQuery, clients, tasks, resources, messages }),
+    [searchQuery, clients, tasks, resources, messages],
+  );
 
   return (
     <>
       <HeaderMentionToast />
-      <header className="relative z-50 flex flex-col gap-2 pb-4 border-b border-[var(--border-subtle)] lg:flex-row lg:flex-wrap lg:items-center lg:gap-3 min-w-0">
+      <header className="relative z-50 flex flex-col gap-1.5 pb-3 border-b border-[var(--border-subtle)] lg:flex-row lg:flex-wrap lg:items-center lg:gap-3 lg:pb-4 min-w-0">
       <AnimatePresence>
         {isOffline && (
           <motion.div
@@ -185,10 +120,10 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
         )}
       </AnimatePresence>
       {/* Buscador — fila superior en móvil */}
-      <div className="relative order-1 w-full min-w-0 lg:flex-1 lg:min-w-[200px] lg:max-w-md">
-        <div className="season-search ui-field flex min-h-10 items-center gap-2 rounded-2xl px-3 py-1.5 focus-within:border-[var(--ui-focus)] transition-colors">
-          <span className="w-7 h-7 rounded-lg ui-accent flex items-center justify-center shrink-0">
-            <Search className="w-3.5 h-3.5" />
+      <div className="relative order-1 hidden w-full min-w-0 lg:block lg:flex-1 lg:min-w-[200px] lg:max-w-md">
+        <div className="season-search ui-field flex min-h-10 items-center gap-2 rounded-full px-4 py-1.5 focus-within:border-[var(--ui-focus)] transition-colors">
+          <span className="flex size-7 shrink-0 items-center justify-center text-[var(--text-muted)]">
+            <Search className="w-4 h-4" />
           </span>
           <input
             type="text"
@@ -257,8 +192,20 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
           ))}
         </div>
       )}
-      {/* Controles derechos — en móvil: fila equilibrada; en sm+: alineación clásica a la derecha */}
-      <div className="topbar-action-strip order-3 flex w-full min-w-0 flex-nowrap items-center justify-evenly gap-1 overflow-x-auto [scrollbar-width:none] lg:order-3 lg:w-auto lg:ml-auto lg:flex-wrap lg:justify-end lg:gap-2 lg:overflow-visible">
+      {/* Controles derechos — en móvil: íconos agrupados a la izquierda y CTA fijo a la derecha; en desktop: alineación clásica */}
+      <div className="topbar-action-strip order-3 flex w-full min-w-0 flex-nowrap items-center justify-between gap-2 overflow-x-auto [scrollbar-width:none] lg:order-3 lg:w-auto lg:ml-auto lg:flex-wrap lg:justify-end lg:gap-2 lg:overflow-visible">
+        <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
+        {/* Mobile: el buscador vive dentro de la Dynamic Island (se despliega al tocar) */}
+        <motion.button
+          type="button"
+          transition={MOTION_SPRINGS.snappy}
+          onClick={() => window.dispatchEvent(new Event(ISLAND_OPEN_SEARCH_EVENT))}
+          title="Buscar clientes, tareas, recursos o mensajes"
+          aria-label="Buscar"
+          className="shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer lg:hidden"
+        >
+          <Search className="w-4 h-4" />
+        </motion.button>
         <SeasonPicker paused={paused} onPause={onPause} />
         <motion.button
           type="button"
@@ -381,12 +328,21 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
         </Suspense>
 
         <NotificationCenter />
+        </div>
 
         <motion.button
           type="button"
           transition={MOTION_SPRINGS.snappy}
-          onClick={() => setNewModalOpen(true)}
-          className="season-create relative shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 ui-action rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer overflow-hidden"
+          onClick={() => {
+            // Mobile: alta rápida dentro de la Dynamic Island; desktop: modal completo.
+            if (window.matchMedia("(max-width: 1023.98px)").matches) {
+              window.dispatchEvent(new Event(ISLAND_OPEN_NEWTASK_EVENT));
+            } else {
+              setNewModalOpen(true);
+            }
+          }}
+          title="Nueva tarea"
+          className="season-create relative ml-auto shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 ui-action rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer overflow-hidden lg:ml-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span className="max-[440px]:sr-only">Nueva tarea</span>

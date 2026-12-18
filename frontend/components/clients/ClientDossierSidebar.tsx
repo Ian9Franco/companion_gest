@@ -1,20 +1,44 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
   GitCommitHorizontal,
+  Loader2,
   Pin,
   Plus,
   Trash2,
   X,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { ClientDossierHistoryEntry } from "@/lib/types";
+import { Client, ClientDossierHistoryEntry } from "@/lib/types";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { fetchClientDossierHistory } from "@/lib/supabase/roadmapSync";
 import { computeLineDiff } from "./DossierTextEditor";
+import {
+  CHANGE_KIND_META,
+  ENTITY_LEVEL_LABEL,
+  formatArtTime,
+  formatChangeDetails,
+  formatExactDateHeader,
+  formatFieldDiffForDisplay,
+  type MetaStructureChangeRow,
+} from "@/lib/meta/changeFormat";
+import { getMetaChangeEventIso } from "@/lib/meta/structureChangeSort";
+import {
+  fetchClientMetaStructureHistory,
+  type MetaStructureHistoryRange,
+} from "@/lib/meta/metaStructureChangesQuery";
+import {
+  countMetaChangeKinds,
+  filterMetaRowsByKind,
+  mergeGitHistoryItems,
+  type MetaChangeKindFilter,
+} from "@/lib/meta/gitHistoryMerge";
+import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
+import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
+import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
 
 interface GitDiffRow {
   kind: "hunk" | "context" | "added" | "removed";
@@ -114,6 +138,191 @@ function formatCompactDate(iso: string): string {
   });
 }
 
+function SegmentedFilter({
+  ariaLabel,
+  options,
+  value,
+  onChange,
+}: {
+  ariaLabel: string;
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5"
+    >
+      {options.map((opt) => (
+        <button
+          key={opt.value}
+          type="button"
+          aria-pressed={value === opt.value}
+          onClick={() => onChange(opt.value)}
+          className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+            value === opt.value
+              ? "bg-[var(--text-primary)] text-[var(--bg-surface)]"
+              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Commit de Meta Ads dentro del Historial Git: mismo lenguaje visual que
+ * los diffs de la ficha (líneas `-` rojas / `+` verdes con las clases
+ * dossier-git-diff-*, legibles en light y dark), con responsable, fecha
+ * exacta ART, botón a Ads Manager y compartir al chat.
+ */
+function MetaGitHistoryCard({
+  row,
+  clientId,
+  clientName,
+  clients,
+  isOpen,
+  onToggle,
+}: {
+  row: MetaStructureChangeRow;
+  clientId: string;
+  clientName?: string;
+  clients: Client[];
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
+  const kindMeta = CHANGE_KIND_META[row.change_kind];
+  const details = formatChangeDetails(row);
+  const timeStr = formatArtTime(getMetaChangeEventIso(row));
+  const diffs = Array.isArray(row.field_diffs) ? row.field_diffs : [];
+  const additions = diffs.filter((d) => d.after).length;
+  const deletions = diffs.filter((d) => d.before).length;
+
+  return (
+    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] overflow-hidden">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        className="w-full px-3 py-2 text-left flex items-start justify-between gap-2 hover:bg-[var(--bg-surface)]/70 transition-colors cursor-pointer"
+      >
+        <div className="flex items-start gap-1.5 min-w-0">
+          {isOpen ? (
+            <ChevronDown className="w-3.5 h-3.5 mt-0.5 text-[var(--text-muted)] shrink-0" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 mt-0.5 text-[var(--text-muted)] shrink-0" />
+          )}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={`keep-light inline-flex items-center rounded border px-1.5 py-px text-[9px] font-bold ${kindMeta.badgeClass}`}
+              >
+                {kindMeta.label}
+              </span>
+              <span className="rounded px-1.5 py-px text-[9px] font-bold uppercase tracking-wide bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                {ENTITY_LEVEL_LABEL[row.entity_level]}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded px-1.5 py-px text-[9px] font-bold uppercase tracking-wide bg-[var(--accent-primary)]/10 border border-[var(--accent-primary)]/25 text-[var(--accent-primary)]">
+                Meta Ads
+              </span>
+            </div>
+            <span className="block text-[11px] font-bold text-[var(--text-primary)] truncate mt-1">
+              {row.entity_name}
+            </span>
+            <span className="block font-mono text-[10px] text-[var(--text-muted)] mt-0.5">
+              {formatExactDateHeader(row.sync_date)}
+              {timeStr ? ` · ${timeStr} hs` : ""}
+              {row.actor_name ? ` · por ${row.actor_name}` : ""}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 font-mono text-[10px] font-bold shrink-0">
+          {additions > 0 && (
+            <span className="text-emerald-600 dark:text-emerald-400">+{additions}</span>
+          )}
+          {deletions > 0 && (
+            <span className="text-rose-600 dark:text-rose-400">-{deletions}</span>
+          )}
+        </div>
+      </button>
+
+      {isOpen && (
+        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          {diffs.length > 0 ? (
+            <div className="font-mono text-[10.5px] leading-[1.45] overflow-x-auto">
+              {diffs.map((d, diffIdx) => {
+                const display = formatFieldDiffForDisplay(d, row);
+                if (d.before && d.after) {
+                  return (
+                    <div key={`${d.field}-${diffIdx}`}>
+                      <div className="dossier-git-diff-line--del flex items-stretch">
+                        <span className="w-4 shrink-0 text-center py-0.5 select-none dossier-git-diff-sign--del">
+                          -
+                        </span>
+                        <span className="flex-1 px-1.5 py-0.5 whitespace-pre-wrap break-words">
+                          {display.label}: {display.before}
+                        </span>
+                      </div>
+                      <div className="dossier-git-diff-line--add flex items-stretch">
+                        <span className="w-4 shrink-0 text-center py-0.5 select-none dossier-git-diff-sign--add">
+                          +
+                        </span>
+                        <span className="flex-1 px-1.5 py-0.5 whitespace-pre-wrap break-words">
+                          {display.label}: {display.after}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    key={`${d.field}-${diffIdx}`}
+                    className="flex items-stretch text-[var(--text-secondary)]"
+                  >
+                    <span className="w-4 shrink-0 text-center py-0.5 select-none opacity-40">
+                      •
+                    </span>
+                    <span className="flex-1 px-1.5 py-0.5 whitespace-pre-wrap break-words">
+                      {display.summary}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : details.length > 0 ? (
+            <p className="px-3 py-2 text-[11px] text-[var(--text-secondary)] leading-relaxed">
+              {details.join(" · ")}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-t border-[var(--border-subtle)]/60">
+            <MetaChangeAdsManagerButton clients={clients} clientId={clientId} row={row} />
+            <ShareMetaToChatButton
+              compact
+              clientId={clientId}
+              clientName={clientName}
+              title={`${kindMeta.label} · ${ENTITY_LEVEL_LABEL[row.entity_level]}: ${row.entity_name}`}
+              summary={[
+                formatExactDateHeader(row.sync_date),
+                timeStr ? `${timeStr} hs` : "",
+                row.actor_name ? `por ${row.actor_name}` : "",
+                details.length > 0 ? details.join(" · ") : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface ClientDossierSidebarProps {
   clientId: string;
   activeTabId: string;
@@ -133,7 +342,7 @@ export function ClientDossierSidebar({
   activeTabLabel,
   historyVersion,
 }: ClientDossierSidebarProps) {
-  const { clientNotes, addDirectClientNote, toggleClientNotePinned, removeClientNote } =
+  const { clients, clientNotes, addDirectClientNote, toggleClientNotePinned, removeClientNote } =
     useAppStore();
 
   const [history, setHistory] = useState<ClientDossierHistoryEntry[]>([]);
@@ -143,6 +352,61 @@ export function ClientDossierSidebar({
   const [noteBody, setNoteBody] = useState("");
   const [savingNote, setSavingNote] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+
+  // Historial Git unificado: en la solapa Marketing & Ads se suman los
+  // cambios reales de Meta Ads (sin límite de 7 días; rango + paginado).
+  const isMarketingTab = activeTabId === "marketing";
+  const clientName = clients.find((c) => c.id === clientId)?.name;
+  const [metaRows, setMetaRows] = useState<MetaStructureChangeRow[]>([]);
+  const [metaHasLinks, setMetaHasLinks] = useState<boolean | null>(null);
+  const [metaLoading, setMetaLoading] = useState(false);
+  const [metaRange, setMetaRange] = useState<MetaStructureHistoryRange>("all");
+  const [metaLimit, setMetaLimit] = useState(120);
+  const [originFilter, setOriginFilter] = useState<"all" | "dossier" | "meta">("all");
+  const [kindFilter, setKindFilter] = useState<MetaChangeKindFilter>("all");
+
+  const loadMetaHistory = useCallback(
+    async (forceRefresh = false) => {
+      if (!isMarketingTab) return;
+      const cacheKey = `changes:${clientId}:${metaRange}:${metaLimit}`;
+      if (!forceRefresh) {
+        const cached = readMetaCache<{ hasLinks: boolean; rows: MetaStructureChangeRow[] }>(
+          cacheKey,
+        );
+        if (cached) {
+          setMetaHasLinks(cached.hasLinks);
+          setMetaRows(cached.rows);
+          return;
+        }
+      }
+      setMetaLoading(true);
+      try {
+        const { hasLinks, rows } = await fetchClientMetaStructureHistory(clientId, {
+          range: metaRange,
+          limit: metaLimit,
+        });
+        setMetaHasLinks(hasLinks);
+        setMetaRows(rows);
+        writeMetaCache(cacheKey, { hasLinks, rows });
+      } finally {
+        setMetaLoading(false);
+      }
+    },
+    [clientId, isMarketingTab, metaLimit, metaRange],
+  );
+
+  useEffect(() => {
+    if (!isMarketingTab) return;
+    void loadMetaHistory();
+    const onSynced = (e: Event) => {
+      const detail = (e as CustomEvent<{ clientId?: string }>).detail;
+      if (!detail?.clientId || detail.clientId === clientId) {
+        void loadMetaHistory(true);
+      }
+    };
+    window.addEventListener(META_SYNCED_EVENT, onSynced);
+    return () => window.removeEventListener(META_SYNCED_EVENT, onSynced);
+  }, [clientId, isMarketingTab, loadMetaHistory]);
 
   useEffect(() => {
     const supabase = getSupabaseClient();
@@ -191,6 +455,24 @@ export function ClientDossierSidebar({
       return false;
     });
   }, [history, historyFilter, activeTabLabel, activeTabId]);
+
+  const metaKindCounts = useMemo(() => countMetaChangeKinds(metaRows), [metaRows]);
+
+  const visibleMetaRows = useMemo(
+    () => (isMarketingTab ? filterMetaRowsByKind(metaRows, kindFilter) : []),
+    [isMarketingTab, metaRows, kindFilter],
+  );
+
+  const mergedHistory = useMemo(
+    () => mergeGitHistoryItems(visibleHistory, visibleMetaRows),
+    [visibleHistory, visibleMetaRows],
+  );
+
+  const visibleItems = useMemo(() => {
+    if (originFilter === "dossier") return mergedHistory.filter((i) => i.origin === "dossier");
+    if (originFilter === "meta") return mergedHistory.filter((i) => i.origin === "meta");
+    return mergedHistory;
+  }, [mergedHistory, originFilter]);
 
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -320,7 +602,7 @@ export function ClientDossierSidebar({
               Historial Git
             </h2>
             <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-[var(--bg-canvas)] text-[var(--text-muted)]">
-              {visibleHistory.length}
+              {visibleItems.length}
             </span>
           </div>
           <button
@@ -364,14 +646,92 @@ export function ClientDossierSidebar({
           </ul>
         </details>
 
-        {visibleHistory.length === 0 ? (
+        {isMarketingTab && metaHasLinks !== false && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <SegmentedFilter
+              ariaLabel="Origen del historial"
+              value={originFilter}
+              onChange={(v) => setOriginFilter(v as "all" | "dossier" | "meta")}
+              options={[
+                { value: "all", label: "Todos" },
+                { value: "dossier", label: "Ficha" },
+                ...(metaHasLinks ? [{ value: "meta", label: "Meta Ads" }] : []),
+              ]}
+            />
+            {metaHasLinks && (
+              <SegmentedFilter
+                ariaLabel="Rango de cambios de Meta Ads"
+                value={String(metaRange)}
+                onChange={(v) => {
+                  setMetaRange(v === "all" ? "all" : (Number(v) as 30 | 7));
+                  setMetaLimit(120);
+                }}
+                options={[
+                  { value: "all", label: "Todo" },
+                  { value: "30", label: "30 días" },
+                  { value: "7", label: "7 días" },
+                ]}
+              />
+            )}
+          </div>
+        )}
+
+        {isMarketingTab && metaRows.length > 0 && originFilter !== "dossier" && (
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Tipo de cambio de Meta Ads"
+          >
+            {(
+              [
+                { key: "all", label: `Todos (${metaRows.length})` },
+                { key: "added", label: `Nuevos (${metaKindCounts.added})` },
+                { key: "changed", label: `Modificados (${metaKindCounts.changed})` },
+                { key: "deactivated", label: `Desactivados (${metaKindCounts.deactivated})` },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                aria-pressed={kindFilter === opt.key}
+                onClick={() => setKindFilter(opt.key)}
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold border transition-colors cursor-pointer ${
+                  kindFilter === opt.key
+                    ? "bg-[var(--text-primary)] text-[var(--bg-surface)] border-[var(--text-primary)]"
+                    : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {visibleItems.length === 0 ? (
           <p className="text-[11px] text-[var(--text-muted)] py-1 leading-relaxed">
-            Los cambios de texto (brief, protocolo, solapas) y de webs/redes al guardar generan un
-            commit con diff unificado (`+` / `-`) acá.
+            {originFilter === "meta"
+              ? "Sin cambios de Meta Ads en este rango."
+              : metaLoading
+                ? "Cargando historial…"
+                : "Los cambios de texto (brief, protocolo, solapas) y de webs/redes al guardar generan un commit con diff unificado (`+` / `-`) acá."}
           </p>
         ) : (
           <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-0.5">
-            {visibleHistory.map((entry) => {
+            {visibleItems.map((item) => {
+              if (item.origin === "meta") {
+                return (
+                  <MetaGitHistoryCard
+                    key={`meta:${item.id}`}
+                    row={item.row}
+                    clientId={clientId}
+                    clientName={clientName}
+                    clients={clients}
+                    isOpen={Boolean(expandedIds[`meta:${item.id}`])}
+                    onToggle={() => toggleExpand(`meta:${item.id}`)}
+                  />
+                );
+              }
+              const entry = item.entry;
               const diff = buildGitUnifiedDiff(entry.previousText, entry.newText);
               const isOpen = Boolean(expandedIds[entry.id]);
 
@@ -479,6 +839,23 @@ export function ClientDossierSidebar({
               );
             })}
           </div>
+        )}
+
+        {isMarketingTab && metaHasLinks && originFilter !== "dossier" && metaRows.length >= metaLimit && !metaLoading && (
+          <button
+            type="button"
+            onClick={() => setMetaLimit((l) => l + 120)}
+            className="w-full inline-flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+          >
+            Cargar más cambios de Meta Ads
+          </button>
+        )}
+
+        {isMarketingTab && metaLoading && (
+          <p className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            Cargando cambios de Meta Ads…
+          </p>
         )}
       </section>
     </aside>

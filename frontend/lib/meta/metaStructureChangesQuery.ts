@@ -46,3 +46,58 @@ export async function fetchMetaHeaderQuickView(limit = 10): Promise<MetaStructur
   const rows = await fetchMetaStructureChangesForToday({ limit: 200 });
   return rows.slice(0, limit);
 }
+
+/** Rango del historial Meta: sin límite de días, últimos 30 o últimos 7. */
+export type MetaStructureHistoryRange = "all" | 30 | 7;
+
+/**
+ * Historial completo (o por rango) de cambios estructurales de Meta Ads
+ * de UN cliente, para el Historial Git unificado del dossier.
+ * `hasLinks=false` cuando el cliente no tiene cuentas Meta vinculadas.
+ */
+export async function fetchClientMetaStructureHistory(
+  clientId: string,
+  options?: { range?: MetaStructureHistoryRange; limit?: number },
+): Promise<{ hasLinks: boolean; rows: MetaStructureChangeRowLoaded[] }> {
+  if (!isSupabaseConfigured()) return { hasLinks: false, rows: [] };
+  const supabase = getSupabaseClient();
+  if (!supabase) return { hasLinks: false, rows: [] };
+
+  const range = options?.range ?? "all";
+  const limit = options?.limit ?? 120;
+
+  const { data: links, error: linksError } = await supabase
+    .from("client_ad_account_links")
+    .select("id")
+    .eq("client_id", clientId)
+    .eq("source", "meta")
+    .eq("active", true);
+
+  if (linksError || !links?.length) {
+    return { hasLinks: false, rows: [] };
+  }
+
+  let query = supabase
+    .from("client_ad_structure_changes")
+    .select(META_STRUCTURE_CHANGE_SELECT)
+    .eq("client_id", clientId)
+    .eq("source", "meta")
+    .order("sync_date", { ascending: false })
+    .order("occurred_at", { ascending: false })
+    .limit(limit);
+
+  if (range !== "all") {
+    query = query.gte("sync_date", getArtDateString(-(range - 1)));
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    console.error("[fetchClientMetaStructureHistory]", error);
+    return { hasLinks: true, rows: [] };
+  }
+
+  return {
+    hasLinks: true,
+    rows: sortMetaChangesByEventTimeDesc((data ?? []) as MetaStructureChangeRowLoaded[]),
+  };
+}

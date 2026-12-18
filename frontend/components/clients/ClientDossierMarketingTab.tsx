@@ -17,7 +17,6 @@ import { ClientMetaAdsMetricsPanel } from "./ClientMetaAdsMetricsPanel";
 import { ClientMetaAdsAgencyInsightsPanel } from "./ClientMetaAdsAgencyInsightsPanel";
 import { ClientMetaAdAccountsPanel } from "./ClientMetaAdAccountsPanel";
 import { ClientMetaAdsErrorBoundary } from "./ClientMetaAdsErrorBoundary";
-import { ClientMetaStructureChangesPanel } from "./ClientMetaStructureChangesPanel";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { useAppStore } from "@/lib/store";
@@ -302,10 +301,8 @@ export function ClientDossierMarketingTab({
 
         <ClientMetaAdsAgencyInsightsPanel clientId={client.id} dossier={dossier} />
 
-        {/* Historial de cambios estructurales en Meta Ads */}
-        <ClientMetaStructureChangesPanel clientId={client.id} clientName={client.name} />
-
-        {/* Campañas, Conjuntos y Anuncios (después del timeline) */}
+        {/* Campañas, Conjuntos y Anuncios. El historial de cambios de
+            Meta Ads vive unificado en el Historial Git lateral. */}
         <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5">
           <ClientMetaCampaignsPanel
             metaAdAccountId={integrations?.adAccountId ?? linkedMetaAdAccountId}
