@@ -29,6 +29,7 @@ import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
+import { MetaSyncSwitches } from "@/components/meta/MetaSyncSwitches";
 import { useSpotifyMediaOptional } from "@/components/spotify/SpotifyMediaProvider";
 import { resolveIslandPrimaryMode } from "@/lib/dynamicIsland/islandPriority";
 import type { MetaSyncProgress } from "@/lib/meta/metaSyncState";
@@ -234,6 +235,8 @@ export function TodayDynamicIsland() {
   const metaDone = primaryMode === "meta-done" && Boolean(metaSync);
   const metaSyncBusy =
     islandProgress?.status === "running" || Boolean(metaSync?.teamSyncBlocked);
+  const manualMetaSyncEnabled =
+    metaSync?.manualSyncEnabled !== false && !metaSync?.disabledByEnv;
   const spotifyPlaybackActive = Boolean(spotify?.engaged && spotify.media.playing);
   const rotatePaused =
     agendaExpanded ||
@@ -304,7 +307,8 @@ export function TodayDynamicIsland() {
       : 0;
 
   const showMetaSyncControl =
-    Boolean(metaSync && (metaSync.linkedCount ?? 0) > 0 && !metaRunning && !metaDone);
+    Boolean(metaSync && (metaSync.linkedCount ?? 0) > 0 && !metaRunning && !metaDone) &&
+    manualMetaSyncEnabled;
 
   const openAgendaFromHover = useCallback(() => {
     if (!ISLAND_INTERACTIVE_EXPAND || metaRunning || metaDone) return;
@@ -570,26 +574,39 @@ export function TodayDynamicIsland() {
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap">
-                    <button
-                      type="button"
-                      disabled={metaSyncBusy || metaSync.loadingLinks}
-                      onClick={() => void metaSync.syncBatch(10)}
-                      className={`inline-flex w-full min-w-0 flex-1 items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed sm:min-w-[9rem]`}
-                    >
-                      {metaSync.teamSyncBlocked ? "Sync en curso" : "Pasada (tanda 10)"}
-                    </button>
-                    {metaSync.canSyncAllLinked && (metaSync.linkedCount ?? 0) > 10 && (
+                  {manualMetaSyncEnabled ? (
+                    <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap">
                       <button
                         type="button"
                         disabled={metaSyncBusy || metaSync.loadingLinks}
-                        onClick={() => void metaSync.syncAllLinked()}
+                        onClick={() => void metaSync.syncBatch(10)}
                         className={`inline-flex w-full min-w-0 flex-1 items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed sm:min-w-[9rem]`}
                       >
-                        Todas ({metaSync.linkedCount})
+                        {metaSync.teamSyncBlocked ? "Sync en curso" : "Pasada (tanda 10)"}
                       </button>
-                    )}
-                  </div>
+                      {metaSync.canSyncAllLinked && (metaSync.linkedCount ?? 0) > 10 && (
+                        <button
+                          type="button"
+                          disabled={metaSyncBusy || metaSync.loadingLinks}
+                          onClick={() => void metaSync.syncAllLinked()}
+                          className={`inline-flex w-full min-w-0 flex-1 items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed sm:min-w-[9rem]`}
+                        >
+                          Todas ({metaSync.linkedCount})
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <p className={`text-[10px] font-semibold ${muted}`}>
+                      Refresh manual pausado para este workspace
+                      {metaSync.disabledByEnv ? " (kill switch de entorno activo)" : ""}.
+                    </p>
+                  )}
+                  {!metaSync.autoSyncEnabled && (
+                    <p className={`text-[10px] ${faint}`}>
+                      Sync automático pausado{metaSync.disabledByEnv ? " por entorno" : ""}.
+                    </p>
+                  )}
+                  <MetaSyncSwitches />
                 </div>
               )}
             </motion.div>

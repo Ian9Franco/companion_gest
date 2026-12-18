@@ -17,17 +17,19 @@ export async function GET(request: NextRequest) {
   }
 
   const clientId = request.nextUrl.searchParams.get("clientId")?.trim() || undefined;
+  const flavorId = request.nextUrl.searchParams.get("flavorId")?.trim() || undefined;
   const rawLimit = Number(request.nextUrl.searchParams.get("limit"));
   const limit =
     Number.isFinite(rawLimit) && rawLimit > 0
       ? Math.min(15, Math.floor(rawLimit))
       : 10;
   const cronFlavorLocks = new Set<string>();
-  const result = await syncMetaAdMetrics(db, "all-flavors", {
+  const result = await syncMetaAdMetrics(db, flavorId ? { flavor: flavorId } : "all-flavors", {
     days: 7,
     clientId,
     limit,
     cronFlavorLocks,
+    enforceAutoSync: true,
   });
   if (result.processed > 0) {
     const byFlavor = new Map<string, { ok: number; total: number }>();

@@ -13,6 +13,7 @@
 ## Guías operativas y de despliegue
 
 - **Google Drive en Companion**: [drive.md](./drive.md) — configuración OAuth (`drive.file`), Google Picker, cifrado AES-256-GCM, espacios de equipo/privados y adjuntos en tareas.
+- **Meta Ads — onboarding seguro por flavor**: [meta-ads-onboarding.md](./meta-ads-onboarding.md) — System User solo `ads_read`, tokens aislados por flavor (`META_TOKEN_ENV_BY_FLAVOR`), switches por workspace, kill switch, cron 13:00 ART y checklist de alta.
 - **Acceso granular a clientes**: [CLIENT-ACCESS.md](./CLIENT-ACCESS.md) — solicitudes de acceso completo o parcial por plataforma/servicio, aprobación admin, RLS y pruebas con PGlite.
 - **Aprobación manual de registros**: [SIGNUP-APPROVAL.md](./SIGNUP-APPROVAL.md) — flujo de registro pendiente, webhook `pg_net` + Resend, variables en Vercel/Vault y panel admin.
 - **Asignación de tareas (creador vs responsable)**: [ASIGNACION-TAREAS.md](./ASIGNACION-TAREAS.md) — diferencia entre `created_by` y `assignee_ids`, creación en Planificador/Hoy y cálculo en Comisiones.

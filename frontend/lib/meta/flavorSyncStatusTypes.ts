@@ -1,6 +1,14 @@
 export type MetaSyncMode = "batch10" | "all" | "client" | "cron";
 export type MetaTeamSyncStatus = "idle" | "running";
 
+/** Effective sync switches for a flavor (DB flags + env kill switch). */
+export type FlavorSyncSwitches = {
+  autoSyncEnabled: boolean;
+  manualSyncEnabled: boolean;
+  disabledByEnv: boolean;
+  pausedReason: string | null;
+};
+
 export type FlavorMetaSyncRow = {
   flavor_id: string;
   status: MetaTeamSyncStatus;
@@ -15,6 +23,9 @@ export type FlavorMetaSyncRow = {
   last_batch_synced_at: string | null;
   last_synced_by_name: string | null;
   last_summary: string | null;
+  auto_sync_enabled?: boolean | null;
+  manual_sync_enabled?: boolean | null;
+  paused_reason?: string | null;
   updated_at: string;
 };
 

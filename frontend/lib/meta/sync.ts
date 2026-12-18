@@ -19,6 +19,10 @@ import {
 import { syncMetaCampaignStructure } from "@/lib/meta/structureSync";
 import { tryAcquireMetaSyncCronLock } from "@/lib/meta/flavorSyncStatus";
 import {
+  loadFlavorSyncSwitchesMap,
+  switchesForFlavor,
+} from "@/lib/meta/flavorSyncConfig";
+import {
   formatMetaErrorMessage,
   isMetaRateLimitError,
   isMetaTokenExpiredError,
@@ -69,6 +73,8 @@ export type SyncRunResult = {
   remaining: number;
   tokenExpired?: boolean;
   skippedLock?: boolean;
+  /** Flavors skipped by the auto-sync switch or META_SYNC_DISABLED_FLAVORS. */
+  skippedFlavors: string[];
   accounts: SyncAccountResult[];
 };
 
@@ -99,6 +105,8 @@ export async function syncMetaAdMetrics(
     linkId?: string;
     limit?: number;
     cronFlavorLocks?: Set<string>;
+    /** Cron only: skip flavors with auto_sync_enabled = false or env kill switch. */
+    enforceAutoSync?: boolean;
   } = {},
 ): Promise<SyncRunResult> {
   const startedAt = new Date().toISOString();
@@ -115,6 +123,7 @@ export async function syncMetaAdMetrics(
       failed: 0,
       rateLimited: false,
       remaining: 0,
+      skippedFlavors: [],
       accounts: [],
     };
   }
@@ -155,6 +164,10 @@ export async function syncMetaAdMetrics(
   let rateLimitMessage: string | undefined;
   const graphRuntime = createMetaGraphRuntime();
   const cronLocks = options.cronFlavorLocks;
+  const autoSyncSwitches = options.enforceAutoSync
+    ? await loadFlavorSyncSwitchesMap(admin)
+    : null;
+  const skippedFlavors = new Set<string>();
 
   const syncSingleLink = async (link: AdAccountLink): Promise<SyncAccountResult> => {
     let rowsUpserted = 0;
@@ -306,6 +319,14 @@ export async function syncMetaAdMetrics(
     if (runRateLimited || graphRuntime.rateLimited) break;
     const link = accountLinks[i]!;
 
+    if (autoSyncSwitches) {
+      const switches = switchesForFlavor(autoSyncSwitches, link.flavor_id);
+      if (!switches.autoSyncEnabled) {
+        skippedFlavors.add(link.flavor_id);
+        continue;
+      }
+    }
+
     if (cronLocks && !cronLocks.has(link.flavor_id)) {
       const acquired = await tryAcquireMetaSyncCronLock(admin, link.flavor_id);
       if (!acquired) continue;
@@ -364,6 +385,10 @@ export async function syncMetaAdMetrics(
 
   if (scope !== "all-flavors") remainingQuery = remainingQuery.eq("flavor_id", scope.flavor);
   if (credentialFlavors) remainingQuery = remainingQuery.in("flavor_id", credentialFlavors);
+  if (skippedFlavors.size > 0) {
+    const ids = [...skippedFlavors].map((id) => JSON.stringify(id)).join(",");
+    remainingQuery = remainingQuery.not("flavor_id", "in", `(${ids})`);
+  }
   const { count: remainingCount } = await remainingQuery;
 
   const succeeded = accounts.filter((a) => a.ok).length;
@@ -381,6 +406,7 @@ export async function syncMetaAdMetrics(
     rateLimitMessage,
     remaining: remainingCount ?? 0,
     tokenExpired: runTokenExpired || undefined,
+    skippedFlavors: [...skippedFlavors],
     accounts,
   };
 }

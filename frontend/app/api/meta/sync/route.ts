@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertMetaSyncSlotForManualRun } from "@/lib/meta/flavorSyncStatus";
+import { loadFlavorSyncSwitches } from "@/lib/meta/flavorSyncConfig";
 import {
   META_CLIENT_COOLDOWN_MS,
   msUntilCooldownEnds,
@@ -18,6 +19,11 @@ export async function POST(request: NextRequest) {
   try {
     const { db, flavor, uid } = await metaFlavorMemberSession();
     const body = (await request.json().catch(() => ({}))) as Body;
+
+    const syncSwitches = await loadFlavorSyncSwitches(db, flavor);
+    if (!syncSwitches.manualSyncEnabled) {
+      return NextResponse.json({ error: "manual_sync_disabled" }, { status: 403 });
+    }
 
     await assertMetaSyncSlotForManualRun(db, flavor, uid);
 

@@ -6,6 +6,7 @@ import {
   touchMetaSyncProgress,
   type MetaSyncMode,
 } from "@/lib/meta/flavorSyncStatus";
+import { loadFlavorSyncSwitches } from "@/lib/meta/flavorSyncConfig";
 import { isSupabaseSchemaCacheMiss } from "@/lib/meta/supabaseSchema";
 import { DriveError, metaAdminSession, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 
@@ -32,6 +33,13 @@ export async function POST(request: NextRequest) {
         ? await metaAdminSession()
         : await metaFlavorMemberSession();
     const { db, flavor, uid } = session;
+
+    if (action === "acquire") {
+      const syncSwitches = await loadFlavorSyncSwitches(db, flavor);
+      if (!syncSwitches.manualSyncEnabled) {
+        return NextResponse.json({ error: "manual_sync_disabled" }, { status: 403 });
+      }
+    }
 
     const userName = await fetchProfileDisplayName(db, uid);
 

@@ -204,8 +204,15 @@ export function ClientMetaCampaignsPanel({
   metaBusinessId,
   canSyncMeta = false,
 }: ClientMetaCampaignsPanelProps) {
-  const { syncClient, progress: metaProgress, teamSyncBlocked, teamSyncBlockedMessage } =
-    useMetaSync();
+  const {
+    syncClient,
+    progress: metaProgress,
+    teamSyncBlocked,
+    teamSyncBlockedMessage,
+    manualSyncEnabled,
+    disabledByEnv,
+  } = useMetaSync();
+  const manualSyncPaused = manualSyncEnabled === false || disabledByEnv;
   const [syncError, setSyncError] = useState<string | null>(null);
   const [cooldownSec, setCooldownSec] = useState(0);
   const clientSyncing =
@@ -221,7 +228,9 @@ export function ClientMetaCampaignsPanel({
   }, [cooldownSec]);
 
   const handleActualizarMeta = async () => {
-    if (!clientId || cooldownSec > 0 || clientSyncing || teamSyncBlocked) return;
+    if (!clientId || cooldownSec > 0 || clientSyncing || teamSyncBlocked || manualSyncPaused) {
+      return;
+    }
     setSyncError(null);
     try {
       await syncClient(clientId, clientName ?? "Cliente", 7);
@@ -592,7 +601,19 @@ export function ClientMetaCampaignsPanel({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canSyncMeta && clientId && (
+          {manualSyncPaused && (
+            <span
+              title={
+                disabledByEnv
+                  ? "Refresh manual deshabilitado por configuración del servidor (META_SYNC_DISABLED_FLAVORS)."
+                  : "Refresh manual pausado para este workspace."
+              }
+              className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-2 py-1 text-[10px] font-bold text-[var(--text-secondary)]"
+            >
+              Refresh manual pausado
+            </span>
+          )}
+          {canSyncMeta && clientId && !manualSyncPaused && (
             <button
               type="button"
               onClick={() => void handleActualizarMeta()}

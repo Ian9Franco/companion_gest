@@ -9,7 +9,10 @@ describe("formatMetaTeamLastSyncLabel", () => {
   });
 
   it("shows minutes ago", () => {
-    const iso = new Date("2026-12-17T16:53:00.000Z").toISOString();
-    expect(formatMetaTeamLastSyncLabel(iso, now)).toBe("Último sync: hace 12 min (16:53)");
+    const d = new Date("2026-12-17T16:53:00.000Z");
+    const clock = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    expect(formatMetaTeamLastSyncLabel(d.toISOString(), now)).toBe(
+      `Último sync: hace 12 min (${clock})`,
+    );
   });
 });

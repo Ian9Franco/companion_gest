@@ -10,7 +10,11 @@ import React, {
   useRef,
 } from "react";
 import { invalidateMetaCache } from "@/lib/meta/metaCache";
-import type { FlavorMetaSyncRow, MetaSyncMode } from "@/lib/meta/flavorSyncStatusTypes";
+import type {
+  FlavorMetaSyncRow,
+  FlavorSyncSwitches,
+  MetaSyncMode,
+} from "@/lib/meta/flavorSyncStatusTypes";
 import { formatMetaTeamLastSyncLabel } from "@/lib/meta/lastSyncLabel";
 import {
   initialMetaSyncProgress,
@@ -36,6 +40,20 @@ type LinkedAccount = {
 
 const META_BATCH_DEFAULT = 10;
 
+const DEFAULT_SYNC_SWITCHES: FlavorSyncSwitches = {
+  autoSyncEnabled: true,
+  manualSyncEnabled: true,
+  disabledByEnv: false,
+  pausedReason: null,
+};
+
+function manualSyncDisabledMessage(switches: FlavorSyncSwitches): string {
+  if (switches.disabledByEnv) {
+    return "Refresh manual deshabilitado por configuración del servidor (META_SYNC_DISABLED_FLAVORS).";
+  }
+  return "Refresh manual pausado para este workspace.";
+}
+
 type MetaSyncContextValue = {
   progress: MetaSyncProgress;
   /** Local or team-wide progress for UI (island, topbar). */
@@ -50,8 +68,19 @@ type MetaSyncContextValue = {
   /** Manual batch sync (default 10), oldest / never-synced links first — does not touch cron. */
   syncBatch: (limit?: number) => Promise<void>;
   syncAllLinked: () => Promise<void>;
-  /** Flavor admin — required for syncing all linked accounts at once. */
+  /** Effective switches (DB flags + env kill switch) for the active flavor. */
+  syncSwitches: FlavorSyncSwitches;
+  autoSyncEnabled: boolean;
+  manualSyncEnabled: boolean;
+  disabledByEnv: boolean;
+  pausedReason: string | null;
+  /** Flavor admin — required for syncing all linked accounts and toggling switches. */
+  isFlavorAdmin: boolean;
   canSyncAllLinked: boolean;
+  updateSyncSwitches: (patch: {
+    autoSyncEnabled?: boolean;
+    manualSyncEnabled?: boolean;
+  }) => Promise<void>;
   dismissDone: () => void;
   refreshLinkedCount: () => Promise<void>;
 };
@@ -102,6 +131,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
   const [loadingLinks, setLoadingLinks] = React.useState(false);
   const [teamSync, setTeamSync] = React.useState<FlavorMetaSyncRow | null>(null);
   const [canSyncAllLinked, setCanSyncAllLinked] = React.useState(false);
+  const [syncSwitches, setSyncSwitches] = React.useState<FlavorSyncSwitches>(DEFAULT_SYNC_SWITCHES);
   const runningRef = useRef(false);
   const accountsRef = useRef<LinkedAccount[]>([]);
   const lockHeldRef = useRef(false);
@@ -111,6 +141,8 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       setLinkedCount(0);
       accountsRef.current = [];
       setTeamSync(null);
+      setCanSyncAllLinked(false);
+      setSyncSwitches(DEFAULT_SYNC_SWITCHES);
       return;
     }
 
@@ -121,6 +153,8 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
         setLinkedCount(0);
         accountsRef.current = [];
         setTeamSync(null);
+        setCanSyncAllLinked(false);
+        setSyncSwitches(DEFAULT_SYNC_SWITCHES);
         return;
       }
       const json = (await res.json()) as {
@@ -133,6 +167,10 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
         }>;
         teamSync?: FlavorMetaSyncRow | null;
         isFlavorAdmin?: boolean;
+        autoSyncEnabled?: boolean;
+        manualSyncEnabled?: boolean;
+        disabledByEnv?: boolean;
+        pausedReason?: string | null;
         error?: string;
       };
       if (!res.ok) throw new Error(json.error || "No se pudo listar Meta");
@@ -148,6 +186,12 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       setLinkedCount(json.configured === false ? 0 : rows.length);
       setTeamSync(json.teamSync ?? null);
       setCanSyncAllLinked(Boolean(json.isFlavorAdmin));
+      setSyncSwitches({
+        autoSyncEnabled: json.autoSyncEnabled !== false,
+        manualSyncEnabled: json.manualSyncEnabled !== false,
+        disabledByEnv: Boolean(json.disabledByEnv),
+        pausedReason: json.pausedReason ?? null,
+      });
     } catch {
       accountsRef.current = [];
       setLinkedCount(null);
@@ -156,6 +200,33 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       setLoadingLinks(false);
     }
   }, [currentUserId, selectedFlavorId]);
+
+  const updateSyncSwitches = useCallback(
+    async (patch: { autoSyncEnabled?: boolean; manualSyncEnabled?: boolean }) => {
+      const res = await fetch("/api/meta/sync-status", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        teamSync?: FlavorMetaSyncRow | null;
+        autoSyncEnabled?: boolean;
+        manualSyncEnabled?: boolean;
+        disabledByEnv?: boolean;
+        pausedReason?: string | null;
+      };
+      if (!res.ok) throw new Error(json.error || "No se pudo actualizar el switch de sync");
+      if (json.teamSync) setTeamSync(json.teamSync);
+      setSyncSwitches({
+        autoSyncEnabled: json.autoSyncEnabled !== false,
+        manualSyncEnabled: json.manualSyncEnabled !== false,
+        disabledByEnv: Boolean(json.disabledByEnv),
+        pausedReason: json.pausedReason ?? null,
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     dispatch({ type: "reset" });
@@ -182,6 +253,17 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
           const row = (payload.new ?? payload.old) as FlavorMetaSyncRow | undefined;
           if (row?.flavor_id === selectedFlavorId) {
             setTeamSync(row);
+            if (
+              typeof row.auto_sync_enabled === "boolean" ||
+              typeof row.manual_sync_enabled === "boolean"
+            ) {
+              setSyncSwitches((prev) => ({
+                ...prev,
+                autoSyncEnabled: row.auto_sync_enabled !== false && !prev.disabledByEnv,
+                manualSyncEnabled: row.manual_sync_enabled !== false && !prev.disabledByEnv,
+                pausedReason: row.paused_reason ?? prev.pausedReason,
+              }));
+            }
           }
         },
       )
@@ -282,6 +364,9 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
 
   const syncClient = useCallback(
     async (clientId: string, clientName = "Cliente", days: 7 | 30 | 90 = 7) => {
+      if (!syncSwitches.manualSyncEnabled) {
+        throw new Error(manualSyncDisabledMessage(syncSwitches));
+      }
       if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
       runningRef.current = true;
       dispatch({ type: "start_batch", total: 1 });
@@ -308,7 +393,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
         throw new Error(outcome.message || "Sync falló");
       }
     },
-    [acquireLock, currentUserId, refreshLinkedCount, releaseLock, runSingle, teamSync],
+    [acquireLock, currentUserId, refreshLinkedCount, releaseLock, runSingle, syncSwitches, teamSync],
   );
 
   const runAccountBatch = useCallback(
@@ -347,23 +432,27 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
 
   const syncBatch = useCallback(
     async (limit = META_BATCH_DEFAULT) => {
+      if (!syncSwitches.manualSyncEnabled) return;
       if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
       await refreshLinkedCount();
       const cap = Math.min(META_BATCH_DEFAULT, Math.max(1, Math.floor(limit)));
       const batch = accountsRef.current.slice(0, cap);
       await runAccountBatch(batch, "batch10");
     },
-    [currentUserId, refreshLinkedCount, runAccountBatch, teamSync],
+    [currentUserId, refreshLinkedCount, runAccountBatch, syncSwitches, teamSync],
   );
 
   const syncAllLinked = useCallback(async () => {
+    if (!syncSwitches.manualSyncEnabled) {
+      throw new Error(manualSyncDisabledMessage(syncSwitches));
+    }
     if (!canSyncAllLinked) {
       throw new Error("Solo administradores pueden sincronizar todas las cuentas.");
     }
     if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
     await refreshLinkedCount();
     await runAccountBatch(accountsRef.current, "all");
-  }, [canSyncAllLinked, currentUserId, refreshLinkedCount, runAccountBatch, teamSync]);
+  }, [canSyncAllLinked, currentUserId, refreshLinkedCount, runAccountBatch, syncSwitches, teamSync]);
 
   const dismissDone = useCallback(() => dispatch({ type: "dismiss_done" }), []);
 
@@ -402,7 +491,14 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       syncClient,
       syncBatch,
       syncAllLinked,
+      syncSwitches,
+      autoSyncEnabled: syncSwitches.autoSyncEnabled,
+      manualSyncEnabled: syncSwitches.manualSyncEnabled,
+      disabledByEnv: syncSwitches.disabledByEnv,
+      pausedReason: syncSwitches.pausedReason,
+      isFlavorAdmin: canSyncAllLinked,
       canSyncAllLinked,
+      updateSyncSwitches,
       dismissDone,
       refreshLinkedCount,
     }),
@@ -418,7 +514,9 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       syncClient,
       syncBatch,
       syncAllLinked,
+      syncSwitches,
       canSyncAllLinked,
+      updateSyncSwitches,
       dismissDone,
       refreshLinkedCount,
     ],

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isMetaAdsConfigured } from "@/lib/meta/credentials";
 import { loadFlavorMetaSyncRow } from "@/lib/meta/flavorSyncStatus";
+import { loadFlavorSyncSwitches } from "@/lib/meta/flavorSyncConfig";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 
 export type MetaLinkedClientRow = {
@@ -14,8 +15,17 @@ export type MetaLinkedClientRow = {
 export async function GET() {
   try {
     const { db, flavor, supabase } = await metaFlavorMemberSession();
+    const switches = await loadFlavorSyncSwitches(db, flavor);
+    const { data: isFlavorAdmin } = await supabase.rpc("is_flavor_admin", { p_flavor: flavor });
+
     if (!isMetaAdsConfigured(flavor)) {
-      return NextResponse.json({ configured: false, accounts: [] as MetaLinkedClientRow[] });
+      return NextResponse.json({
+        configured: false,
+        accounts: [] as MetaLinkedClientRow[],
+        teamSync: null,
+        isFlavorAdmin: Boolean(isFlavorAdmin),
+        ...switches,
+      });
     }
 
     const { data: links, error } = await db
@@ -50,13 +60,13 @@ export async function GET() {
     }));
 
     const teamSync = await loadFlavorMetaSyncRow(db, flavor);
-    const { data: isFlavorAdmin } = await supabase.rpc("is_flavor_admin", { p_flavor: flavor });
 
     return NextResponse.json({
       configured: true,
       accounts,
       teamSync,
       isFlavorAdmin: Boolean(isFlavorAdmin),
+      ...switches,
     });
   } catch (e) {
     if (e instanceof DriveError) {
