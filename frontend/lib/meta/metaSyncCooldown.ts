@@ -22,10 +22,26 @@ export function batchModeCooldownMs(mode: MetaSyncMode): number | null {
   return null;
 }
 
+export function greatestIsoTimestamp(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): string | null {
+  const ta = a ? Date.parse(a) : Number.NaN;
+  const tb = b ? Date.parse(b) : Number.NaN;
+  const validA = !Number.isNaN(ta);
+  const validB = !Number.isNaN(tb);
+  if (validA && validB) return ta >= tb ? a! : b!;
+  if (validA) return a!;
+  if (validB) return b!;
+  return null;
+}
+
 export function batchCooldownRemainingMs(
   mode: "batch10" | "all",
   lastBatchSyncedAt: string | null | undefined,
   nowMs = Date.now(),
+  lastAttemptAt?: string | null,
 ): number {
-  return msUntilCooldownEnds(lastBatchSyncedAt, batchModeCooldownMs(mode)!, nowMs);
+  const effective = greatestIsoTimestamp(lastBatchSyncedAt, lastAttemptAt);
+  return msUntilCooldownEnds(effective, batchModeCooldownMs(mode)!, nowMs);
 }

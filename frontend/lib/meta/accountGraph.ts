@@ -13,6 +13,7 @@ import {
 import {
   formatMetaErrorMessage,
   isMetaAccountAccessError,
+  isMetaRateLimitError,
   isMetaTokenExpiredError,
 } from "@/lib/meta/tokens";
 
@@ -99,12 +100,18 @@ export async function graphGetObjectForAccount<T>(
   });
 }
 
-export async function listMetaAdAccountsForToken(token: string): Promise<MetaAdAccountRow[]> {
+export async function listMetaAdAccountsForToken(
+  token: string,
+  runtime?: MetaGraphRuntime,
+): Promise<MetaAdAccountRow[]> {
   const initial = graphUrl("me/adaccounts", {
     fields: "id,name,account_id,currency,account_status",
     limit: "100",
   });
-  return graphFetchAllPages<MetaAdAccountRow>(initial, { token });
+  return graphFetchAllPages<MetaAdAccountRow>(initial, {
+    token,
+    runtime: runtime ?? getMetaCredentialContext()?.runtime,
+  });
 }
 
 /** Union of ad accounts visible to credentials in the active flavor (deduped by act_ id). */
@@ -117,8 +124,16 @@ export async function listMetaAdAccountsUnion(): Promise<MetaAdAccountRow[]> {
         const id = normalizeActId(row.id);
         if (!byId.has(id)) byId.set(id, { ...row, id });
       }
-    } catch {
-      // Ignore partial list failures; union still returns other token's accounts.
+    } catch (e) {
+      if (
+        e instanceof MetaApiError &&
+        (isMetaTokenExpiredError(e.code) ||
+          e.rateLimited ||
+          isMetaRateLimitError(e.code, e.message, e.status))
+      ) {
+        throw e;
+      }
+      // Ignore non-fatal partial list failures; union still returns other token's accounts.
     }
   }
   return [...byId.values()].sort((a, b) =>

@@ -9,10 +9,14 @@ const { fetchInsights, syncStructure, tryLock } = vi.hoisted(() => ({
 
 vi.mock("@/lib/meta/credentials", () => ({
   isMetaAdsConfigured: () => true,
+  isMetaAdsConfiguredAsync: async () => true,
   getMetaCredentialFlavorIds: () => ["fanger", "palo-alto"],
-  createMetaGraphRuntime: () => ({ rateLimited: false, peakUsagePct: 0 }),
-  getMetaGraphRuntime: () => ({ rateLimited: false, peakUsagePct: 0 }),
+  getMetaCredentialFlavorIdsAsync: async () => ["fanger", "palo-alto"],
+  createMetaGraphRuntime: () => ({ rateLimited: false, peakUsagePct: 0, maxUsagePct: 0, maxRegainSec: 0 }),
+  getMetaGraphRuntime: () => ({ rateLimited: false, peakUsagePct: 0, maxUsagePct: 0, maxRegainSec: 0 }),
   withMetaFlavorCredentials: (_flavor: string, run: () => unknown) => run(),
+  withMetaFlavorCredentialsAsync: async (_db: unknown, _flavor: string, run: () => unknown) => run(),
+  markMetaCredentialInvalid: async () => {},
 }));
 vi.mock("@/lib/meta/accountGraph", () => ({
   fetchAccountDailyInsights: fetchInsights,
@@ -33,12 +37,16 @@ function makeDb(links: Row[], statusRows: Row[]) {
         return {
           select: () => {
             const q = {
+              eq: () => ({
+                maybeSingle: async () => ({ data: null, error: null }),
+              }),
               then(resolve: (result: { data: Row[]; error: null }) => void) {
                 resolve({ data: statusRows, error: null });
               },
             };
             return q;
           },
+          upsert: async () => ({ error: null }),
         };
       }
       if (table === "client_ad_account_links") {

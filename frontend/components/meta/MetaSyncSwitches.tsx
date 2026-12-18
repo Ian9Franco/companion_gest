@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useMetaSync } from "@/components/meta/MetaSyncProvider";
+import { MetaCredentialBadge } from "@/components/meta/ConnectMetaModal";
 
 type ToggleProps = {
   checked: boolean;
@@ -81,7 +82,10 @@ export function MetaSyncSwitches({ className = "" }: MetaSyncSwitchesProps) {
         <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
           Switch del workspace
         </p>
-        {saving && <Loader2 className="size-3 animate-spin text-[var(--text-muted)]" />}
+        <div className="flex items-center gap-1.5">
+          <MetaCredentialBadge />
+          {saving && <Loader2 className="size-3 animate-spin text-[var(--text-muted)]" />}
+        </div>
       </div>
 
       <div className="mt-1.5 space-y-2">

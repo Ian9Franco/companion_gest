@@ -26,6 +26,10 @@ export type FlavorMetaSyncRow = {
   auto_sync_enabled?: boolean | null;
   manual_sync_enabled?: boolean | null;
   paused_reason?: string | null;
+  rate_limited_until?: string | null;
+  usage_peak_pct?: number | null;
+  last_attempt_at?: string | null;
+  last_error_code?: number | null;
   updated_at: string;
 };
 

@@ -2,6 +2,8 @@
 
 Guía operativa para conectar una agencia (`flavor`), una cuenta publicitaria de Meta o un token nuevo sin romper el aislamiento entre agencias ni exponer permisos de escritura. La integración es **estrictamente de solo lectura** (`ads_read`).
 
+> **Compliance y arquitectura de seguridad:** ver [meta-ads-compliance-and-tokens.md](./meta-ads-compliance-and-tokens.md) para el detalle de cifrado por flavor (`AES-256-GCM`), matriz anti-spam/anti-ban y alineación con Meta Platform Terms.
+
 > Regla de oro: **nunca** se dispara un sync de Meta al iniciar sesión. El sync corre por cron diario o por refresh manual habilitado explícitamente.
 
 ---

@@ -11,11 +11,19 @@ import {
 import { accountDailyInsightsSince } from "@/lib/meta/syncWindow";
 import {
   createMetaGraphRuntime,
+  getMetaCredentialFlavorIdsAsync,
   getMetaGraphRuntime,
-  getMetaCredentialFlavorIds,
-  isMetaAdsConfigured,
-  withMetaFlavorCredentials,
+  isMetaAdsConfiguredAsync,
+  markMetaCredentialInvalid,
+  type MetaGraphRuntime,
+  withMetaFlavorCredentialsAsync,
 } from "@/lib/meta/credentials";
+import {
+  getMetaCircuitBreakerState,
+  recordMetaAttempt,
+  recordMetaRateLimit,
+  touchClientLinkAttempt,
+} from "@/lib/meta/circuitBreaker";
 import { syncMetaCampaignStructure } from "@/lib/meta/structureSync";
 import { tryAcquireMetaSyncCronLock } from "@/lib/meta/flavorSyncStatus";
 import {
@@ -112,7 +120,7 @@ export async function syncMetaAdMetrics(
   const startedAt = new Date().toISOString();
   const days = Math.min(90, Math.max(1, options.days ?? 7));
 
-  if (!isMetaAdsConfigured(scope === "all-flavors" ? undefined : scope.flavor)) {
+  if (!(await isMetaAdsConfiguredAsync(admin, scope === "all-flavors" ? undefined : scope.flavor))) {
     return {
       configured: false,
       days,
@@ -128,7 +136,23 @@ export async function syncMetaAdMetrics(
     };
   }
 
-  const credentialFlavors = scope === "all-flavors" ? getMetaCredentialFlavorIds() : null;
+  const credentialFlavors =
+    scope === "all-flavors" ? await getMetaCredentialFlavorIdsAsync(admin) : null;
+  if (credentialFlavors && credentialFlavors.length === 0) {
+    return {
+      configured: false,
+      days,
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      rateLimited: false,
+      remaining: 0,
+      skippedFlavors: [],
+      accounts: [],
+    };
+  }
 
   let query = admin
     .from("client_ad_account_links")
@@ -162,7 +186,18 @@ export async function syncMetaAdMetrics(
   let runTokenExpired = false;
   let runRateLimited = false;
   let rateLimitMessage: string | undefined;
-  const graphRuntime = createMetaGraphRuntime();
+  const runtimesByFlavor = new Map<string, MetaGraphRuntime>();
+  const getFlavorRuntime = (flavorId: string): MetaGraphRuntime => {
+    let rt = runtimesByFlavor.get(flavorId);
+    if (!rt) {
+      rt = createMetaGraphRuntime();
+      runtimesByFlavor.set(flavorId, rt);
+    }
+    return rt;
+  };
+  const rateLimitedFlavors = new Set<string>();
+  const expiredFlavors = new Set<string>();
+  const checkedCircuitBreaker = new Set<string>();
   const cronLocks = options.cronFlavorLocks;
   const autoSyncSwitches = options.enforceAutoSync
     ? await loadFlavorSyncSwitchesMap(admin)
@@ -235,9 +270,10 @@ export async function syncMetaAdMetrics(
         rateLimitMessage =
           structure.error ?? getMetaGraphRuntime()?.cooldownMessage ?? rateLimitMessage;
       }
-      if (graphRuntime.rateLimited) {
+      const flavorRuntime = getMetaGraphRuntime();
+      if (flavorRuntime?.rateLimited) {
         runRateLimited = true;
-        rateLimitMessage = graphRuntime.cooldownMessage ?? rateLimitMessage;
+        rateLimitMessage = flavorRuntime.cooldownMessage ?? rateLimitMessage;
         rateLimited = true;
       }
 
@@ -247,19 +283,15 @@ export async function syncMetaAdMetrics(
 
       const updateFields: Record<string, unknown> = {
         last_error: linkError,
-        updated_at: new Date().toISOString(),
       };
-      if (!rateLimited) {
+      if (!rateLimited && !tokenExpired) {
         updateFields.last_synced_at = new Date().toISOString();
       }
       if (structure.placementSyncedAt) {
         updateFields.placement_synced_at = structure.placementSyncedAt;
       }
 
-      await admin
-        .from("client_ad_account_links")
-        .update(updateFields)
-        .eq("id", link.id);
+      await touchClientLinkAttempt(admin, link.id, updateFields);
 
       return {
         linkId: link.id,
@@ -290,13 +322,9 @@ export async function syncMetaAdMetrics(
       }
       if (tokenExpired) runTokenExpired = true;
       if (rateLimited) runRateLimited = true;
-      await admin
-        .from("client_ad_account_links")
-        .update({
-          last_error: message.slice(0, 500),
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", link.id);
+      await touchClientLinkAttempt(admin, link.id, {
+        last_error: message.slice(0, 500),
+      });
       return {
         linkId: link.id,
         clientId: link.client_id,
@@ -316,13 +344,28 @@ export async function syncMetaAdMetrics(
   };
 
   for (let i = 0; i < accountLinks.length; i++) {
-    if (runRateLimited || graphRuntime.rateLimited) break;
     const link = accountLinks[i]!;
+    if (rateLimitedFlavors.has(link.flavor_id) || expiredFlavors.has(link.flavor_id)) {
+      if (scope !== "all-flavors") break;
+      continue;
+    }
 
     if (autoSyncSwitches) {
       const switches = switchesForFlavor(autoSyncSwitches, link.flavor_id);
       if (!switches.autoSyncEnabled) {
         skippedFlavors.add(link.flavor_id);
+        continue;
+      }
+    }
+
+    if (!checkedCircuitBreaker.has(link.flavor_id)) {
+      checkedCircuitBreaker.add(link.flavor_id);
+      const cb = await getMetaCircuitBreakerState(admin, link.flavor_id);
+      if (cb.active) {
+        rateLimitedFlavors.add(link.flavor_id);
+        runRateLimited = true;
+        rateLimitMessage = cb.message ?? rateLimitMessage;
+        if (scope !== "all-flavors") break;
         continue;
       }
     }
@@ -333,24 +376,64 @@ export async function syncMetaAdMetrics(
       cronLocks.add(link.flavor_id);
     }
 
+    const flavorRuntime = getFlavorRuntime(link.flavor_id);
+    let lastErrorCode: number | null = null;
     try {
-      const result = await withMetaFlavorCredentials(
+      const result = await withMetaFlavorCredentialsAsync(
+        admin,
         link.flavor_id,
         () => syncSingleLink(link),
-        { runtime: graphRuntime },
+        { runtime: flavorRuntime },
       );
       accounts.push(result);
-      if (result.rateLimited) {
+      if (result.tokenExpired) {
+        expiredFlavors.add(link.flavor_id);
+        runTokenExpired = true;
+        lastErrorCode = 190;
+        await markMetaCredentialInvalid(admin, link.flavor_id, "190");
+        await recordMetaAttempt(admin, link.flavor_id, { errorCode: 190 });
+      }
+      if (result.rateLimited || flavorRuntime.rateLimited) {
+        rateLimitedFlavors.add(link.flavor_id);
         runRateLimited = true;
-        rateLimitMessage = result.error ?? graphRuntime.cooldownMessage;
+        rateLimitMessage = result.error ?? flavorRuntime.cooldownMessage ?? rateLimitMessage;
+        await recordMetaRateLimit(admin, link.flavor_id, {
+          regainSeconds: flavorRuntime.regainAfterSec,
+          peakPct: flavorRuntime.peakUsagePct,
+          errorCode: 17,
+        });
+      } else if (!result.tokenExpired) {
+        await recordMetaAttempt(admin, link.flavor_id, {
+          errorCode: result.ok ? null : lastErrorCode,
+          peakPct: flavorRuntime.peakUsagePct || null,
+        });
       }
     } catch (e) {
       const err = e instanceof Error ? e : new Error("Sync failed");
       const message = formatMetaErrorMessage(err);
-      const rateLimited = rateLimitedFromError(err);
+      const code = err instanceof MetaApiError ? err.code : undefined;
+      const tokenExpired = err instanceof MetaApiError && isMetaTokenExpiredError(code);
+      const rateLimited = rateLimitedFromError(err) || flavorRuntime.rateLimited;
+      if (tokenExpired) {
+        expiredFlavors.add(link.flavor_id);
+        runTokenExpired = true;
+        await markMetaCredentialInvalid(admin, link.flavor_id, "190");
+        await recordMetaAttempt(admin, link.flavor_id, { errorCode: 190 });
+      }
       if (rateLimited) {
+        rateLimitedFlavors.add(link.flavor_id);
         runRateLimited = true;
-        rateLimitMessage = graphRuntime.cooldownMessage ?? message;
+        rateLimitMessage = flavorRuntime.cooldownMessage ?? message;
+        await recordMetaRateLimit(admin, link.flavor_id, {
+          regainSeconds: flavorRuntime.regainAfterSec,
+          peakPct: flavorRuntime.peakUsagePct,
+          errorCode: code ?? 17,
+        });
+      } else if (!tokenExpired) {
+        await recordMetaAttempt(admin, link.flavor_id, {
+          errorCode: code ?? null,
+          peakPct: flavorRuntime.peakUsagePct || null,
+        });
       }
       accounts.push({
         linkId: link.id,
@@ -359,17 +442,16 @@ export async function syncMetaAdMetrics(
         externalAccountId: link.external_account_id,
         ok: false,
         rowsUpserted: 0,
+        tokenExpired: tokenExpired || undefined,
         rateLimited: rateLimited || undefined,
         error: message,
       });
     }
 
-    if (graphRuntime.rateLimited) {
-      runRateLimited = true;
-      rateLimitMessage = graphRuntime.cooldownMessage ?? rateLimitMessage;
-      break;
+    if (rateLimitedFlavors.has(link.flavor_id) || expiredFlavors.has(link.flavor_id)) {
+      if (scope !== "all-flavors") break;
+      continue;
     }
-    if (runRateLimited) break;
     if (i + 1 < accountLinks.length) {
       await new Promise((r) => setTimeout(r, politeAccountDelayMs()));
     }
@@ -402,7 +484,7 @@ export async function syncMetaAdMetrics(
     processed: accounts.length,
     succeeded,
     failed,
-    rateLimited: runRateLimited || graphRuntime.rateLimited,
+    rateLimited: runRateLimited,
     rateLimitMessage,
     remaining: remainingCount ?? 0,
     tokenExpired: runTokenExpired || undefined,

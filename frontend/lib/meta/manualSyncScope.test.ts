@@ -21,6 +21,13 @@ vi.mock("@/lib/meta/serverAuth", () => ({
 vi.mock("@/lib/meta/credentials", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/meta/credentials")>(),
   isMetaAdsConfigured: () => true,
+  isMetaAdsConfiguredAsync: async () => true,
+}));
+vi.mock("@/lib/meta/flavorSyncStatus", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/meta/flavorSyncStatus")>(),
+  fetchProfileDisplayName: async () => "Test User",
+  acquireMetaSyncLock: async () => ({ flavor_id: "palo-alto", status: "running" }),
+  releaseMetaSyncLock: async () => ({ flavor_id: "palo-alto", status: "idle" }),
 }));
 vi.mock("@/lib/meta/accountGraph", () => ({
   fetchAccountDailyInsights: fetchInsights,
@@ -40,13 +47,14 @@ function database() {
   const updated = vi.fn();
   const db = {
     from: (table: string) => {
-      if (table === "meta_sync_status") {
+      if (table === "meta_sync_status" || table === "flavor_meta_credentials") {
         return {
           select: () => ({
             eq: () => ({
               maybeSingle: async () => ({ data: null, error: null }),
             }),
           }),
+          upsert: async () => ({ error: null }),
         };
       }
       return {

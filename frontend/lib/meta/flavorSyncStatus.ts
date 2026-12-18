@@ -6,6 +6,7 @@ import {
   type MetaSyncMode,
 } from "@/lib/meta/flavorSyncStatusTypes";
 import { batchCooldownRemainingMs } from "@/lib/meta/metaSyncCooldown";
+import { assertMetaNotRateLimited } from "@/lib/meta/circuitBreaker";
 import { isSupabaseSchemaCacheMiss } from "@/lib/meta/supabaseSchema";
 
 export type { FlavorMetaSyncRow, MetaSyncMode, MetaTeamSyncStatus } from "@/lib/meta/flavorSyncStatusTypes";
@@ -61,7 +62,12 @@ export function assertBatchCooldown(
   row: FlavorMetaSyncRow | null,
   mode: "batch10" | "all",
 ): void {
-  const remaining = batchCooldownRemainingMs(mode, row?.last_batch_synced_at ?? null);
+  const remaining = batchCooldownRemainingMs(
+    mode,
+    row?.last_batch_synced_at ?? null,
+    Date.now(),
+    row?.last_attempt_at ?? null,
+  );
   if (remaining > 0) {
     const retryAfterSec = Math.ceil(remaining / 1000);
     throw new DriveError(
@@ -93,6 +99,7 @@ export async function acquireMetaSyncLock(
   mode: MetaSyncMode,
   totalCount: number,
 ): Promise<FlavorMetaSyncRow> {
+  await assertMetaNotRateLimited(db, flavorId);
   const existing = await loadFlavorMetaSyncRow(db, flavorId);
   if (mode === "batch10" || mode === "all") {
     assertBatchCooldown(existing, mode);

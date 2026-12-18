@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { warmClientDossierRoute } from "@/lib/sectionPreload";
 import { AnimatePresence, motion } from "framer-motion";
-import { ExternalLink, Download, FileDown, FolderOpen, Layers, Plus, Settings2, X } from "lucide-react";
+import { ExternalLink, Download, FileDown, FolderOpen, KeyRound, Layers, Plus, Settings2, X } from "lucide-react";
 import { getIndustryMotifIcon } from "@/lib/industryMotif";
 import { ClientAccessPanel } from "@/components/team/ClientAccessPanel";
 import { MonthlyReportModal } from "@/components/planner/MonthlyReportModal";
 import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
+import { ConnectMetaModal } from "@/components/meta/ConnectMetaModal";
 import { ImportMetaClientsModal } from "@/components/clients/ImportMetaClientsModal";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
@@ -59,6 +60,7 @@ export function ClientsView() {
   } = useAppStore();
   const [showForm, setShowForm] = useState(false);
   const [showImportMeta, setShowImportMeta] = useState(false);
+  const [showConnectMeta, setShowConnectMeta] = useState(false);
   const [pdfClientId, setPdfClientId] = useState<string | null>(null);
   const [manageRubros, setManageRubros] = useState(false);
   const [newRubroName, setNewRubroName] = useState("");
@@ -183,15 +185,26 @@ export function ClientsView() {
         <div className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-1.5 lg:gap-2">
           <ClientAccessPanel key={[selectedFlavorId, currentUser?.id].join(":")} compact />
           {metaSync?.isFlavorAdmin && (
-            <motion.button
-              type="button"
-              transition={MOTION_SPRINGS.snappy}
-              onClick={() => setShowImportMeta(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E2D8] bg-white px-3.5 py-2 text-xs font-bold text-[#5C5A55] hover:border-[#141413] hover:text-[#141413] cursor-pointer transition-colors"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Importar desde Meta</span>
-            </motion.button>
+            <>
+              <motion.button
+                type="button"
+                transition={MOTION_SPRINGS.snappy}
+                onClick={() => setShowConnectMeta(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-bold text-[var(--text-primary)] hover:border-[var(--ui-accent)] cursor-pointer transition-colors"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Conectar Meta Ads</span>
+              </motion.button>
+              <motion.button
+                type="button"
+                transition={MOTION_SPRINGS.snappy}
+                onClick={() => setShowImportMeta(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E2D8] bg-white px-3.5 py-2 text-xs font-bold text-[#5C5A55] hover:border-[#141413] hover:text-[#141413] cursor-pointer transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Importar desde Meta</span>
+              </motion.button>
+            </>
           )}
           <motion.button
             type="button"
@@ -702,10 +715,16 @@ export function ClientsView() {
     </RevealStack>
 
       {metaSync?.isFlavorAdmin && (
-        <ImportMetaClientsModal
-          open={showImportMeta}
-          onClose={() => setShowImportMeta(false)}
-        />
+        <>
+          <ConnectMetaModal
+            open={showConnectMeta}
+            onClose={() => setShowConnectMeta(false)}
+          />
+          <ImportMetaClientsModal
+            open={showImportMeta}
+            onClose={() => setShowImportMeta(false)}
+          />
+        </>
       )}
 
       <MonthlyReportModal

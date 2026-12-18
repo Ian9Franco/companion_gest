@@ -1,11 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertMetaSyncSlotForManualRun } from "@/lib/meta/flavorSyncStatus";
+import { assertMetaNotRateLimited } from "@/lib/meta/circuitBreaker";
+import {
+  acquireMetaSyncLock,
+  assertMetaSyncSlotForManualRun,
+  fetchProfileDisplayName,
+  isMetaSyncLockStale,
+  loadFlavorMetaSyncRow,
+  releaseMetaSyncLock,
+} from "@/lib/meta/flavorSyncStatus";
 import { loadFlavorSyncSwitches } from "@/lib/meta/flavorSyncConfig";
 import {
+  greatestIsoTimestamp,
   META_CLIENT_COOLDOWN_MS,
   msUntilCooldownEnds,
 } from "@/lib/meta/metaSyncCooldown";
 import { syncMetaAdMetrics } from "@/lib/meta/sync";
+import { isSupabaseSchemaCacheMiss } from "@/lib/meta/supabaseSchema";
 import { formatMetaErrorMessage } from "@/lib/meta/tokens";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 
@@ -13,9 +23,18 @@ type Body = {
   clientId?: string;
   linkId?: string;
   days?: number;
+  mode?: "client" | "batch10" | "all";
 };
 
 export async function POST(request: NextRequest) {
+  let acquiredLock: {
+    db: Awaited<ReturnType<typeof metaFlavorMemberSession>>["db"];
+    flavor: string;
+    uid: string;
+    userName: string;
+  } | null = null;
+  let releaseSummary = "Sync manual completado";
+
   try {
     const { db, flavor, uid } = await metaFlavorMemberSession();
     const body = (await request.json().catch(() => ({}))) as Body;
@@ -25,23 +44,42 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "manual_sync_disabled" }, { status: 403 });
     }
 
+    await assertMetaNotRateLimited(db, flavor);
     await assertMetaSyncSlotForManualRun(db, flavor, uid);
 
     if (body.clientId) {
+      let linkRow: { last_synced_at?: string | null; last_attempt_at?: string | null } | null = null;
       const { data: link, error: linkErr } = await db
         .from("client_ad_account_links")
-        .select("id, last_synced_at")
+        .select("id, last_synced_at, last_attempt_at")
         .eq("source", "meta")
         .eq("flavor_id", flavor)
         .eq("client_id", body.clientId)
         .eq("active", true)
         .maybeSingle();
-      if (linkErr) throw linkErr;
 
-      const remaining = msUntilCooldownEnds(
-        link?.last_synced_at ? String(link.last_synced_at) : null,
-        META_CLIENT_COOLDOWN_MS,
+      if (linkErr && isSupabaseSchemaCacheMiss(linkErr)) {
+        const { data: fallbackLink, error: fallbackErr } = await db
+          .from("client_ad_account_links")
+          .select("id, last_synced_at")
+          .eq("source", "meta")
+          .eq("flavor_id", flavor)
+          .eq("client_id", body.clientId)
+          .eq("active", true)
+          .maybeSingle();
+        if (fallbackErr) throw fallbackErr;
+        linkRow = fallbackLink;
+      } else if (linkErr) {
+        throw linkErr;
+      } else {
+        linkRow = link;
+      }
+
+      const lastTouch = greatestIsoTimestamp(
+        linkRow?.last_synced_at ? String(linkRow.last_synced_at) : null,
+        linkRow?.last_attempt_at ? String(linkRow.last_attempt_at) : null,
       );
+      const remaining = msUntilCooldownEnds(lastTouch, META_CLIENT_COOLDOWN_MS);
       if (remaining > 0) {
         const retryAfterSec = Math.ceil(remaining / 1000);
         return NextResponse.json(
@@ -54,12 +92,34 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Acquire atomic server-side lock when the caller didn't already acquire it via /api/meta/sync-lock.
+    const existingLock = await loadFlavorMetaSyncRow(db, flavor);
+    const alreadyHoldsLock =
+      existingLock?.status === "running" &&
+      existingLock.started_by_user_id === uid &&
+      !isMetaSyncLockStale(existingLock);
+
+    if (!alreadyHoldsLock) {
+      const userName = await fetchProfileDisplayName(db, uid);
+      const lockMode =
+        body.clientId || body.linkId
+          ? "client"
+          : body.mode === "all"
+            ? "all"
+            : "batch10";
+      await acquireMetaSyncLock(db, flavor, uid, userName, lockMode, 1);
+      acquiredLock = { db, flavor, uid, userName };
+    }
+
     const days = body.days === 7 || body.days === 30 || body.days === 90 ? body.days : 30;
     const result = await syncMetaAdMetrics(db, { flavor }, {
       days,
       clientId: body.clientId,
       linkId: body.linkId,
     });
+    releaseSummary = result.rateLimited
+      ? `Pausado por límite de Meta (${result.succeeded}/${result.processed} ok)`
+      : `Sync: ${result.succeeded}/${result.processed} ok`;
 
     if (result.rateLimited) {
       return NextResponse.json(result, { status: 429 });
@@ -67,9 +127,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(result);
   } catch (e) {
     if (e instanceof DriveError) {
+      releaseSummary = e.message;
       return NextResponse.json({ error: e.message }, { status: e.status });
     }
     const message = formatMetaErrorMessage(e instanceof Error ? e : new Error("Sync failed"));
+    releaseSummary = message;
     return NextResponse.json({ error: message }, { status: 500 });
+  } finally {
+    if (acquiredLock) {
+      await releaseMetaSyncLock(
+        acquiredLock.db,
+        acquiredLock.flavor,
+        acquiredLock.uid,
+        acquiredLock.userName,
+        releaseSummary,
+      ).catch(() => {});
+    }
   }
 }

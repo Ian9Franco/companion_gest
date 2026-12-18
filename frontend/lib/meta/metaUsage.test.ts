@@ -21,14 +21,24 @@ describe("parseMetaUsageHeaders", () => {
     expect(usage.estimatedTimeToRegainAccessSec).toBe(0);
   });
 
-  it("captures estimated_time_to_regain_access from business header", () => {
+  it("captures estimated_time_to_regain_access (in minutes) from business header and converts to seconds", () => {
     const headers = new Headers({
       "x-business-use-case-usage": JSON.stringify({
-        biz: [{ estimated_time_to_regain_access: 120, call_count: 10 }],
+        biz: [{ estimated_time_to_regain_access: 2, call_count: 10 }],
       }),
     });
     const usage = parseMetaUsageHeaders(headers);
     expect(usage.estimatedTimeToRegainAccessSec).toBe(120);
+  });
+
+  it("reads x-fb-ads-insights-throttle and reset_time_duration", () => {
+    const headers = new Headers({
+      "x-fb-ads-insights-throttle": JSON.stringify({ app_id_util_pct: 74, acc_id_util_pct: 30 }),
+      "x-ad-account-usage": JSON.stringify({ acc_id_util_pct: 40, reset_time_duration: 420 }),
+    });
+    const usage = parseMetaUsageHeaders(headers);
+    expect(usage.maxPct).toBe(74);
+    expect(usage.resetTimeDurationSec).toBe(420);
   });
 });
 
