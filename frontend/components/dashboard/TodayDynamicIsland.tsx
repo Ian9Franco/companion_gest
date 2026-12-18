@@ -33,6 +33,7 @@ import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
 import { MetaSyncSwitches } from "@/components/meta/MetaSyncSwitches";
 import { useSpotifyMediaOptional } from "@/components/spotify/SpotifyMediaProvider";
 import { resolveIslandPrimaryMode } from "@/lib/dynamicIsland/islandPriority";
+import { allowsMetaBatchSync } from "@/lib/meta/flavorSyncPolicy";
 import type { MetaSyncProgress } from "@/lib/meta/metaSyncState";
 import { teamMetaRunningLabel } from "@/lib/meta/teamSyncDisplay";
 import {
@@ -294,6 +295,7 @@ export function TodayDynamicIsland() {
   const metaDone = primaryMode === "meta-done" && Boolean(metaSync);
   const metaSyncBusy =
     islandProgress?.status === "running" || Boolean(metaSync?.teamSyncBlocked);
+  const batchSyncAllowed = allowsMetaBatchSync(activeFlavor.id);
   const manualMetaSyncEnabled =
     metaSync?.manualSyncEnabled !== false && !metaSync?.disabledByEnv;
   const spotifyPlaybackActive = Boolean(spotify?.engaged && spotify.media.playing);
@@ -440,6 +442,7 @@ export function TodayDynamicIsland() {
       : 0;
 
   const showMetaSyncControl =
+    batchSyncAllowed &&
     Boolean(metaSync && (metaSync.linkedCount ?? 0) > 0 && !metaRunning && !metaDone) &&
     manualMetaSyncEnabled;
 
@@ -750,7 +753,7 @@ export function TodayDynamicIsland() {
                           </p>
                         ) : null}
                       </div>
-                      {manualMetaSyncEnabled ? (
+                      {manualMetaSyncEnabled && batchSyncAllowed ? (
                         <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap">
                           <button
                             type="button"
@@ -771,12 +774,12 @@ export function TodayDynamicIsland() {
                             </button>
                           )}
                         </div>
-                      ) : (
+                      ) : !manualMetaSyncEnabled ? (
                         <p className={`text-[10px] font-semibold ${muted}`}>
                           Refresh manual pausado para este workspace
                           {metaSync.disabledByEnv ? " (kill switch de entorno activo)" : ""}.
                         </p>
-                      )}
+                      ) : null}
                       {!metaSync.autoSyncEnabled && (
                         <p className={`text-[10px] ${faint}`}>
                           Sync automático pausado{metaSync.disabledByEnv ? " por entorno" : ""}.

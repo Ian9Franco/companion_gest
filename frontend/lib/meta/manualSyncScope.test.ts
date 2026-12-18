@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
+import { POST as lock } from "@/app/api/meta/sync-lock/route";
 import { POST } from "@/app/api/meta/sync/route";
 
 const { session, fetchInsights, syncStructure } = vi.hoisted(() => ({
@@ -10,6 +11,7 @@ const { session, fetchInsights, syncStructure } = vi.hoisted(() => ({
 
 vi.mock("@/lib/meta/serverAuth", () => ({
   metaFlavorMemberSession: session,
+  metaAdminSession: session,
   DriveError: class extends Error {
     status = 403;
     constructor(message: string, status = 403) {
@@ -85,7 +87,7 @@ function database() {
   return { db, updated };
 }
 
-function sync(body: { clientId?: string; linkId?: string } = {}) {
+function sync(body: { clientId?: string; linkId?: string; mode?: string } = {}) {
   return POST(new NextRequest("http://localhost/api/meta/sync", {
     method: "POST",
     body: JSON.stringify(body),
@@ -98,7 +100,7 @@ describe("manual Meta sync", () => {
     session.mockResolvedValue({ db, flavor: active.flavor_id, uid: "user-test" });
     fetchInsights.mockClear();
 
-    const response = await sync();
+    const response = await sync({ clientId: active.client_id, mode: "client" });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       processed: 1,
@@ -117,5 +119,55 @@ describe("manual Meta sync", () => {
     }
     expect(fetchInsights).toHaveBeenCalledTimes(1);
     expect(updated).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("manual Meta sync policy", () => {
+  function selectFlavor(flavor: string) {
+    const { db, updated } = database();
+    const from = vi.spyOn(db, "from");
+    session.mockResolvedValue({ db, flavor, uid: "user-test" });
+    return { updated, from };
+  }
+
+  function acquire(mode: string) {
+    return lock(new NextRequest("http://localhost/api/meta/sync-lock", {
+      method: "POST",
+      body: JSON.stringify({ action: "acquire", mode }),
+    }));
+  }
+
+  it.each([{}, { clientId: "client-fanger", mode: "batch10" }, { clientId: "client-fanger", mode: "all" }])(
+    "rejects Fanger sync %j before DB access",
+    async (body) => {
+      const { from } = selectFlavor("fanger");
+      expect((await sync(body)).status).toBe(403);
+      expect(from).not.toHaveBeenCalled();
+    },
+  );
+
+  it("accepts Fanger client and link requests from older clients", async () => {
+    const { updated } = selectFlavor("fanger");
+    expect((await sync({ clientId: "client-fanger" })).status).toBe(200);
+    expect((await sync({ linkId: "link-fanger" })).status).toBe(200);
+    expect(updated.mock.calls).toEqual([["link-fanger"], ["link-fanger"]]);
+  });
+
+  it.each(["batch10", "all"])("rejects Fanger %s locks before DB access", async (mode) => {
+    const { from } = selectFlavor("fanger");
+    expect((await acquire(mode)).status).toBe(403);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("allows Fanger to acquire a client lock", async () => {
+    selectFlavor("fanger");
+    expect((await acquire("client")).status).toBe(200);
+  });
+
+  it.each(["batch10", "all"])("allows Palo Alto %s locks and sync requests", async (mode) => {
+    const { updated } = selectFlavor("palo-alto");
+    expect((await acquire(mode)).status).toBe(200);
+    expect((await sync({ clientId: "client-palo-alto", mode })).status).toBe(200);
+    expect(updated.mock.calls).toEqual([["link-palo-alto"]]);
   });
 });

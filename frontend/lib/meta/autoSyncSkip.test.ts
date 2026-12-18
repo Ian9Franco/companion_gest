@@ -58,6 +58,10 @@ function makeDb(links: Row[], statusRows: Row[]) {
                 rows = rows.filter((row) => row[column] === value);
                 return q;
               },
+              neq(column: string, value: unknown) {
+                rows = rows.filter((row) => row[column] !== value);
+                return q;
+              },
               in(column: string, values: unknown[]) {
                 rows = rows.filter((row) => values.includes(row[column]));
                 return q;
@@ -65,7 +69,8 @@ function makeDb(links: Row[], statusRows: Row[]) {
               order() {
                 return q;
               },
-              limit() {
+              limit(count: number) {
+                rows = rows.slice(0, count);
                 return q;
               },
               or() {
@@ -114,12 +119,12 @@ afterEach(() => {
 });
 
 describe("cron auto-sync switches", () => {
-  it("skips flavors with auto_sync_enabled = false before locking or calling Meta", async () => {
+  it("excludes Fanger before choosing a limited batch even with auto sync enabled", async () => {
     vi.stubEnv("META_SYNC_DISABLED_FLAVORS", "");
     const db = makeDb(links, [
       {
         flavor_id: "fanger",
-        auto_sync_enabled: false,
+        auto_sync_enabled: true,
         manual_sync_enabled: true,
         paused_reason: null,
       },
@@ -133,7 +138,7 @@ describe("cron auto-sync switches", () => {
 
     const result = await syncMetaAdMetrics(db as never, "all-flavors", {
       days: 7,
-      limit: 10,
+      limit: 1,
       cronFlavorLocks: new Set<string>(),
       enforceAutoSync: true,
     });
@@ -150,6 +155,19 @@ describe("cron auto-sync switches", () => {
       expect.any(String),
       expect.any(String),
     );
+  });
+
+  it("skips a targeted Fanger cron before reading credentials or links", async () => {
+    const from = vi.fn();
+    const result = await syncMetaAdMetrics({ from } as never, { flavor: "fanger" }, {
+      clientId: "client-fanger",
+      enforceAutoSync: true,
+      cronFlavorLocks: new Set<string>(),
+    });
+    expect(result).toMatchObject({ processed: 0, skippedFlavors: ["fanger"] });
+    expect(from).not.toHaveBeenCalled();
+    expect(tryLock).not.toHaveBeenCalled();
+    expect(fetchInsights).not.toHaveBeenCalled();
   });
 
   it("skips every flavor listed in META_SYNC_DISABLED_FLAVORS", async () => {
