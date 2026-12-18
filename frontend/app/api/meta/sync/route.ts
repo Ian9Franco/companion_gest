@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { allowsMetaBatchSync, isMetaBatchMode, META_CLIENT_ONLY_MESSAGE } from "@/lib/meta/flavorSyncPolicy";
 import { assertMetaNotRateLimited } from "@/lib/meta/circuitBreaker";
 import {
   acquireMetaSyncLock,
@@ -37,7 +38,12 @@ export async function POST(request: NextRequest) {
 
   try {
     const { db, flavor, uid } = await metaFlavorMemberSession();
-    const body = (await request.json().catch(() => ({}))) as Body;
+    const body = ((await request.json().catch(() => null)) ?? {}) as Body;
+    const clientId = typeof body.clientId === "string" ? body.clientId.trim() || undefined : undefined;
+    const linkId = typeof body.linkId === "string" ? body.linkId.trim() || undefined : undefined;
+    if (!allowsMetaBatchSync(flavor) && (isMetaBatchMode(body.mode) || (!clientId && !linkId))) {
+      return NextResponse.json({ error: META_CLIENT_ONLY_MESSAGE }, { status: 403 });
+    }
 
     const syncSwitches = await loadFlavorSyncSwitches(db, flavor);
     if (!syncSwitches.manualSyncEnabled) {
@@ -47,14 +53,14 @@ export async function POST(request: NextRequest) {
     await assertMetaNotRateLimited(db, flavor);
     await assertMetaSyncSlotForManualRun(db, flavor, uid);
 
-    if (body.clientId) {
+    if (clientId) {
       let linkRow: { last_synced_at?: string | null; last_attempt_at?: string | null } | null = null;
       const { data: link, error: linkErr } = await db
         .from("client_ad_account_links")
         .select("id, last_synced_at, last_attempt_at")
         .eq("source", "meta")
         .eq("flavor_id", flavor)
-        .eq("client_id", body.clientId)
+        .eq("client_id", clientId)
         .eq("active", true)
         .maybeSingle();
 
@@ -64,7 +70,7 @@ export async function POST(request: NextRequest) {
           .select("id, last_synced_at")
           .eq("source", "meta")
           .eq("flavor_id", flavor)
-          .eq("client_id", body.clientId)
+          .eq("client_id", clientId)
           .eq("active", true)
           .maybeSingle();
         if (fallbackErr) throw fallbackErr;
@@ -102,7 +108,7 @@ export async function POST(request: NextRequest) {
     if (!alreadyHoldsLock) {
       const userName = await fetchProfileDisplayName(db, uid);
       const lockMode =
-        body.clientId || body.linkId
+        clientId || linkId
           ? "client"
           : body.mode === "all"
             ? "all"
@@ -114,8 +120,8 @@ export async function POST(request: NextRequest) {
     const days = body.days === 7 || body.days === 30 || body.days === 90 ? body.days : 30;
     const result = await syncMetaAdMetrics(db, { flavor }, {
       days,
-      clientId: body.clientId,
-      linkId: body.linkId,
+      clientId,
+      linkId,
     });
     releaseSummary = result.rateLimited
       ? `Pausado por límite de Meta (${result.succeeded}/${result.processed} ok)`

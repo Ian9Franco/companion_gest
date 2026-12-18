@@ -1,3 +1,4 @@
+import { allowsMetaBatchSync, META_CLIENT_ONLY_FLAVOR } from "@/lib/meta/flavorSyncPolicy";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   fetchAccountDailyInsights,
@@ -113,16 +114,17 @@ export async function syncMetaAdMetrics(
     linkId?: string;
     limit?: number;
     cronFlavorLocks?: Set<string>;
-    /** Cron only: skip flavors with auto_sync_enabled = false or env kill switch. */
+    /** Cron only: require eligibility and an enabled automatic sync switch. */
     enforceAutoSync?: boolean;
   } = {},
 ): Promise<SyncRunResult> {
   const startedAt = new Date().toISOString();
   const days = Math.min(90, Math.max(1, options.days ?? 7));
 
-  if (!(await isMetaAdsConfiguredAsync(admin, scope === "all-flavors" ? undefined : scope.flavor))) {
+  const cronExcluded = options.enforceAutoSync && scope !== "all-flavors" && !allowsMetaBatchSync(scope.flavor);
+  if (cronExcluded || !(await isMetaAdsConfiguredAsync(admin, scope === "all-flavors" ? undefined : scope.flavor))) {
     return {
-      configured: false,
+      configured: Boolean(cronExcluded),
       days,
       startedAt,
       finishedAt: new Date().toISOString(),
@@ -131,7 +133,7 @@ export async function syncMetaAdMetrics(
       failed: 0,
       rateLimited: false,
       remaining: 0,
-      skippedFlavors: [],
+      skippedFlavors: cronExcluded ? [scope.flavor] : [],
       accounts: [],
     };
   }
@@ -164,6 +166,7 @@ export async function syncMetaAdMetrics(
 
   if (scope !== "all-flavors") query = query.eq("flavor_id", scope.flavor);
   if (credentialFlavors) query = query.in("flavor_id", credentialFlavors);
+  if (options.enforceAutoSync) query = query.neq("flavor_id", META_CLIENT_ONLY_FLAVOR);
   if (options.clientId) query = query.eq("client_id", options.clientId);
   if (options.linkId) query = query.eq("id", options.linkId);
 
@@ -202,7 +205,7 @@ export async function syncMetaAdMetrics(
   const autoSyncSwitches = options.enforceAutoSync
     ? await loadFlavorSyncSwitchesMap(admin)
     : null;
-  const skippedFlavors = new Set<string>();
+  const skippedFlavors = new Set(options.enforceAutoSync ? credentialFlavors?.filter((flavor) => !allowsMetaBatchSync(flavor)) : []);
 
   const syncSingleLink = async (link: AdAccountLink): Promise<SyncAccountResult> => {
     let rowsUpserted = 0;
@@ -467,6 +470,7 @@ export async function syncMetaAdMetrics(
 
   if (scope !== "all-flavors") remainingQuery = remainingQuery.eq("flavor_id", scope.flavor);
   if (credentialFlavors) remainingQuery = remainingQuery.in("flavor_id", credentialFlavors);
+  if (options.enforceAutoSync) remainingQuery = remainingQuery.neq("flavor_id", META_CLIENT_ONLY_FLAVOR);
   if (skippedFlavors.size > 0) {
     const ids = [...skippedFlavors].map((id) => JSON.stringify(id)).join(",");
     remainingQuery = remainingQuery.not("flavor_id", "in", `(${ids})`);

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { allowsMetaBatchSync } from "@/lib/meta/flavorSyncPolicy";
 import { getCronSecret } from "@/lib/meta/config";
 import {
   loadFlavorSyncSwitchesMap,
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
     const flavors: string[] = [];
     const skippedFlavors: string[] = [];
     for (const flavorId of flavorIds) {
-      if (switchesForFlavor(switchesMap, flavorId).autoSyncEnabled) {
+      if (allowsMetaBatchSync(flavorId) && switchesForFlavor(switchesMap, flavorId).autoSyncEnabled) {
         flavors.push(flavorId);
       } else {
         skippedFlavors.push(flavorId);

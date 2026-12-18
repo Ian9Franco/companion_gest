@@ -65,8 +65,8 @@ describe("GET /api/cron/meta-sync?listFlavors=1", () => {
     const response = await GET(request("?listFlavors=1"));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      flavors: ["fanger", "palo-alto"],
-      skippedFlavors: ["paused-flavor"],
+      flavors: ["palo-alto"],
+      skippedFlavors: ["fanger", "paused-flavor"],
     });
     expect(syncMock).not.toHaveBeenCalled();
   });

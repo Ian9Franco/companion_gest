@@ -9,6 +9,7 @@ import React, {
   useReducer,
   useRef,
 } from "react";
+import { allowsMetaBatchSync } from "@/lib/meta/flavorSyncPolicy";
 import { invalidateMetaCache } from "@/lib/meta/metaCache";
 import type {
   FlavorMetaSyncRow,
@@ -89,7 +90,9 @@ const MetaSyncContext = createContext<MetaSyncContextValue | null>(null);
 
 const DONE_VISIBLE_MS = 3000;
 
-async function postSync(body: { clientId?: string; days?: number }) {
+type ManualSyncMode = Exclude<MetaSyncMode, "cron">;
+
+async function postSync(body: { clientId: string; days: number; mode: ManualSyncMode }) {
   const res = await fetch("/api/meta/sync", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -330,6 +333,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       days: 7 | 30 | 90,
       index: number,
       total: number,
+      mode: ManualSyncMode,
     ) => {
       dispatch({
         type: "client_start",
@@ -338,7 +342,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
         total,
       });
       await publishProgress(index, total, clientName);
-      const { res, json } = await postSync({ clientId, days });
+      const { res, json } = await postSync({ clientId, days, mode });
       const rateLimited = Boolean(json.rateLimited) || res.status === 429;
       const cooldown = rateLimited;
       const ok = res.ok && !cooldown;
@@ -373,7 +377,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       let outcome: Awaited<ReturnType<typeof runSingle>> | undefined;
       try {
         await acquireLock("client", 1);
-        outcome = await runSingle(clientId, clientName, days, 0, 1);
+        outcome = await runSingle(clientId, clientName, days, 0, 1, "client");
       } finally {
         const summary = outcome?.ok
           ? `Manual: ${clientName} ok`
@@ -397,7 +401,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
   );
 
   const runAccountBatch = useCallback(
-    async (accounts: LinkedAccount[], mode: MetaSyncMode) => {
+    async (accounts: LinkedAccount[], mode: "batch10" | "all") => {
       if (accounts.length === 0) return;
       runningRef.current = true;
       dispatch({ type: "start_batch", total: accounts.length });
@@ -408,7 +412,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
         await acquireLock(mode, accounts.length);
         for (let i = 0; i < accounts.length; i++) {
           const acc = accounts[i]!;
-          const outcome = await runSingle(acc.clientId, acc.clientName, 7, i, accounts.length);
+          const outcome = await runSingle(acc.clientId, acc.clientName, 7, i, accounts.length, mode);
           completed += 1;
           if (outcome.ok) okCount += 1;
           if (outcome.rateLimited) {
@@ -432,17 +436,18 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
 
   const syncBatch = useCallback(
     async (limit = META_BATCH_DEFAULT) => {
-      if (!syncSwitches.manualSyncEnabled) return;
+      if (!allowsMetaBatchSync(selectedFlavorId) || !syncSwitches.manualSyncEnabled) return;
       if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
       await refreshLinkedCount();
       const cap = Math.min(META_BATCH_DEFAULT, Math.max(1, Math.floor(limit)));
       const batch = accountsRef.current.slice(0, cap);
       await runAccountBatch(batch, "batch10");
     },
-    [currentUserId, refreshLinkedCount, runAccountBatch, syncSwitches, teamSync],
+    [currentUserId, refreshLinkedCount, runAccountBatch, selectedFlavorId, syncSwitches, teamSync],
   );
 
   const syncAllLinked = useCallback(async () => {
+    if (!allowsMetaBatchSync(selectedFlavorId)) return;
     if (!syncSwitches.manualSyncEnabled) {
       throw new Error(manualSyncDisabledMessage(syncSwitches));
     }
@@ -452,7 +457,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
     if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
     await refreshLinkedCount();
     await runAccountBatch(accountsRef.current, "all");
-  }, [canSyncAllLinked, currentUserId, refreshLinkedCount, runAccountBatch, syncSwitches, teamSync]);
+  }, [canSyncAllLinked, currentUserId, refreshLinkedCount, runAccountBatch, selectedFlavorId, syncSwitches, teamSync]);
 
   const dismissDone = useCallback(() => dispatch({ type: "dismiss_done" }), []);
 
