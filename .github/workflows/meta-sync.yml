@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       flavorId:
-        description: "Opcional: flavor a sincronizar (fanger | palo-alto). Vacío = ambos."
+        description: "Opcional: flavor a sincronizar. Vacío = todos los flavors activos."
         required: false
         default: ""
         type: string
@@ -25,13 +25,11 @@ on:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
-      - name: Sync Fanger (hasta 3 tandas de 10 cada 60s)
-        if: github.event_name == 'schedule' || (github.event.inputs.clientId == '' && (github.event.inputs.flavorId == '' || github.event.inputs.flavorId == 'fanger'))
+      - name: Validar CRON_SECRET
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          LIMIT: ${{ github.event.inputs.limit }}
         run: |
           set -euo pipefail
           if [ -z "${CRON_SECRET:-}" ]; then
@@ -39,70 +37,128 @@ jobs:
             exit 1
           fi
 
-          LIMIT_VAL="${LIMIT:-10}"
-          for i in 1 2 3; do
-            URL="https://companion-gest.vercel.app/api/cron/meta-sync?flavorId=fanger&limit=${LIMIT_VAL}"
-            HTTP_STATUS=$(curl -sS -o /tmp/meta-fanger.json -w "%{http_code}" \
-              -H "Authorization: Bearer ${CRON_SECRET}" \
-              "$URL")
-
-            echo "[fanger] tanda ${i}/3 · HTTP ${HTTP_STATUS}"
-            cat /tmp/meta-fanger.json
-            echo ""
-
-            if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
-              echo "Meta sync Fanger falló con HTTP ${HTTP_STATUS}"
-              exit 1
-            fi
-
-            PROCESSED=$(jq -r '.processed // 0' /tmp/meta-fanger.json)
-            RATE_LIMITED=$(jq -r '.rateLimited // false' /tmp/meta-fanger.json)
-            SKIPPED=$(jq -r '(.skippedFlavors // []) | index("fanger") != null' /tmp/meta-fanger.json)
-
-            if [ "$SKIPPED" = "true" ]; then
-              echo "Fanger salteado por switch/kill switch (skippedFlavors)."
-              break
-            fi
-            if [ "$RATE_LIMITED" = "true" ]; then
-              echo "Fanger frenado por rate limit de Meta."
-              break
-            fi
-            if [ "$PROCESSED" -eq 0 ]; then
-              echo "Fanger sin cuentas pendientes en esta tanda."
-              break
-            fi
-
-            if [ "$i" -lt 3 ]; then
-              sleep 60
-            fi
-          done
-
-      - name: Sync Palo Alto (1 tanda)
-        if: github.event_name == 'schedule' || (github.event.inputs.clientId == '' && (github.event.inputs.flavorId == '' || github.event.inputs.flavorId == 'palo-alto'))
+      - name: Descubrir flavors activos
+        id: discover
+        if: github.event_name == 'schedule' || github.event.inputs.clientId == ''
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          LIMIT: ${{ github.event.inputs.limit }}
+          FLAVOR_ID: ${{ github.event.inputs.flavorId }}
         run: |
           set -euo pipefail
-          if [ -z "${CRON_SECRET:-}" ]; then
-            echo "Falta configurar el secret CRON_SECRET en GitHub Actions."
-            exit 1
+          if [ -n "${FLAVOR_ID:-}" ]; then
+            FLAVORS=$(jq -cn --arg flavor "$FLAVOR_ID" '[$flavor]')
+            echo "flavors=${FLAVORS}" >> "$GITHUB_OUTPUT"
+            echo "skipped=[]" >> "$GITHUB_OUTPUT"
+            echo "Flavor forzado por workflow_dispatch: ${FLAVOR_ID}"
+            exit 0
           fi
 
-          LIMIT_VAL="${LIMIT:-10}"
-          URL="https://companion-gest.vercel.app/api/cron/meta-sync?flavorId=palo-alto&limit=${LIMIT_VAL}"
-          HTTP_STATUS=$(curl -sS -o /tmp/meta-palo-alto.json -w "%{http_code}" \
+          HTTP_STATUS=$(curl -sS -o /tmp/meta-flavors.json -w "%{http_code}" \
             -H "Authorization: Bearer ${CRON_SECRET}" \
-            "$URL")
+            "https://companion-gest.vercel.app/api/cron/meta-sync?listFlavors=1")
 
-          echo "[palo-alto] HTTP ${HTTP_STATUS}"
-          cat /tmp/meta-palo-alto.json
+          echo "Descubrimiento de flavors: HTTP ${HTTP_STATUS}"
+          cat /tmp/meta-flavors.json
           echo ""
 
           if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
-            echo "Meta sync Palo Alto falló con HTTP ${HTTP_STATUS}"
+            echo "No se pudieron descubrir los flavors activos."
             exit 1
           fi
+
+          FLAVORS=$(jq -c '.flavors // []' /tmp/meta-flavors.json)
+          SKIPPED=$(jq -c '.skippedFlavors // []' /tmp/meta-flavors.json)
+          echo "flavors=${FLAVORS}" >> "$GITHUB_OUTPUT"
+          echo "skipped=${SKIPPED}" >> "$GITHUB_OUTPUT"
+          echo "Flavors a sincronizar: ${FLAVORS}"
+          echo "Flavors salteados por switch/kill switch: ${SKIPPED}"
+
+      - name: Sincronizar flavors (hasta 5 tandas por flavor)
+        if: github.event_name == 'schedule' || github.event.inputs.clientId == ''
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          LIMIT: ${{ github.event.inputs.limit }}
+          FLAVORS: ${{ steps.discover.outputs.flavors }}
+          SKIPPED: ${{ steps.discover.outputs.skipped }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ]; then
+            echo "Falta configurar el secret CRON_SECRET en GitHub Actions."
+            exit 1
+          fi
+
+          LIMIT_VAL="${LIMIT:-10}"
+          case "$LIMIT_VAL" in
+            ''|*[!0-9]*) LIMIT_VAL=10 ;;
+          esac
+          if [ "$LIMIT_VAL" -lt 1 ]; then LIMIT_VAL=1; fi
+          if [ "$LIMIT_VAL" -gt 15 ]; then LIMIT_VAL=15; fi
+
+          FLAVORS_JSON="${FLAVORS:-[]}"
+          SKIPPED_JSON="${SKIPPED:-[]}"
+          if ! jq -e 'type == "array"' >/dev/null 2>&1 <<< "$FLAVORS_JSON"; then
+            FLAVORS_JSON="[]"
+          fi
+          if ! jq -e 'type == "array"' >/dev/null 2>&1 <<< "$SKIPPED_JSON"; then
+            SKIPPED_JSON="[]"
+          fi
+
+          COUNT=$(jq 'length' <<< "$FLAVORS_JSON")
+          echo "Flavors con auto-sync habilitado: ${FLAVORS_JSON}"
+          echo "Flavors salteados: ${SKIPPED_JSON}"
+
+          if [ "$COUNT" -eq 0 ]; then
+            echo "No hay flavors con auto-sync habilitado y cuentas activas."
+            exit 0
+          fi
+
+          for idx in $(seq 0 $((COUNT - 1))); do
+            FLAVOR=$(jq -r ".[$idx]" <<< "$FLAVORS_JSON")
+            echo "=== Flavor: ${FLAVOR} ==="
+
+            for i in $(seq 1 5); do
+              URL="https://companion-gest.vercel.app/api/cron/meta-sync?flavorId=${FLAVOR}&limit=${LIMIT_VAL}"
+              HTTP_STATUS=$(curl -sS -o /tmp/meta-flavor.json -w "%{http_code}" \
+                -H "Authorization: Bearer ${CRON_SECRET}" \
+                "$URL")
+
+              echo "[${FLAVOR}] tanda ${i}/5 - HTTP ${HTTP_STATUS}"
+              cat /tmp/meta-flavor.json
+              echo ""
+
+              if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+                echo "Meta sync de ${FLAVOR} falló con HTTP ${HTTP_STATUS}"
+                exit 1
+              fi
+
+              PROCESSED=$(jq -r '.processed // 0' /tmp/meta-flavor.json)
+              REMAINING=$(jq -r '.remaining // 0' /tmp/meta-flavor.json)
+              RATE_LIMITED=$(jq -r '.rateLimited // false' /tmp/meta-flavor.json)
+              SKIPPED_FLAVOR=$(jq -r --arg flavor "$FLAVOR" \
+                '((.skippedFlavors // []) | index($flavor)) != null' /tmp/meta-flavor.json)
+
+              if [ "$SKIPPED_FLAVOR" = "true" ]; then
+                echo "${FLAVOR} salteado por switch/kill switch (skippedFlavors)."
+                break
+              fi
+              if [ "$RATE_LIMITED" = "true" ]; then
+                echo "${FLAVOR} frenado por rate limit de Meta. Sigo con el próximo flavor."
+                break
+              fi
+              if [ "$PROCESSED" -eq 0 ]; then
+                echo "${FLAVOR} sin cuentas pendientes en esta tanda."
+                break
+              fi
+              if [ "$REMAINING" -eq 0 ]; then
+                echo "${FLAVOR} sin cuentas pendientes restantes."
+                break
+              fi
+
+              if [ "$i" -lt 5 ]; then
+                sleep 60
+              fi
+            done
+          done
 
       - name: Sync manual de un cliente puntual
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.clientId != ''

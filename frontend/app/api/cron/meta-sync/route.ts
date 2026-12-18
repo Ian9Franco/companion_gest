@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCronSecret } from "@/lib/meta/config";
+import {
+  loadFlavorSyncSwitchesMap,
+  switchesForFlavor,
+} from "@/lib/meta/flavorSyncConfig";
 import { recordCronMetaSyncComplete } from "@/lib/meta/flavorSyncStatus";
 import { syncMetaAdMetrics } from "@/lib/meta/sync";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -14,6 +18,32 @@ export async function GET(request: NextRequest) {
   const db = getSupabaseAdminClient();
   if (!db) {
     return NextResponse.json({ error: "server_misconfigured" }, { status: 503 });
+  }
+
+  if (request.nextUrl.searchParams.get("listFlavors") === "1") {
+    const { data, error } = await db
+      .from("client_ad_account_links")
+      .select("flavor_id")
+      .eq("source", "meta")
+      .eq("active", true);
+    if (error) {
+      return NextResponse.json({ error: "list_flavors_failed" }, { status: 500 });
+    }
+
+    const flavorIds = [
+      ...new Set((data ?? []).map((row) => String(row.flavor_id)).filter(Boolean)),
+    ].sort((a, b) => a.localeCompare(b, "es"));
+    const switchesMap = await loadFlavorSyncSwitchesMap(db);
+    const flavors: string[] = [];
+    const skippedFlavors: string[] = [];
+    for (const flavorId of flavorIds) {
+      if (switchesForFlavor(switchesMap, flavorId).autoSyncEnabled) {
+        flavors.push(flavorId);
+      } else {
+        skippedFlavors.push(flavorId);
+      }
+    }
+    return NextResponse.json({ flavors, skippedFlavors });
   }
 
   const clientId = request.nextUrl.searchParams.get("clientId")?.trim() || undefined;

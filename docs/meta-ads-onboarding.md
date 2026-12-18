@@ -84,6 +84,18 @@ Verificaciones:
 - La cuenta debe estar asignada al System User del flavor correcto; si no, Meta devolverá error de permisos.
 - El alta no dispara ningún sync inmediatamente. El primer sync ocurre en el próximo cron o refresh manual habilitado.
 
+### Alta en un paso desde la app («Importar desde Meta»)
+
+Un **admin del flavor activo** ve el botón **Importar desde Meta** en `/clients`. Abre un modal que:
+
+1. Lista las cuentas publicitarias visibles consultando `GET /api/meta/ad-accounts` (también devuelve `existingLinks`). Si faltan credenciales (`configured === false`) muestra el aviso y permite continuar con el ID manual desde la ficha del cliente.
+2. Permite buscar/seleccionar cuentas. Las cuentas ya vinculadas en el flavor aparecen deshabilitadas con el texto **“Ya vinculada a <Nombre>”**.
+3. Por cada cuenta seleccionada permite elegir **Crear cliente** (nombre + rubro; se crea el cliente con el usuario admin como miembro y una cuenta `client_ad_account_links` activa) o **Vincular existente** (elige un cliente activo del flavor).
+4. Envía `POST /api/meta/ad-accounts/import` con `{ accounts: [...] }` (**máximo 50 cuentas**). La ruta exige `metaAdminSession()` y normaliza/valida cada `act_*`. Si el insert del vínculo devuelve `23505` (duplicado) lo cuenta como **salteado**, sin dejar clientes huérfanos.
+5. Devuelve `{ createdClients, linkedAccounts, skipped, errors, results }`; el modal muestra el resultado, recarga los clientes del store y refresca el conteo de vínculos de Meta.
+
+La importación solo escribe en Supabase (`clients` + `client_ad_account_links`); contra Meta únicamente lee con `ads_read`.
+
 ---
 
 ## 4. Switches por flavor (`meta_sync_status`)
@@ -147,21 +159,23 @@ El cron vive en GitHub Actions: `.github/workflows/meta-sync.yml`.
 - **Horario:** `0 16 * * *` UTC = **13:00 ART** (una sola corrida diaria).
 - **`frontend/vercel.json`:** sin crons (`"crons": []`) para evitar corridas duplicadas.
 
-Flujos separados en pasos independientes:
+Descubrimiento dinámico de flavors:
 
-1. **Fanger (hasta 30 cuentas):** hasta 3 llamadas secuenciales a
-   `GET /api/cron/meta-sync?flavorId=fanger&limit=10`, con pausa de **60 segundos** entre tandas.
-   Se corta antes si:
-   - `processed === 0` (no quedan cuentas pendientes),
-   - `rateLimited === true`,
-   - `skippedFlavors` incluye `"fanger"` (switch apagado o kill switch).
-2. **Palo Alto:** 1 llamada independiente a
-   `GET /api/cron/meta-sync?flavorId=palo-alto&limit=10`.
+1. El workflow llama a `GET /api/cron/meta-sync?listFlavors=1`.
+2. El endpoint devuelve `{ flavors, skippedFlavors }`:
+   - `flavors`: flavors con al menos un vínculo Meta activo (`source='meta'`, `active=true`) y `auto_sync_enabled === true` (considerando el kill switch `META_SYNC_DISABLED_FLAVORS`), ordenados alfabéticamente.
+   - `skippedFlavors`: flavors con vínculos activos pero auto-sync apagado o bloqueado por env.
+3. Por cada `flavorId` de `flavors`, el workflow ejecuta **hasta 5 tandas** de `GET /api/cron/meta-sync?flavorId=<flavor>&limit=10` con pausa de **60 segundos** entre tandas. Se corta el flavor (y continúa con el siguiente) si:
+   - `remaining === 0`,
+   - `processed === 0`,
+   - `rateLimited === true` (rate limit de Meta),
+   - `skippedFlavors` incluye el flavor.
+4. No hay flavors hardcodeados: sumar una agencia solo requiere su fila/vínculos y sus switches.
 
 `workflow_dispatch` mantiene inputs opcionales:
 
-- `flavorId`: `fanger` o `palo-alto` (vacío = ambos flujos).
-- `clientId`: UUID de un cliente puntual (1 llamada dirigida).
+- `flavorId`: fuerza un flavor puntual (vacío = todos los activos descubiertos).
+- `clientId`: UUID de un cliente puntual (1 llamada dirigida, sin loop).
 - `limit`: cuentas por tanda (1–15, default 10).
 
 Autenticación:
@@ -197,9 +211,9 @@ curl -sS -H "Authorization: Bearer $CRON_SECRET" \
 2. [ ] Agregar `META_<FLAVOR>_SYSTEM_USER_TOKEN` en Vercel (server-side).
 3. [ ] Actualizar `META_TOKEN_ENV_BY_FLAVOR` incluyendo el nuevo flavor → su(s) variable(s) de token.
 4. [ ] (Opcional) Agregar el flavor a `META_SYNC_DISABLED_FLAVORS` si todavía no debe sincronizar.
-5. [ ] Insertar las cuentas en `client_ad_account_links` con `source='meta'`, `active=true` y el `flavor_id` correcto.
+5. [ ] Importar las cuentas desde `/clients` con **Importar desde Meta** (crear cliente o vincular existente), o insertarlas manualmente en `client_ad_account_links` con `source='meta'`, `active=true` y el `flavor_id` correcto.
 6. [ ] Definir switches en `meta_sync_status` (`auto_sync_enabled`, `manual_sync_enabled`) según si la agencia debe operar por cron, manual o ambos. Verificar que exista la fila del flavor.
-7. [ ] Si el flavor corre por cron, agregar su paso/flujo en `.github/workflows/meta-sync.yml` respetando el cupo de 10 cuentas por tanda y la pausa de 60 s.
+7. [ ] Si el flavor debe correr por cron, verificar que `auto_sync_enabled` esté en `true` y que el workflow lo descubra vía `?listFlavors=1` (no requiere editar `.github/workflows/meta-sync.yml`).
 8. [ ] Confirmar que `CRON_SECRET` coincide entre Vercel y GitHub Actions.
 9. [ ] Probar `GET /api/meta/sync-status` con un usuario del flavor y validar flags + `disabledByEnv`.
 10. [ ] Ejecutar un sync de prueba controlado (manual si está habilitado, o `workflow_dispatch` con `flavorId`/`clientId` acotado) y revisar logs/respuesta.
@@ -221,6 +235,7 @@ curl -sS -H "Authorization: Bearer $CRON_SECRET" \
 - Switches y kill switch: `frontend/lib/meta/flavorSyncConfig.ts`
 - Sync y corte por cuota: `frontend/lib/meta/sync.ts`, `frontend/lib/meta/accountGraph.ts`, `frontend/lib/meta/metaUsage.ts`
 - Locks y estado: `frontend/lib/meta/flavorSyncStatus.ts`, `supabase/migrations/20261217231500_meta_sync_lock_and_batch_cooldown.sql`
-- Endpoints: `frontend/app/api/meta/sync/route.ts`, `frontend/app/api/meta/sync-lock/route.ts`, `frontend/app/api/meta/sync-status/route.ts`, `frontend/app/api/cron/meta-sync/route.ts`
+- Endpoints: `frontend/app/api/meta/sync/route.ts`, `frontend/app/api/meta/sync-lock/route.ts`, `frontend/app/api/meta/sync-status/route.ts`, `frontend/app/api/cron/meta-sync/route.ts`, `frontend/app/api/meta/ad-accounts/route.ts`, `frontend/app/api/meta/ad-accounts/import/route.ts`
+- Importación: `frontend/lib/meta/importAccounts.ts`, `frontend/components/clients/ImportMetaClientsModal.tsx`, botón admin en `frontend/components/clients/ClientsView.tsx`
 - Workflow: `.github/workflows/meta-sync.yml`
 - Migración de switches: `supabase/migrations/20261217233000_meta_sync_flavor_switches.sql`
