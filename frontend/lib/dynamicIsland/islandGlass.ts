@@ -149,3 +149,25 @@ export function islandAmbientGlowClass(
 export function islandPanelBodyClass(): string {
   return "flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-4 pb-4 pt-0";
 }
+
+/** Mobile: dim + blur (Fase 0). Desktop 2.5: solo desenfoque suave de foco. */
+export function islandBackdropMobileClass(): string {
+  return "bg-black/42 backdrop-blur-md supports-[backdrop-filter]:bg-black/36";
+}
+
+export function islandBackdropDesktopClass(): string {
+  return "bg-transparent backdrop-blur-[3px] supports-[backdrop-filter]:backdrop-blur-[4px]";
+}
+
+/** Highlight tipo “press shader” sobre el vidrio (SmoothUI). */
+export function islandPressShaderClass(tone: IslandGlassTone): string {
+  return tone === "night"
+    ? "bg-[linear-gradient(165deg,rgba(255,255,255,0.55)_0%,rgba(255,255,255,0.08)_38%,transparent_62%)]"
+    : "bg-[linear-gradient(165deg,rgba(255,255,255,0.2)_0%,rgba(255,255,255,0.04)_40%,transparent_65%)]";
+}
+
+export function islandSpecularRingClass(tone: IslandGlassTone): string {
+  return tone === "night"
+    ? "ring-1 ring-inset ring-white/40"
+    : "ring-1 ring-inset ring-white/12";
+}

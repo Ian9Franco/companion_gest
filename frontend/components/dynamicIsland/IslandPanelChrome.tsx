@@ -27,7 +27,7 @@ export function IslandPanelChrome({
   const handle = islandDragHandle(ui.tone);
 
   return (
-    <div className="shrink-0 px-3 pb-2 pt-1.5">
+    <div className="shrink-0 px-3.5 pb-2.5 pt-2">
       <motion.button
         type="button"
         onClick={onCollapse}

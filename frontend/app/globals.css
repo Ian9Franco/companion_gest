@@ -1127,6 +1127,24 @@ html[data-island-expanded="1"] .responsive-topbar {
   z-index: 100;
 }
 
+/* Fase 2.5: foco suave en el contenido detrás (desktop); mobile usa backdrop de la isla. */
+@media (prefers-reduced-motion: no-preference) {
+  @media (min-width: 1024px) {
+    html[data-island-expanded="1"] .app-main-column {
+      transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+      opacity: 0.78;
+    }
+  }
+
+  @media (max-width: 1023px) {
+    html[data-island-expanded="1"] .mobile-bottom-nav-dock {
+      transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      opacity: 0.45;
+      pointer-events: none;
+    }
+  }
+}
+
 /* Historial Git en ficha 360 — diffs legibles día / noche */
 .dossier-git-diff-hunk {
   background: color-mix(in srgb, #0ea5e9 14%, var(--bg-surface));

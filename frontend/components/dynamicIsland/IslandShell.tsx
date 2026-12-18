@@ -1,12 +1,13 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   AnimatePresence,
   animate,
   motion,
   useMotionValue,
+  useTransform,
   type PanInfo,
 } from "framer-motion";
 import { COMPACT_HEIGHT_PX } from "@/lib/dynamicIsland/islandConstants";
@@ -18,7 +19,10 @@ import {
 import { resolveIslandShellWidth } from "@/lib/dynamicIsland/resolveIslandShellWidth";
 import type { ExpandedMode } from "@/lib/dynamicIsland/islandStateMachine";
 import type { IslandGlassTone } from "@/lib/dynamicIsland/islandGlass";
+import { useIslandBodyScrollLock } from "@/lib/dynamicIsland/useIslandBodyScrollLock";
+import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileViewport";
 import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { IslandExpandBackdrop } from "./IslandExpandBackdrop";
 import { IslandGlassLayers } from "./IslandGlassLayers";
 
 type Props = {
@@ -35,6 +39,7 @@ type Props = {
   textPrimary: string;
   tone: IslandGlassTone;
   glowVariant: IslandGlowVariant;
+  activityPulseKey: number;
   onHoverChange: (widened: boolean) => void;
   onBackdropClose: () => void;
   children: ReactNode;
@@ -57,14 +62,20 @@ export function IslandShell({
   textPrimary,
   tone,
   glowVariant,
+  activityPulseKey,
   onHoverChange,
   onBackdropClose,
   children,
 }: Props) {
+  const mobile = useIslandMobileViewport();
+  useIslandBodyScrollLock(isExpanded, mobile);
+
   const shellTransition = reducedMotion ? { duration: 0 } : MOTION_SPRINGS.islandShell;
   const shellWidth = resolveIslandShellWidth({ expandedMode, hoverWidened });
   const dragY = useMotionValue(0);
+  const dragScale = useTransform(dragY, [0, 120], [1, 0.972]);
   const glowClass = islandAmbientGlowClass(tone, glowVariant);
+  const [pressActive, setPressActive] = useState(false);
 
   useEffect(() => {
     if (!isExpanded) dragY.set(0);
@@ -81,6 +92,8 @@ export function IslandShell({
     }
   };
 
+  const expandedMorph = isExpanded || hoverPeek;
+
   return (
     <div
       ref={islandRef}
@@ -88,70 +101,84 @@ export function IslandShell({
     >
       <AnimatePresence>
         {isExpanded ? (
-          <motion.div
-            key="island-frosted-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: reducedMotion ? 0 : 0.35, ease: MOTION_EASING.editorial }}
-            className="fixed inset-0 z-0"
-            role="presentation"
-          >
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-hidden
-              onClick={onBackdropClose}
-              className="absolute inset-0 cursor-default"
-            />
-          </motion.div>
+          <IslandExpandBackdrop
+            mobile={mobile}
+            reducedMotion={reducedMotion}
+            onClose={onBackdropClose}
+          />
         ) : null}
       </AnimatePresence>
       <motion.div
+        layoutRoot
         initial={false}
-        style={{ x: "-50%", y: dragY, boxShadow: pillShadow }}
+        style={{
+          x: "-50%",
+          y: dragY,
+          scale: isExpanded && !reducedMotion ? dragScale : 1,
+          boxShadow: pillShadow,
+        }}
         drag={isExpanded && !reducedMotion ? "y" : false}
         dragConstraints={{ top: 0, bottom: 140 }}
         dragElastic={{ top: 0.08, bottom: 0.32 }}
         onDragEnd={onDragEnd}
+        onPointerDown={(e) => {
+          if (!expandedMorph && e.button === 0) setPressActive(true);
+        }}
+        onPointerUp={() => setPressActive(false)}
+        onPointerCancel={() => setPressActive(false)}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") {
+            onHoverChange(false);
+            setPressActive(false);
+          }
+        }}
         whileTap={
-          !isExpanded && !hoverPeek && !reducedMotion ? { scale: 0.97 } : undefined
+          !expandedMorph && !reducedMotion ? { scale: 0.97 } : undefined
         }
         onPointerEnter={(e) => {
           if (e.pointerType === "mouse") onHoverChange(true);
         }}
-        onPointerLeave={(e) => {
-          if (e.pointerType === "mouse") onHoverChange(false);
-        }}
         animate={{
           width: shellWidth,
-          height:
-            isExpanded || hoverPeek
-              ? Math.max(COMPACT_HEIGHT_PX, expandedContentHeight)
-              : COMPACT_HEIGHT_PX,
-          borderRadius: islandShellRadiusPx(isExpanded || hoverPeek),
+          height: expandedMorph
+            ? Math.max(COMPACT_HEIGHT_PX, expandedContentHeight)
+            : COMPACT_HEIGHT_PX,
+          borderRadius: islandShellRadiusPx(expandedMorph),
         }}
         transition={{
           width: shellTransition,
           height: shellTransition,
           borderRadius: shellTransition,
         }}
-        className="absolute left-1/2 top-0 z-20 flex w-full max-w-[88%] flex-col overflow-hidden origin-top will-change-[height,width] lg:max-w-full"
+        className={`absolute left-1/2 top-0 flex w-full max-w-[88%] flex-col overflow-hidden origin-top will-change-[height,width] lg:max-w-full ${
+          isExpanded ? "z-[95]" : "z-20"
+        }`}
       >
         <motion.span
           aria-hidden
-          className={`pointer-events-none absolute inset-0 opacity-90 ${glowClass}`}
-          animate={
-            reducedMotion
-              ? { opacity: 0.85 }
-              : { opacity: glowVariant === "default" ? 0.75 : 1 }
-          }
-          transition={MOTION_SPRINGS.gentle}
+          className={`pointer-events-none absolute inset-0 origin-center ${glowClass}`}
+          animate={{
+            opacity: reducedMotion ? 0.85 : glowVariant === "default" ? 0.7 : 1,
+          }}
+          transition={reducedMotion ? { duration: 0 } : MOTION_SPRINGS.gentle}
         />
+        {activityPulseKey > 0 && !reducedMotion ? (
+          <motion.span
+            key={activityPulseKey}
+            aria-hidden
+            className="pointer-events-none absolute inset-0 origin-center rounded-[inherit] ring-2 ring-amber-300/35"
+            initial={{ opacity: 0.55, scale: 1 }}
+            animate={{ opacity: 0, scale: 1.045 }}
+            transition={{ duration: 0.72, ease: MOTION_EASING.editorial }}
+          />
+        ) : null}
         <IslandGlassLayers
-          expanded={isExpanded || hoverPeek}
+          expanded={expandedMorph}
           pillClasses={pillClasses}
           transition={shellTransition}
+          tone={tone}
+          reducedMotion={reducedMotion}
+          pressActive={pressActive}
         />
         <div
           ref={contentMeasureRef}

@@ -1,7 +1,8 @@
 "use client";
 
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, LayoutGroup } from "framer-motion";
 import { useMemo } from "react";
+import { useIslandActivityPulse } from "@/lib/dynamicIsland/useIslandActivityPulse";
 import { islandContentVariants } from "@/lib/dynamicIsland/islandContentVariants";
 import {
   ISLAND_OPEN_NEWTASK_EVENT,
@@ -58,6 +59,9 @@ export function TodayDynamicIsland() {
     if (spotify?.engaged && spotify.media.playing) return "spotify";
     return "default";
   }, [metaDone, metaRunning, spotify?.engaged, spotify?.media.playing]);
+
+  const activityPulseKey = useIslandActivityPulse(glowVariant, expandedMode);
+
   const contentVariants = useMemo(
     () => islandContentVariants(Boolean(reducedMotion)),
     [reducedMotion],
@@ -80,9 +84,11 @@ export function TodayDynamicIsland() {
       textPrimary={ui.textPrimary}
       tone={ui.tone}
       glowVariant={glowVariant}
+      activityPulseKey={activityPulseKey}
       onHoverChange={setHoverWidened}
       onBackdropClose={collapseIsland}
     >
+      <LayoutGroup id="companion-dynamic-island">
       <AnimatePresence initial={false} mode="sync">
         {expandedMode === "agenda" ? (
           <IslandAgendaPanel ui={ui} state={state} contentVariants={contentVariants} />
@@ -111,6 +117,7 @@ export function TodayDynamicIsland() {
           />
         )}
       </AnimatePresence>
+      </LayoutGroup>
     </IslandShell>
   );
 }
