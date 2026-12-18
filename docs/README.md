@@ -10,6 +10,10 @@
 - **Estilo Artístico y Sistema Visual**: [ESTILO-ARTISTICO-Y-SISTEMA-VISUAL.md](./ESTILO-ARTISTICO-Y-SISTEMA-VISUAL.md) — dirección de arte, paleta editorial, isla oscura, motivos geométricos y Design Tokens.
 - **Sistema de Animaciones y Microinteracciones**: [SISTEMA-DE-ANIMACIONES-Y-MICROINTERACCIONES.md](./SISTEMA-DE-ANIMACIONES-Y-MICROINTERACCIONES.md) — Framer Motion, presets de física (`lib/motion/presets.ts`), coreografía y accesibilidad.
 
+## Producto y estrategia
+
+- **Contrato de producto — Inteligencia y operaciones**: [CONTRATO-PRODUCTO-INTELIGENCIA-Y-OPERACIONES.md](./CONTRATO-PRODUCTO-INTELIGENCIA-Y-OPERACIONES.md) — centro de operaciones vs Frankenstein, capas Ops / Performance / Inteligencia, prioridad Meta → TikTok → LinkedIn / YouTube → Google Ads, Pinterest como inspiración, modelo de datos, checklist anti–“tech for tech” y alcance de Inteligencia v1.
+
 ## Guías operativas y de despliegue
 
 - **Google Drive en Companion**: [drive.md](./drive.md) — configuración OAuth (`drive.file`), Google Picker, cifrado AES-256-GCM, espacios de equipo/privados y adjuntos en tareas.
