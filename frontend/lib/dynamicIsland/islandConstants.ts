@@ -1,0 +1,37 @@
+export const MONTH_SHORT_ES = [
+  "ene",
+  "feb",
+  "mar",
+  "abr",
+  "may",
+  "jun",
+  "jul",
+  "ago",
+  "sep",
+  "oct",
+  "nov",
+  "dic",
+] as const;
+
+export const AGENDA_SEEN_KEY = "companion_island_agenda_seen_v1";
+export const TASK_ROTATE_MS = 3_000;
+
+/** Altura de la píldora compacta. El anclaje del header reserva siempre esta altura. */
+export const COMPACT_HEIGHT_PX = 44;
+
+export const COMPACT_WIDTH_PX = 340;
+export const HOVER_WIDTH_PX = 400;
+export const AGENDA_WIDTH_PX = 444;
+export const SPOTIFY_WIDTH_PX = 400;
+export const SEARCH_WIDTH_PX = 440;
+export const NEWTASK_WIDTH_PX = 400;
+export const MENU_WIDTH_PX = 400;
+
+export const AGENDA_PANEL_ID = "dynamic-island-agenda-panel";
+export const SPOTIFY_PANEL_ID = "dynamic-island-spotify-panel";
+export const SEARCH_PANEL_ID = "dynamic-island-search-panel";
+export const NEWTASK_PANEL_ID = "dynamic-island-newtask-panel";
+export const MENU_PANEL_ID = "dynamic-island-menu-panel";
+
+export const ISLAND_OPEN_SEARCH_EVENT = "companion:island-open-search";
+export const ISLAND_OPEN_NEWTASK_EVENT = "companion:island-open-newtask";

@@ -1,8 +1,7 @@
 "use client";
 
-import React, { Suspense, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CircleCheck,
@@ -29,6 +28,7 @@ import {
   ISLAND_OPEN_SEARCH_EVENT,
 } from "@/components/dashboard/TodayDynamicIsland";
 import { computeLiveSearchResults } from "@/lib/search/liveSearchResults";
+import { isEditableKeyboardTarget } from "@/lib/dynamicIsland/islandKeyboard";
 
 /**
  * Topbar global limpia: solo el buscador (sin barra de tabs extra)
@@ -55,7 +55,23 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
   } = useAppStore();
 
   const [focused, setFocused] = useState(false);
-  const pathname = usePathname();
+  const desktopSearchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "k") return;
+      if (isEditableKeyboardTarget(e.target)) return;
+      e.preventDefault();
+      const isMobile = window.matchMedia("(max-width: 1023.98px)").matches;
+      if (isMobile) {
+        window.dispatchEvent(new Event(ISLAND_OPEN_SEARCH_EVENT));
+      } else {
+        desktopSearchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const cycleTheme = () => {
     const order: ThemePreference[] = ["auto", "morning", "afternoon", "night"];
@@ -126,6 +142,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
             <Search className="w-4 h-4" />
           </span>
           <input
+            ref={desktopSearchRef}
             type="text"
             value={searchQuery}
             onFocus={() => setFocused(true)}
@@ -182,7 +199,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
 
       {/* Dynamic Island — visible en móvil y desktop */}
       <div className="order-2 flex h-11 w-full min-w-0 max-w-full shrink-0 items-center justify-center overflow-visible lg:flex-1 lg:min-w-[10rem]">
-        <TodayDynamicIsland key={pathname ?? "/"} />
+        <TodayDynamicIsland />
       </div>
 
       {!paused && (
