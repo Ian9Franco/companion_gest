@@ -7,7 +7,11 @@ import type { TaskItem } from "@/lib/types";
 import type { MetaSyncProgress } from "@/lib/meta/metaSyncState";
 import { ISLAND_COPY } from "@/lib/dynamicIsland/islandCompactCopy";
 import { TASK_CROSSFADE } from "@/lib/dynamicIsland/islandContentVariants";
+import { ISLAND_LAYOUT } from "@/lib/dynamicIsland/islandLayoutIds";
 import { ISLAND_CLOCK_PLACEHOLDER } from "@/lib/dynamicIsland/islandTaskToday";
+import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { IslandAnimatedNumber } from "./IslandAnimatedNumber";
+import { IslandTaskCountBadge } from "./IslandTaskCountBadge";
 
 export function PreviewMetaSync({
   progress,
@@ -29,18 +33,21 @@ export function PreviewMetaSync({
         <span className={`text-[11px] font-bold truncate min-w-0 ${textPrimary}`}>
           Meta · {progress.currentClientName || "…"} ({metaIndex}/{progress.total})
         </span>
-        <span
-          className={`ml-auto text-[10px] font-mono tabular-nums shrink-0 ${progressPercent}`}
+        <motion.span
+          layoutId={ISLAND_LAYOUT.metaProgressPct}
+          className={`ml-auto text-[10px] font-mono shrink-0 ${progressPercent}`}
         >
-          {progress.percent}%
-        </span>
+          <IslandAnimatedNumber value={progress.percent} suffix="%" />
+        </motion.span>
       </div>
       <div className={`h-1.5 w-full rounded-full overflow-hidden ${progressTrack}`}>
         <motion.div
+          layoutId={ISLAND_LAYOUT.metaProgressBar}
+          layout
           className="h-full rounded-full bg-[var(--ui-accent)] shadow-[0_0_0_1px_rgba(0,0,0,0.12)]"
           initial={false}
           animate={{ width: `${progress.percent}%` }}
-          transition={{ type: "spring", stiffness: 290, damping: 33, mass: 1 }}
+          transition={MOTION_SPRINGS.gentle}
         />
       </div>
     </div>
@@ -74,12 +81,12 @@ export function PreviewAgendaRotating({
 }) {
   return (
     <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2">
-      <span
-        className={`inline-flex items-center gap-1 rounded-xl px-1.5 py-1 text-[10px] font-extrabold tabular-nums shrink-0 ${countBadge}`}
-      >
-        <CalendarDays className="w-3 h-3" />
-        {doneCount}/{total}
-      </span>
+      <IslandTaskCountBadge
+        doneCount={doneCount}
+        total={total}
+        badgeClass={countBadge}
+        variant="pending"
+      />
       <div
         className={`relative flex min-h-[1.625rem] min-w-0 flex-1 items-center overflow-hidden rounded-xl px-2 py-1 ${inset}`}
       >
@@ -139,10 +146,12 @@ export function PreviewAllDone({
 }) {
   return (
     <div className="flex w-full min-w-0 items-center gap-2 text-xs">
-      <span className={`inline-flex items-center gap-1 rounded-xl px-2 py-0.5 text-[10px] font-extrabold ${countBadge}`}>
-        <Check className="w-3 h-3" />
-        {doneCount}/{total}
-      </span>
+      <IslandTaskCountBadge
+        doneCount={doneCount}
+        total={total}
+        badgeClass={countBadge}
+        variant="done"
+      />
       <span className={`font-bold shrink-0 ${textPrimary}`}>Hoy {dateLabel}</span>
       <span className={`${muted} shrink-0`}>· {ISLAND_COPY.allDone}</span>
       <span className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-mono ml-auto tabular-nums min-w-[2.75rem] justify-end ${faint}`}>

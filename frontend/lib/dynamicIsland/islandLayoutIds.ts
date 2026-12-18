@@ -1,0 +1,8 @@
+/** layoutId compartidos entre compacto y expandido (morph continuo). */
+export const ISLAND_LAYOUT = {
+  taskCountBadge: "island-task-count-badge",
+  metaProgressBar: "island-meta-progress-bar",
+  metaProgressPct: "island-meta-progress-pct",
+  spotifyArt: "island-spotify-art",
+  dateTitle: "island-date-title",
+} as const;

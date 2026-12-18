@@ -7,6 +7,7 @@ import {
   AGENDA_PANEL_ID,
   SPOTIFY_PANEL_ID,
 } from "@/lib/dynamicIsland/islandConstants";
+import { ISLAND_LAYOUT } from "@/lib/dynamicIsland/islandLayoutIds";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { IslandMetaSyncButton } from "./IslandMetaSyncButton";
@@ -181,13 +182,15 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
             className={`inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 touch-manipulation ${focusRing}`}
           >
             <SpotifyLogo size={18} className="shrink-0 text-[#1DB954]" />
-            {spotify.media.albumArt && (
-              <img
-                src={spotify.media.albumArt}
-                alt=""
-                className="size-6 shrink-0 rounded-md object-cover"
-              />
-            )}
+                        {spotify.media.albumArt && (
+                          <motion.img
+                            layoutId={ISLAND_LAYOUT.spotifyArt}
+                            transition={MOTION_SPRINGS.islandShell}
+                            src={spotify.media.albumArt}
+                            alt=""
+                            className="size-6 shrink-0 rounded-md object-cover"
+                          />
+                        )}
           </motion.button>
         </>
       ) : null}

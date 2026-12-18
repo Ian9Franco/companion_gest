@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import type { TaskItem } from "@/lib/types";
+import { islandDragHandle } from "@/lib/dynamicIsland/islandGlass";
 import type { IslandUi } from "./islandUiClasses";
 
 export function IslandPeekAgenda({
@@ -30,8 +31,12 @@ export function IslandPeekAgenda({
       initial="enter"
       animate="center"
       exit="exit"
-      className="flex min-w-0 flex-col p-3.5"
+      className="flex min-w-0 flex-col px-3.5 pb-3.5 pt-2"
     >
+      <span
+        className={`mx-auto mb-2 h-1 w-8 rounded-full ${islandDragHandle(ui.tone)}`}
+        aria-hidden
+      />
       <button
         type="button"
         className="cursor-pointer space-y-2 text-left w-full"

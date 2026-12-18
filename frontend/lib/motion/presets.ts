@@ -10,6 +10,12 @@ export const MOTION_SPRINGS = {
   gentle: { type: "spring" as const, stiffness: 290, damping: 33, mass: 1 },
   /** Dynamic Island: morph lento entre píldora y panel, sin rebote (casi crítico) */
   islandShell: { type: "spring" as const, stiffness: 185, damping: 30, mass: 1.15 },
+  /** Pulso breve al aparecer actividad (sync, notificación) */
+  islandPulse: { type: "spring" as const, stiffness: 320, damping: 28, mass: 0.85 },
+  /** Press de la píldora completa */
+  islandPress: { type: "spring" as const, stiffness: 520, damping: 38, mass: 0.75 },
+  /** Snap al soltar drag vertical */
+  islandDragSnap: { type: "spring" as const, stiffness: 400, damping: 34, mass: 0.9 },
   /** Rebote sutil para feedback positivo (completar tarea, soltar cápsula) */
   tactile: { type: "spring" as const, stiffness: 360, damping: 22, mass: 0.9 },
 };

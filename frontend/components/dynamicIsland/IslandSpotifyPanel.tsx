@@ -1,19 +1,14 @@
 "use client";
 
 import { motion } from "framer-motion";
-import {
-  CalendarDays,
-  ChevronUp,
-  LogOut,
-  Pause,
-  Play,
-  SkipBack,
-  SkipForward,
-} from "lucide-react";
+import { CalendarDays, LogOut, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { MusicEqualizer } from "@/components/dashboard/MusicEqualizer";
 import { SpotifyLogo } from "@/components/dashboard/SpotifyLogo";
 import { SPOTIFY_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
+import { ISLAND_LAYOUT } from "@/lib/dynamicIsland/islandLayoutIds";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
+import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { IslandExpandedPanel } from "./IslandExpandedPanel";
 import type { IslandUi } from "./islandUiClasses";
 
 type Props = {
@@ -24,60 +19,47 @@ type Props = {
 
 export function IslandSpotifyPanel({ ui, state, contentVariants }: Props) {
   const { textPrimary, muted, ghost, playBtn, focusRing, tone } = ui;
-  const { spotify, collapseIsland, setMode } = state;
+  const { spotify, collapseIsland, setMode, reducedMotion } = state;
   if (!spotify) return null;
 
   return (
-    <motion.div
-      key="expanded-spotify"
+    <IslandExpandedPanel
       id={SPOTIFY_PANEL_ID}
-      role="dialog"
-      aria-label="Spotify"
-      variants={contentVariants}
-      initial="enter"
-      animate="center"
-      exit="exit"
-      data-dynamic-island-panel
-      className="flex max-h-[min(34rem,72dvh)] min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4"
+      panelKey="expanded-spotify"
+      ariaLabel="Spotify"
+      ui={ui}
+      title="Spotify"
+      subtitle={spotify.media.artist ?? "Conectá tu cuenta"}
+      onCollapse={collapseIsland}
+      reducedMotion={Boolean(reducedMotion)}
+      contentVariants={contentVariants}
+      trailing={
+        <button
+          type="button"
+          onClick={() => setMode("agenda")}
+          aria-label="Cambiar a agenda"
+          title="Agenda"
+          className={`inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-[10px] font-bold touch-manipulation ${ghost} ${focusRing}`}
+        >
+          <CalendarDays className="size-3.5" />
+          <span className="hidden sm:inline">Agenda</span>
+        </button>
+      }
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <SpotifyLogo size={24} className="text-[#1DB954]" />
-          <p className={`text-sm font-extrabold ${textPrimary}`}>Spotify</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setMode("agenda")}
-            aria-label="Cambiar a agenda"
-            title="Agenda"
-            className={`inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-[10px] font-bold touch-manipulation ${ghost} ${focusRing}`}
-          >
-            <CalendarDays className="size-3.5" />
-            Agenda
-          </button>
-          <button
-            type="button"
-            onClick={collapseIsland}
-            aria-label="Cerrar Spotify"
-            title="Cerrar (Esc)"
-            className={`grid size-9 cursor-pointer place-items-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
-          >
-            <ChevronUp className="size-4" />
-          </button>
-        </div>
-      </div>
-
       {spotify.engaged ? (
         <>
-          <div className="flex gap-3 items-center">
+          <div className="flex gap-3.5 items-center">
             {spotify.media.albumArt ? (
-              <img
+              <motion.img
+                layoutId={ISLAND_LAYOUT.spotifyArt}
+                transition={MOTION_SPRINGS.islandShell}
                 src={spotify.media.albumArt}
                 alt=""
-                className="size-[4.5rem] rounded-2xl object-cover shrink-0 shadow-lg"
+                className="size-[4.75rem] rounded-2xl object-cover shrink-0 shadow-lg"
               />
-            ) : null}
+            ) : (
+              <SpotifyLogo size={48} className="text-[#1DB954] shrink-0" />
+            )}
             <div className="min-w-0 flex-1">
               <p className={`text-sm font-extrabold truncate ${textPrimary}`}>
                 {spotify.media.title ?? "Spotify"}
@@ -159,6 +141,6 @@ export function IslandSpotifyPanel({ ui, state, contentVariants }: Props) {
           conexión.
         </p>
       )}
-    </motion.div>
+    </IslandExpandedPanel>
   );
 }

@@ -114,3 +114,38 @@ export function islandSoftAction(tone: IslandGlassTone): string {
     ? "bg-amber-100/95 text-amber-950 border border-amber-300/65"
     : "bg-white/22 text-white border border-white/28";
 }
+
+/** Mango táctil superior (estilo iOS / SmoothUI). */
+export function islandDragHandle(tone: IslandGlassTone): string {
+  return tone === "night" ? "bg-black/18" : "bg-white/35";
+}
+
+export type IslandGlowVariant = "default" | "meta" | "success" | "spotify";
+
+/** Halo sutil detrás del shell — sin hardcode en componentes. */
+export function islandAmbientGlowClass(
+  tone: IslandGlassTone,
+  variant: IslandGlowVariant,
+): string {
+  if (variant === "meta") {
+    return tone === "night"
+      ? "bg-[radial-gradient(ellipse_80%_120%_at_50%_-20%,rgba(251,191,36,0.35),transparent_70%)]"
+      : "bg-[radial-gradient(ellipse_80%_120%_at_50%_-20%,rgba(251,191,36,0.22),transparent_72%)]";
+  }
+  if (variant === "success") {
+    return tone === "night"
+      ? "bg-[radial-gradient(ellipse_80%_120%_at_50%_-20%,rgba(74,222,128,0.28),transparent_70%)]"
+      : "bg-[radial-gradient(ellipse_80%_120%_at_50%_-20%,rgba(74,222,128,0.2),transparent_72%)]";
+  }
+  if (variant === "spotify") {
+    return "bg-[radial-gradient(ellipse_80%_120%_at_50%_-20%,rgba(29,185,84,0.25),transparent_70%)]";
+  }
+  return tone === "night"
+    ? "bg-[radial-gradient(ellipse_90%_140%_at_50%_-30%,rgba(0,0,0,0.06),transparent_70%)]"
+    : "bg-[radial-gradient(ellipse_90%_140%_at_50%_-30%,rgba(255,255,255,0.1),transparent_70%)]";
+}
+
+/** Cuerpo de panel expandido (padding consistente). */
+export function islandPanelBodyClass(): string {
+  return "flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-4 pb-4 pt-0";
+}

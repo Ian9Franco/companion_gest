@@ -1,11 +1,23 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useEffect } from "react";
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  useMotionValue,
+  type PanInfo,
+} from "framer-motion";
 import { COMPACT_HEIGHT_PX } from "@/lib/dynamicIsland/islandConstants";
-import { islandShellRadiusPx } from "@/lib/dynamicIsland/islandGlass";
+import {
+  islandAmbientGlowClass,
+  islandShellRadiusPx,
+  type IslandGlowVariant,
+} from "@/lib/dynamicIsland/islandGlass";
 import { resolveIslandShellWidth } from "@/lib/dynamicIsland/resolveIslandShellWidth";
 import type { ExpandedMode } from "@/lib/dynamicIsland/islandStateMachine";
+import type { IslandGlassTone } from "@/lib/dynamicIsland/islandGlass";
 import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { IslandGlassLayers } from "./IslandGlassLayers";
 
@@ -21,10 +33,15 @@ type Props = {
   pillClasses: string;
   pillShadow: string;
   textPrimary: string;
+  tone: IslandGlassTone;
+  glowVariant: IslandGlowVariant;
   onHoverChange: (widened: boolean) => void;
   onBackdropClose: () => void;
   children: ReactNode;
 };
+
+const COLLAPSE_DRAG_PX = 52;
+const COLLAPSE_VELOCITY = 360;
 
 export function IslandShell({
   islandRef,
@@ -38,12 +55,31 @@ export function IslandShell({
   pillClasses,
   pillShadow,
   textPrimary,
+  tone,
+  glowVariant,
   onHoverChange,
   onBackdropClose,
   children,
 }: Props) {
   const shellTransition = reducedMotion ? { duration: 0 } : MOTION_SPRINGS.islandShell;
   const shellWidth = resolveIslandShellWidth({ expandedMode, hoverWidened });
+  const dragY = useMotionValue(0);
+  const glowClass = islandAmbientGlowClass(tone, glowVariant);
+
+  useEffect(() => {
+    if (!isExpanded) dragY.set(0);
+  }, [isExpanded, dragY]);
+
+  const onDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    if (info.offset.y > COLLAPSE_DRAG_PX || info.velocity.y > COLLAPSE_VELOCITY) {
+      onBackdropClose();
+    }
+    if (!reducedMotion) {
+      void animate(dragY, 0, MOTION_SPRINGS.islandDragSnap);
+    } else {
+      dragY.set(0);
+    }
+  };
 
   return (
     <div
@@ -63,7 +99,8 @@ export function IslandShell({
           >
             <button
               type="button"
-              aria-label="Cerrar panel"
+              tabIndex={-1}
+              aria-hidden
               onClick={onBackdropClose}
               className="absolute inset-0 cursor-default"
             />
@@ -72,7 +109,14 @@ export function IslandShell({
       </AnimatePresence>
       <motion.div
         initial={false}
-        style={{ x: "-50%", boxShadow: pillShadow }}
+        style={{ x: "-50%", y: dragY, boxShadow: pillShadow }}
+        drag={isExpanded && !reducedMotion ? "y" : false}
+        dragConstraints={{ top: 0, bottom: 140 }}
+        dragElastic={{ top: 0.08, bottom: 0.32 }}
+        onDragEnd={onDragEnd}
+        whileTap={
+          !isExpanded && !hoverPeek && !reducedMotion ? { scale: 0.97 } : undefined
+        }
         onPointerEnter={(e) => {
           if (e.pointerType === "mouse") onHoverChange(true);
         }}
@@ -94,6 +138,16 @@ export function IslandShell({
         }}
         className="absolute left-1/2 top-0 z-20 flex w-full max-w-[88%] flex-col overflow-hidden origin-top will-change-[height,width] lg:max-w-full"
       >
+        <motion.span
+          aria-hidden
+          className={`pointer-events-none absolute inset-0 opacity-90 ${glowClass}`}
+          animate={
+            reducedMotion
+              ? { opacity: 0.85 }
+              : { opacity: glowVariant === "default" ? 0.75 : 1 }
+          }
+          transition={MOTION_SPRINGS.gentle}
+        />
         <IslandGlassLayers
           expanded={isExpanded || hoverPeek}
           pillClasses={pillClasses}
@@ -101,7 +155,7 @@ export function IslandShell({
         />
         <div
           ref={contentMeasureRef}
-          className={`relative z-[1] flex w-full shrink-0 flex-col ${textPrimary}`}
+          className={`relative z-[1] flex w-full shrink-0 flex-col [transform:translateZ(0)] ${textPrimary}`}
         >
           {children}
         </div>

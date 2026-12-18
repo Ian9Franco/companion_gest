@@ -16,6 +16,7 @@ import { IslandSearchPanel } from "@/components/dynamicIsland/IslandSearchPanel"
 import { IslandShell } from "@/components/dynamicIsland/IslandShell";
 import { IslandSpotifyPanel } from "@/components/dynamicIsland/IslandSpotifyPanel";
 import { buildIslandUi } from "@/components/dynamicIsland/islandUiClasses";
+import type { IslandGlowVariant } from "@/lib/dynamicIsland/islandGlass";
 
 export { ISLAND_OPEN_SEARCH_EVENT, ISLAND_OPEN_NEWTASK_EVENT };
 
@@ -44,9 +45,19 @@ export function TodayDynamicIsland() {
     myTodayTasks,
     incompleteTasks,
     isClient,
+    metaRunning,
+    metaDone,
+    spotify,
   } = state;
 
   const ui = useMemo(() => buildIslandUi(resolvedTheme), [resolvedTheme]);
+
+  const glowVariant = useMemo((): IslandGlowVariant => {
+    if (metaRunning) return "meta";
+    if (metaDone) return "success";
+    if (spotify?.engaged && spotify.media.playing) return "spotify";
+    return "default";
+  }, [metaDone, metaRunning, spotify?.engaged, spotify?.media.playing]);
   const contentVariants = useMemo(
     () => islandContentVariants(Boolean(reducedMotion)),
     [reducedMotion],
@@ -67,10 +78,12 @@ export function TodayDynamicIsland() {
       pillClasses={ui.pillClasses}
       pillShadow={ui.pillShadow}
       textPrimary={ui.textPrimary}
+      tone={ui.tone}
+      glowVariant={glowVariant}
       onHoverChange={setHoverWidened}
       onBackdropClose={collapseIsland}
     >
-      <AnimatePresence initial={false} mode="popLayout">
+      <AnimatePresence initial={false} mode="sync">
         {expandedMode === "agenda" ? (
           <IslandAgendaPanel ui={ui} state={state} contentVariants={contentVariants} />
         ) : hoverPeek ? (

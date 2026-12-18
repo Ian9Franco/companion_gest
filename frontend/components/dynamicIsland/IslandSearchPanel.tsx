@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowUpRight, ChevronUp, Search, X } from "lucide-react";
+import { ArrowUpRight, Search, X } from "lucide-react";
 import { computeLiveSearchResults } from "@/lib/search/liveSearchResults";
 import { SEARCH_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
+import { LIST_CONTAINER_VARIANTS, LIST_ITEM_VARIANTS } from "@/lib/motion/presets";
+import { IslandExpandedPanel } from "./IslandExpandedPanel";
 import type { IslandUi } from "./islandUiClasses";
 
 type Props = {
@@ -24,6 +26,7 @@ export function IslandSearchPanel({ ui, state, contentVariants }: Props) {
     resources,
     messages,
     collapseIsland,
+    reducedMotion,
   } = state;
 
   const liveResults = computeLiveSearchResults({
@@ -35,25 +38,24 @@ export function IslandSearchPanel({ ui, state, contentVariants }: Props) {
   });
 
   return (
-    <motion.div
-      key="expanded-search"
+    <IslandExpandedPanel
       id={SEARCH_PANEL_ID}
-      role="dialog"
-      aria-label="Buscar"
-      variants={contentVariants}
-      initial="enter"
-      animate="center"
-      exit="exit"
-      data-dynamic-island-panel
-      className="flex max-h-[min(34rem,72dvh)] min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain p-4"
+      panelKey="expanded-search"
+      ariaLabel="Buscar"
+      ui={ui}
+      title="Buscar"
+      subtitle="Clientes, tareas, recursos o mensajes"
+      onCollapse={collapseIsland}
+      reducedMotion={Boolean(reducedMotion)}
+      contentVariants={contentVariants}
     >
-      <div className={`flex items-center gap-2 rounded-full px-3 py-1.5 ${inset}`}>
+      <div className={`flex items-center gap-2 rounded-2xl px-3.5 py-2 ${inset}`}>
         <Search className={`size-4 shrink-0 ${muted}`} aria-hidden />
         <input
           autoFocus
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Buscar clientes, tareas, recursos o mensajes…"
+          placeholder="Escribí para buscar…"
           aria-label="Buscar en Companion"
           className={`min-w-0 flex-1 bg-transparent text-sm ${textPrimary} ${tone === "night" ? "placeholder:text-neutral-500" : "placeholder:text-white/50"} focus:outline-none`}
         />
@@ -62,20 +64,11 @@ export function IslandSearchPanel({ ui, state, contentVariants }: Props) {
             type="button"
             onClick={() => setSearchQuery("")}
             aria-label="Limpiar búsqueda"
-            className={`grid size-7 shrink-0 cursor-pointer place-items-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
+            className={`grid size-8 shrink-0 cursor-pointer place-items-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
           >
             <X className="size-3.5" />
           </button>
         ) : null}
-        <button
-          type="button"
-          onClick={collapseIsland}
-          aria-label="Cerrar búsqueda"
-          title="Cerrar (Esc)"
-          className={`grid size-7 shrink-0 cursor-pointer place-items-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
-        >
-          <ChevronUp className="size-4" />
-        </button>
       </div>
 
       {searchQuery.trim() ? (
@@ -84,9 +77,14 @@ export function IslandSearchPanel({ ui, state, contentVariants }: Props) {
             Sin resultados para “{searchQuery.trim()}”.
           </p>
         ) : (
-          <ul className="space-y-1 pr-1">
+          <motion.ul
+            variants={LIST_CONTAINER_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            className="space-y-1 pr-0.5"
+          >
             {liveResults.map((res) => (
-              <li key={res.id}>
+              <motion.li key={res.id} variants={LIST_ITEM_VARIANTS}>
                 <Link
                   href={res.href}
                   onClick={collapseIsland}
@@ -102,15 +100,16 @@ export function IslandSearchPanel({ ui, state, contentVariants }: Props) {
                   </span>
                   <ArrowUpRight className={`size-3.5 shrink-0 ${muted}`} />
                 </Link>
-              </li>
+              </motion.li>
             ))}
-          </ul>
+          </motion.ul>
         )
       ) : (
-        <p className={`px-1 py-1 text-xs ${muted}`}>
-          Buscá clientes, tareas, recursos o mensajes del equipo.
+        <p className={`px-1 py-1 text-xs leading-relaxed ${muted}`}>
+          Tip: <kbd className="font-mono text-[10px] opacity-80">Ctrl+K</kbd> en desktop o el ícono de
+          lupa en mobile.
         </p>
       )}
-    </motion.div>
+    </IslandExpandedPanel>
   );
 }

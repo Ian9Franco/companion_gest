@@ -1,9 +1,8 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { ChevronUp } from "lucide-react";
 import { NEWTASK_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
+import { IslandExpandedPanel } from "./IslandExpandedPanel";
 import type { IslandUi } from "./islandUiClasses";
 
 type Props = {
@@ -20,47 +19,35 @@ export function IslandQuickTaskPanel({ ui, state, contentVariants }: Props) {
     collapseIsland,
     setNewModalOpen,
     handleQuickCreate,
+    reducedMotion,
   } = state;
 
   return (
-    <motion.div
-      key="expanded-newtask"
+    <IslandExpandedPanel
       id={NEWTASK_PANEL_ID}
-      role="dialog"
-      aria-label="Nueva tarea rápida"
-      variants={contentVariants}
-      initial="enter"
-      animate="center"
-      exit="exit"
-      data-dynamic-island-panel
-      className="flex max-h-[min(34rem,72dvh)] min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4"
+      panelKey="expanded-newtask"
+      ariaLabel="Nueva tarea rápida"
+      ui={ui}
+      title="Nueva tarea rápida"
+      subtitle="Queda asignada a vos, para hoy"
+      onCollapse={collapseIsland}
+      reducedMotion={Boolean(reducedMotion)}
+      contentVariants={contentVariants}
     >
-      <div className="flex items-center justify-between gap-2">
-        <p className={`text-sm font-extrabold ${textPrimary}`}>Nueva tarea rápida</p>
-        <button
-          type="button"
-          onClick={collapseIsland}
-          aria-label="Cerrar"
-          title="Cerrar (Esc)"
-          className={`grid size-8 shrink-0 cursor-pointer place-items-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
-        >
-          <ChevronUp className="size-4" />
-        </button>
-      </div>
-      <form onSubmit={handleQuickCreate} className="space-y-2">
+      <form onSubmit={handleQuickCreate} className="space-y-3">
         <input
           autoFocus
           value={quickTitle}
           onChange={(e) => setQuickTitle(e.target.value)}
           placeholder="¿Qué hay que hacer?"
           aria-label="Título de la tarea"
-          className={`w-full rounded-2xl px-3.5 py-3 text-sm ${inset} ${textPrimary} ${tone === "night" ? "placeholder:text-neutral-500" : "placeholder:text-white/50"} focus:outline-none`}
+          className={`w-full rounded-2xl px-3.5 py-3.5 text-sm ${inset} ${textPrimary} ${tone === "night" ? "placeholder:text-neutral-500" : "placeholder:text-white/50"} focus:outline-none`}
         />
         <div className="flex gap-2">
           <button
             type="submit"
             disabled={!quickTitle.trim()}
-            className={`ui-accent flex-1 cursor-pointer rounded-xl px-3 py-2.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`}
+            className={`ui-accent flex-1 cursor-pointer rounded-xl px-3 py-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`}
           >
             Crear para hoy
           </button>
@@ -70,15 +57,15 @@ export function IslandQuickTaskPanel({ ui, state, contentVariants }: Props) {
               collapseIsland();
               setNewModalOpen(true);
             }}
-            className={`cursor-pointer rounded-xl px-3 py-2.5 text-xs font-bold touch-manipulation ${ghost} ${focusRing}`}
+            className={`cursor-pointer rounded-xl px-3 py-3 text-xs font-bold touch-manipulation ${ghost} ${focusRing}`}
           >
             Formulario completo
           </button>
         </div>
       </form>
-      <p className={`text-[11px] ${muted}`}>
-        Queda asignada a vos, para hoy. Después la editás en Tareas.
+      <p className={`text-[11px] leading-relaxed ${muted}`}>
+        Después la podés editar en Tareas con todos los campos.
       </p>
-    </motion.div>
+    </IslandExpandedPanel>
   );
 }

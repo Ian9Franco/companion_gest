@@ -8,24 +8,24 @@ export function islandContentVariants(reducedMotion: boolean) {
         exit: { opacity: 0, transition: { duration: 0 } },
       }
     : {
-        enter: { opacity: 0, y: 10, scale: 0.985, filter: "blur(6px)" },
+        enter: { opacity: 0, y: 6, scale: 0.992, filter: "blur(4px)" },
         center: {
           opacity: 1,
           y: 0,
           scale: 1,
           filter: "blur(0px)",
           transition: {
-            duration: 0.38,
+            duration: 0.42,
             ease: MOTION_EASING.editorial,
-            delay: 0.07,
+            delay: 0.05,
           },
         },
         exit: {
           opacity: 0,
-          y: -8,
-          scale: 0.99,
-          filter: "blur(5px)",
-          transition: { duration: 0.16, ease: MOTION_EASING.editorial },
+          y: -4,
+          scale: 0.996,
+          filter: "blur(3px)",
+          transition: { duration: 0.2, ease: MOTION_EASING.editorial },
         },
       };
 }
