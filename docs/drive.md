@@ -1,5 +1,7 @@
 # Drive en Companion
 
+**Go-live en producción:** checklist, carpeta raíz `companion` (`pontornoian@gmail.com`) y estado de Vercel → [DRIVE-GO-LIVE.md](./DRIVE-GO-LIVE.md).
+
 ## Alcance y privacidad
 
 Cada miembro puede conectar varias cuentas Gmail. Una misma cuenta Google solo se vincula con un titular de Companion. El dueño conecta la cuenta y el resto entra con su sesión habitual. La autorización limitada `drive.file` permite usar elementos creados por la app y elementos elegidos con el selector. La app administra un índice propio. Los archivos ya existentes, incluso dentro de una carpeta seleccionada, no se publican automáticamente.
@@ -34,7 +36,7 @@ El equipo recibe identificadores internos. No recibe el enlace raíz, enlaces de
 | `DRIVE_CLIENT_ID` | ID de cliente web, incluido el sufijo de Google. |
 | `DRIVE_CLIENT_SECRET` | Secreto de ese cliente. Solo servidor. |
 | `DRIVE_PICKER_API_KEY` | Clave restringida del paso 5. |
-| `DRIVE_TEAM_ROOT_ID` | ID de la carpeta privada, ya preparado localmente. Solo servidor. |
+| `DRIVE_TEAM_ROOT_ID` | ID de la carpeta raíz del titular (producción: carpeta `companion` — ver [DRIVE-GO-LIVE.md](./DRIVE-GO-LIVE.md)). Solo servidor. |
 | `DRIVE_ENCRYPTION_KEY` | 32 bytes aleatorios en Base64. Ya generado localmente. Conservar de forma segura. |
 
 Los entornos que usen la misma base de datos deben usar el mismo cliente OAuth y la misma clave de cifrado. Cambiar la clave sin migrar los secretos obliga a reconectar las cuentas. Nunca publiques los valores en el repositorio ni los pegues en chats.

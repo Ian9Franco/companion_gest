@@ -13,6 +13,7 @@
 ## Producto y estrategia
 
 - **Contrato de producto — Inteligencia y operaciones**: [CONTRATO-PRODUCTO-INTELIGENCIA-Y-OPERACIONES.md](./CONTRATO-PRODUCTO-INTELIGENCIA-Y-OPERACIONES.md) — centro de operaciones vs Frankenstein, capas Ops / Performance / Inteligencia, prioridad Meta → TikTok → LinkedIn / YouTube → Google Ads, Pinterest como inspiración, modelo de datos, checklist anti–“tech for tech” y alcance de Inteligencia v1.
+- **Google Drive — go-live definitivo**: [DRIVE-GO-LIVE.md](./DRIVE-GO-LIVE.md) — carpeta raíz `companion` (`1wyL3qoxk8HhYfXG6MkusYHECelQBgoXG`), variables Vercel, bloqueo por enlace público y secuencia de vinculación.
 
 ## Guías operativas y de despliegue
 
