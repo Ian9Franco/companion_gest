@@ -261,7 +261,8 @@ Stack actual: **Vercel Hobby**, **Supabase Free**.
 | Orden | Entregable | Tipo |
 | --- | --- | --- |
 | Hecho | Este contrato en `docs/` | Documentación |
-| Siguiente | Migración SQL + tipos + RLS §6 | Código |
+| **Ahora** | **Drive go-live** (OAuth en Vercel, raíz `companion`, permisos privados, primer provisionado) | Ops + [DRIVE-GO-LIVE.md](./DRIVE-GO-LIVE.md) |
+| Siguiente | Migración SQL + tipos + RLS §6 (Inteligencia) | Código |
 | Siguiente | UI Inteligencia v1 + `competitiveIntel` | Código |
 | Después | Performance TikTok (espejo Meta) | Código + docs |
 | Después | LinkedIn / YouTube inteligencia; Google Performance al final | Código + docs |
