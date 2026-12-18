@@ -48,7 +48,9 @@ export function IslandPanelChrome({
             {title}
           </h2>
           {subtitle ? (
-            <div className={`text-[11px] leading-snug ${ui.muted}`}>{subtitle}</hdiv>
+            <div className={`text-[11px] leading-snug ${ui.muted}`}>
+              {subtitle}
+            </div>
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
