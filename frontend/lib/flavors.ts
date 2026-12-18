@@ -52,8 +52,8 @@ export const FLAVORS: Record<string, AgencyFlavor> = {
     agencyName: "Palo Alto",
     tagline: "Marketing, Diseño & Desarrollo Web",
     accentGradient: "from-[#4A1426] via-[#6B1F42] to-[#D9A7A8]",
-    logoDarkBg: "/flavors/paloalto/Monograma PA en marfil sobre borgoña.png",
-    logoLightBg: "/flavors/paloalto/Logotipo PA en borgoña sobre marfil.png",
+    logoDarkBg: "/flavors/paloalto/monograma.webp",
+    logoLightBg: "/flavors/paloalto/logotipo.webp",
     favicon: "/flavors/paloalto/favicon.ico",
     colors: {
       primary: "#4A1426",

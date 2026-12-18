@@ -128,6 +128,7 @@ const START_QUALITY = 0.8;
 const TARGET_BYTES = 400 * 1024;
 const LEAVE_ALONE_BYTES = 200 * 1024;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+const MAX_GIF_UPLOAD_BYTES = 2 * 1024 * 1024;
 
 type Drawable = {
   width: number;
@@ -190,7 +191,13 @@ export async function compressImageFile(
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error("La imagen supera 15 MB.");
   }
-  if (file.type === "image/gif" || file.size <= LEAVE_ALONE_BYTES) {
+  if (file.type === "image/gif") {
+    if (file.size > MAX_GIF_UPLOAD_BYTES) {
+      throw new Error("El GIF supera 2 MB. Elegí uno más chico.");
+    }
+    return { blob: file, ext: "gif", contentType: "image/gif" };
+  }
+  if (file.size <= LEAVE_ALONE_BYTES) {
     const contentType = file.type || "image/jpeg";
     return { blob: file, ext: extensionFor(contentType), contentType };
   }

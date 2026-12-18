@@ -11,15 +11,15 @@ interface CompanionLogoProps {
   gifDurationMs?: number;
 }
 
-const COMPANION_GIF_PATH = "/companion.gif";
+const COMPANION_GIF_PATH = "/companion.webp";
 
 /**
  * Logo base de Companion: muestra `/companion.jpg` estático y cada 4 segundos
- * lo reemplaza de forma imperceptible por `/companion.gif` manteniendo exactamente
+ * lo reemplaza de forma imperceptible por `/companion.webp` manteniendo exactamente
  * la misma caja y forma (`object-cover`), sin saltos ni cambios de tamaño.
  *
- * El GIF se descarga una sola vez y se reutiliza vía blob URL (sin query de
- * cache-bust en cada ciclo) para evitar re-transferir ~2 MB por pestaña.
+ * La animación WebP (~46 KB) se descarga una sola vez y se reutiliza vía blob URL
+ * (sin query de cache-bust en cada ciclo) para evitar re-transferencias por pestaña.
  */
 export function CompanionLogo({
   alt = "Companion",
