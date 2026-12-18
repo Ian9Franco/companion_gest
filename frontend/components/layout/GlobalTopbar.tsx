@@ -246,7 +246,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
       </div>
 
       {/* Dynamic Island — visible en móvil y desktop */}
-      <div className="order-2 flex h-12 w-full min-w-0 max-w-full shrink-0 items-center justify-center overflow-visible lg:flex-1 lg:min-w-[10rem]">
+      <div className="order-2 flex h-11 w-full min-w-0 max-w-full shrink-0 items-center justify-center overflow-visible lg:flex-1 lg:min-w-[10rem]">
         <TodayDynamicIsland key={pathname ?? "/"} />
       </div>
 

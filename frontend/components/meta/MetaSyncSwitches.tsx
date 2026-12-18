@@ -115,7 +115,7 @@ export function MetaSyncSwitches({ className = "" }: MetaSyncSwitchesProps) {
       </div>
 
       {disabledByEnv && (
-        <p className="mt-2 text-[10px] font-semibold text-[#B45309]">
+        <p className="mt-2 text-[10px] font-semibold text-[var(--island-warn,#B45309)]">
           Bloqueado por META_SYNC_DISABLED_FLAVORS. Quitá el flavor de la variable para volver a
           habilitar el sync.
         </p>
@@ -123,7 +123,7 @@ export function MetaSyncSwitches({ className = "" }: MetaSyncSwitchesProps) {
       {!disabledByEnv && pausedReason && !manualSyncEnabled && (
         <p className="mt-2 text-[10px] text-[var(--text-muted)]">{pausedReason}</p>
       )}
-      {error && <p className="mt-2 text-[10px] font-semibold text-[#B45309]">{error}</p>}
+      {error && <p className="mt-2 text-[10px] font-semibold text-[var(--island-warn,#B45309)]">{error}</p>}
     </div>
   );
 }

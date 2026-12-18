@@ -66,7 +66,12 @@ const AGENDA_SEEN_KEY = "companion_island_agenda_seen_v1";
 const TASK_ROTATE_MS = 3_000;
 const TASK_CROSSFADE = { duration: 0.55, ease: MOTION_EASING.editorial };
 /** Altura de la píldora compacta. El anclaje del header reserva siempre esta altura. */
-const COMPACT_HEIGHT_PX = 48;
+const COMPACT_HEIGHT_PX = 44;
+/** Anchos tipo iOS: la píldora nunca ocupa todo el anclaje; se capan a estos
+ *  topes y además a `max-w-full` (ancho del header) en pantallas chicas. */
+const COMPACT_WIDTH_PX = 430;
+const AGENDA_WIDTH_PX = 380;
+const SPOTIFY_WIDTH_PX = 340;
 const AGENDA_PANEL_ID = "dynamic-island-agenda-panel";
 const SPOTIFY_PANEL_ID = "dynamic-island-spotify-panel";
 
@@ -96,7 +101,7 @@ function readSeenAgendaSig(): string {
 
 /**
  * Dynamic Island de una sola píldora (estilo iOS / SmoothUI):
- * - Anclaje estable de 48px en el header: el shell es siempre `absolute`
+ * - Anclaje estable de 44px en el header: el shell es siempre `absolute`
  *   sobre ese anclaje y solo anima altura/radio; nada cambia el layout
  *   de los hermanos (buscador, acciones) al abrir/cerrar.
  * - Apertura/cierre únicamente por clic/tap explícito en los segmentos
@@ -444,18 +449,28 @@ export function TodayDynamicIsland() {
           y al expandirse crece hacia abajo como overlay. */}
       <div
         ref={islandRef}
-        className="relative z-20 mx-auto h-12 w-full max-w-xl min-w-0 shrink-0"
+        className="relative z-20 mx-auto h-11 w-full max-w-xl min-w-0 shrink-0"
       >
         <motion.div
           initial={false}
+          style={{ x: "-50%" }}
           animate={{
+            width: agendaExpanded
+              ? AGENDA_WIDTH_PX
+              : spotifyExpanded
+                ? SPOTIFY_WIDTH_PX
+                : COMPACT_WIDTH_PX,
             height: isExpanded
               ? Math.max(COMPACT_HEIGHT_PX, expandedContentHeight)
               : COMPACT_HEIGHT_PX,
             borderRadius: islandRadius(isExpanded),
           }}
-          transition={{ height: shellTransition, borderRadius: shellTransition }}
-          className="absolute inset-x-0 top-0 z-20 flex flex-col overflow-hidden origin-top will-change-[height]"
+          transition={{
+            width: shellTransition,
+            height: shellTransition,
+            borderRadius: shellTransition,
+          }}
+          className="absolute left-1/2 top-0 z-20 flex w-full max-w-full flex-col overflow-hidden origin-top will-change-[height,width]"
         >
           <IslandGlassLayers
             expanded={isExpanded}
@@ -669,7 +684,30 @@ export function TodayDynamicIsland() {
                           Sync automático pausado{metaSync.disabledByEnv ? " por entorno" : ""}.
                         </p>
                       )}
-                      <MetaSyncSwitches />
+                      {/* MetaSyncSwitches usa vars del tema de la app, pero la
+                          píldora invierte el tono (clara en modo noche): sin
+                          este override, sus textos quedan lavados. */}
+                      <div
+                        style={
+                          {
+                            "--text-primary":
+                              tone === "night" ? "#1c1917" : "#ffffff",
+                            "--text-secondary":
+                              tone === "night" ? "#44403c" : "rgba(255,255,255,0.85)",
+                            "--text-muted":
+                              tone === "night" ? "#57534e" : "rgba(255,255,255,0.72)",
+                            "--bg-muted":
+                              tone === "night" ? "rgba(0,0,0,0.07)" : "rgba(255,255,255,0.14)",
+                            "--border-subtle":
+                              tone === "night" ? "rgba(0,0,0,0.14)" : "rgba(255,255,255,0.22)",
+                            "--ui-accent": "#292524",
+                            "--island-warn":
+                              tone === "night" ? "#B45309" : "#fbbf24",
+                          } as React.CSSProperties
+                        }
+                      >
+                        <MetaSyncSwitches />
+                      </div>
                     </div>
                   )}
                 </motion.div>
@@ -813,7 +851,7 @@ export function TodayDynamicIsland() {
                   initial="enter"
                   animate="center"
                   exit="exit"
-                  className="flex h-12 w-full min-w-0 items-center gap-1.5 px-3 sm:px-3.5"
+                  className="flex h-11 w-full min-w-0 items-center gap-1.5 px-3 sm:px-3.5"
                 >
                   {showMetaSyncControl && metaSync ? (
                     <IslandMetaSyncButton
@@ -872,7 +910,7 @@ export function TodayDynamicIsland() {
                         whileHover={reducedMotion ? undefined : { scale: 1.06 }}
                         whileTap={reducedMotion ? undefined : { scale: 0.94 }}
                         transition={MOTION_SPRINGS.gentle}
-                        className={`inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 touch-manipulation ${focusRing}`}
+                        className={`inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 touch-manipulation ${focusRing}`}
                       >
                         <SpotifyLogo size={18} className="shrink-0 text-[#1DB954]" />
                         {spotify.media.albumArt && (

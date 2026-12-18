@@ -7,11 +7,16 @@ export function islandGlassTone(resolvedTheme: TimeTheme): IslandGlassTone {
   return resolvedTheme === "night" ? "night" : "day";
 }
 
-/** Frosted fill + border (no box-shadow — shadow lives on a sibling layer). */
+/**
+ * Frosted fill + border (no box-shadow — shadow lives on a sibling layer).
+ * Opacidad alta a propósito: al expandirse la píldora queda sobre el
+ * backdrop con dim/blur del editor, y un fill translúcido lava el
+ * contraste de los textos chicos (se veía borroso/desenfocado).
+ */
 export function islandPillClasses(tone: IslandGlassTone): string {
   return tone === "night"
-    ? "bg-white/88 backdrop-blur-xl border border-black/10"
-    : "bg-neutral-950/88 backdrop-blur-xl border border-white/15";
+    ? "bg-white/[0.94] backdrop-blur-xl border border-black/10"
+    : "bg-neutral-950/[0.93] backdrop-blur-xl border border-white/15";
 }
 
 /** Primary copy on the pill / expanded panel (content sits beside glass layers, not inside them). */
@@ -48,7 +53,7 @@ export function islandTextMuted(tone: IslandGlassTone): string {
 }
 
 export function islandTextFaint(tone: IslandGlassTone): string {
-  return tone === "night" ? "text-neutral-700" : "text-white/78";
+  return tone === "night" ? "text-neutral-600" : "text-white/85";
 }
 
 export function islandInsetSurface(tone: IslandGlassTone): string {
