@@ -9,6 +9,7 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
+  ChevronUp,
   Clock,
   Loader2,
   LogOut,
@@ -27,7 +28,6 @@ import {
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { sparkleOnCompletion } from "@/lib/seasonalEvents";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
 import { MetaSyncSwitches } from "@/components/meta/MetaSyncSwitches";
 import { useSpotifyMediaOptional } from "@/components/spotify/SpotifyMediaProvider";
@@ -65,22 +65,12 @@ const MONTH_SHORT_ES = [
 const AGENDA_SEEN_KEY = "companion_island_agenda_seen_v1";
 const TASK_ROTATE_MS = 3_000;
 const TASK_CROSSFADE = { duration: 0.55, ease: MOTION_EASING.editorial };
-const ISLAND_CONTENT_ENTER_DELAY_S = 0.11;
-const ISLAND_COLLAPSE_DELAY_MS = 280;
-
-/** Desactiva expand por hover/tap hasta rehacer la interacción (evita flicker). */
-const ISLAND_INTERACTIVE_EXPAND = false;
+/** Altura de la píldora compacta. El anclaje del header reserva siempre esta altura. */
+const COMPACT_HEIGHT_PX = 48;
+const AGENDA_PANEL_ID = "dynamic-island-agenda-panel";
+const SPOTIFY_PANEL_ID = "dynamic-island-spotify-panel";
 
 type ExpandedMode = "agenda" | "spotify" | null;
-
-function pointerLeftIsland(
-  event: React.PointerEvent,
-  islandRoot: HTMLDivElement | null,
-): boolean {
-  const next = event.relatedTarget as Node | null;
-  if (next && islandRoot?.contains(next)) return false;
-  return true;
-}
 
 function isTaskForToday(task: TaskItem, now: Date): boolean {
   const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
@@ -105,7 +95,17 @@ function readSeenAgendaSig(): string {
 }
 
 /**
- * A fixed-size header anchor with two surfaces that expand over the dashboard.
+ * Dynamic Island de una sola píldora (estilo iOS / SmoothUI):
+ * - Anclaje estable de 48px en el header: el shell es siempre `absolute`
+ *   sobre ese anclaje y solo anima altura/radio; nada cambia el layout
+ *   de los hermanos (buscador, acciones) al abrir/cerrar.
+ * - Apertura/cierre únicamente por clic/tap explícito en los segmentos
+ *   compactos (o en el botón de cambio del panel expandido), clic fuera
+ *   o Escape. Sin hover que dispare morph: el hover compacto es solo un
+ *   micro-scale del botón, sin tocar `expandedMode`.
+ * - La altura expandida se mide con ResizeObserver sobre el contenido
+ *   (flex-none, independiente de la altura animada del shell) y el shell
+ *   la interpola con spring lento sin rebote.
  */
 export function TodayDynamicIsland() {
   const { tasks, clients, members, currentUser, updateTaskStatus, resolvedTheme } = useAppStore();
@@ -115,29 +115,16 @@ export function TodayDynamicIsland() {
   const [expandedMode, setExpandedMode] = useState<ExpandedMode>(null);
   const [seenAgendaSig, setSeenAgendaSig] = useState(readSeenAgendaSig);
   const [taskRotateIndex, setTaskRotateIndex] = useState(0);
-  const [agendaHovered, setAgendaHovered] = useState(false);
   const [now, setNow] = useState<Date>(() => new Date());
+  const [expandedContentHeight, setExpandedContentHeight] =
+    useState(COMPACT_HEIGHT_PX);
   const islandRef = useRef<HTMLDivElement>(null);
-  const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const contentMeasureRef = useRef<HTMLDivElement>(null);
   const [portalMounted, setPortalMounted] = useState(false);
 
   useEffect(() => {
     setPortalMounted(true);
   }, []);
-
-  const clearCollapseTimer = useCallback(() => {
-    if (collapseTimerRef.current) {
-      clearTimeout(collapseTimerRef.current);
-      collapseTimerRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => {
-    if (ISLAND_INTERACTIVE_EXPAND) return;
-    clearCollapseTimer();
-    setExpandedMode(null);
-    setAgendaHovered(false);
-  }, [clearCollapseTimer]);
 
   const tone = islandGlassTone(resolvedTheme);
   const textPrimary = islandTextPrimary(tone);
@@ -155,26 +142,69 @@ export function TodayDynamicIsland() {
   const countBadge = islandTaskCountBadge(tone);
   const softAction = islandSoftAction(tone);
   const playBtn = islandPlayButton(tone);
+  const focusRing =
+    tone === "night"
+      ? "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/50"
+      : "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
 
   const agendaExpanded = expandedMode === "agenda";
   const spotifyExpanded = expandedMode === "spotify";
+  const isExpanded = expandedMode !== null;
   const reducedMotion = useReducedMotion();
   const shellTransition = reducedMotion ? { duration: 0 } : MOTION_SPRINGS.islandShell;
   const islandRadius = (expanded: boolean) => islandShellRadiusPx(expanded);
-  const contentFade = (entering: boolean) =>
-    reducedMotion
-      ? { duration: 0 }
-      : {
-          duration: entering ? 0.26 : 0.16,
-          ease: MOTION_EASING.editorial,
-          delay: entering ? ISLAND_CONTENT_ENTER_DELAY_S : 0,
-        };
+
+  // Crossfade contenido compacto <-> panel, con blur/scale corto (estilo
+  // SmoothUI). El shell ya se está expandiendo por altura; el contenido
+  // entra con un leve delay para no deformarse durante el morph.
+  const contentVariants = reducedMotion
+    ? {
+        enter: { opacity: 0 },
+        center: { opacity: 1 },
+        exit: { opacity: 0, transition: { duration: 0 } },
+      }
+    : {
+        enter: { opacity: 0, y: 10, scale: 0.985, filter: "blur(6px)" },
+        center: {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          filter: "blur(0px)",
+          transition: {
+            duration: 0.38,
+            ease: MOTION_EASING.editorial,
+            delay: 0.07,
+          },
+        },
+        exit: {
+          opacity: 0,
+          y: -8,
+          scale: 0.99,
+          filter: "blur(5px)",
+          transition: { duration: 0.16, ease: MOTION_EASING.editorial },
+        },
+      };
 
   useEffect(() => {
     const tick = window.setInterval(() => {
       if (document.visibilityState === "visible") setNow(new Date());
     }, 30_000);
     return () => window.clearInterval(tick);
+  }, []);
+
+  // Medir la altura natural del contenido activo (compacto o panel). El
+  // wrapper es flex-none: su altura no depende de la altura animada del
+  // shell, así que el ResizeObserver no entra en loop y el shell puede
+  // interpolar con spring hacia el valor medido sin saltos.
+  useEffect(() => {
+    const el = contentMeasureRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const height = el.offsetHeight;
+      if (height > 0) setExpandedContentHeight(height);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   const archivedIds = useMemo(
@@ -239,11 +269,7 @@ export function TodayDynamicIsland() {
     metaSync?.manualSyncEnabled !== false && !metaSync?.disabledByEnv;
   const spotifyPlaybackActive = Boolean(spotify?.engaged && spotify.media.playing);
   const rotatePaused =
-    agendaExpanded ||
-    agendaHovered ||
-    metaRunning ||
-    metaDone ||
-    spotifyPlaybackActive;
+    agendaExpanded || metaRunning || metaDone || spotifyPlaybackActive;
 
   const rotatingTask =
     previewTasks[taskRotateIndex % Math.max(1, previewTasks.length)] ?? previewTasks[0];
@@ -274,12 +300,28 @@ export function TodayDynamicIsland() {
     setExpandedMode(null);
   }, [expandedMode, markAgendaSeen]);
 
-  const scheduleIslandCollapse = useCallback(() => {
-    clearCollapseTimer();
-    collapseTimerRef.current = setTimeout(() => {
-      collapseIsland();
-    }, ISLAND_COLLAPSE_DELAY_MS);
-  }, [clearCollapseTimer, collapseIsland]);
+  /** Cambia de modo limpiamente (agenda <-> spotify) sin pasar por compacto. */
+  const setMode = useCallback(
+    (next: ExpandedMode) => {
+      if (expandedMode === "agenda" && next !== "agenda") markAgendaSeen();
+      setExpandedMode(next);
+    },
+    [expandedMode, markAgendaSeen],
+  );
+
+  const toggleAgenda = useCallback(() => {
+    if (metaRunning || metaDone) return;
+    setMode(agendaExpanded ? null : "agenda");
+  }, [agendaExpanded, metaDone, metaRunning, setMode]);
+
+  const toggleSpotify = useCallback(() => {
+    setMode(spotifyExpanded ? null : "spotify");
+  }, [setMode, spotifyExpanded]);
+
+  // Si el provider de Spotify deja de existir con su panel abierto, cerrar.
+  useEffect(() => {
+    if (spotifyExpanded && !spotify) setExpandedMode(null);
+  }, [spotify, spotifyExpanded]);
 
   useEffect(() => {
     if (!expandedMode) return;
@@ -310,25 +352,9 @@ export function TodayDynamicIsland() {
     Boolean(metaSync && (metaSync.linkedCount ?? 0) > 0 && !metaRunning && !metaDone) &&
     manualMetaSyncEnabled;
 
-  const openAgendaFromHover = useCallback(() => {
-    if (!ISLAND_INTERACTIVE_EXPAND || metaRunning || metaDone) return;
-    clearCollapseTimer();
-    setExpandedMode("agenda");
-  }, [metaRunning, metaDone, clearCollapseTimer]);
-
-  const openSpotifyFromHover = useCallback(() => {
-    if (!ISLAND_INTERACTIVE_EXPAND) return;
-    clearCollapseTimer();
-    if (expandedMode === "agenda") markAgendaSeen();
-    setExpandedMode("spotify");
-  }, [clearCollapseTimer, expandedMode, markAgendaSeen]);
-
-  const islandFloated =
-    ISLAND_INTERACTIVE_EXPAND && (agendaExpanded || spotifyExpanded);
-
   useEffect(() => {
     if (typeof document === "undefined") return;
-    if (islandFloated) {
+    if (isExpanded) {
       document.documentElement.dataset.islandExpanded = "1";
     } else {
       delete document.documentElement.dataset.islandExpanded;
@@ -336,7 +362,7 @@ export function TodayDynamicIsland() {
     return () => {
       delete document.documentElement.dataset.islandExpanded;
     };
-  }, [islandFloated]);
+  }, [isExpanded]);
 
   if (!currentUser) return null;
 
@@ -344,13 +370,13 @@ export function TodayDynamicIsland() {
     portalMounted && typeof document !== "undefined"
       ? createPortal(
           <AnimatePresence>
-            {islandFloated ? (
+            {isExpanded ? (
               <motion.div
                 key="island-frosted-overlay"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={MOTION_SPRINGS.gentle}
+                transition={{ duration: reducedMotion ? 0 : 0.35, ease: MOTION_EASING.editorial }}
                 className="fixed inset-0 z-[90]"
                 role="presentation"
               >
@@ -362,526 +388,509 @@ export function TodayDynamicIsland() {
         )
       : null;
 
+  const compactPreview = metaRunning && progress ? (
+    <PreviewMetaSync
+      progress={progress}
+      metaIndex={metaIndex}
+      textPrimary={textPrimary}
+      progressPercent={progressPercent}
+      progressTrack={progressTrack}
+    />
+  ) : metaDone && progress ? (
+    <span className="flex items-center gap-2 text-[11px] font-bold text-[#4ADE80]">
+      <Check className="w-3.5 h-3.5" />
+      Meta · {progress.succeededCount}/{progress.total}
+    </span>
+  ) : hasTasks && incompleteCount > 0 && rotatingTask ? (
+    <PreviewAgendaRotating
+      doneCount={doneCount}
+      total={myTodayTasks.length}
+      countBadge={countBadge}
+      inset={inset}
+      textPrimary={textPrimary}
+      assignees={rotatingAssignees}
+      task={rotatingTask}
+      timeText={timeText}
+      timeLabel={timeLabel}
+      faint={faint}
+      reducedMotion={Boolean(reducedMotion)}
+    />
+  ) : allCompleteToday ? (
+    <PreviewAllDone
+      doneCount={doneCount}
+      total={myTodayTasks.length}
+      countBadge={countBadge}
+      dateLabel={dateLabel}
+      textPrimary={textPrimary}
+      muted={muted}
+      faint={faint}
+      timeLabel={timeLabel}
+    />
+  ) : (
+    <PreviewRest
+      dateLabel={dateLabel}
+      textPrimary={textPrimary}
+      muted={muted}
+      faint={faint}
+      timeLabel={timeLabel}
+    />
+  );
+
   return (
     <>
       {overlayPortal}
+      {/* Anclaje estable: reserva siempre 48px en el header, nunca cambia
+          de tamaño ni desplaza hermanos. El shell vive encima (absolute)
+          y al expandirse crece hacia abajo como overlay. */}
       <div
         ref={islandRef}
-        className="@container/island relative z-20 grid h-12 w-full max-w-xl min-w-0 shrink-0 [grid-template-areas:'island'] items-start"
+        className="relative z-20 mx-auto h-12 w-full max-w-xl min-w-0 shrink-0"
       >
-      <motion.div
-        layoutRoot
-        layout={!reducedMotion && !islandFloated}
-        transition={{
-          layout: shellTransition,
-          borderRadius: shellTransition,
-          default: shellTransition,
-        }}
-        animate={{ borderRadius: islandRadius(agendaExpanded) }}
-        {...(ISLAND_INTERACTIVE_EXPAND
-          ? {
-              onPointerEnter: () => {
-                setAgendaHovered(true);
-                openAgendaFromHover();
-              },
-              onPointerLeave: (e: React.PointerEvent) => {
-                setAgendaHovered(false);
-                if (
-                  agendaExpanded &&
-                  pointerLeftIsland(e, islandRef.current)
-                ) {
-                  scheduleIslandCollapse();
-                }
-              },
-            }
-          : {})}
-        style={{ gridArea: "island" }}
-        className={`relative flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
-          agendaExpanded
-            ? "absolute left-1/2 top-0 z-[2] w-[min(100%,24rem)] -translate-x-1/2 p-4 sm:w-full"
-            : `z-10 h-12 justify-center justify-self-stretch px-3 sm:px-3.5 ${
-                spotify && !spotifyExpanded ? "pr-[4.5rem]" : ""
-              }`
-        } ${spotifyExpanded ? "pointer-events-none opacity-0" : ""}`}
-      >
-        <IslandGlassLayers
-          expanded={agendaExpanded}
-          pillClasses={pillClasses}
-          pillShadow={pillShadow}
-          transition={shellTransition}
-        />
-        <div
-          className={`relative z-[1] flex min-h-0 w-full flex-1 flex-col min-w-0 ${textPrimary}`}
-        >
-        <AnimatePresence initial={false} mode="wait">
-          {agendaExpanded ? (
-            <motion.div
-              key="expanded-agenda"
-              initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.96, y: reducedMotion ? 0 : -4 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: reducedMotion ? 1 : 0.98, y: reducedMotion ? 0 : -6 }}
-              transition={
-                reducedMotion
-                  ? { duration: 0 }
-                  : {
-                      ...MOTION_SPRINGS.gentle,
-                      opacity: { duration: 0.2, ease: MOTION_EASING.editorial },
-                    }
-              }
-              data-dynamic-island-panel
-              className="flex min-w-0 flex-col gap-3"
-              {...(ISLAND_INTERACTIVE_EXPAND
-                ? {
-                    onPointerEnter: clearCollapseTimer,
-                    onPointerLeave: (e: React.PointerEvent) => {
-                      if (pointerLeftIsland(e, islandRef.current)) {
-                        scheduleIslandCollapse();
-                      }
-                    },
-                  }
-                : {})}
-            >
-              <div className={`space-y-1 border-b pb-2 ${divider}`}>
-                <div className="min-w-0 space-y-1">
-                  <p className={`text-sm font-extrabold ${textPrimary}`}>Tu agenda · {dateLabel}</p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {showMetaSyncControl && metaSync ? (
-                      <IslandMetaSyncButton
-                        metaSync={metaSync}
-                        ghost={ghost}
-                        disabled={metaSyncBusy}
-                        compact={false}
-                      />
-                    ) : null}
-                    <p className={`text-[11px] ${muted}`}>
-                      {hasTasks
-                        ? `${doneCount}/${myTodayTasks.length} completadas`
-                        : "Sin entregas hoy"}
-                    </p>
-                  </div>
-                  {metaSync && (metaSync.linkedCount ?? 0) > 0 ? (
-                    <p className={`text-[10px] ${faint}`}>{metaSync.lastSyncLabel}</p>
-                  ) : null}
-                </div>
-              </div>
-
-              {hasTasks ? (
-                <ul className="space-y-1.5 pr-1">
-                  {expandedTasks.map((task) => {
-                    const client = clients.find((c) => c.id === task.clientId);
-                    const palette = client
-                      ? CLIENT_PALETTES[client.palette] ?? CLIENT_PALETTES.amber
-                      : CLIENT_PALETTES.amber;
-                    const isDone = task.status === "completada";
-                    return (
-                      <li
-                        key={task.id}
-                        className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2.5 ${inset}`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              const next = isDone ? "en_progreso" : "completada";
-                              updateTaskStatus(task.id, next);
-                              sparkleOnCompletion(e.currentTarget, next);
-                            }}
-                            className={`grid size-9 shrink-0 place-items-center rounded-full border cursor-pointer ${
-                              isDone ? "ui-accent border-transparent" : `bg-transparent ${divider}`
-                            }`}
-                          >
-                            {isDone && <Check className="w-3 h-3 stroke-[3]" />}
-                          </button>
-                          <div className="min-w-0">
-                            <p
-                              className={`text-xs font-bold truncate ${textPrimary} ${
-                                isDone ? "line-through opacity-55" : ""
-                              }`}
-                            >
-                              {task.title}
-                            </p>
-                            <p className={`text-[10px] truncate flex items-center gap-1 ${muted}`}>
-                              <span
-                                className="size-1.5 rounded-full shrink-0"
-                                style={{ backgroundColor: palette.accent }}
-                              />
-                              {client?.name ?? "Interna"}
-                            </p>
-                          </div>
-                        </div>
-                        <Link
-                          href={`/tasks?task=${encodeURIComponent(task.id)}`}
-                          onClick={collapseIsland}
-                          className={`grid size-9 place-items-center rounded-xl ${ghost}`}
-                        >
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <div className={`rounded-2xl px-3 py-3 text-xs ${inset} ${muted}`}>
-                  Día despejado.{" "}
-                  <Link href="/tasks?assignee=mine" onClick={collapseIsland} className={linkText}>
-                    Ver backlog →
-                  </Link>
-                </div>
-              )}
-
-              {hasTasks && (
-                <Link
-                  href="/tasks?assignee=mine"
-                  onClick={collapseIsland}
-                  className={`w-full inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2.5 text-[11px] font-bold ${softAction}`}
-                >
-                  Ir a tareas
-                  {extraTaskCount > 0 ? ` (+${extraTaskCount} más)` : ""}
-                  <ArrowUpRight className="w-3 h-3" />
-                </Link>
-              )}
-
-              <div className="flex gap-2">
-                <Link
-                  href="/planner?assignee=mine"
-                  onClick={collapseIsland}
-                  className={`flex-1 inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold ${softAction}`}
-                >
-                  Planificador
-                  <ArrowUpRight className="w-3 h-3" />
-                </Link>
-              </div>
-
-              {metaSync && (metaSync.linkedCount ?? 0) > 0 && (
-                <div className={`rounded-2xl px-3 py-2.5 text-[11px] space-y-2 ${inset}`}>
-                  <div>
-                    <p className={`font-bold inline-flex items-center gap-1.5 ${textPrimary}`}>
-                      <Megaphone className="w-3.5 h-3.5" />
-                      Meta Ads
-                    </p>
-                    <p className={`mt-0.5 ${muted}`}>
-                      {metaSync.displayProgress.status === "running"
-                        ? teamMetaRunningLabel(metaSync.teamSync) ||
-                          `Sincronizando… ${metaSync.displayProgress.percent}%`
-                        : metaSync.displayProgress.status === "done"
-                          ? `Última pasada: ${metaSync.displayProgress.succeededCount}/${metaSync.displayProgress.total} ok`
-                          : `${metaSync.linkedCount} cuenta(s) vinculada(s) · ads_read`}
-                    </p>
-                    <p className={`mt-1 text-[10px] ${faint}`}>{metaSync.lastSyncLabel}</p>
-                    {metaSync.teamSyncBlockedMessage ? (
-                      <p className={`mt-1 text-[10px] font-semibold ${muted}`}>
-                        {metaSync.teamSyncBlockedMessage}
-                      </p>
-                    ) : null}
-                  </div>
-                  {manualMetaSyncEnabled ? (
-                    <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap">
-                      <button
-                        type="button"
-                        disabled={metaSyncBusy || metaSync.loadingLinks}
-                        onClick={() => void metaSync.syncBatch(10)}
-                        className={`inline-flex w-full min-w-0 flex-1 items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed sm:min-w-[9rem]`}
-                      >
-                        {metaSync.teamSyncBlocked ? "Sync en curso" : "Pasada (tanda 10)"}
-                      </button>
-                      {metaSync.canSyncAllLinked && (metaSync.linkedCount ?? 0) > 10 && (
-                        <button
-                          type="button"
-                          disabled={metaSyncBusy || metaSync.loadingLinks}
-                          onClick={() => void metaSync.syncAllLinked()}
-                          className={`inline-flex w-full min-w-0 flex-1 items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed sm:min-w-[9rem]`}
-                        >
-                          Todas ({metaSync.linkedCount})
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <p className={`text-[10px] font-semibold ${muted}`}>
-                      Refresh manual pausado para este workspace
-                      {metaSync.disabledByEnv ? " (kill switch de entorno activo)" : ""}.
-                    </p>
-                  )}
-                  {!metaSync.autoSyncEnabled && (
-                    <p className={`text-[10px] ${faint}`}>
-                      Sync automático pausado{metaSync.disabledByEnv ? " por entorno" : ""}.
-                    </p>
-                  )}
-                  <MetaSyncSwitches />
-                </div>
-              )}
-            </motion.div>
-          ) : (
-            <motion.div
-              key="compact-leading"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ opacity: contentFade(false) }}
-              className="flex h-12 w-full min-w-0 items-center gap-1.5"
-            >
-              {showMetaSyncControl && metaSync ? (
-                <IslandMetaSyncButton
-                  metaSync={metaSync}
-                  ghost={ghost}
-                  disabled={metaSyncBusy}
-                  compact
-                />
-              ) : null}
-              <motion.div
-                role="group"
-                onPointerMove={trackButtonEdge}
-                aria-label={metaRunning || metaDone ? undefined : "Agenda de hoy"}
-                aria-expanded={agendaExpanded}
-                className={`flex h-12 min-w-0 flex-1 items-center gap-2 text-left ${textPrimary}`}
-              >
-              {metaRunning && progress ? (
-                <PreviewMetaSync
-                  progress={progress}
-                  metaIndex={metaIndex}
-                  textPrimary={textPrimary}
-                  progressPercent={progressPercent}
-                  progressTrack={progressTrack}
-                />
-              ) : metaDone && progress ? (
-                <span className="flex items-center gap-2 text-[11px] font-bold text-[#4ADE80]">
-                  <Check className="w-3.5 h-3.5" />
-                  Meta · {progress.succeededCount}/{progress.total}
-                </span>
-              ) : hasTasks && incompleteCount > 0 && rotatingTask ? (
-                <PreviewAgendaRotating
-                  doneCount={doneCount}
-                  total={myTodayTasks.length}
-                  countBadge={countBadge}
-                  inset={inset}
-                  textPrimary={textPrimary}
-                  assignees={rotatingAssignees}
-                  task={rotatingTask}
-                  timeText={timeText}
-                  timeLabel={timeLabel}
-                  faint={faint}
-                  reducedMotion={Boolean(reducedMotion)}
-                />
-              ) : allCompleteToday ? (
-                <PreviewAllDone
-                  doneCount={doneCount}
-                  total={myTodayTasks.length}
-                  countBadge={countBadge}
-                  dateLabel={dateLabel}
-                  textPrimary={textPrimary}
-                  muted={muted}
-                  faint={faint}
-                  timeLabel={timeLabel}
-                />
-              ) : (
-                <PreviewRest
-                  dateLabel={dateLabel}
-                  textPrimary={textPrimary}
-                  muted={muted}
-                  faint={faint}
-                  timeLabel={timeLabel}
-                />
-              )}
-              {ISLAND_INTERACTIVE_EXPAND && !metaRunning && !metaDone && (
-                <ChevronDown className={`size-3.5 shrink-0 ${muted}`} />
-              )}
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-        </div>
-      </motion.div>
-
-      {spotify && (
         <motion.div
-          layout={!reducedMotion && !islandFloated}
-          transition={{
-            layout: shellTransition,
-            borderRadius: shellTransition,
-            default: shellTransition,
+          initial={false}
+          animate={{
+            height: isExpanded
+              ? Math.max(COMPACT_HEIGHT_PX, expandedContentHeight)
+              : COMPACT_HEIGHT_PX,
+            borderRadius: islandRadius(isExpanded),
           }}
-          animate={{ borderRadius: islandRadius(spotifyExpanded) }}
-          style={{ gridArea: "island" }}
-          {...(ISLAND_INTERACTIVE_EXPAND
-            ? {
-                onPointerEnter: openSpotifyFromHover,
-                onPointerLeave: (e: React.PointerEvent) => {
-                  if (
-                    spotifyExpanded &&
-                    pointerLeftIsland(e, islandRef.current)
-                  ) {
-                    scheduleIslandCollapse();
-                  }
-                },
-              }
-            : {})}
-          className={`flex min-w-0 origin-top flex-col overflow-hidden will-change-[transform,width,height] ${
-            spotifyExpanded
-              ? "absolute left-1/2 top-0 z-[3] w-[min(100%,24rem)] -translate-x-1/2 p-4 sm:w-full"
-              : "relative z-20 h-12 w-[4.25rem] justify-center justify-self-end"
-          }`}
+          transition={{ height: shellTransition, borderRadius: shellTransition }}
+          className="absolute inset-x-0 top-0 z-20 flex flex-col overflow-hidden origin-top will-change-[height]"
         >
           <IslandGlassLayers
-            expanded={spotifyExpanded}
+            expanded={isExpanded}
             pillClasses={pillClasses}
             pillShadow={pillShadow}
             transition={shellTransition}
           />
           <div
-            className={`relative z-[1] flex min-h-0 w-full flex-1 flex-col min-w-0 ${textPrimary}`}
+            ref={contentMeasureRef}
+            className={`relative z-[1] flex w-full shrink-0 flex-col ${textPrimary}`}
           >
-          <AnimatePresence initial={false} mode="wait">
-            {spotifyExpanded ? (
-              <motion.div
-                key="expanded-spotify"
-                initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.96, y: reducedMotion ? 0 : -4 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: reducedMotion ? 1 : 0.98, y: reducedMotion ? 0 : -6 }}
-                transition={
-                  reducedMotion
-                    ? { duration: 0 }
-                    : {
-                        ...MOTION_SPRINGS.gentle,
-                        opacity: { duration: 0.2, ease: MOTION_EASING.editorial },
-                      }
-                }
-                data-dynamic-island-panel
-                className="flex min-w-0 flex-col gap-3"
-                {...(ISLAND_INTERACTIVE_EXPAND
-                  ? {
-                      onPointerEnter: clearCollapseTimer,
-                      onPointerLeave: (e: React.PointerEvent) => {
-                        if (pointerLeftIsland(e, islandRef.current)) {
-                          scheduleIslandCollapse();
-                        }
-                      },
-                    }
-                  : {})}
-              >
-                <div className="flex items-center gap-2">
-                  <SpotifyLogo size={24} className="text-[#1DB954]" />
-                  <p className={`text-sm font-extrabold ${textPrimary}`}>Spotify</p>
-                </div>
-
-                {spotify.engaged ? (
-                  <>
-                    <div className="flex gap-3 items-center">
-                      {spotify.media.albumArt ? (
-                        <img
-                          src={spotify.media.albumArt}
-                          alt=""
-                          className="size-[4.5rem] rounded-2xl object-cover shrink-0 shadow-lg"
-                        />
-                      ) : null}
-                      <div className="min-w-0 flex-1">
-                        <p className={`text-sm font-extrabold truncate ${textPrimary}`}>
-                          {spotify.media.title ?? "Spotify"}
+            <AnimatePresence initial={false} mode="popLayout">
+              {agendaExpanded ? (
+                <motion.div
+                  key="expanded-agenda"
+                  id={AGENDA_PANEL_ID}
+                  role="dialog"
+                  aria-label="Agenda de hoy"
+                  variants={contentVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  data-dynamic-island-panel
+                  className="flex max-h-[min(34rem,72dvh)] min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4"
+                >
+                  <div className={`flex items-start justify-between gap-2 border-b pb-2 ${divider}`}>
+                    <div className="min-w-0 space-y-1">
+                      <p className={`text-sm font-extrabold ${textPrimary}`}>Tu agenda · {dateLabel}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {showMetaSyncControl && metaSync ? (
+                          <IslandMetaSyncButton
+                            metaSync={metaSync}
+                            ghost={ghost}
+                            disabled={metaSyncBusy}
+                            compact={false}
+                          />
+                        ) : null}
+                        <p className={`text-[11px] ${muted}`}>
+                          {hasTasks
+                            ? `${doneCount}/${myTodayTasks.length} completadas`
+                            : "Sin entregas hoy"}
                         </p>
-                        <p className={`text-xs truncate ${muted}`}>{spotify.media.artist ?? "—"}</p>
-                        {spotify.media.playing && (
-                          <MusicEqualizer className="text-[#1DB954] mt-2" />
-                        )}
                       </div>
+                      {metaSync && (metaSync.linkedCount ?? 0) > 0 ? (
+                        <p className={`text-[10px] ${faint}`}>{metaSync.lastSyncLabel}</p>
+                      ) : null}
                     </div>
-                    {spotify.media.notice && (
-                      <p
-                        className={`text-[10px] ${tone === "night" ? "text-amber-800" : "text-amber-200"}`}
-                      >
-                        {spotify.media.notice}
-                      </p>
-                    )}
-                    <div className="flex items-center justify-center gap-3 pt-1">
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {spotify ? (
+                        <button
+                          type="button"
+                          onClick={() => setMode("spotify")}
+                          aria-label="Cambiar a Spotify"
+                          title="Spotify"
+                          className={`inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-[10px] font-bold touch-manipulation ${ghost} ${focusRing}`}
+                        >
+                          <SpotifyLogo size={14} className="text-[#1DB954]" />
+                          Spotify
+                        </button>
+                      ) : null}
                       <button
                         type="button"
-                        onClick={() => void spotify.sendAction("prev")}
-                        aria-label="Pista anterior"
-                        className={`grid size-10 place-items-center rounded-full ${ghost} cursor-pointer`}
+                        onClick={collapseIsland}
+                        aria-label="Cerrar agenda"
+                        title="Cerrar (Esc)"
+                        className={`grid size-9 cursor-pointer place-items-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
                       >
-                        <SkipBack className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void spotify.sendAction("playpause")}
-                        aria-label={spotify.media.playing ? "Pausar" : "Reproducir"}
-                        className={`grid size-12 place-items-center rounded-full ${playBtn} cursor-pointer`}
-                      >
-                        {spotify.media.playing ? (
-                          <Pause className="w-5 h-5" />
-                        ) : (
-                          <Play className="w-5 h-5" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void spotify.sendAction("next")}
-                        aria-label="Pista siguiente"
-                        className={`grid size-10 place-items-center rounded-full ${ghost} cursor-pointer`}
-                      >
-                        <SkipForward className="w-4 h-4" />
+                        <ChevronUp className="size-4" />
                       </button>
                     </div>
-                    {spotify.media.connectedSpotify && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          spotify.disconnectSpotify();
-                          collapseIsland();
-                        }}
-                        className={`w-full flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-[11px] font-bold ${ghost} cursor-pointer`}
-                      >
-                        <LogOut className="w-3.5 h-3.5" />
-                        Desconectar
-                      </button>
-                    )}
-                  </>
-                ) : spotify.spotifyClientId ? (
-                  <>
-                    <p className={`text-xs leading-relaxed ${muted}`}>
-                      Conectá tu cuenta para reproducir y controlar música desde el header.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={spotify.connectSpotify}
-                      className="w-full min-h-11 rounded-2xl bg-[#1DB954] text-black text-sm font-extrabold cursor-pointer"
+                  </div>
+
+                  {hasTasks ? (
+                    <ul className="space-y-1.5 pr-1">
+                      {expandedTasks.map((task) => {
+                        const client = clients.find((c) => c.id === task.clientId);
+                        const palette = client
+                          ? CLIENT_PALETTES[client.palette] ?? CLIENT_PALETTES.amber
+                          : CLIENT_PALETTES.amber;
+                        const isDone = task.status === "completada";
+                        return (
+                          <li
+                            key={task.id}
+                            className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2.5 ${inset}`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  const next = isDone ? "en_progreso" : "completada";
+                                  updateTaskStatus(task.id, next);
+                                  sparkleOnCompletion(e.currentTarget, next);
+                                }}
+                                className={`grid size-9 shrink-0 place-items-center rounded-full border cursor-pointer ${focusRing} ${
+                                  isDone ? "ui-accent border-transparent" : `bg-transparent ${divider}`
+                                }`}
+                              >
+                                {isDone && <Check className="w-3 h-3 stroke-[3]" />}
+                              </button>
+                              <div className="min-w-0">
+                                <p
+                                  className={`text-xs font-bold truncate ${textPrimary} ${
+                                    isDone ? "line-through opacity-55" : ""
+                                  }`}
+                                >
+                                  {task.title}
+                                </p>
+                                <p className={`text-[10px] truncate flex items-center gap-1 ${muted}`}>
+                                  <span
+                                    className="size-1.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: palette.accent }}
+                                  />
+                                  {client?.name ?? "Interna"}
+                                </p>
+                              </div>
+                            </div>
+                            <Link
+                              href={`/tasks?task=${encodeURIComponent(task.id)}`}
+                              onClick={collapseIsland}
+                              className={`grid size-9 place-items-center rounded-xl ${ghost} ${focusRing}`}
+                            >
+                              <ArrowUpRight className="w-3.5 h-3.5" />
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <div className={`rounded-2xl px-3 py-3 text-xs ${inset} ${muted}`}>
+                      Día despejado.{" "}
+                      <Link href="/tasks?assignee=mine" onClick={collapseIsland} className={linkText}>
+                        Ver backlog →
+                      </Link>
+                    </div>
+                  )}
+
+                  {hasTasks && (
+                    <Link
+                      href="/tasks?assignee=mine"
+                      onClick={collapseIsland}
+                      className={`w-full inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2.5 text-[11px] font-bold ${softAction} ${focusRing}`}
                     >
-                      Conectar Spotify
-                    </button>
-                  </>
-                ) : (
-                  <p className={`text-xs leading-relaxed ${muted}`}>
-                    Configurá{" "}
-                    <code className="text-[10px]">NEXT_PUBLIC_SPOTIFY_CLIENT_ID</code> para habilitar la
-                    conexión.
-                  </p>
-                )}
-              </motion.div>
-            ) : (
-              <motion.div
-                key="compact-spotify"
-                role="group"
-                aria-label={spotify.media.title ? `Spotify: ${spotify.media.title}` : "Spotify"}
-                aria-expanded={spotifyExpanded}
-                title={spotify.media.title || "Spotify"}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ opacity: contentFade(false) }}
-                className="flex h-12 w-full items-center justify-center gap-1.5 px-1.5"
-              >
-                <SpotifyLogo size={18} className="shrink-0 text-[#1DB954]" />
-                {spotify.media.albumArt && (
-                  <img
-                    src={spotify.media.albumArt}
-                    alt=""
-                    className="size-6 shrink-0 rounded-md object-cover"
-                  />
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+                      Ir a tareas
+                      {extraTaskCount > 0 ? ` (+${extraTaskCount} más)` : ""}
+                      <ArrowUpRight className="w-3 h-3" />
+                    </Link>
+                  )}
+
+                  <div className="flex gap-2">
+                    <Link
+                      href="/planner?assignee=mine"
+                      onClick={collapseIsland}
+                      className={`flex-1 inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold ${softAction} ${focusRing}`}
+                    >
+                      Planificador
+                      <ArrowUpRight className="w-3 h-3" />
+                    </Link>
+                  </div>
+
+                  {metaSync && (metaSync.linkedCount ?? 0) > 0 && (
+                    <div className={`rounded-2xl px-3 py-2.5 text-[11px] space-y-2 ${inset}`}>
+                      <div>
+                        <p className={`font-bold inline-flex items-center gap-1.5 ${textPrimary}`}>
+                          <Megaphone className="w-3.5 h-3.5" />
+                          Meta Ads
+                        </p>
+                        <p className={`mt-0.5 ${muted}`}>
+                          {metaSync.displayProgress.status === "running"
+                            ? teamMetaRunningLabel(metaSync.teamSync) ||
+                              `Sincronizando… ${metaSync.displayProgress.percent}%`
+                            : metaSync.displayProgress.status === "done"
+                              ? `Última pasada: ${metaSync.displayProgress.succeededCount}/${metaSync.displayProgress.total} ok`
+                              : `${metaSync.linkedCount} cuenta(s) vinculada(s) · ads_read`}
+                        </p>
+                        <p className={`mt-1 text-[10px] ${faint}`}>{metaSync.lastSyncLabel}</p>
+                        {metaSync.teamSyncBlockedMessage ? (
+                          <p className={`mt-1 text-[10px] font-semibold ${muted}`}>
+                            {metaSync.teamSyncBlockedMessage}
+                          </p>
+                        ) : null}
+                      </div>
+                      {manualMetaSyncEnabled ? (
+                        <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap">
+                          <button
+                            type="button"
+                            disabled={metaSyncBusy || metaSync.loadingLinks}
+                            onClick={() => void metaSync.syncBatch(10)}
+                            className={`inline-flex w-full min-w-0 flex-1 items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed sm:min-w-[9rem] ${focusRing}`}
+                          >
+                            {metaSync.teamSyncBlocked ? "Sync en curso" : "Pasada (tanda 10)"}
+                          </button>
+                          {metaSync.canSyncAllLinked && (metaSync.linkedCount ?? 0) > 10 && (
+                            <button
+                              type="button"
+                              disabled={metaSyncBusy || metaSync.loadingLinks}
+                              onClick={() => void metaSync.syncAllLinked()}
+                              className={`inline-flex w-full min-w-0 flex-1 items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed sm:min-w-[9rem] ${focusRing}`}
+                            >
+                              Todas ({metaSync.linkedCount})
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <p className={`text-[10px] font-semibold ${muted}`}>
+                          Refresh manual pausado para este workspace
+                          {metaSync.disabledByEnv ? " (kill switch de entorno activo)" : ""}.
+                        </p>
+                      )}
+                      {!metaSync.autoSyncEnabled && (
+                        <p className={`text-[10px] ${faint}`}>
+                          Sync automático pausado{metaSync.disabledByEnv ? " por entorno" : ""}.
+                        </p>
+                      )}
+                      <MetaSyncSwitches />
+                    </div>
+                  )}
+                </motion.div>
+              ) : spotifyExpanded && spotify ? (
+                <motion.div
+                  key="expanded-spotify"
+                  id={SPOTIFY_PANEL_ID}
+                  role="dialog"
+                  aria-label="Spotify"
+                  variants={contentVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  data-dynamic-island-panel
+                  className="flex max-h-[min(34rem,72dvh)] min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <SpotifyLogo size={24} className="text-[#1DB954]" />
+                      <p className={`text-sm font-extrabold ${textPrimary}`}>Spotify</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setMode("agenda")}
+                        aria-label="Cambiar a agenda"
+                        title="Agenda"
+                        className={`inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-[10px] font-bold touch-manipulation ${ghost} ${focusRing}`}
+                      >
+                        <CalendarDays className="size-3.5" />
+                        Agenda
+                      </button>
+                      <button
+                        type="button"
+                        onClick={collapseIsland}
+                        aria-label="Cerrar Spotify"
+                        title="Cerrar (Esc)"
+                        className={`grid size-9 cursor-pointer place-items-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
+                      >
+                        <ChevronUp className="size-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {spotify.engaged ? (
+                    <>
+                      <div className="flex gap-3 items-center">
+                        {spotify.media.albumArt ? (
+                          <img
+                            src={spotify.media.albumArt}
+                            alt=""
+                            className="size-[4.5rem] rounded-2xl object-cover shrink-0 shadow-lg"
+                          />
+                        ) : null}
+                        <div className="min-w-0 flex-1">
+                          <p className={`text-sm font-extrabold truncate ${textPrimary}`}>
+                            {spotify.media.title ?? "Spotify"}
+                          </p>
+                          <p className={`text-xs truncate ${muted}`}>{spotify.media.artist ?? "—"}</p>
+                          {spotify.media.playing && (
+                            <MusicEqualizer className="text-[#1DB954] mt-2" />
+                          )}
+                        </div>
+                      </div>
+                      {spotify.media.notice && (
+                        <p
+                          className={`text-[10px] ${tone === "night" ? "text-amber-800" : "text-amber-200"}`}
+                        >
+                          {spotify.media.notice}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-center gap-3 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => void spotify.sendAction("prev")}
+                          aria-label="Pista anterior"
+                          className={`grid size-10 place-items-center rounded-full ${ghost} cursor-pointer ${focusRing}`}
+                        >
+                          <SkipBack className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void spotify.sendAction("playpause")}
+                          aria-label={spotify.media.playing ? "Pausar" : "Reproducir"}
+                          className={`grid size-12 place-items-center rounded-full ${playBtn} cursor-pointer ${focusRing}`}
+                        >
+                          {spotify.media.playing ? (
+                            <Pause className="w-5 h-5" />
+                          ) : (
+                            <Play className="w-5 h-5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void spotify.sendAction("next")}
+                          aria-label="Pista siguiente"
+                          className={`grid size-10 place-items-center rounded-full ${ghost} cursor-pointer ${focusRing}`}
+                        >
+                          <SkipForward className="w-4 h-4" />
+                        </button>
+                      </div>
+                      {spotify.media.connectedSpotify && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            spotify.disconnectSpotify();
+                            collapseIsland();
+                          }}
+                          className={`w-full flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-[11px] font-bold ${ghost} cursor-pointer ${focusRing}`}
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          Desconectar
+                        </button>
+                      )}
+                    </>
+                  ) : spotify.spotifyClientId ? (
+                    <>
+                      <p className={`text-xs leading-relaxed ${muted}`}>
+                        Conectá tu cuenta para reproducir y controlar música desde el header.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={spotify.connectSpotify}
+                        className={`w-full min-h-11 rounded-2xl bg-[#1DB954] text-black text-sm font-extrabold cursor-pointer ${focusRing}`}
+                      >
+                        Conectar Spotify
+                      </button>
+                    </>
+                  ) : (
+                    <p className={`text-xs leading-relaxed ${muted}`}>
+                      Configurá{" "}
+                      <code className="text-[10px]">NEXT_PUBLIC_SPOTIFY_CLIENT_ID</code> para habilitar la
+                      conexión.
+                    </p>
+                  )}
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="compact"
+                  variants={contentVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  className="flex h-12 w-full min-w-0 items-center gap-1.5 px-3 sm:px-3.5"
+                >
+                  {showMetaSyncControl && metaSync ? (
+                    <IslandMetaSyncButton
+                      metaSync={metaSync}
+                      ghost={ghost}
+                      disabled={metaSyncBusy}
+                      compact
+                    />
+                  ) : null}
+                  {metaRunning || metaDone ? (
+                    // Prioridad Meta: el segmento de agenda no es botón
+                    // mientras corre/terminó el sync (no abre panel).
+                    <div
+                      aria-label={undefined}
+                      className={`flex h-full min-w-0 flex-1 items-center gap-2 text-left ${textPrimary}`}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center">{compactPreview}</div>
+                    </div>
+                  ) : (
+                    <motion.button
+                      type="button"
+                      onClick={toggleAgenda}
+                      aria-expanded={false}
+                      aria-controls={AGENDA_PANEL_ID}
+                      aria-label="Abrir agenda de hoy"
+                      title="Agenda de hoy"
+                      whileHover={reducedMotion ? undefined : { scale: 1.012 }}
+                      whileTap={reducedMotion ? undefined : { scale: 0.985 }}
+                      transition={MOTION_SPRINGS.gentle}
+                      className={`flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-full text-left touch-manipulation ${textPrimary} ${focusRing}`}
+                    >
+                      <span className="flex min-w-0 flex-1 items-center">{compactPreview}</span>
+                      <ChevronDown
+                        aria-hidden
+                        className={`size-3.5 shrink-0 ${muted}`}
+                      />
+                    </motion.button>
+                  )}
+                  {spotify ? (
+                    <>
+                      <span
+                        aria-hidden
+                        className={`h-6 w-px shrink-0 ${progressTrack}`}
+                      />
+                      <motion.button
+                        type="button"
+                        onClick={toggleSpotify}
+                        aria-expanded={false}
+                        aria-controls={SPOTIFY_PANEL_ID}
+                        aria-label={
+                          spotify.media.title
+                            ? `Abrir Spotify: ${spotify.media.title}`
+                            : "Abrir Spotify"
+                        }
+                        title={spotify.media.title || "Spotify"}
+                        whileHover={reducedMotion ? undefined : { scale: 1.06 }}
+                        whileTap={reducedMotion ? undefined : { scale: 0.94 }}
+                        transition={MOTION_SPRINGS.gentle}
+                        className={`inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 touch-manipulation ${focusRing}`}
+                      >
+                        <SpotifyLogo size={18} className="shrink-0 text-[#1DB954]" />
+                        {spotify.media.albumArt && (
+                          <img
+                            src={spotify.media.albumArt}
+                            alt=""
+                            className="size-6 shrink-0 rounded-md object-cover"
+                          />
+                        )}
+                      </motion.button>
+                    </>
+                  ) : null}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </motion.div>
-      )}
-    </div>
+      </div>
     </>
   );
 }
@@ -966,7 +975,7 @@ function IslandGlassLayers({
         className="pointer-events-none absolute inset-0"
         animate={{ borderRadius: islandShellRadiusPx(expanded) }}
         transition={transition}
-        style={{ boxShadow: expanded ? "none" : pillShadow }}
+        style={{ boxShadow: pillShadow }}
       />
       <motion.span
         aria-hidden
@@ -992,10 +1001,7 @@ function PreviewMetaSync({
   progressTrack: string;
 }) {
   return (
-    <motion.div
-      layout
-      className="flex w-full min-w-0 flex-col gap-1.5 py-0.5"
-    >
+    <div className="flex w-full min-w-0 flex-col gap-1.5 py-0.5">
       <div className="flex items-center gap-2 min-w-0">
         <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-[var(--ui-accent)]" />
         <span className={`text-[11px] font-bold truncate min-w-0 ${textPrimary}`}>
@@ -1015,7 +1021,7 @@ function PreviewMetaSync({
           transition={MOTION_SPRINGS.gentle}
         />
       </div>
-    </motion.div>
+    </div>
   );
 }
 

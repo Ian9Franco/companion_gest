@@ -8,8 +8,8 @@ export const MOTION_SPRINGS = {
   snappy: { type: "spring" as const, stiffness: 420, damping: 32, mass: 0.8 },
   /** Suave y orgánico para tarjetas Bento, paneles y transiciones de layout */
   gentle: { type: "spring" as const, stiffness: 290, damping: 33, mass: 1 },
-  /** Dynamic Island: morph lento entre píldora y panel (ida y vuelta) */
-  islandShell: { type: "spring" as const, stiffness: 220, damping: 28, mass: 1.25 },
+  /** Dynamic Island: morph lento entre píldora y panel, sin rebote (casi crítico) */
+  islandShell: { type: "spring" as const, stiffness: 185, damping: 30, mass: 1.15 },
   /** Rebote sutil para feedback positivo (completar tarea, soltar cápsula) */
   tactile: { type: "spring" as const, stiffness: 360, damping: 22, mass: 0.9 },
 };

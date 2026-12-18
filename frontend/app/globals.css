@@ -1120,9 +1120,10 @@ select {
   background: var(--bg-muted);
 }
 
-/* Dynamic Island expandida: topbar por encima del blur del viewport */
+/* Dynamic Island expandida: topbar por encima del blur del viewport.
+   Solo z-index: en mobile el topbar es fixed y pasar a relative al
+   abrir la isla desplazaría todo el header (salto de layout). */
 html[data-island-expanded="1"] .responsive-topbar {
-  position: relative;
   z-index: 100;
 }
 
