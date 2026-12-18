@@ -26,8 +26,8 @@ export function islandTextPrimary(tone: IslandGlassTone): string {
 
 export function islandPillBoxShadow(tone: IslandGlassTone): string {
   return tone === "night"
-    ? "0 8px 28px rgba(0, 0, 0, 0.22)"
-    : "0 12px 40px rgba(0, 0, 0, 0.45)";
+    ? "0 6px 24px rgba(0,0,0,0.16)"
+    : "0 10px 36px rgba(0,0,0,0.32)";
 }
 
 export function islandShellRadiusPx(expanded: boolean): number {

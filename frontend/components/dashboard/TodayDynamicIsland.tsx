@@ -56,7 +56,6 @@ import {
 } from "@/lib/dynamicIsland/islandGlass";
 import { MusicEqualizer } from "@/components/dashboard/MusicEqualizer";
 import { SpotifyLogo } from "@/components/dashboard/SpotifyLogo";
-import { FrostedOverlayBackdrop } from "@/components/ui/FrostedOverlayBackdrop";
 import { computeLiveSearchResults } from "@/lib/search/liveSearchResults";
 
 const MONTH_SHORT_ES = [
@@ -511,10 +510,10 @@ export function TodayDynamicIsland() {
       {/* Anclaje estable: reserva siempre 44px en el header, nunca cambia
           de tamaño ni desplaza hermanos. El shell vive encima (absolute)
           y al expandirse crece hacia abajo como overlay. El backdrop
-          frosted se renderiza DENTRO de este árbol (mismo contexto que
-          el shell, z menor): si fuera un portal al body con z alto,
-          quedaría por encima de la isla a través del contain:layout de
-          la columna principal y la difuminaría. */}
+          para clic-fuera se renderiza DENTRO de este árbol (mismo
+          contexto que el shell, z menor) y es transparente: sin blur ni
+          dim sobre la página — el único blur es el backdrop-filter del
+          propio glass, detrás de la píldora. */}
       <div
         ref={islandRef}
         className="relative z-20 mx-auto h-11 w-full max-w-xl min-w-0 shrink-0"
@@ -530,13 +529,18 @@ export function TodayDynamicIsland() {
               className="fixed inset-0 z-0"
               role="presentation"
             >
-              <FrostedOverlayBackdrop onClose={collapseIsland} ariaLabel="Cerrar panel" />
+              <button
+                type="button"
+                aria-label="Cerrar panel"
+                onClick={collapseIsland}
+                className="absolute inset-0 cursor-default"
+              />
             </motion.div>
           ) : null}
         </AnimatePresence>
         <motion.div
           initial={false}
-          style={{ x: "-50%" }}
+          style={{ x: "-50%", boxShadow: pillShadow }}
           onPointerEnter={(e) => {
             if (e.pointerType === "mouse") setHoverWidened(true);
           }}
@@ -570,7 +574,6 @@ export function TodayDynamicIsland() {
           <IslandGlassLayers
             expanded={isExpanded || hoverPeek}
             pillClasses={pillClasses}
-            pillShadow={pillShadow}
             transition={shellTransition}
           />
           <div
@@ -1274,30 +1277,22 @@ function IslandMetaSyncButton({
 function IslandGlassLayers({
   expanded,
   pillClasses,
-  pillShadow,
   transition,
 }: {
   expanded: boolean;
   pillClasses: string;
-  pillShadow: string;
   transition: typeof MOTION_SPRINGS.islandShell | { duration: number };
 }) {
+  // Sin capa de sombra interna: la sombra va en el shell mismo (sigue su
+  // radio animado). Una sombra adentro del overflow-hidden quedaba
+  // recortada contra el rectángulo del shell y se veía como borde duro.
   return (
-    <>
-      <motion.span
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        animate={{ borderRadius: islandShellRadiusPx(expanded) }}
-        transition={transition}
-        style={{ boxShadow: pillShadow }}
-      />
-      <motion.span
-        aria-hidden
-        className={`pointer-events-none absolute inset-0 ${pillClasses}`}
-        animate={{ borderRadius: islandShellRadiusPx(expanded) }}
-        transition={transition}
-      />
-    </>
+    <motion.span
+      aria-hidden
+      className={`pointer-events-none absolute inset-0 ${pillClasses}`}
+      animate={{ borderRadius: islandShellRadiusPx(expanded) }}
+      transition={transition}
+    />
   );
 }
 
