@@ -1,15 +1,21 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, ExternalLink, Loader2, RefreshCw } from "lucide-react";
+import { Camera, ExternalLink, Loader2, Play, RefreshCw } from "lucide-react";
 import type { Client } from "@/lib/types";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
+import {
+  InstagramPhonePreview,
+  isVideoMediaUrl,
+  type PhonePreviewMedia,
+} from "@/components/clients/InstagramPhonePreview";
 
 type FeedPost = {
   id: string;
   media_type?: string;
   permalink?: string;
   thumbnail_url?: string;
+  media_url?: string;
   timestamp?: string;
   caption?: string;
 };
@@ -73,6 +79,10 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
   );
 
   const [state, setState] = useState<"idle" | "loading" | "refreshing" | "ready" | "error">("idle");
+  const [hoveredPostId, setHoveredPostId] = useState<string | null>(null);
+  const [phoneState, setPhoneState] = useState<{ kind: "story" | "post"; index: number } | null>(
+    null,
+  );
   const [data, setData] = useState<FeedResponse | null>(null);
   const cacheLoadedKeyRef = useRef<string | null>(null);
 
@@ -128,11 +138,37 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
     void loadCache();
   }, [client.id, loadCache, profile]);
 
-  if (!profile) return null;
-
-  const posts = data?.posts ?? [];
-  const stories = data?.stories ?? [];
+  const posts = useMemo(() => data?.posts ?? [], [data?.posts]);
+  const stories = useMemo(() => data?.stories ?? [], [data?.stories]);
   const isRefreshing = state === "refreshing" || Boolean(data?.syncing);
+
+  const phoneItems = useMemo((): PhonePreviewMedia[] => {
+    if (!phoneState) return [];
+    if (phoneState.kind === "story") {
+      return stories.map((s) => ({
+        id: s.id,
+        kind: "story",
+        media_type: "STORY",
+        permalink: s.permalink,
+        thumbnail_url: s.thumbnail_url,
+        media_url: s.media_url,
+        caption: s.caption,
+        timestamp: s.timestamp,
+      }));
+    }
+    return posts.map((p) => ({
+      id: p.id,
+      kind: "post",
+      media_type: p.media_type,
+      permalink: p.permalink,
+      thumbnail_url: p.thumbnail_url,
+      media_url: p.media_url,
+      caption: p.caption,
+      timestamp: p.timestamp,
+    }));
+  }, [phoneState, stories, posts]);
+
+  if (!profile) return null;
 
   return (
     <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5 space-y-4">
@@ -218,13 +254,13 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
             Historias hoy
           </p>
           <div className="flex gap-2 overflow-x-auto pb-1">
-            {stories.map((s) => (
-              <a
+            {stories.map((s, idx) => (
+              <button
                 key={s.id}
-                href={s.permalink || profile.profileUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="shrink-0 w-16 h-16 rounded-full p-0.5 bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af]"
+                type="button"
+                onClick={() => setPhoneState({ kind: "story", index: idx })}
+                aria-label="Ver historia en reproductor"
+                className="shrink-0 cursor-pointer w-16 h-16 rounded-full p-0.5 bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af] transition-transform duration-200 hover:scale-105"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -232,7 +268,7 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
                   alt=""
                   className="w-full h-full rounded-full object-cover border-2 border-[var(--bg-surface)]"
                 />
-              </a>
+              </button>
             ))}
           </div>
         </div>
@@ -244,38 +280,72 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
 
       {posts.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {posts.map((post) => {
-            const href = post.permalink || profile.profileUrl;
+          {posts.map((post, idx) => {
+            const isVideo = isVideoMediaUrl(post);
+            const showHoverVideo = isVideo && hoveredPostId === post.id && Boolean(post.media_url);
             return (
-              <a
+              <button
                 key={post.id}
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-canvas)] aspect-square relative"
+                type="button"
+                onClick={() => setPhoneState({ kind: "post", index: idx })}
+                onPointerEnter={() => setHoveredPostId(post.id)}
+                onPointerLeave={() =>
+                  setHoveredPostId((cur) => (cur === post.id ? null : cur))
+                }
+                aria-label={post.caption ? `Ver: ${post.caption.slice(0, 60)}` : "Ver publicación"}
+                className="group cursor-pointer rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-canvas)] aspect-square relative text-left transition-transform duration-200 hover:z-10 hover:scale-[1.04] hover:shadow-lg"
               >
-                {post.thumbnail_url ? (
+                {showHoverVideo ? (
+                  <video
+                    src={post.media_url}
+                    poster={post.thumbnail_url}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    className="w-full h-full object-cover"
+                  />
+                ) : post.thumbnail_url ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
                     src={post.thumbnail_url}
                     alt=""
-                    className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform"
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform"
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-[10px] text-[var(--text-muted)]">
                     {post.media_type ?? "Post"}
                   </div>
                 )}
+                {isVideo && !showHoverVideo ? (
+                  <span
+                    aria-hidden
+                    className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-black/55 text-white"
+                  >
+                    <Play className="size-3 fill-current" />
+                  </span>
+                ) : null}
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6">
                   <p className="text-[10px] text-white/90 line-clamp-2">
                     {post.caption ? truncateCaption(post.caption) : formatWhen(post.timestamp)}
                   </p>
                 </div>
-              </a>
+              </button>
             );
           })}
         </div>
       )}
+
+      <InstagramPhonePreview
+        items={phoneItems}
+        activeIndex={phoneState?.index ?? null}
+        username={profile.username}
+        profileUrl={profile.profileUrl}
+        onChangeIndex={(next) =>
+          setPhoneState((cur) => (cur ? { ...cur, index: next } : null))
+        }
+        onClose={() => setPhoneState(null)}
+      />
 
       {posts.length > 0 && (
         <p className="text-[10px] text-[var(--text-muted)]">
