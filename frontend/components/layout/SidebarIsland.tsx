@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   CalendarDays,
   CheckSquare,
@@ -17,7 +17,7 @@ import {
   UserCog,
   Users,
 } from "lucide-react";
-import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { getFluidShellTransition, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { APP_VERSION, useAppStore } from "@/lib/store";
 import { patchLastView, readLastViews } from "@/lib/viewCache";
 import { isPlannerPublication, TASK_ASSIGNEE_QUERY } from "@/lib/taskAssignees";
@@ -315,9 +315,18 @@ export function SidebarIsland({
                       >
                         <Icon className="w-4 h-4" />
                       </span>
-                      <motion.span initial={false} animate={{ opacity: expanded ? 1 : 0, x: expanded ? 0 : -6 }}
-                        transition={{ duration: 0.15, delay: expanded ? 0.075 : 0 }}
-                        className="whitespace-nowrap font-bold">{label}</motion.span>
+                      <motion.span
+                        initial={false}
+                        animate={{ opacity: expanded ? 1 : 0, x: expanded ? 0 : -6 }}
+                        transition={{
+                          duration: expanded ? 0.24 : 0.14,
+                          delay: expanded ? 0.06 : 0,
+                          ease: MOTION_EASING.editorial,
+                        }}
+                        className="whitespace-nowrap font-bold"
+                      >
+                        {label}
+                      </motion.span>
                     </motion.span>
                   </>
                 )}
@@ -599,19 +608,24 @@ function SidebarFrame({
   onMouseLeave?: () => void;
   onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
 }>) {
+  const reducedMotion = useReducedMotion();
+  const shellTransition = getFluidShellTransition(reducedMotion);
+
   return (
-    <aside
+    <motion.aside
       aria-expanded={expanded}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onPointerDown={onPointerDown}
-      style={{ width: expanded ? SIDEBAR_EXPANDED_W : SIDEBAR_COLLAPSED_W }}
-      className="relative hidden shrink-0 overflow-hidden will-change-[width] bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none transition-[width] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-grab active:cursor-grabbing lg:block lg:h-full"
+      initial={false}
+      animate={{ width: expanded ? SIDEBAR_EXPANDED_W : SIDEBAR_COLLAPSED_W }}
+      transition={{ width: shellTransition }}
+      className="relative hidden shrink-0 overflow-hidden will-change-[width] bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none cursor-grab active:cursor-grabbing lg:block lg:h-full"
     >
       {season && <SidebarSeason key={season} season={season} paused={effectsPaused} />}
       <div className="relative flex h-full w-full flex-col justify-between overflow-y-auto overflow-x-hidden p-3.5">
         {children}
       </div>
-    </aside>
+    </motion.aside>
   );
 }

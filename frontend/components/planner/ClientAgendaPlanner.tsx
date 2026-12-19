@@ -25,7 +25,7 @@ import {
 } from "@/lib/types";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import type { PresencePeer } from "@/lib/supabase/useWorkspacePresence";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import type { SimpleDate } from "./PlannerView";
 import {
   filterPlannerMonthTasks,
@@ -583,7 +583,7 @@ export function ClientAgendaPlanner({
                             setOverDay(null);
                           }}
                           onClick={() => onSelectTask(task.id)}
-                          onPointerMove={isSelected ? trackButtonEdge : undefined}
+                          {...(isSelected ? edgeLightProps() : {})}
                           className={`relative rounded-xl [--task-detail-radius:0.75rem] px-2.5 py-2 flex flex-wrap items-center gap-2 border border-[#D97706]/35 border-l-[3px] border-l-[#D97706] bg-[var(--bg-canvas)] max-w-full transition-colors hover:border-[#D97706]/65 task-detail-card ${
                             isSelected ? "ui-edge-light" : ""
                           }`}
@@ -721,7 +721,7 @@ export function ClientAgendaPlanner({
                           setOverDay(null);
                         }}
                         onClick={() => onSelectTask(task.id)}
-                        onPointerMove={isSelected ? trackButtonEdge : undefined}
+                        {...(isSelected ? edgeLightProps() : {})}
                         title={
                           allCountsZero
                             ? "Atención: Publicaciones, Diseños y Videos están todos en 0"

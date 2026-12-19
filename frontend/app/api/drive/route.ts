@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkRateLimit } from "@/lib/auth/rateLimit";
 import {
   access,
   client,
@@ -29,6 +30,41 @@ import {
 export const runtime = "nodejs";
 const teamRoot = process.env.DRIVE_TEAM_ROOT_ID?.trim();
 const labels: Record<string, string> = { fanger: "Fanger", "palo-alto": "Palo Alto" };
+const VERIFIED_SPACE_TTL_MS = 180_000;
+const verifiedSpaceCache = new Map<string, number>();
+const verifiedDirCache = new Map<string, number>();
+
+function isFresh(cache: Map<string, number>, key: string): boolean {
+  const ts = cache.get(key);
+  return ts !== undefined && Date.now() - ts < VERIFIED_SPACE_TTL_MS;
+}
+
+function invalidateSpaceVerification(spaceId: string): void {
+  const dirPrefix = `${spaceId}:`;
+  for (const key of verifiedSpaceCache.keys()) {
+    if (key.endsWith(`:${spaceId}`)) verifiedSpaceCache.delete(key);
+  }
+  for (const key of verifiedDirCache.keys()) {
+    if (key.startsWith(dirPrefix)) verifiedDirCache.delete(key);
+  }
+}
+
+async function runWithConcurrency<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<void>,
+): Promise<void> {
+  let cursor = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= items.length) return;
+      await worker(items[idx]!, idx);
+    }
+  });
+  await Promise.all(runners);
+}
+
 const headers = {
   "Cache-Control": "private, no-store",
   "Referrer-Policy": "no-referrer",
@@ -68,6 +104,13 @@ export async function POST(req: Request) {
     const input = binary ? Object.fromEntries(new URL(req.url).searchParams) : await req.json();
     ensure(input.flavor === flavor, "El equipo activo cambió. Recargá la página.");
     const action = binary ? "chunk" : input.action;
+    const rate = checkRateLimit(`drive:${uid}:${binary ? "chunk" : "api"}`, binary ? 240 : 120, 60_000);
+    if (!rate.ok) {
+      return NextResponse.json(
+        { error: `Demasiadas solicitudes a Drive. Esperá ${rate.retryAfterSec} s.` },
+        { status: 429, headers: { ...headers, "Retry-After": String(rate.retryAfterSec) } },
+      );
+    }
     if (action === "connect") return response(await signIn(ctx));
 
     const members = async () => {
@@ -284,6 +327,7 @@ export async function POST(req: Request) {
           .update({ audience: input.audience, recipients, permission: input.permission })
           .eq("id", space.id),
       );
+      invalidateSpaceVerification(space.id);
       await log(space.id, "Cambió los permisos", input.audience + " · " + input.permission);
       return response({});
     }
@@ -300,12 +344,17 @@ export async function POST(req: Request) {
         ),
       );
     }
+    const isIndexRead = action === "list" || action === "resolve";
+    const spaceVerifyKey = `${uid}:${space.id}`;
     const api = google(await access(account));
-    if (space.managed) {
-      ensure(teamRoot);
-      await api.privateItem(teamRoot);
+    if (!isIndexRead || !isFresh(verifiedSpaceCache, spaceVerifyKey)) {
+      if (space.managed) {
+        ensure(teamRoot);
+        await api.privateItem(teamRoot);
+      }
+      await api.privateItem(space.root_id, space.managed ? teamRoot : undefined);
+      verifiedSpaceCache.set(spaceVerifyKey, Date.now());
     }
-    await api.privateItem(space.root_id, space.managed ? teamRoot : undefined);
 
     const get = async (id: string) => {
       const row = result(
@@ -320,7 +369,8 @@ export async function POST(req: Request) {
       ensure(row);
       return row;
     };
-    async function directory(id?: string, exclude?: string) {
+    async function directory(id?: string, exclude?: string, allowCache = false) {
+      const dirKey = `${space.id}:${uid}:${id || "root"}`;
       let next = id;
       const chain: { id: string; google_id: string }[] = [];
       while (next) {
@@ -333,12 +383,19 @@ export async function POST(req: Request) {
         chain.push(row);
         next = row.parent_id;
       }
-      let parent = space.root_id;
-      for (const row of chain.reverse()) {
-        await api.privateItem(row.google_id, parent);
-        parent = row.google_id;
+      const ordered = chain.reverse();
+      if (allowCache && !exclude && isFresh(verifiedDirCache, dirKey)) {
+        return ordered.at(-1)?.google_id ?? (space.root_id as string);
       }
-      return parent as string;
+      const checks = ordered.map((row, idx) => ({
+        googleId: row.google_id,
+        expectedParent: idx === 0 ? (space.root_id as string) : ordered[idx - 1]!.google_id,
+      }));
+      await runWithConcurrency(checks, 4, async (check) => {
+        await api.privateItem(check.googleId, check.expectedParent);
+      });
+      if (!exclude) verifiedDirCache.set(dirKey, Date.now());
+      return ordered.at(-1)?.google_id ?? (space.root_id as string);
     }
 
     if (action === "resolve") {
@@ -374,7 +431,7 @@ export async function POST(req: Request) {
     }
 
     if (action === "list") {
-      await directory(input.parent);
+      await directory(input.parent, undefined, true);
       let query = db
         .from("drive_entries")
         .select("id,name,mime,bytes,updated_at")
@@ -412,6 +469,7 @@ export async function POST(req: Request) {
             .update({ parent_id: input.parent || null, updated_at: new Date().toISOString() })
             .eq("id", item.id),
         );
+        invalidateSpaceVerification(space.id);
         await log(space.id, "Movió", item.name);
         return response({});
       }

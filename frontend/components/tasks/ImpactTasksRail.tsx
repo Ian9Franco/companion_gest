@@ -23,7 +23,7 @@ import { AvatarStack } from "@/components/ui/AvatarStack";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { STATUS_COLUMNS } from "@/components/tasks/TaskColumn";
 import { sparkleOnCompletion } from "@/lib/seasonalEvents";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 
 type RailFilter = "all" | "hot" | "today" | "in_progress" | "completed";
 
@@ -183,7 +183,7 @@ export function ImpactTasksRail({
                   setHoveredIdx(idx);
                   onSelectTask?.(task.id);
                 }}
-                onPointerMove={trackButtonEdge}
+                {...edgeLightProps()}
                 style={{
                   flexGrow: isActive ? 2.15 : 1,
                   flexShrink: 1,

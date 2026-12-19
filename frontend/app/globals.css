@@ -12,7 +12,7 @@
 
 @media (max-width: 1023px) {
   :root {
-    --mobile-chrome-top-pad: 11.5rem;
+    --mobile-chrome-top-pad: 4.5rem;
     --mobile-chrome-bottom-pad: 7.5rem;
     --mobile-chrome-duration: 300ms;
     --mobile-nav-label-duration: 300ms;
@@ -31,7 +31,7 @@
 
   .mobile-scroll-pad {
     box-sizing: border-box;
-    padding-top: var(--mobile-chrome-top-pad);
+    padding-top: calc(var(--mobile-chrome-top-pad) + env(safe-area-inset-top, 0px));
     padding-bottom: calc(var(--mobile-chrome-bottom-pad) + env(safe-area-inset-bottom, 0px));
     padding-left: max(0.625rem, env(safe-area-inset-left, 0px));
     padding-right: max(0.625rem, env(safe-area-inset-right, 0px));
@@ -80,14 +80,14 @@
 
   .responsive-topbar-inner {
     min-width: 0;
-    pointer-events: auto;
-    padding: max(0.375rem, env(safe-area-inset-top, 0px))
+    pointer-events: none;
+    padding: calc(env(safe-area-inset-top, 0px) + 0.5rem)
       max(0.625rem, env(safe-area-inset-right, 0px))
       0 max(0.625rem, env(safe-area-inset-left, 0px));
   }
 
   .responsive-topbar-inner > header {
-    padding-bottom: 0.5rem;
+    padding-bottom: 0.25rem;
   }
 
   html.keyboard-open .mobile-viewport-panel {
@@ -270,7 +270,7 @@
 /* Tablets pequeñas / phablets (640px–767px): dock centrado más holgado */
 @media (min-width: 640px) and (max-width: 767px) {
   :root {
-    --mobile-chrome-top-pad: 8rem;
+    --mobile-chrome-top-pad: 4.5rem;
   }
 
   .mobile-bottom-nav {
@@ -309,7 +309,7 @@
 /* Tablets (768px–1023px): barra tipo dock con etiquetas visibles en todas las secciones y colapso suave al scrollear */
 @media (min-width: 768px) and (max-width: 1023px) {
   :root {
-    --mobile-chrome-top-pad: 5rem;
+    --mobile-chrome-top-pad: 4.5rem;
     --mobile-chrome-bottom-pad: 5.5rem;
   }
 
@@ -1120,11 +1120,60 @@ select {
   background: var(--bg-muted);
 }
 
-/* Dynamic Island expandida: topbar por encima del blur del viewport.
-   Solo z-index: en mobile el topbar es fixed y pasar a relative al
-   abrir la isla desplazaría todo el header (salto de layout). */
+/* Dynamic Island — mismo vidrio que navbar mobile (sidebar island tokens). */
+.dynamic-island-shell-glass {
+  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 94%, transparent);
+  --island-glass-border: color-mix(in srgb, var(--text-sidebar) 18%, transparent);
+  background: var(--island-glass-bg);
+  border: 1px solid var(--island-glass-border);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+}
+
+[data-theme="night"] .dynamic-island-shell-glass,
+[data-theme="afternoon"] .dynamic-island-shell-glass {
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.dynamic-island-agenda-row {
+  background: color-mix(in srgb, var(--bg-sidebar-card) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-sidebar) 10%, transparent);
+  border-radius: 1.125rem;
+}
+
+.dynamic-island-agenda-row:hover {
+  background: color-mix(in srgb, var(--bg-sidebar-hover) 78%, transparent);
+  border-color: color-mix(in srgb, var(--text-sidebar) 16%, transparent);
+  box-shadow: 0 6px 18px rgba(15, 15, 15, 0.14);
+}
+
+/* Dynamic Island expandida: topbar por encima del blur del viewport y siempre visible
+   aunque data-mobile-header-hidden="1" estuviera activo por scroll. */
 html[data-island-expanded="1"] .responsive-topbar {
   z-index: 100;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+}
+
+/* Fase 2.5: foco suave solo en el contenido principal (desktop) — NO en .app-main-column,
+   porque la Dynamic Island vive dentro de .app-main-column y se volvía translúcida/lavada. */
+@media (prefers-reduced-motion: no-preference) {
+  @media (min-width: 1024px) {
+    html[data-island-expanded="1"] #main-scroll-container {
+      transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+      opacity: 0.78;
+    }
+  }
+
+  @media (max-width: 1023px) {
+    html[data-island-expanded="1"] .mobile-bottom-nav-dock {
+      transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      opacity: 0.45;
+      pointer-events: none;
+    }
+  }
 }
 
 /* Historial Git en ficha 360 — diffs legibles día / noche */
@@ -1371,7 +1420,7 @@ html[data-island-expanded="1"] .responsive-topbar {
   opacity: 1;
 }
 
-.app-shell-root :is(button, a, input, textarea, select, [tabindex="0"]):not(.chat-composer-input):focus-visible,
+.app-shell-root :is(button, a, input, textarea, select, [tabindex="0"]):not(.chat-composer-input):not(.season-search-input):focus-visible,
 .notification-surface :is(button, a):focus-visible {
   outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
@@ -1607,7 +1656,13 @@ html[data-island-expanded="1"] .responsive-topbar {
   border-color: var(--ui-accent-ink);
   box-shadow: 0 0 0 3px var(--ui-accent-soft);
 }
-.planner-search input:focus-visible { outline: none; }
+.app-shell-root .planner-search input:focus,
+.app-shell-root .planner-search input:focus-visible,
+.app-shell-root .season-search .season-search-input:focus,
+.app-shell-root .season-search .season-search-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
 
 /* La paleta sigue definida por los tokens de cada flavor. */
 html[data-theme-reveal] *, html[data-theme-reveal] body {

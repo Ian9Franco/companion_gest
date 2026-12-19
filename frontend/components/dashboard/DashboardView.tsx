@@ -29,10 +29,9 @@ import { TeamMemberFacepile } from "./TeamMemberFacepile";
 import { ActiveTasksListPanel, TaskInspectorPanel } from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
 import { DashboardMetaChangesCard } from "./DashboardMetaChangesCard";
-import { DashboardDriveFoldersCard } from "./DashboardDriveFoldersCard";
 import { useSidebarSide } from "@/lib/sidebarDock";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { CollapsibleGrid } from "@/components/ui/CollapsibleGrid";
 import { buildPlannerTaskDeepLink, buildTasksDeepLink } from "@/lib/taskDeepLinks";
 import {
@@ -587,7 +586,7 @@ export function DashboardView() {
                   return (
                     <li key={task.id}>
                       <div
-                        onPointerMove={trackButtonEdge}
+                        {...edgeLightProps()}
                         className="ui-edge-light ui-row-control ui-selectable-surface relative flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5"
                       >
                         <div className="relative z-10 min-w-0 flex-1 space-y-0">
@@ -636,11 +635,6 @@ export function DashboardView() {
             </CollapsibleGrid>
           </motion.section>
         )}
-
-        {/* Showcase V2 de Carpetas y Espacios de Google Drive */}
-        <motion.div variants={BENTO_ITEM_VARIANTS}>
-          <DashboardDriveFoldersCard tasks={filteredTasks} />
-        </motion.div>
 
         {/* Cambios registrados hoy en Meta Ads */}
         <motion.div variants={BENTO_ITEM_VARIANTS}>

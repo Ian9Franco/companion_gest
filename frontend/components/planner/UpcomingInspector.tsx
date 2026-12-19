@@ -33,7 +33,7 @@ import {
   TaskStatus,
 } from "@/lib/types";
 import { EXPAND_PANEL_VARIANTS, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import type { PresencePeer } from "@/lib/supabase/useWorkspacePresence";
 import { AvatarStack } from "@/components/ui/AvatarStack";
@@ -162,7 +162,7 @@ export function UpcomingInspector({
       >
         <div
           data-open
-          onPointerMove={trackButtonEdge}
+          {...edgeLightProps()}
           className="relative overflow-hidden rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3 task-detail-card ui-edge-light [--task-detail-radius:1rem]"
         >
           <div className="flex items-center justify-between">
@@ -325,7 +325,7 @@ export function UpcomingInspector({
       >
       <div
         data-open
-        onPointerMove={trackButtonEdge}
+        {...edgeLightProps()}
         className="relative overflow-hidden rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-card)] space-y-3.5 task-detail-card ui-edge-light [--task-detail-radius:1rem]"
       >
         <PlannerLocalDraftBar

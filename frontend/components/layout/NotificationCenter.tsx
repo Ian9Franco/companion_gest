@@ -1,15 +1,15 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { iosPushHint } from "@/lib/push/register";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, BellRing, CheckCheck, Loader2 } from "lucide-react";
+import { Bell, BellRing, CheckCheck, Loader2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { ISLAND_OPEN_NOTIFICATIONS_EVENT } from "@/lib/dynamicIsland/islandConstants";
 import { useMetaAdsHeaderQuickView } from "@/lib/meta/useMetaAdsHeaderQuickView";
 import {
   CHANGE_KIND_META,
@@ -18,6 +18,7 @@ import {
 } from "@/lib/meta/changeFormat";
 import { getMetaChangeEventIso } from "@/lib/meta/structureChangeSort";
 import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
+import { FluidDrawer } from "@/components/ui/FluidDrawer";
 
 /**
  * Centro de Notificaciones + activación de notificaciones Web Push (PWA móvil/desktop).
@@ -34,7 +35,6 @@ export function NotificationCenter() {
   } = useAppStore();
   const [open, setOpen] = useState(false);
   const [notifTab, setNotifTab] = useState<"all" | "mentions">("all");
-  const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
   const [hasOpened, setHasOpened] = useState(false);
   const { rows: metaQuickView, loading: metaQuickViewLoading } = useMetaAdsHeaderQuickView(
     hasOpened || open,
@@ -59,69 +59,28 @@ export function NotificationCenter() {
   const [hasDbSubscription, setHasDbSubscription] = useState(false);
   const [pushError, setPushError] = useState("");
   const [pushTestPending, setPushTestPending] = useState(false);
-  const bellRef = React.useRef<HTMLButtonElement>(null);
-  const panelRef = React.useRef<HTMLDivElement>(null);
-
-  const syncPanelPosition = () => {
-    const rect = bellRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const isLg = typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches;
-    if (isLg) {
-      const width = 384;
-      const left = Math.min(
-        Math.max(12, rect.right - width),
-        window.innerWidth - width - 12
-      );
-      setPanelStyle({
-        position: "fixed",
-        top: rect.bottom + 8,
-        left,
-        width,
-        maxHeight: `min(70vh, 32rem)`,
-        zIndex: 200,
-      });
-    } else {
-      setPanelStyle({
-        position: "fixed",
-        top: rect.bottom + 8,
-        left: "max(0.75rem, env(safe-area-inset-left))",
-        right: "max(0.75rem, env(safe-area-inset-right))",
-        maxHeight: "min(70dvh, 32rem)",
-        zIndex: 200,
-      });
-    }
-  };
 
   useEffect(() => {
-    if (!open) return;
-    syncPanelPosition();
-    const onLayout = () => syncPanelPosition();
-    window.addEventListener("resize", onLayout);
-    window.addEventListener("scroll", onLayout, true);
+    const onOpenFromIsland = () => {
+      setHasOpened(true);
+      setOpen(true);
+    };
+    window.addEventListener(ISLAND_OPEN_NOTIFICATIONS_EVENT, onOpenFromIsland);
     return () => {
-      window.removeEventListener("resize", onLayout);
-      window.removeEventListener("scroll", onLayout, true);
+      window.removeEventListener(ISLAND_OPEN_NOTIFICATIONS_EVENT, onOpenFromIsland);
     };
-  }, [open]);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
-    const onClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (bellRef.current?.contains(target)) return;
-      if (panelRef.current?.contains(target)) return;
-      queueMicrotask(() => setOpen(false));
-    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
       setOpen(false);
     };
-    document.addEventListener("click", onClick);
     document.addEventListener("keydown", onKeyDown, true);
     return () => {
-      document.removeEventListener("click", onClick);
       document.removeEventListener("keydown", onKeyDown, true);
     };
   }, [open]);
@@ -168,32 +127,65 @@ export function NotificationCenter() {
     else void nav.clearAppBadge?.();
   }, [unread]);
 
-  const panel = (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          ref={panelRef}
-          initial={{ opacity: 0, y: 8, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 6, scale: 0.97 }}
-          transition={MOTION_SPRINGS.snappy}
-          style={panelStyle}
-          className="notification-surface overflow-y-auto rounded-[22px] bg-white border border-[#E6E2D8] p-4 shadow-[var(--shadow-float)] space-y-3"
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[#141413]">
-              Notificaciones ({unread})
-            </h3>
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => {
+          setHasOpened(true);
+          setOpen((o) => !o);
+        }}
+        title="Centro de notificaciones"
+        aria-label={unread ? `Notificaciones sin leer: ${unread}` : "Centro de notificaciones"}
+        aria-expanded={open}
+        className="relative shrink-0 min-w-10 min-h-10 w-10 h-10 max-lg:touch-manipulation rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer overflow-hidden"
+      >
+        <Bell className="w-4 h-4" />
+        {unread > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute top-0.5 right-0.5 z-[1] min-w-4 h-4 rounded-full ui-accent px-0.5 text-[10px] font-bold flex items-center justify-center tabular-nums pointer-events-none ring-2 ring-[var(--bg-surface)]"
+          >
+            {unread > 99 ? "99+" : unread}
+          </span>
+        )}
+      </button>
+
+      <FluidDrawer
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel="Centro de notificaciones"
+        closeAriaLabel="Cerrar notificaciones"
+        maxWidthClassName="sm:max-w-md"
+        panelClassName="notification-surface bg-white"
+        zIndexClassName="z-[120]"
+        dataAttributes={{ "data-notification-drawer": "" }}
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-[#E6E2D8] pb-3.5">
+          <h3 className="font-editorial text-lg font-bold text-[#141413]">
+            Notificaciones ({unread})
+          </h3>
+          <div className="flex items-center gap-2">
             {unread > 0 && (
               <button
                 type="button"
                 onClick={markAllNotificationsRead}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
+                className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#5C5A55] hover:text-[#141413]"
               >
-                <CheckCheck className="w-3.5 h-3.5" /> Marcar leídas
+                <CheckCheck className="h-3.5 w-3.5" /> Marcar leídas
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Cerrar notificaciones"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#E6E2D8] bg-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pt-3.5 [-webkit-overflow-scrolling:touch]">
 
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-1">
             <button
@@ -411,38 +403,8 @@ export function NotificationCenter() {
               )}
             </AnimatePresence>
           </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-
-  return (
-    <div className="relative shrink-0">
-      <button
-        ref={bellRef}
-        type="button"
-        onClick={() => {
-          syncPanelPosition();
-          setHasOpened(true);
-          setOpen((o) => !o);
-        }}
-        title="Centro de notificaciones"
-        aria-label={unread ? `Notificaciones sin leer: ${unread}` : "Centro de notificaciones"}
-        aria-expanded={open}
-        className="relative shrink-0 min-w-10 min-h-10 w-10 h-10 max-lg:touch-manipulation rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer overflow-hidden"
-      >
-        <Bell className="w-4 h-4" />
-        {unread > 0 && (
-          <span
-            aria-hidden="true"
-            className="absolute top-0.5 right-0.5 z-[1] min-w-4 h-4 rounded-full ui-accent px-0.5 text-[10px] font-bold flex items-center justify-center tabular-nums pointer-events-none ring-2 ring-[var(--bg-surface)]"
-          >
-            {unread > 99 ? "99+" : unread}
-          </span>
-        )}
-      </button>
-
-      {hasOpened ? createPortal(panel, document.body) : null}
+        </div>
+      </FluidDrawer>
     </div>
   );
 }

@@ -3,13 +3,38 @@
  * Mantienen consistencia táctil y orgánica en toda la aplicación.
  */
 
+/**
+ * Spring maestro compartido para superficies flotantes principales:
+ * Dynamic Island, Sidebar, drawers laterales (Nueva tarea, Historial, Notificaciones, Drive).
+ * Casi crítico y orgánico, sin rebote rígido.
+ */
+export const FLUID_SHELL_SPRING = {
+  type: "spring" as const,
+  stiffness: 210,
+  damping: 31,
+  mass: 1.08,
+};
+
+/** Helper consistente para respetar `prefers-reduced-motion` en cualquier superficie fluida. */
+export function getFluidShellTransition(reducedMotion: boolean | null | undefined) {
+  return reducedMotion ? { duration: 0 } : FLUID_SHELL_SPRING;
+}
+
 export const MOTION_SPRINGS = {
   /** Tacto ágil para pills, tabs, checkboxes y badges */
   snappy: { type: "spring" as const, stiffness: 420, damping: 32, mass: 0.8 },
   /** Suave y orgánico para tarjetas Bento, paneles y transiciones de layout */
   gentle: { type: "spring" as const, stiffness: 290, damping: 33, mass: 1 },
-  /** Dynamic Island: morph lento entre píldora y panel, sin rebote (casi crítico) */
-  islandShell: { type: "spring" as const, stiffness: 185, damping: 30, mass: 1.15 },
+  /** Alias compartido del spring fluido principal (Dynamic Island, Sidebar, FluidDrawer). */
+  fluidShell: FLUID_SHELL_SPRING,
+  /** Dynamic Island: morph portfolio (SmoothUI-like), mismo spring maestro. */
+  islandShell: FLUID_SHELL_SPRING,
+  /** Pulso breve al aparecer actividad (sync, notificación) */
+  islandPulse: { type: "spring" as const, stiffness: 320, damping: 28, mass: 0.85 },
+  /** Press de la píldora completa */
+  islandPress: { type: "spring" as const, stiffness: 520, damping: 38, mass: 0.75 },
+  /** Snap al soltar drag vertical */
+  islandDragSnap: { type: "spring" as const, stiffness: 400, damping: 34, mass: 0.9 },
   /** Rebote sutil para feedback positivo (completar tarea, soltar cápsula) */
   tactile: { type: "spring" as const, stiffness: 360, damping: 22, mass: 0.9 },
 };
@@ -121,17 +146,17 @@ export const EXPAND_PANEL_VARIANTS = {
   },
 };
 
-/** Drawers laterales que entran desde la derecha */
+/** Drawers laterales que entran desde la derecha con la misma física que la isla/sidebar */
 export const DRAWER_PANEL_VARIANTS = {
-  hidden: { x: "100%", opacity: 0.6 },
+  hidden: { x: "106%", opacity: 0.85 },
   visible: {
     x: 0,
     opacity: 1,
-    transition: MOTION_SPRINGS.gentle,
+    transition: FLUID_SHELL_SPRING,
   },
   exit: {
-    x: "100%",
-    opacity: 0.4,
-    transition: { duration: 0.2, ease: MOTION_EASING.editorial },
+    x: "106%",
+    opacity: 0.7,
+    transition: FLUID_SHELL_SPRING,
   },
 };

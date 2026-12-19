@@ -39,7 +39,7 @@ async function loadPicker() {
     });
   return w.google!.picker!;
 }
-export async function choose(dialog: HTMLDialogElement, config: PickerConfig, folder: boolean) {
+export async function choose(dialog: HTMLDialogElement | null, config: PickerConfig, folder: boolean) {
   const picker = await loadPicker();
   const view = new picker.DocsView();
   view.setIncludeFolders(true);
@@ -52,7 +52,7 @@ export async function choose(dialog: HTMLDialogElement, config: PickerConfig, fo
   builder.setOAuthToken(config.token);
   builder.addView(view);
   // El diálogo nativo pertenece a la capa superior, por encima del iframe del selector.
-  dialog.close();
+  dialog?.close();
   try {
     return await new Promise<string | undefined>((resolve) => {
       builder.setCallback((data) => {
@@ -65,6 +65,6 @@ export async function choose(dialog: HTMLDialogElement, config: PickerConfig, fo
       widget.setVisible(true);
     });
   } finally {
-    if (dialog.isConnected) dialog.showModal();
+    if (dialog?.isConnected) dialog.showModal();
   }
 }

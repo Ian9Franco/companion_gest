@@ -6,7 +6,7 @@ import { BarChart3, Loader2, Megaphone } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 
 type MetricRow = {
   metric_date: string;
@@ -263,7 +263,7 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.22, delay: idx * 0.02, ease: [0.22, 1, 0.36, 1] }}
-            onPointerMove={trackButtonEdge}
+            {...edgeLightProps()}
             className="ui-edge-light ui-selectable-surface group relative overflow-hidden rounded-2xl bg-[var(--bg-canvas-alt)]/55 border border-[var(--border-subtle)] px-3.5 py-3 flex flex-col justify-between motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5"
           >
             <div className="flex items-center justify-between gap-1.5">

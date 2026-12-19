@@ -4,10 +4,9 @@ import { productionLabel, publishing, type PublicationState } from "@/lib/taskWo
 import { DriveLinks } from "@/components/team/DriveLinks";
 
 import React, { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { FluidDrawer } from "@/components/ui/FluidDrawer";
 import {
   CONTENT_TYPES,
   ContentType,
@@ -149,44 +148,38 @@ export function NewItemModal() {
   })();
 
   return (
-    <AnimatePresence>
-      {isNewModalOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[80] bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+    <FluidDrawer
+      open={isNewModalOpen}
+      onClose={() => setNewModalOpen(false)}
+      ariaLabel="Programar nueva tarea"
+      closeAriaLabel="Cerrar nueva tarea"
+      maxWidthClassName="sm:max-w-[30rem]"
+      panelClassName="bg-[#FAF8F3]"
+      dataAttributes={{ "data-new-task-drawer": "" }}
+    >
+      <div className="mb-4 flex shrink-0 items-center justify-between border-b border-[#E6E2D8] pb-3.5">
+        <div>
+          <h2 className="font-editorial text-xl font-bold text-[#141413]">
+            Programar nueva tarea
+          </h2>
+          {parsedDateBadge && (
+            <p className="mt-0.5 text-[11px] font-semibold text-[var(--ui-accent-ink)]">
+              Fecha elegida: {parsedDateBadge}
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
           onClick={() => setNewModalOpen(false)}
+          aria-label="Cerrar"
+          className="flex h-10 w-10 min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full border border-[#E6E2D8] bg-white text-[#5C5A55] hover:text-[#141413]"
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={MOTION_SPRINGS.gentle}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[min(92dvh,100%)] overflow-y-auto rounded-[24px] bg-[#FAF8F3] border border-[#E6E2D8] p-5 sm:p-6 shadow-[var(--shadow-float)]"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h2 className="font-editorial text-xl font-bold text-[#141413]">
-                  Programar nueva tarea
-                </h2>
-                {parsedDateBadge && (
-                  <p className="text-[11px] font-semibold text-[var(--ui-accent-ink)] mt-0.5">
-                    Fecha elegida: {parsedDateBadge}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setNewModalOpen(false)}
-                className="min-w-10 min-h-10 w-10 h-10 rounded-full bg-white border border-[#E6E2D8] flex items-center justify-center text-[#5C5A55] hover:text-[#141413] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+          <X className="h-4 w-4" />
+        </button>
+      </div>
 
-            <form onSubmit={handleSubmit} className="space-y-3.5">
+      <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain pr-1 [-webkit-overflow-scrolling:touch]">
               {/* Selector Tarea operativa vs Publicación (Planificador) */}
               <div className="space-y-1">
                 <div className="grid grid-cols-2 gap-1 rounded-xl bg-white border border-[#E6E2D8] p-1">
@@ -450,26 +443,24 @@ export function NewItemModal() {
                 />
               </div>
 
-              <div className="pt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setNewModalOpen(false)}
-                  className="rounded-full px-4 py-2 text-xs font-semibold text-[#5C5A55] hover:bg-[var(--ui-hover)] cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={!activeFlavor.features.allowInternalTasks && !effectiveClientId}
-                  className="rounded-full px-5 py-2 text-xs font-semibold bg-[#141413] text-white hover:bg-[#2A2A28] cursor-pointer disabled:opacity-40"
-                >
-                  Guardar y notificar
-                </button>
-              </div>
-            </form>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        </div>
+        <div className="mt-3 flex shrink-0 justify-end gap-2 border-t border-[#E6E2D8] pt-3.5">
+          <button
+            type="button"
+            onClick={() => setNewModalOpen(false)}
+            className="cursor-pointer rounded-full px-4 py-2 text-xs font-semibold text-[#5C5A55] hover:bg-[var(--ui-hover)]"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={!activeFlavor.features.allowInternalTasks && !effectiveClientId}
+            className="cursor-pointer rounded-full bg-[#141413] px-5 py-2 text-xs font-semibold text-white hover:bg-[#2A2A28] disabled:opacity-40"
+          >
+            Guardar y notificar
+          </button>
+        </div>
+      </form>
+    </FluidDrawer>
   );
 }

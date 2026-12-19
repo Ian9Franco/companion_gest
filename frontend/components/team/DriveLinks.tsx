@@ -26,21 +26,30 @@ export function DriveLinks({ value = [], onChange, disabled }: Props) {
     }
     async function resolve() {
       const result: Record<string, DriveLocation> = {};
-      for (const [space, items] of groups) {
-        if (controller.signal.aborted) return;
-        try {
-          const response = await fetch("/api/drive", {
-            method: "POST",
-            cache: "no-store",
-            signal: controller.signal,
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "resolve", flavor, space, items }),
-          });
-          if (response.ok) Object.assign(result, await response.json());
-        } catch {
+      const entries = Array.from(groups.entries());
+      let cursor = 0;
+      const concurrency = Math.min(3, entries.length);
+      const workers = Array.from({ length: concurrency }, async () => {
+        while (true) {
           if (controller.signal.aborted) return;
+          const idx = cursor++;
+          if (idx >= entries.length) return;
+          const [space, items] = entries[idx]!;
+          try {
+            const response = await fetch("/api/drive", {
+              method: "POST",
+              cache: "no-store",
+              signal: controller.signal,
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "resolve", flavor, space, items }),
+            });
+            if (response.ok) Object.assign(result, await response.json());
+          } catch {
+            if (controller.signal.aborted) return;
+          }
         }
-      }
+      });
+      await Promise.all(workers);
       if (!controller.signal.aborted) {
         setResolved(result);
         setReady(true);

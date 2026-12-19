@@ -3,11 +3,39 @@
 import React from "react";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 
+/**
+ * Clase base de la animación de borde luminoso reactivo al cursor (`.ui-edge-light`),
+ * usada originalmente en los mensajes directos de Equipo.
+ */
+export const EDGE_LIGHT_CLASS = "ui-edge-light";
+
+/**
+ * Helper reutilizable para aplicar el spotlight radial de 1px en cualquier elemento
+ * interactivo (button, div, li, Link, article) sin repetir `trackButtonEdge` manualmente.
+ */
+export function edgeLightProps<T extends HTMLElement = HTMLElement>(options?: {
+  disabled?: boolean;
+  onPointerMove?: React.PointerEventHandler<T>;
+  edgeColor?: string;
+  style?: React.CSSProperties;
+}) {
+  return {
+    onPointerMove: (e: React.PointerEvent<T>) => {
+      if (!options?.disabled) trackButtonEdge(e);
+      options?.onPointerMove?.(e);
+    },
+    style: options?.edgeColor
+      ? ({ ...options?.style, "--ui-action-bg": options.edgeColor } as React.CSSProperties)
+      : options?.style,
+  };
+}
+
 export interface EdgeLightButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "action" | "surface" | "accent" | "subtle";
   size?: "sm" | "md";
   active?: boolean;
+  edgeColor?: string;
 }
 
 /**
@@ -27,6 +55,8 @@ export const EdgeLightButton = React.forwardRef<
     size = "md",
     active = false,
     disabled,
+    edgeColor,
+    style,
     onPointerMove,
     ...rest
   },
@@ -51,11 +81,8 @@ export const EdgeLightButton = React.forwardRef<
       ref={ref}
       aria-pressed={active || undefined}
       disabled={disabled}
-      onPointerMove={(e) => {
-        if (!disabled) trackButtonEdge(e);
-        onPointerMove?.(e);
-      }}
-      className={`ui-edge-light relative inline-flex items-center justify-center font-bold select-none cursor-pointer motion-safe:transition-all duration-200 ease-out motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 disabled:opacity-45 disabled:pointer-events-none ${sizeClasses} ${variantClasses} ${className}`}
+      {...edgeLightProps<HTMLButtonElement>({ disabled, onPointerMove, edgeColor, style })}
+      className={`${EDGE_LIGHT_CLASS} relative inline-flex items-center justify-center font-bold select-none cursor-pointer motion-safe:transition-all duration-200 ease-out motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 disabled:opacity-45 disabled:pointer-events-none ${sizeClasses} ${variantClasses} ${className}`}
       {...rest}
     >
       <span className="relative z-10 inline-flex items-center justify-center gap-1.5">
@@ -67,6 +94,7 @@ export const EdgeLightButton = React.forwardRef<
 
 export interface EdgeLightCardProps extends React.HTMLAttributes<HTMLDivElement> {
   interactive?: boolean;
+  edgeColor?: string;
 }
 
 /**
@@ -75,17 +103,14 @@ export interface EdgeLightCardProps extends React.HTMLAttributes<HTMLDivElement>
  */
 export const EdgeLightCard = React.forwardRef<HTMLDivElement, EdgeLightCardProps>(
   function EdgeLightCard(
-    { children, className = "", interactive = true, onPointerMove, ...rest },
+    { children, className = "", interactive = true, edgeColor, style, onPointerMove, ...rest },
     ref,
   ) {
     return (
       <div
         ref={ref}
-        onPointerMove={(e) => {
-          trackButtonEdge(e);
-          onPointerMove?.(e);
-        }}
-        className={`ui-edge-light ${
+        {...edgeLightProps<HTMLDivElement>({ onPointerMove, edgeColor, style })}
+        className={`${EDGE_LIGHT_CLASS} ${
           interactive
             ? "ui-selectable-surface motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5"
             : ""

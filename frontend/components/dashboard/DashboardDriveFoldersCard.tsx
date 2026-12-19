@@ -17,7 +17,7 @@ import { useAppStore } from "@/lib/store";
 import type { Overview, Space } from "@/lib/teamDrive";
 import type { TaskItem } from "@/lib/types";
 import { EdgeLightButton } from "@/components/ui/EdgeLight";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 
 const TeamDrive = lazy(() => import("@/components/team/TeamDrive"));
 
@@ -193,7 +193,7 @@ export function DashboardDriveFoldersCard({ tasks }: { tasks: TaskItem[] }) {
               <button
                 key={sp.id}
                 type="button"
-                onPointerMove={trackButtonEdge}
+                {...edgeLightProps()}
                 onClick={() => setDriveModalTarget(sp.id)}
                 className="ui-edge-light ui-row-control ui-selectable-surface group relative text-left rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)]/45 p-4 flex flex-col justify-between gap-3.5 cursor-pointer motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5 overflow-hidden"
               >

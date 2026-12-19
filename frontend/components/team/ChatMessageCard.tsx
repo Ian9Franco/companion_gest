@@ -1,6 +1,6 @@
 "use client";
 
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SharedTaskCard } from "./SharedTaskCard";
 import { motion } from "framer-motion";
@@ -444,7 +444,7 @@ export function ChatMessageCard({
             <button
               type="button"
               onClick={() => onJumpToMessage(replyTo.id)}
-              onPointerMove={trackButtonEdge}
+              {...edgeLightProps()}
               className={`ui-edge-light relative mb-1.5 w-full text-left rounded-xl px-2.5 py-1.5 text-[11px] transition-opacity hover:opacity-90 cursor-pointer ${
                 isOwn ? "chat-bubble-own-quote" : "chat-bubble-other-quote"
               }`}

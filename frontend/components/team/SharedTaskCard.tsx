@@ -8,7 +8,7 @@ import {
 } from "@/lib/types";
 import { hasPublication, productionLabel, publicationOf, publishing } from "@/lib/taskWorkflow";
 import { getTaskTypeVisual } from "@/lib/taskTypes";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { flashHighlightElement } from "@/lib/flashHighlight";
 
 const dateFormat = new Intl.DateTimeFormat("es-AR", {
@@ -55,7 +55,7 @@ export function SharedTaskCard({
         href={href}
         prefetch={false}
         data-chat-task-link
-        onPointerMove={trackButtonEdge}
+        {...edgeLightProps()}
         onClick={(event) => flashHighlightElement(event.currentTarget, 900)}
         className={`chat-task-link ui-edge-light group/share relative block w-[19rem] max-w-full min-w-0 rounded-2xl border border-current/15 p-3 text-left outline-offset-2 motion-safe:transition-transform motion-safe:active:scale-[.99] ${
           own ? "chat-bubble-own-quote" : "chat-bubble-other-quote"
@@ -140,7 +140,7 @@ export function SharedTaskCard({
       href={href}
       prefetch={false}
       data-chat-task-link
-      onPointerMove={trackButtonEdge}
+      {...edgeLightProps()}
       onClick={(event) => flashHighlightElement(event.currentTarget, 900)}
       style={{ borderLeftColor: typeVisual.accent }}
       className="chat-task-link ui-edge-light group/share relative block w-[19rem] max-w-full min-w-0 rounded-[4px] border border-[var(--border-subtle)] border-l-4 bg-[var(--bg-surface)] p-3 text-left text-[var(--text-primary)] shadow-[var(--shadow-card)] outline-offset-2 motion-safe:transition-transform motion-safe:active:scale-[.99]"

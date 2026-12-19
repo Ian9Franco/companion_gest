@@ -6,7 +6,7 @@ import { motion } from "framer-motion";
 import { Plus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem } from "@/lib/types";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { canDeleteTask } from "@/lib/taskPermissions";
 import type { SimpleDate } from "./PlannerView";
 import {
@@ -298,7 +298,7 @@ export function MonthGrid({
                         setDragId(null);
                         setOverDay(null);
                       }}
-                      onPointerMove={trackButtonEdge}
+                      {...edgeLightProps()}
                       onMouseEnter={(e) => {
                         if (dragId) return;
                         cancelHide();

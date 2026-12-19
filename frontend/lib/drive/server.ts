@@ -156,6 +156,7 @@ export async function connect({ uid, flavor, db }: Session, params: URLSearchPar
     connected_at: new Date().toISOString(),
   };
   if (previous) {
+    invalidateAccessToken(previous.id);
     result(await db.from("drive_accounts").update(values).eq("id", previous.id).eq("owner_id", uid));
   } else {
     result(
@@ -171,15 +172,61 @@ export type Connection = {
   secret: string | null;
   email: string;
 };
+const TOKEN_REFRESH_MARGIN_MS = 60_000;
+const accessTokenCache = new Map<string, { token: string; expiresAt: number }>();
+const accessTokenInFlight = new Map<string, Promise<string>>();
+
+export function invalidateAccessToken(accountId: string): void {
+  accessTokenCache.delete(accountId);
+  accessTokenInFlight.delete(accountId);
+}
+
 function refresh(account: Connection) {
   ensure(account.secret, "La cuenta está desconectada.");
   return unseal(account.secret, account.owner_id + ":" + account.google_id);
 }
+
+/**
+ * Obtiene y cachea en memoria el access token de Google con margen de 60 s
+ * y deduplicación de refreshes simultáneos por cuenta.
+ */
 export async function access(account: Connection): Promise<string> {
-  return (await exchange({ grant_type: "refresh_token", refresh_token: refresh(account) })).access_token;
+  const now = Date.now();
+  const cached = accessTokenCache.get(account.id);
+  if (cached && cached.expiresAt - TOKEN_REFRESH_MARGIN_MS > now) {
+    return cached.token;
+  }
+
+  const inFlight = accessTokenInFlight.get(account.id);
+  if (inFlight) return inFlight;
+
+  const promise = (async () => {
+    try {
+      const data = await exchange({
+        grant_type: "refresh_token",
+        refresh_token: refresh(account),
+      });
+      const ttlMs =
+        typeof data.expires_in === "number" && data.expires_in > 0
+          ? data.expires_in * 1000
+          : 3_600_000;
+      accessTokenCache.set(account.id, {
+        token: data.access_token as string,
+        expiresAt: Date.now() + ttlMs,
+      });
+      return data.access_token as string;
+    } finally {
+      accessTokenInFlight.delete(account.id);
+    }
+  })();
+
+  accessTokenInFlight.set(account.id, promise);
+  return promise;
 }
+
 export async function disconnect({ db, uid }: Session, account: Connection) {
   ensure(account.owner_id === uid);
+  invalidateAccessToken(account.id);
   // Quitar primero la capacidad local, incluso si Google no responde.
   result(
     await db
