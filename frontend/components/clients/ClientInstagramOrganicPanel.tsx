@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { ExternalLink, Instagram, Loader2, RefreshCw } from "lucide-react";
+import { Camera, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import type { Client } from "@/lib/types";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
 
@@ -87,7 +87,7 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
     <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1.5">
-          <Instagram className="w-3.5 h-3.5" />
+          <Camera className="w-3.5 h-3.5" />
           Instagram — últimas publicaciones
         </h3>
         <div className="flex items-center gap-2">
