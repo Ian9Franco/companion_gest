@@ -20,7 +20,9 @@ export const TASK_ROTATE_MS = 3_000;
 export const COMPACT_HEIGHT_PX = 44;
 
 export const COMPACT_WIDTH_PX = 352;
+export const COMPACT_IDLE_WIDTH_PX = 316;
 export const DESKTOP_COMPACT_WIDTH_PX = 452;
+export const DESKTOP_COMPACT_IDLE_WIDTH_PX = 368;
 export const NOTIFICATION_COMPACT_WIDTH_PX = 408;
 export const HOVER_WIDTH_PX = 400;
 export const AGENDA_WIDTH_PX = 468;

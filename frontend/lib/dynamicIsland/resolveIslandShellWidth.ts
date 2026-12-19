@@ -1,7 +1,9 @@
 import type { ExpandedMode } from "./islandStateMachine";
 import {
   AGENDA_WIDTH_PX,
+  COMPACT_IDLE_WIDTH_PX,
   COMPACT_WIDTH_PX,
+  DESKTOP_COMPACT_IDLE_WIDTH_PX,
   DESKTOP_COMPACT_WIDTH_PX,
   HOVER_WIDTH_PX,
   MENU_WIDTH_PX,
@@ -16,6 +18,7 @@ export function resolveIslandShellWidth(input: {
   hoverWidened: boolean;
   hasNotificationActivity?: boolean;
   desktop?: boolean;
+  hasCompactContent?: boolean;
 }): number {
   switch (input.expandedMode) {
     case "agenda":
@@ -28,9 +31,14 @@ export function resolveIslandShellWidth(input: {
       return NEWTASK_WIDTH_PX;
     case "menu":
       return MENU_WIDTH_PX;
-    default:
+    default: {
       if (input.hasNotificationActivity) return NOTIFICATION_COMPACT_WIDTH_PX;
       if (input.hoverWidened) return HOVER_WIDTH_PX;
-      return input.desktop ? DESKTOP_COMPACT_WIDTH_PX : COMPACT_WIDTH_PX;
+      const idle = input.hasCompactContent === false;
+      if (input.desktop) {
+        return idle ? DESKTOP_COMPACT_IDLE_WIDTH_PX : DESKTOP_COMPACT_WIDTH_PX;
+      }
+      return idle ? COMPACT_IDLE_WIDTH_PX : COMPACT_WIDTH_PX;
+    }
   }
 }

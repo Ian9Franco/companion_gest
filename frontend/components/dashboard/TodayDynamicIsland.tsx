@@ -59,11 +59,16 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
     isClient,
     metaRunning,
     metaDone,
+    hasTasks,
+    incompleteCount,
     progress,
     incomingNotification,
     notificationActivityActive,
     spotify,
   } = state;
+
+  const hasCompactContent =
+    metaRunning || metaDone || (hasTasks && incompleteCount > 0);
 
   const ui = useMemo(() => buildIslandUi(resolvedTheme), [resolvedTheme]);
 
@@ -111,6 +116,7 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
         expandedMode={expandedMode}
         isExpanded={isExpanded}
         hasNotificationActivity={notificationActivityActive}
+        hasCompactContent={hasCompactContent}
         showExpandBackdrop={isExpanded && !agendaHoverDismissable}
         expandedContentHeight={expandedContentHeight}
         reducedMotion={Boolean(reducedMotion)}

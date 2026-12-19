@@ -32,6 +32,7 @@ type Props = {
   expandedMode: ExpandedMode | null;
   isExpanded: boolean;
   hasNotificationActivity?: boolean;
+  hasCompactContent?: boolean;
   showExpandBackdrop: boolean;
   expandedContentHeight: number;
   reducedMotion: boolean;
@@ -59,6 +60,7 @@ export function IslandShell({
   expandedMode,
   isExpanded,
   hasNotificationActivity = false,
+  hasCompactContent = true,
   showExpandBackdrop,
   expandedContentHeight,
   reducedMotion,
@@ -91,6 +93,7 @@ export function IslandShell({
     hoverWidened: false,
     hasNotificationActivity,
     desktop: !mobile,
+    hasCompactContent,
   });
   const dragY = useMotionValue(0);
   const dragScale = useTransform(dragY, [0, 120], [1, 0.972]);
