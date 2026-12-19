@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Check, LayoutGrid } from "lucide-react";
+import { Bell, Check, LayoutGrid } from "lucide-react";
 import { AGENDA_PANEL_ID, MENU_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { preloadSectionJs } from "@/lib/sectionPreload";
@@ -160,7 +160,7 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
       initial="enter"
       animate="center"
       exit="exit"
-      className="flex h-11 w-full min-w-0 items-center gap-1.5 px-2.5 sm:px-3"
+      className="flex h-11 w-full min-w-0 items-center gap-1 px-1.5 sm:gap-1.5 sm:px-2.5"
     >
       {showMetaSyncControl && metaSync ? (
         <IslandMetaSyncButton
@@ -200,7 +200,7 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
           whileHover={reducedMotion ? undefined : { scale: 1.012 }}
           whileTap={reducedMotion ? undefined : { scale: 0.985 }}
           transition={MOTION_SPRINGS.gentle}
-          className={`relative flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-full text-left touch-manipulation ${textPrimary} ${focusRing}`}
+          className={`relative flex h-full min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-full pl-1.5 text-left touch-manipulation ${textPrimary} ${focusRing}`}
         >
           <span className="flex min-w-0 flex-1 items-center">{compactPreview}</span>
           {showAgendaUnseenDot ? (
@@ -229,6 +229,30 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
       <motion.button
         type="button"
         data-island-direct-trigger
+        onClick={openNotificationsDrawer}
+        aria-label={
+          unreadNotifications > 0
+            ? `Notificaciones sin leer: ${unreadNotifications}`
+            : "Centro de notificaciones"
+        }
+        title="Notificaciones"
+        whileTap={reducedMotion ? undefined : { scale: 0.94 }}
+        transition={MOTION_SPRINGS.gentle}
+        className={`relative inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation lg:hidden ${focusRing}`}
+      >
+        <Bell className="size-4" aria-hidden />
+        {unreadNotifications > 0 ? (
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute right-1 top-1 inline-flex min-w-4 h-4 items-center justify-center rounded-full px-1 text-[9.5px] font-extrabold tabular-nums ${notifBadge}`}
+          >
+            {unreadNotifications > 9 ? "9+" : unreadNotifications}
+          </span>
+        ) : null}
+      </motion.button>
+      <motion.button
+        type="button"
+        data-island-direct-trigger
         onClick={toggleMenu}
         aria-expanded={expandedMode === "menu"}
         aria-controls={MENU_PANEL_ID}
@@ -241,13 +265,13 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
         whileHover={reducedMotion ? undefined : { scale: 1.05 }}
         whileTap={reducedMotion ? undefined : { scale: 0.94 }}
         transition={MOTION_SPRINGS.gentle}
-        className={`relative inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
+        className={`relative inline-flex max-lg:min-h-11 max-lg:min-w-11 lg:size-9 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
       >
         <LayoutGrid className="size-4" aria-hidden />
         {unreadNotifications > 0 ? (
           <span
             aria-hidden
-            className={`pointer-events-none absolute -right-0.5 -top-0.5 inline-flex min-w-4 h-4 items-center justify-center rounded-full px-1 text-[9.5px] font-extrabold tabular-nums ${notifBadge}`}
+            className={`pointer-events-none absolute -right-0.5 -top-0.5 hidden lg:inline-flex min-w-4 h-4 items-center justify-center rounded-full px-1 text-[9.5px] font-extrabold tabular-nums ${notifBadge}`}
           >
             {unreadNotifications > 9 ? "9+" : unreadNotifications}
           </span>

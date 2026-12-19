@@ -34,10 +34,10 @@ export function IslandSpotifyChip({
       whileHover={reducedMotion ? undefined : { scale: 1.05 }}
       whileTap={reducedMotion ? undefined : { scale: 0.94 }}
       transition={MOTION_SPRINGS.gentle}
-      className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full touch-manipulation ${focusRing} ${
+      className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full touch-manipulation ${focusRing} ${
         prominent
           ? "h-11 min-w-11 bg-[#1DB954]/18 px-3.5 ring-1 ring-inset ring-[#1DB954]/45"
-          : "h-9 px-2.5"
+          : "max-lg:min-h-11 max-lg:min-w-11 px-2 lg:h-9 lg:px-2.5"
       }`}
     >
       <SpotifyLogo

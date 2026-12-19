@@ -12,7 +12,7 @@
 
 @media (max-width: 1023px) {
   :root {
-    --mobile-chrome-top-pad: 11.5rem;
+    --mobile-chrome-top-pad: 4.5rem;
     --mobile-chrome-bottom-pad: 7.5rem;
     --mobile-chrome-duration: 300ms;
     --mobile-nav-label-duration: 300ms;
@@ -31,7 +31,7 @@
 
   .mobile-scroll-pad {
     box-sizing: border-box;
-    padding-top: var(--mobile-chrome-top-pad);
+    padding-top: calc(var(--mobile-chrome-top-pad) + env(safe-area-inset-top, 0px));
     padding-bottom: calc(var(--mobile-chrome-bottom-pad) + env(safe-area-inset-bottom, 0px));
     padding-left: max(0.625rem, env(safe-area-inset-left, 0px));
     padding-right: max(0.625rem, env(safe-area-inset-right, 0px));
@@ -80,14 +80,14 @@
 
   .responsive-topbar-inner {
     min-width: 0;
-    pointer-events: auto;
-    padding: max(0.375rem, env(safe-area-inset-top, 0px))
+    pointer-events: none;
+    padding: calc(env(safe-area-inset-top, 0px) + 0.5rem)
       max(0.625rem, env(safe-area-inset-right, 0px))
       0 max(0.625rem, env(safe-area-inset-left, 0px));
   }
 
   .responsive-topbar-inner > header {
-    padding-bottom: 0.5rem;
+    padding-bottom: 0.25rem;
   }
 
   html.keyboard-open .mobile-viewport-panel {
@@ -270,7 +270,7 @@
 /* Tablets pequeñas / phablets (640px–767px): dock centrado más holgado */
 @media (min-width: 640px) and (max-width: 767px) {
   :root {
-    --mobile-chrome-top-pad: 8rem;
+    --mobile-chrome-top-pad: 4.5rem;
   }
 
   .mobile-bottom-nav {
@@ -309,7 +309,7 @@
 /* Tablets (768px–1023px): barra tipo dock con etiquetas visibles en todas las secciones y colapso suave al scrollear */
 @media (min-width: 768px) and (max-width: 1023px) {
   :root {
-    --mobile-chrome-top-pad: 5rem;
+    --mobile-chrome-top-pad: 4.5rem;
     --mobile-chrome-bottom-pad: 5.5rem;
   }
 
@@ -1149,11 +1149,12 @@ select {
   box-shadow: 0 6px 18px rgba(15, 15, 15, 0.14);
 }
 
-/* Dynamic Island expandida: topbar por encima del blur del viewport.
-   Solo z-index: en mobile el topbar es fixed y pasar a relative al
-   abrir la isla desplazaría todo el header (salto de layout). */
+/* Dynamic Island expandida: topbar por encima del blur del viewport y siempre visible
+   aunque data-mobile-header-hidden="1" estuviera activo por scroll. */
 html[data-island-expanded="1"] .responsive-topbar {
   z-index: 100;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
 }
 
 /* Fase 2.5: foco suave en el contenido detrás (desktop); mobile usa backdrop de la isla. */

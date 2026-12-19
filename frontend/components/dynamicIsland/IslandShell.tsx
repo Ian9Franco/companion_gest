@@ -157,7 +157,7 @@ export function IslandShell({
           height: shellTransition,
           borderRadius: shellTransition,
         }}
-        className={`absolute left-1/2 top-0 flex w-full max-w-[94%] flex-col overflow-hidden origin-top will-change-[height,width] sm:max-w-[90%] lg:max-w-full ${
+        className={`absolute left-1/2 top-0 flex w-full max-w-[calc(100vw-1.25rem)] flex-col overflow-hidden origin-top will-change-[height,width] sm:max-w-[92%] lg:max-w-full ${
           isExpanded ? "z-[95]" : "z-20"
         }`}
       >
