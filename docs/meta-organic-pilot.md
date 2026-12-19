@@ -73,9 +73,22 @@ En la ficha del cliente (Resumen), si hay link **Instagram** en Webs & Redes:
 
 ```http
 GET /api/clients/{clientId}/instagram-organic?limit=4
+GET /api/clients/{clientId}/instagram-organic?limit=4&refresh=1
 ```
 
-Respuesta: `posts[]`, `stories[]` (si Apify las ve; muchas veces vacío sin sesión), `storiesNote`, `hints[]`.
+- Sin `refresh`: **solo caché** en Supabase (`client_instagram_organic_cache`) — respuesta inmediata.
+- Con `refresh=1`: corre Apify, persiste y devuelve el feed actualizado (botón manual en UI).
+
+Cron bulk (mismo caché, `last_sync_source=cron`):
+
+```http
+GET /api/cron/instagram-organic?flavor=palo-alto&limit=20
+Authorization: Bearer {CRON_SECRET}
+```
+
+Migración: `supabase/migrations/20261219210000_client_instagram_organic_cache.sql`.
+
+Respuesta: `posts[]`, `stories[]`, `fetchedAt`, `cached`, `syncing`, `storiesNote`, `hints[]`.
 
 **Historias:** caducan en 24 h; el scraper público suele devolver `no_items` aunque las tengas activas en la app.
 

@@ -1,29 +1,55 @@
 import { NextRequest, NextResponse } from "next/server";
-import { asDossier } from "@/lib/supabase/workspace";
-import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
+import { apifyInstagramConfigured } from "@/lib/apify/instagramOrganic";
+import { readInstagramOrganicCache } from "@/lib/apify/instagramOrganicCache";
 import {
-  apifyInstagramConfigured,
-  fetchInstagramOrganicViaApify,
-} from "@/lib/apify/instagramOrganic";
+  readCachedInstagramOrganicOnly,
+  syncClientInstagramOrganic,
+} from "@/lib/apify/syncClientInstagramOrganic";
+import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { asDossier } from "@/lib/supabase/workspace";
+import { ensure } from "@/lib/drive/server";
 
 type Ctx = { params: Promise<{ clientId: string }> };
 
-/** Últimas publicaciones (+ historias si Apify las ve) desde el IG del dossier del cliente. */
+function buildResponse(
+  base: {
+    clientId: string;
+    clientName: string;
+    flavor: string;
+    username: string;
+    profileUrl: string;
+    profileSource: string;
+  },
+  payload: ReturnType<typeof readCachedInstagramOrganicOnly>,
+  method: "cache" | "apify",
+) {
+  return NextResponse.json({
+    ok: payload.ok,
+    ...base,
+    method,
+    cached: payload.cached,
+    syncing: payload.syncing,
+    staleUsername: payload.staleUsername,
+    fetchedAt: payload.fetchedAt,
+    lastSyncSource: payload.lastSyncSource,
+    posts: payload.posts,
+    stories: payload.stories,
+    storiesNote: payload.storiesNote,
+    hints: payload.hints,
+    syncStatus: payload.syncStatus,
+    lastError: payload.lastError,
+  });
+}
+
+/** Caché persistente del feed IG; Apify solo con `?refresh=1` (o cron futuro). */
 export async function GET(request: NextRequest, ctx: Ctx) {
   const { clientId } = await ctx.params;
   try {
-    if (!apifyInstagramConfigured()) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: "Apify no está configurado (APIFY_API_TOKEN).",
-        },
-        { status: 503 },
-      );
-    }
-
     const { supabase, flavor } = await metaFlavorMemberSession();
+    const db = getSupabaseAdminClient();
+    ensure(db, "Falta configurar Supabase en el servidor.", 503);
 
     const { data: row, error } = await supabase
       .from("clients")
@@ -52,7 +78,18 @@ export async function GET(request: NextRequest, ctx: Ctx) {
       );
     }
 
+    const base = {
+      clientId,
+      clientName: String(row.name ?? ""),
+      flavor,
+      username: profile.username,
+      profileUrl: profile.profileUrl,
+      profileSource: profile.source,
+    };
+
     const { searchParams } = new URL(request.url);
+    const refresh =
+      searchParams.get("refresh") === "1" || searchParams.get("refresh") === "true";
     const limit = Math.min(
       12,
       Math.max(1, Number(searchParams.get("limit") ?? "4") || 4),
@@ -60,21 +97,39 @@ export async function GET(request: NextRequest, ctx: Ctx) {
     const storiesParam = searchParams.get("stories");
     const includeStories = storiesParam !== "0" && storiesParam !== "false";
 
-    const result = await fetchInstagramOrganicViaApify(profile.profileUrl, {
-      postsLimit: limit,
-      includeStories,
-    });
+    const cacheRow = await readInstagramOrganicCache(db, clientId);
 
-    return NextResponse.json({
-      ok: result.posts.length > 0,
+    if (!refresh) {
+      const payload = readCachedInstagramOrganicOnly(cacheRow, profile.username);
+      return buildResponse(base, payload, "cache");
+    }
+
+    if (!apifyInstagramConfigured()) {
+      const payload = readCachedInstagramOrganicOnly(cacheRow, profile.username);
+      return NextResponse.json(
+        {
+          ...payload,
+          ok: payload.ok,
+          ...base,
+          method: "cache",
+          error: "Apify no está configurado (APIFY_API_TOKEN).",
+        },
+        { status: payload.ok ? 200 : 503 },
+      );
+    }
+
+    const payload = await syncClientInstagramOrganic(db, {
       clientId,
-      clientName: row.name,
-      flavor,
+      flavorId: flavor,
       username: profile.username,
       profileUrl: profile.profileUrl,
-      profileSource: profile.source,
-      ...result,
+      postsLimit: limit,
+      includeStories,
+      source: "manual",
+      force: true,
     });
+
+    return buildResponse(base, payload, "apify");
   } catch (e) {
     if (e instanceof DriveError) {
       return NextResponse.json({ ok: false, error: e.message }, { status: e.status });

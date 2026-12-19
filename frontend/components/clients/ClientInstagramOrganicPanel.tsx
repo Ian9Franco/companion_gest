@@ -26,6 +26,9 @@ type FeedResponse = {
   storiesNote?: string;
   hints?: string[];
   method?: string;
+  cached?: boolean;
+  syncing?: boolean;
+  fetchedAt?: string;
 };
 
 function formatWhen(iso?: string): string {
@@ -33,6 +36,18 @@ function formatWhen(iso?: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function formatFetchedAt(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("es-AR", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function truncateCaption(text: string, max = 72): string {
@@ -45,7 +60,7 @@ interface ClientInstagramOrganicPanelProps {
   client: Client;
 }
 
-/** Vista previa de publicaciones recientes vía Apify (servidor). */
+/** Feed IG desde caché Supabase; Apify solo al tocar Actualizar. */
 export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPanelProps) {
   const socialLinksKey = (client.dossier.socialLinks ?? [])
     .map((s) => `${s.platform}\0${s.url}`)
@@ -57,50 +72,67 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
     [client.websiteUrl, socialLinksKey],
   );
 
-  const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [state, setState] = useState<"idle" | "loading" | "refreshing" | "ready" | "error">("idle");
   const [data, setData] = useState<FeedResponse | null>(null);
-  const inFlightRef = useRef(false);
+  const cacheLoadedKeyRef = useRef<string | null>(null);
 
-  const load = useCallback(async () => {
+  const applyResponse = useCallback((json: FeedResponse, resOk: boolean) => {
+    setData(json);
+    if (!resOk && json.error) {
+      setState(json.posts?.length ? "ready" : "error");
+      return;
+    }
+    setState(json.posts && json.posts.length > 0 ? "ready" : "idle");
+  }, []);
+
+  const loadCache = useCallback(async () => {
     if (!profile) return;
-    if (inFlightRef.current) return;
-    inFlightRef.current = true;
-    setState("loading");
+    setState((s) => (s === "refreshing" ? s : "loading"));
     try {
       const res = await fetch(
         `/api/clients/${encodeURIComponent(client.id)}/instagram-organic?limit=4`,
         { credentials: "same-origin" },
       );
       const json = (await res.json()) as FeedResponse;
-      if (!res.ok) {
-        setData(json);
-        setState("error");
-        return;
-      }
-      setData(json);
-      setState(json.posts && json.posts.length > 0 ? "ready" : "error");
+      applyResponse(json, res.ok);
     } catch {
       setState("error");
-      setData({ ok: false, error: "No se pudo cargar el feed." });
-    } finally {
-      inFlightRef.current = false;
+      setData({ ok: false, error: "No se pudo leer el caché del feed." });
     }
-  }, [client.id, profile?.username]);
+  }, [applyResponse, client.id, profile]);
 
-  const autoFetchKey = profile ? `${client.id}:${profile.username}` : null;
-  const lastAutoFetchRef = useRef<string | null>(null);
+  const refreshFromApify = useCallback(async () => {
+    if (!profile) return;
+    setState("refreshing");
+    try {
+      const res = await fetch(
+        `/api/clients/${encodeURIComponent(client.id)}/instagram-organic?limit=4&refresh=1`,
+        { credentials: "same-origin" },
+      );
+      const json = (await res.json()) as FeedResponse;
+      applyResponse(json, res.ok);
+    } catch {
+      setState(data?.posts?.length ? "ready" : "error");
+      setData((prev) => ({
+        ...(prev ?? { ok: false }),
+        error: "No se pudo actualizar con Apify.",
+      }));
+    }
+  }, [applyResponse, client.id, data?.posts?.length, profile]);
 
   useEffect(() => {
-    if (!autoFetchKey) return;
-    if (lastAutoFetchRef.current === autoFetchKey) return;
-    lastAutoFetchRef.current = autoFetchKey;
-    void load();
-  }, [autoFetchKey, load]);
+    if (!profile) return;
+    const key = `${client.id}:${profile.username}`;
+    if (cacheLoadedKeyRef.current === key) return;
+    cacheLoadedKeyRef.current = key;
+    void loadCache();
+  }, [client.id, loadCache, profile]);
 
   if (!profile) return null;
 
   const posts = data?.posts ?? [];
   const stories = data?.stories ?? [];
+  const isRefreshing = state === "refreshing" || Boolean(data?.syncing);
 
   return (
     <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5 space-y-4">
@@ -110,6 +142,11 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
           Instagram — últimas publicaciones
         </h3>
         <div className="flex items-center gap-2">
+          {data?.fetchedAt && (
+            <span className="text-[10px] text-[var(--text-muted)] hidden sm:inline">
+              Actualizado {formatFetchedAt(data.fetchedAt)}
+            </span>
+          )}
           <a
             href={profile.profileUrl}
             target="_blank"
@@ -121,15 +158,12 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
           </a>
           <button
             type="button"
-            onClick={() => {
-              inFlightRef.current = false;
-              void load();
-            }}
-            disabled={state === "loading"}
+            onClick={() => void refreshFromApify()}
+            disabled={isRefreshing}
             className="p-1.5 rounded-lg border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-50"
-            title="Actualizar"
+            title="Actualizar desde Instagram (Apify)"
           >
-            {state === "loading" ? (
+            {isRefreshing ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <RefreshCw className="w-3.5 h-3.5" />
@@ -141,11 +175,32 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
       {state === "loading" && posts.length === 0 && (
         <p className="text-xs text-[var(--text-muted)] inline-flex items-center gap-2">
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          Leyendo caché…
+        </p>
+      )}
+
+      {isRefreshing && posts.length > 0 && (
+        <p className="text-[11px] text-[var(--text-muted)] inline-flex items-center gap-2">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          Actualizando en segundo plano; se muestran los datos guardados.
+        </p>
+      )}
+
+      {state === "refreshing" && posts.length === 0 && (
+        <p className="text-xs text-[var(--text-muted)] inline-flex items-center gap-2">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
           Consultando Apify (puede tardar ~15–30 s)…
         </p>
       )}
 
-      {state === "error" && data?.error && (
+      {state === "idle" && !posts.length && (
+        <p className="text-xs text-[var(--text-muted)]">
+          Todavía no hay publicaciones guardadas. Tocá actualizar para traer el feed (después queda
+          en caché al instante).
+        </p>
+      )}
+
+      {data?.error && (state === "error" || (state === "ready" && !isRefreshing)) && (
         <p className="text-xs text-amber-800 dark:text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
           {data.error}
         </p>
@@ -183,7 +238,7 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
         </div>
       )}
 
-      {stories.length === 0 && data?.storiesNote && state !== "loading" && (
+      {stories.length === 0 && data?.storiesNote && !isRefreshing && (
         <p className="text-[11px] text-[var(--text-muted)]">{data.storiesNote}</p>
       )}
 
@@ -222,8 +277,11 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
         </div>
       )}
 
-      {data?.method === "apify" && state === "ready" && (
-        <p className="text-[10px] text-[var(--text-muted)]">Fuente: Apify (contenido público)</p>
+      {posts.length > 0 && (
+        <p className="text-[10px] text-[var(--text-muted)]">
+          {data?.cached ? "Caché en servidor" : "Fuente: Apify"}
+          {data?.fetchedAt ? ` · ${formatFetchedAt(data.fetchedAt)}` : ""}
+        </p>
       )}
     </section>
   );
