@@ -74,7 +74,7 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
       reducedMotion={Boolean(reducedMotion)}
       showDragHandle={!agendaHoverDismissable}
       contentVariants={contentVariants}
-      chromeClassName="px-5 pb-3 pt-2.5"
+      chromeClassName="px-5 pb-3 pt-1.5"
       bodyClassName={islandAgendaPanelBodyClass()}
       subtitle={
         <motion.div
@@ -142,17 +142,21 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
         </motion.div>
       }
       trailing={
-        <div className="flex items-center gap-1.5">
+        <div className="flex h-9 shrink-0 items-center gap-1.5">
           {spotify ? (
             <IslandSpotifyChip
               spotify={spotify}
               onClick={() => setMode("spotify")}
               focusRing={focusRing}
-              variant="prominent"
+              variant="compact"
               reducedMotion={Boolean(reducedMotion)}
             />
           ) : null}
-          <IslandQuickActions ui={ui} state={state} size="panel" />
+          <span
+            aria-hidden
+            className={`hidden h-5 w-px shrink-0 lg:block ${ui.progressTrack}`}
+          />
+          <IslandQuickActions ui={ui} state={state} size="compact" />
         </div>
       }
     >

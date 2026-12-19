@@ -1157,10 +1157,11 @@ html[data-island-expanded="1"] .responsive-topbar {
   opacity: 1;
 }
 
-/* Fase 2.5: foco suave en el contenido detrás (desktop); mobile usa backdrop de la isla. */
+/* Fase 2.5: foco suave solo en el contenido principal (desktop) — NO en .app-main-column,
+   porque la Dynamic Island vive dentro de .app-main-column y se volvía translúcida/lavada. */
 @media (prefers-reduced-motion: no-preference) {
   @media (min-width: 1024px) {
-    html[data-island-expanded="1"] .app-main-column {
+    html[data-island-expanded="1"] #main-scroll-container {
       transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1);
       opacity: 0.78;
     }

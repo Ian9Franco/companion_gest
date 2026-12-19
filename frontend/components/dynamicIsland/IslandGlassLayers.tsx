@@ -41,12 +41,7 @@ export function IslandGlassLayers({
         className={`pointer-events-none absolute inset-0 ${shader}`}
         animate={{
           ...radii,
-          opacity:
-            pressActive && !expanded && !reducedMotion
-              ? 1
-              : expanded
-                ? 0.55
-                : 0.75,
+          opacity: pressActive && !expanded && !reducedMotion ? 1 : 0.75,
         }}
         transition={reducedMotion ? { duration: 0 } : MOTION_SPRINGS.islandPress}
       />
