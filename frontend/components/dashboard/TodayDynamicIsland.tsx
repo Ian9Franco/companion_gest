@@ -127,8 +127,24 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
       >
         <LayoutGroup id="companion-dynamic-island">
           <AnimatePresence initial={false} mode="sync">
-            {expandedMode === "agenda" ? (
-              <IslandAgendaPanel ui={ui} state={state} contentVariants={contentVariants} />
+            {expandedMode === null || expandedMode === "agenda" ? (
+              <div key="compact-and-agenda" className="flex w-full min-w-0 flex-col">
+                <IslandCompact
+                  ui={ui}
+                  state={state}
+                  contentVariants={contentVariants}
+                  timeReady={isClient}
+                />
+                <AnimatePresence initial={false}>
+                  {expandedMode === "agenda" ? (
+                    <IslandAgendaPanel
+                      ui={ui}
+                      state={state}
+                      contentVariants={contentVariants}
+                    />
+                  ) : null}
+                </AnimatePresence>
+              </div>
             ) : expandedMode === "menu" ? (
               <IslandMenuPanel
                 ui={ui}
@@ -141,15 +157,8 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
               <IslandSpotifyPanel ui={ui} state={state} contentVariants={contentVariants} />
             ) : expandedMode === "search" ? (
               <IslandSearchPanel ui={ui} state={state} contentVariants={contentVariants} />
-            ) : expandedMode === "newtask" ? (
-              <IslandQuickTaskPanel ui={ui} state={state} contentVariants={contentVariants} />
             ) : (
-              <IslandCompact
-                ui={ui}
-                state={state}
-                contentVariants={contentVariants}
-                timeReady={isClient}
-              />
+              <IslandQuickTaskPanel ui={ui} state={state} contentVariants={contentVariants} />
             )}
           </AnimatePresence>
         </LayoutGroup>

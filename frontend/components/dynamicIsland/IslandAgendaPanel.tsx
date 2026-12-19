@@ -4,18 +4,15 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowUpRight, Megaphone, Timer } from "lucide-react";
 import { MetaSyncSwitches } from "@/components/meta/MetaSyncSwitches";
-import { IslandQuickActions } from "./IslandQuickActions";
-import { IslandSpotifyChip } from "./IslandSpotifyChip";
 import { CLIENT_PALETTES } from "@/lib/types";
 import { teamMetaRunningLabel } from "@/lib/meta/teamSyncDisplay";
 import { AGENDA_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
-import { islandAgendaPanelBodyClass } from "@/lib/dynamicIsland/islandGlass";
+import { islandAgendaPanelBodyClass, islandDragHandle } from "@/lib/dynamicIsland/islandGlass";
+import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileViewport";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
-import { LIST_CONTAINER_VARIANTS } from "@/lib/motion/presets";
-import { IslandExpandedPanel } from "./IslandExpandedPanel";
+import { LIST_CONTAINER_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { IslandMetaSyncButton } from "./IslandMetaSyncButton";
 import { IslandAgendaTaskRow } from "./IslandAgendaTaskRow";
-import { IslandTaskCountBadge } from "./IslandTaskCountBadge";
 import type { IslandUi } from "./islandUiClasses";
 
 type Props = {
@@ -25,6 +22,7 @@ type Props = {
 };
 
 export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
+  const mobile = useIslandMobileViewport();
   const {
     textPrimary,
     muted,
@@ -32,15 +30,14 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
     ghost,
     inset,
     linkText,
+    divider,
     focusRing,
     tone,
-    countBadge,
     countdownChip,
   } = ui;
   const {
     clients,
     metaSync,
-    spotify,
     dateLabel,
     hasTasks,
     incompleteCount,
@@ -54,34 +51,54 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
     manualMetaSyncEnabled,
     batchSyncAllowed,
     collapseIsland,
-    setMode,
     reducedMotion,
     agendaHoverDismissable,
   } = state;
 
+  const isModal = mobile && agendaHoverDismissable === false;
+  const handle = islandDragHandle(tone);
+
   return (
-    <IslandExpandedPanel
+    <motion.div
+      key="expanded-agenda"
       id={AGENDA_PANEL_ID}
-      panelKey="expanded-agenda"
-      ariaLabel="Agenda de hoy"
-      ui={ui}
-      title={
-        hasTasks
-          ? `${incompleteCount} pendiente${incompleteCount === 1 ? "" : "s"} · ${dateLabel}`
-          : `Agenda · ${dateLabel}`
-      }
-      onCollapse={collapseIsland}
-      reducedMotion={Boolean(reducedMotion)}
-      showDragHandle={!agendaHoverDismissable}
-      contentVariants={contentVariants}
-      chromeClassName="px-5 pb-3 pt-1.5"
-      bodyClassName={islandAgendaPanelBodyClass()}
-      subtitle={
-        <motion.div
-          layout
-          className="flex flex-col gap-2 pt-0.5"
-          transition={{ duration: 0.3 }}
-        >
+      role="dialog"
+      aria-modal={isModal ? true : undefined}
+      aria-label="Agenda de hoy"
+      variants={contentVariants}
+      initial="enter"
+      animate="center"
+      exit="exit"
+      data-dynamic-island-panel
+      className="flex min-w-0 flex-col"
+    >
+      <div className={`mx-5 border-t ${divider}`} />
+      <div className={`${islandAgendaPanelBodyClass()} pt-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className={`text-[13px] font-extrabold leading-snug tracking-tight ${textPrimary}`}>
+              {hasTasks
+                ? `${incompleteCount} pendiente${incompleteCount === 1 ? "" : "s"} · ${dateLabel}`
+                : `Agenda · ${dateLabel}`}
+            </p>
+            <p className={`mt-0.5 flex flex-wrap items-center gap-2 text-[11px] ${muted}`}>
+              <span>
+                {hasTasks
+                  ? `${doneCount}/${myTodayTasks.length} completadas`
+                  : "Sin entregas hoy"}
+              </span>
+              {nextTaskSummary ? (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${countdownChip(
+                    nextTaskSummary.isImminent,
+                  )}`}
+                >
+                  <Timer className="size-2.5" aria-hidden />
+                  {nextTaskSummary.detailLabel}
+                </span>
+              ) : null}
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <Link
               href="/planner?assignee=mine"
@@ -102,16 +119,6 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
                 <ArrowUpRight className="size-2.5 opacity-80" aria-hidden />
               </Link>
             ) : null}
-          </div>
-          <p className="flex flex-wrap items-center gap-2">
-            {hasTasks ? (
-              <IslandTaskCountBadge
-                doneCount={doneCount}
-                total={myTodayTasks.length}
-                badgeClass={countBadge}
-                variant={doneCount === myTodayTasks.length ? "done" : "pending"}
-              />
-            ) : null}
             {showMetaSyncControl && metaSync ? (
               <IslandMetaSyncButton
                 metaSync={metaSync}
@@ -120,46 +127,11 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
                 compact={false}
               />
             ) : null}
-            <span>
-              {hasTasks
-                ? `${doneCount}/${myTodayTasks.length} completadas`
-                : "Sin entregas hoy"}
-            </span>
-            {nextTaskSummary ? (
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${countdownChip(
-                  nextTaskSummary.isImminent,
-                )}`}
-              >
-                <Timer className="size-2.5" aria-hidden />
-                {nextTaskSummary.detailLabel}
-              </span>
-            ) : null}
-          </p>
-          {metaSync && (metaSync.linkedCount ?? 0) > 0 ? (
-            <p className={`text-[10px] ${faint}`}>{metaSync.lastSyncLabel}</p>
-          ) : null}
-        </motion.div>
-      }
-      trailing={
-        <div className="flex h-9 shrink-0 items-center gap-1.5">
-          {spotify ? (
-            <IslandSpotifyChip
-              spotify={spotify}
-              onClick={() => setMode("spotify")}
-              focusRing={focusRing}
-              variant="compact"
-              reducedMotion={Boolean(reducedMotion)}
-            />
-          ) : null}
-          <span
-            aria-hidden
-            className={`hidden h-5 w-px shrink-0 lg:block ${ui.progressTrack}`}
-          />
-          <IslandQuickActions ui={ui} state={state} size="compact" />
+          </div>
         </div>
-      }
-    >
+        {metaSync && (metaSync.linkedCount ?? 0) > 0 ? (
+          <p className={`-mt-1 text-[10px] ${faint}`}>{metaSync.lastSyncLabel}</p>
+        ) : null}
       {hasTasks ? (
         <motion.ul
           variants={LIST_CONTAINER_VARIANTS}
@@ -273,6 +245,19 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
           </div>
         </div>
       )}
-    </IslandExpandedPanel>
+        {!agendaHoverDismissable ? (
+          <motion.button
+            type="button"
+            onClick={collapseIsland}
+            aria-label="Contraer agenda"
+            className="flex w-full cursor-pointer items-center justify-center rounded-2xl py-1 touch-manipulation"
+            whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+            transition={MOTION_SPRINGS.islandPress}
+          >
+            <span className={`h-1 w-9 rounded-full ${handle}`} aria-hidden />
+          </motion.button>
+        ) : null}
+      </div>
+    </motion.div>
   );
 }
