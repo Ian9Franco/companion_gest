@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Camera, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import type { Client } from "@/lib/types";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
@@ -47,12 +47,24 @@ interface ClientInstagramOrganicPanelProps {
 
 /** Vista previa de publicaciones recientes vía Apify (servidor). */
 export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPanelProps) {
-  const profile = resolveInstagramProfileFromClient(client, client.dossier);
+  const socialLinksKey = (client.dossier.socialLinks ?? [])
+    .map((s) => `${s.platform}\0${s.url}`)
+    .join("\n");
+
+  const profile = useMemo(
+    () => resolveInstagramProfileFromClient(client, client.dossier),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dossier estable vía socialLinksKey
+    [client.websiteUrl, socialLinksKey],
+  );
+
   const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [data, setData] = useState<FeedResponse | null>(null);
+  const inFlightRef = useRef(false);
 
   const load = useCallback(async () => {
     if (!profile) return;
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setState("loading");
     try {
       const res = await fetch(
@@ -70,13 +82,20 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
     } catch {
       setState("error");
       setData({ ok: false, error: "No se pudo cargar el feed." });
+    } finally {
+      inFlightRef.current = false;
     }
-  }, [client.id, profile]);
+  }, [client.id, profile?.username]);
+
+  const autoFetchKey = profile ? `${client.id}:${profile.username}` : null;
+  const lastAutoFetchRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!profile) return;
+    if (!autoFetchKey) return;
+    if (lastAutoFetchRef.current === autoFetchKey) return;
+    lastAutoFetchRef.current = autoFetchKey;
     void load();
-  }, [load, profile]);
+  }, [autoFetchKey, load]);
 
   if (!profile) return null;
 
@@ -102,7 +121,10 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
           </a>
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={() => {
+              inFlightRef.current = false;
+              void load();
+            }}
             disabled={state === "loading"}
             className="p-1.5 rounded-lg border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-50"
             title="Actualizar"
