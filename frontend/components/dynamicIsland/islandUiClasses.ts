@@ -22,9 +22,7 @@ import type { TimeTheme } from "@/lib/store";
 export function buildIslandUi(resolvedTheme: TimeTheme) {
   const tone = islandGlassTone(resolvedTheme);
   const focusRing =
-    tone === "night"
-      ? "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/50"
-      : "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--text-sidebar)_45%,transparent)]";
 
   return {
     tone,

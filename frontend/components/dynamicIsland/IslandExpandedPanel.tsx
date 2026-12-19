@@ -16,7 +16,10 @@ type Props = {
   subtitle?: ReactNode;
   trailing?: ReactNode;
   reducedMotion: boolean;
+  showDragHandle?: boolean;
   contentVariants: ReturnType<typeof import("@/lib/dynamicIsland/islandContentVariants").islandContentVariants>;
+  bodyClassName?: string;
+  chromeClassName?: string;
   children: ReactNode;
 };
 
@@ -30,7 +33,10 @@ export function IslandExpandedPanel({
   subtitle,
   trailing,
   reducedMotion,
+  showDragHandle,
   contentVariants,
+  bodyClassName,
+  chromeClassName,
   children,
 }: Props) {
   return (
@@ -53,8 +59,10 @@ export function IslandExpandedPanel({
         trailing={trailing}
         onCollapse={onCollapse}
         reducedMotion={reducedMotion}
+        showDragHandle={showDragHandle}
+        className={chromeClassName}
       />
-      <div className={islandPanelBodyClass()}>{children}</div>
+      <div className={bodyClassName ?? islandPanelBodyClass()}>{children}</div>
     </motion.div>
   );
 }

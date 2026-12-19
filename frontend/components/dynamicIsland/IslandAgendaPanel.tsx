@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Check, Megaphone } from "lucide-react";
+import { ArrowUpRight, Megaphone } from "lucide-react";
 import { MetaSyncSwitches } from "@/components/meta/MetaSyncSwitches";
-import { SpotifyLogo } from "@/components/dashboard/SpotifyLogo";
+import { IslandSpotifyChip } from "./IslandSpotifyChip";
 import { CLIENT_PALETTES } from "@/lib/types";
-import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 import { teamMetaRunningLabel } from "@/lib/meta/teamSyncDisplay";
 import { AGENDA_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
+import { islandAgendaPanelBodyClass } from "@/lib/dynamicIsland/islandGlass";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
-import { LIST_CONTAINER_VARIANTS, LIST_ITEM_VARIANTS } from "@/lib/motion/presets";
+import { LIST_CONTAINER_VARIANTS } from "@/lib/motion/presets";
 import { IslandExpandedPanel } from "./IslandExpandedPanel";
 import { IslandMetaSyncButton } from "./IslandMetaSyncButton";
+import { IslandAgendaTaskRow } from "./IslandAgendaTaskRow";
 import { IslandTaskCountBadge } from "./IslandTaskCountBadge";
 import type { IslandUi } from "./islandUiClasses";
 
@@ -29,8 +30,6 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
     faint,
     ghost,
     inset,
-    divider,
-    softAction,
     linkText,
     focusRing,
     tone,
@@ -38,11 +37,11 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
   } = ui;
   const {
     clients,
-    updateTaskStatus,
     metaSync,
     spotify,
     dateLabel,
     hasTasks,
+    incompleteCount,
     doneCount,
     myTodayTasks,
     expandedTasks,
@@ -54,6 +53,7 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
     collapseIsland,
     setMode,
     reducedMotion,
+    agendaHoverDismissable,
   } = state;
 
   return (
@@ -62,16 +62,44 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
       panelKey="expanded-agenda"
       ariaLabel="Agenda de hoy"
       ui={ui}
-      title={`Tu agenda · ${dateLabel}`}
+      title={
+        hasTasks
+          ? `${incompleteCount} pendiente${incompleteCount === 1 ? "" : "s"} · ${dateLabel}`
+          : `Agenda · ${dateLabel}`
+      }
       onCollapse={collapseIsland}
       reducedMotion={Boolean(reducedMotion)}
+      showDragHandle={!agendaHoverDismissable}
       contentVariants={contentVariants}
+      chromeClassName="px-5 pb-3 pt-2.5"
+      bodyClassName={islandAgendaPanelBodyClass()}
       subtitle={
         <motion.div
           layout
-          className="flex flex-col gap-1 pt-0.5"
+          className="flex flex-col gap-2 pt-0.5"
           transition={{ duration: 0.3 }}
         >
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link
+              href="/planner?assignee=mine"
+              onClick={collapseIsland}
+              className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-1 text-[10px] font-bold touch-manipulation ${ghost} ${focusRing}`}
+            >
+              Planificador
+              <ArrowUpRight className="size-2.5 opacity-80" aria-hidden />
+            </Link>
+            {hasTasks ? (
+              <Link
+                href="/tasks?assignee=mine"
+                onClick={collapseIsland}
+                className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-1 text-[10px] font-bold touch-manipulation ${ghost} ${focusRing}`}
+              >
+                Ir a tareas
+                {extraTaskCount > 0 ? ` (+${extraTaskCount})` : ""}
+                <ArrowUpRight className="size-2.5 opacity-80" aria-hidden />
+              </Link>
+            ) : null}
+          </div>
           <p className="flex flex-wrap items-center gap-2">
             {hasTasks ? (
               <IslandTaskCountBadge
@@ -102,16 +130,13 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
       }
       trailing={
         spotify ? (
-          <button
-            type="button"
+          <IslandSpotifyChip
+            spotify={spotify}
             onClick={() => setMode("spotify")}
-            aria-label="Cambiar a Spotify"
-            title="Spotify"
-            className={`inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-[10px] font-bold touch-manipulation ${ghost} ${focusRing}`}
-          >
-            <SpotifyLogo size={14} className="text-[#1DB954]" />
-            <span className="hidden sm:inline">Spotify</span>
-          </button>
+            focusRing={focusRing}
+            variant="prominent"
+            reducedMotion={Boolean(reducedMotion)}
+          />
         ) : null
       }
     >
@@ -120,64 +145,32 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
           variants={LIST_CONTAINER_VARIANTS}
           initial="hidden"
           animate="visible"
-          className="space-y-1.5 pr-0.5"
+          className="space-y-2"
         >
           {expandedTasks.map((task) => {
             const client = clients.find((c) => c.id === task.clientId);
             const palette = client
               ? CLIENT_PALETTES[client.palette] ?? CLIENT_PALETTES.amber
               : CLIENT_PALETTES.amber;
-            const isDone = task.status === "completada";
             return (
-              <motion.li
+              <IslandAgendaTaskRow
                 key={task.id}
-                variants={LIST_ITEM_VARIANTS}
-                className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2.5 ${inset}`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      const next = isDone ? "en_progreso" : "completada";
-                      updateTaskStatus(task.id, next);
-                      sparkleOnCompletion(e.currentTarget, next);
-                    }}
-                    className={`grid size-9 shrink-0 place-items-center rounded-full border cursor-pointer ${focusRing} ${
-                      isDone ? "ui-accent border-transparent" : `bg-transparent ${divider}`
-                    }`}
-                  >
-                    {isDone && <Check className="w-3 h-3 stroke-[3]" />}
-                  </button>
-                  <div className="min-w-0">
-                    <p
-                      className={`text-xs font-bold truncate ${textPrimary} ${
-                        isDone ? "line-through opacity-55" : ""
-                      }`}
-                    >
-                      {task.title}
-                    </p>
-                    <p className={`text-[10px] truncate flex items-center gap-1 ${muted}`}>
-                      <span
-                        className="size-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: palette.accent }}
-                      />
-                      {client?.name ?? "Interna"}
-                    </p>
-                  </div>
-                </div>
-                <Link
-                  href={`/tasks?task=${encodeURIComponent(task.id)}`}
-                  onClick={collapseIsland}
-                  className={`grid size-9 place-items-center rounded-xl ${ghost} ${focusRing}`}
-                >
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </Link>
-              </motion.li>
+                task={task}
+                client={client}
+                accentColor={palette.accent}
+                focusRing={focusRing}
+                textPrimary={textPrimary}
+                muted={muted}
+                rowSurface="dynamic-island-agenda-row"
+                rowSurfaceHover=""
+                reducedMotion={Boolean(reducedMotion)}
+                onCollapseIsland={collapseIsland}
+              />
             );
           })}
         </motion.ul>
       ) : (
-        <div className={`rounded-2xl px-3 py-3 text-xs ${inset} ${muted}`}>
+        <div className={`rounded-[1.125rem] px-3.5 py-3.5 text-xs ${inset} ${muted}`}>
           Día despejado.{" "}
           <Link href="/tasks?assignee=mine" onClick={collapseIsland} className={linkText}>
             Ver backlog →
@@ -185,29 +178,8 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
         </div>
       )}
 
-      {hasTasks && (
-        <Link
-          href="/tasks?assignee=mine"
-          onClick={collapseIsland}
-          className={`w-full inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2.5 text-[11px] font-bold ${softAction} ${focusRing}`}
-        >
-          Ir a tareas
-          {extraTaskCount > 0 ? ` (+${extraTaskCount} más)` : ""}
-          <ArrowUpRight className="w-3 h-3" />
-        </Link>
-      )}
-
-      <Link
-        href="/planner?assignee=mine"
-        onClick={collapseIsland}
-        className={`inline-flex w-full items-center justify-center gap-1 rounded-xl px-2 py-2.5 text-[11px] font-bold ${softAction} ${focusRing}`}
-      >
-        Planificador
-        <ArrowUpRight className="w-3 h-3" />
-      </Link>
-
       {metaSync && (metaSync.linkedCount ?? 0) > 0 && (
-        <div className={`rounded-2xl px-3 py-2.5 text-[11px] space-y-2 ${inset}`}>
+        <div className={`rounded-[1.125rem] px-3.5 py-3 text-[11px] space-y-2 ${inset}`}>
           <div>
             <p className={`font-bold inline-flex items-center gap-1.5 ${textPrimary}`}>
               <Megaphone className="w-3.5 h-3.5" />

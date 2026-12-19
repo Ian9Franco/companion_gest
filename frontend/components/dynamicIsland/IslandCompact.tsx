@@ -1,14 +1,10 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Check, ChevronDown } from "lucide-react";
-import { SpotifyLogo } from "@/components/dashboard/SpotifyLogo";
-import {
-  AGENDA_PANEL_ID,
-  SPOTIFY_PANEL_ID,
-} from "@/lib/dynamicIsland/islandConstants";
-import { ISLAND_LAYOUT } from "@/lib/dynamicIsland/islandLayoutIds";
+import { Check } from "lucide-react";
+import { AGENDA_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { IslandSpotifyChip } from "./IslandSpotifyChip";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { IslandMetaSyncButton } from "./IslandMetaSyncButton";
 import {
@@ -159,39 +155,18 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
               aria-hidden
             />
           ) : null}
-          <ChevronDown aria-hidden className={`size-3.5 shrink-0 ${muted}`} />
         </motion.button>
       )}
       {spotify ? (
         <>
           <span aria-hidden className={`h-6 w-px shrink-0 ${progressTrack}`} />
-          <motion.button
-            type="button"
+          <IslandSpotifyChip
+            spotify={spotify}
             onClick={toggleSpotify}
-            aria-expanded={false}
-            aria-controls={SPOTIFY_PANEL_ID}
-            aria-label={
-              spotify.media.title
-                ? `Abrir Spotify: ${spotify.media.title}`
-                : "Abrir Spotify"
-            }
-            title={spotify.media.title || "Spotify"}
-            whileHover={reducedMotion ? undefined : { scale: 1.06 }}
-            whileTap={reducedMotion ? undefined : { scale: 0.94 }}
-            transition={MOTION_SPRINGS.gentle}
-            className={`inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 touch-manipulation ${focusRing}`}
-          >
-            <SpotifyLogo size={18} className="shrink-0 text-[#1DB954]" />
-                        {spotify.media.albumArt && (
-                          <motion.img
-                            layoutId={ISLAND_LAYOUT.spotifyArt}
-                            transition={MOTION_SPRINGS.islandShell}
-                            src={spotify.media.albumArt}
-                            alt=""
-                            className="size-6 shrink-0 rounded-md object-cover"
-                          />
-                        )}
-          </motion.button>
+            focusRing={focusRing}
+            variant="compact"
+            reducedMotion={Boolean(reducedMotion)}
+          />
         </>
       ) : null}
     </motion.div>

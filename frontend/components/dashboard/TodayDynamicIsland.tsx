@@ -11,7 +11,6 @@ import {
 import { useIslandState } from "@/lib/dynamicIsland/useIslandState";
 import { IslandAgendaPanel } from "@/components/dynamicIsland/IslandAgendaPanel";
 import { IslandCompact } from "@/components/dynamicIsland/IslandCompact";
-import { IslandPeekAgenda } from "@/components/dynamicIsland/IslandPeekAgenda";
 import { IslandQuickTaskPanel } from "@/components/dynamicIsland/IslandQuickTaskPanel";
 import { IslandSearchPanel } from "@/components/dynamicIsland/IslandSearchPanel";
 import { IslandShell } from "@/components/dynamicIsland/IslandShell";
@@ -31,20 +30,15 @@ export function TodayDynamicIsland() {
     currentUser,
     resolvedTheme,
     expandedMode,
-    hoverWidened,
-    hoverPeek,
+    agendaHoverDismissable,
     isExpanded,
     expandedContentHeight,
     reducedMotion,
     islandRef,
     contentMeasureRef,
-    setHoverWidened,
+    handleShellPointerEnter,
+    handleShellPointerLeave,
     collapseIsland,
-    setMode,
-    incompleteCount,
-    doneCount,
-    myTodayTasks,
-    incompleteTasks,
     isClient,
     metaRunning,
     metaDone,
@@ -74,9 +68,8 @@ export function TodayDynamicIsland() {
       islandRef={islandRef}
       contentMeasureRef={contentMeasureRef}
       expandedMode={expandedMode}
-      hoverWidened={hoverWidened}
-      hoverPeek={hoverPeek}
       isExpanded={isExpanded}
+      showExpandBackdrop={isExpanded && !agendaHoverDismissable}
       expandedContentHeight={expandedContentHeight}
       reducedMotion={Boolean(reducedMotion)}
       pillClasses={ui.pillClasses}
@@ -85,23 +78,14 @@ export function TodayDynamicIsland() {
       tone={ui.tone}
       glowVariant={glowVariant}
       activityPulseKey={activityPulseKey}
-      onHoverChange={setHoverWidened}
+      onShellPointerEnter={handleShellPointerEnter}
+      onShellPointerLeave={handleShellPointerLeave}
       onBackdropClose={collapseIsland}
     >
       <LayoutGroup id="companion-dynamic-island">
       <AnimatePresence initial={false} mode="sync">
         {expandedMode === "agenda" ? (
           <IslandAgendaPanel ui={ui} state={state} contentVariants={contentVariants} />
-        ) : hoverPeek ? (
-          <IslandPeekAgenda
-            ui={ui}
-            incompleteCount={incompleteCount}
-            doneCount={doneCount}
-            total={myTodayTasks.length}
-            incompleteTasks={incompleteTasks}
-            onOpenAgenda={() => setMode("agenda")}
-            contentVariants={contentVariants}
-          />
         ) : expandedMode === "spotify" ? (
           <IslandSpotifyPanel ui={ui} state={state} contentVariants={contentVariants} />
         ) : expandedMode === "search" ? (

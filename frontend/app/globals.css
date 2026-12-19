@@ -1120,6 +1120,35 @@ select {
   background: var(--bg-muted);
 }
 
+/* Dynamic Island — mismo vidrio que navbar mobile (sidebar island tokens). */
+.dynamic-island-shell-glass {
+  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 94%, transparent);
+  --island-glass-border: color-mix(in srgb, var(--text-sidebar) 18%, transparent);
+  background: var(--island-glass-bg);
+  border: 1px solid var(--island-glass-border);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+}
+
+[data-theme="night"] .dynamic-island-shell-glass,
+[data-theme="afternoon"] .dynamic-island-shell-glass {
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.dynamic-island-agenda-row {
+  background: color-mix(in srgb, var(--bg-sidebar-card) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-sidebar) 10%, transparent);
+  border-radius: 1.125rem;
+}
+
+.dynamic-island-agenda-row:hover {
+  background: color-mix(in srgb, var(--bg-sidebar-hover) 78%, transparent);
+  border-color: color-mix(in srgb, var(--text-sidebar) 16%, transparent);
+  box-shadow: 0 6px 18px rgba(15, 15, 15, 0.14);
+}
+
 /* Dynamic Island expandida: topbar por encima del blur del viewport.
    Solo z-index: en mobile el topbar es fixed y pasar a relative al
    abrir la isla desplazaría todo el header (salto de layout). */

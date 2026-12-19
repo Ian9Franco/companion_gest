@@ -59,6 +59,8 @@ export function useIslandState() {
   const spotify = useSpotifyMediaOptional();
 
   const [machine, dispatch] = useReducer(reduceIslandMachine, undefined, initialIslandMachineState);
+  const [agendaHoverDismissable, setAgendaHoverDismissable] = useState(false);
+  const agendaHoverDismissableRef = useRef(false);
   const [quickTitle, setQuickTitle] = useState("");
   const isClient = useSyncExternalStore(
     () => () => {},
@@ -183,8 +185,6 @@ export function useIslandState() {
     expandedMode === "agenda" || metaRunning || metaDone || spotifyPlaybackActive;
 
   const isExpanded = expandedMode !== null;
-  const hoverPeek =
-    hoverWidened && !isExpanded && !metaRunning && !metaDone && incompleteCount > 0;
 
   const rotatingTask =
     previewTasks[taskRotateIndex % Math.max(1, previewTasks.length)] ?? previewTasks[0];
@@ -213,12 +213,16 @@ export function useIslandState() {
 
   const collapseIsland = useCallback(() => {
     if (expandedMode === "agenda") markAgendaSeen();
+    agendaHoverDismissableRef.current = false;
+    setAgendaHoverDismissable(false);
     dispatch({ type: "CLOSE" });
   }, [expandedMode, markAgendaSeen]);
 
   const setMode = useCallback(
     (next: ExpandedMode | null) => {
       if (expandedMode === "agenda" && next !== "agenda") markAgendaSeen();
+      agendaHoverDismissableRef.current = false;
+      setAgendaHoverDismissable(false);
       dispatch({ type: "SET_MODE", mode: next });
     },
     [expandedMode, markAgendaSeen],
@@ -226,6 +230,8 @@ export function useIslandState() {
 
   const toggleAgenda = useCallback(() => {
     if (metaRunning || metaDone) return;
+    agendaHoverDismissableRef.current = false;
+    setAgendaHoverDismissable(false);
     if (expandedMode === "agenda") {
       markAgendaSeen();
       dispatch({ type: "SET_MODE", mode: null });
@@ -233,6 +239,29 @@ export function useIslandState() {
       dispatch({ type: "SET_MODE", mode: "agenda" });
     }
   }, [metaDone, metaRunning, expandedMode, markAgendaSeen]);
+
+  const handleShellPointerEnter = useCallback(
+    (pointerType: string) => {
+      if (pointerType !== "mouse") return;
+      if (metaRunning || metaDone) return;
+      if (expandedMode !== null) return;
+      agendaHoverDismissableRef.current = true;
+      setAgendaHoverDismissable(true);
+      dispatch({ type: "SET_MODE", mode: "agenda" });
+    },
+    [metaDone, metaRunning, expandedMode],
+  );
+
+  const handleShellPointerLeave = useCallback(
+    (pointerType: string) => {
+      if (pointerType !== "mouse") return;
+      if (!agendaHoverDismissableRef.current) return;
+      agendaHoverDismissableRef.current = false;
+      setAgendaHoverDismissable(false);
+      collapseIsland();
+    },
+    [collapseIsland],
+  );
 
   const toggleSpotify = useCallback(() => {
     dispatch({ type: "TOGGLE_MODE", mode: "spotify" });
@@ -295,10 +324,6 @@ export function useIslandState() {
     Boolean(metaSync && (metaSync.linkedCount ?? 0) > 0 && !metaRunning && !metaDone) &&
     manualMetaSyncEnabled;
 
-  const setHoverWidened = useCallback((widened: boolean) => {
-    dispatch({ type: "SET_HOVER_WIDENED", widened });
-  }, []);
-
   const handleQuickCreate = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
@@ -360,8 +385,9 @@ export function useIslandState() {
     islandRef,
     contentMeasureRef,
     expandedMode,
-    hoverWidened,
-    setHoverWidened,
+    agendaHoverDismissable,
+    handleShellPointerEnter,
+    handleShellPointerLeave,
     quickTitle,
     setQuickTitle,
     expandedContentHeight,
@@ -381,7 +407,6 @@ export function useIslandState() {
     manualMetaSyncEnabled,
     batchSyncAllowed,
     isExpanded,
-    hoverPeek,
     rotatingTask,
     rotatingAssignees,
     doneCount,

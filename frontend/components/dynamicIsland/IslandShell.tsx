@@ -29,9 +29,8 @@ type Props = {
   islandRef: React.RefObject<HTMLDivElement | null>;
   contentMeasureRef: React.RefObject<HTMLDivElement | null>;
   expandedMode: ExpandedMode | null;
-  hoverWidened: boolean;
-  hoverPeek: boolean;
   isExpanded: boolean;
+  showExpandBackdrop: boolean;
   expandedContentHeight: number;
   reducedMotion: boolean;
   pillClasses: string;
@@ -40,7 +39,8 @@ type Props = {
   tone: IslandGlassTone;
   glowVariant: IslandGlowVariant;
   activityPulseKey: number;
-  onHoverChange: (widened: boolean) => void;
+  onShellPointerEnter: (pointerType: string) => void;
+  onShellPointerLeave: (pointerType: string) => void;
   onBackdropClose: () => void;
   children: ReactNode;
 };
@@ -52,9 +52,8 @@ export function IslandShell({
   islandRef,
   contentMeasureRef,
   expandedMode,
-  hoverWidened,
-  hoverPeek,
   isExpanded,
+  showExpandBackdrop,
   expandedContentHeight,
   reducedMotion,
   pillClasses,
@@ -63,15 +62,16 @@ export function IslandShell({
   tone,
   glowVariant,
   activityPulseKey,
-  onHoverChange,
+  onShellPointerEnter,
+  onShellPointerLeave,
   onBackdropClose,
   children,
 }: Props) {
   const mobile = useIslandMobileViewport();
-  useIslandBodyScrollLock(isExpanded, mobile);
+  useIslandBodyScrollLock(isExpanded && showExpandBackdrop, mobile);
 
   const shellTransition = reducedMotion ? { duration: 0 } : MOTION_SPRINGS.islandShell;
-  const shellWidth = resolveIslandShellWidth({ expandedMode, hoverWidened });
+  const shellWidth = resolveIslandShellWidth({ expandedMode, hoverWidened: false });
   const dragY = useMotionValue(0);
   const dragScale = useTransform(dragY, [0, 120], [1, 0.972]);
   const glowClass = islandAmbientGlowClass(tone, glowVariant);
@@ -92,7 +92,7 @@ export function IslandShell({
     }
   };
 
-  const expandedMorph = isExpanded || hoverPeek;
+  const expandedMorph = isExpanded;
 
   return (
     <div
@@ -100,7 +100,7 @@ export function IslandShell({
       className="relative z-20 mx-auto h-11 w-full max-w-xl min-w-0 shrink-0"
     >
       <AnimatePresence>
-        {isExpanded ? (
+        {isExpanded && showExpandBackdrop ? (
           <IslandExpandBackdrop
             mobile={mobile}
             reducedMotion={reducedMotion}
@@ -128,7 +128,7 @@ export function IslandShell({
         onPointerCancel={() => setPressActive(false)}
         onPointerLeave={(e) => {
           if (e.pointerType === "mouse") {
-            onHoverChange(false);
+            onShellPointerLeave(e.pointerType);
             setPressActive(false);
           }
         }}
@@ -136,7 +136,7 @@ export function IslandShell({
           !expandedMorph && !reducedMotion ? { scale: 0.97 } : undefined
         }
         onPointerEnter={(e) => {
-          if (e.pointerType === "mouse") onHoverChange(true);
+          if (e.pointerType === "mouse") onShellPointerEnter(e.pointerType);
         }}
         animate={{
           width: shellWidth,
