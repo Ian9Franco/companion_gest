@@ -60,8 +60,27 @@ Si Explorer falla, el endpoint de piloto devolverá `hints` con el mismo tipo de
 | `frontend/app/api/meta/organic-media/pilot/route.ts` | HTTP piloto |
 | `frontend/lib/meta/organicMediaGraph.test.ts` | Normalización de @ |
 
+## Apify (producción — ficha cliente)
+
+Cuando Meta Graph no alcanza (solo `ads_read`), usá Apify en el servidor:
+
+| Variable | Uso |
+| --- | --- |
+| `APIFY_API_TOKEN` | Token de [Apify Console → Integrations](https://console.apify.com/settings/integrations) |
+| `APIFY_INSTAGRAM_WAIT_SECS` | Opcional (default 90). Timeout del run sync. |
+
+En la ficha del cliente (Resumen), si hay link **Instagram** en Webs & Redes:
+
+```http
+GET /api/clients/{clientId}/instagram-organic?limit=4
+```
+
+Respuesta: `posts[]`, `stories[]` (si Apify las ve; muchas veces vacío sin sesión), `storiesNote`, `hints[]`.
+
+**Historias:** caducan en 24 h; el scraper público suele devolver `no_items` aunque las tengas activas en la app.
+
 ## Siguiente paso (si el piloto responde `ok: true`)
 
 1. Migración: `instagram_username`, `instagram_business_account_id` en cliente.
 2. Sync en cron + detección de `id` nuevo → notificaciones.
-3. UI en ficha 360 y badge en dashboard (clientes en prioridad).
+3. Badge en dashboard (clientes en prioridad).

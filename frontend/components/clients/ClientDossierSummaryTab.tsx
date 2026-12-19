@@ -17,6 +17,7 @@ import {
 import { dossierHref, formatDossierMoney } from "@/lib/dossierNormalize";
 import { Client, formatServiceFrequency } from "@/lib/types";
 import { ClientDigitalLinksPanel } from "./ClientDigitalLinksPanel";
+import { ClientInstagramOrganicPanel } from "./ClientInstagramOrganicPanel";
 import { ClientServicesPanel } from "./ClientServicesPanel";
 import { DossierTextEditor } from "./DossierTextEditor";
 
@@ -494,6 +495,8 @@ export function ClientDossierSummaryTab({
             </p>
           )}
       </section>
+
+      {!isEditing && <ClientInstagramOrganicPanel client={client} />}
 
       {/* 2. Servicios contratados (alimentan PDF mensual y Comisiones) */}
       {(activeServices.length > 0 || isEditing) && (
