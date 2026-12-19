@@ -17,6 +17,7 @@ import {
 } from "@/lib/motion/presets";
 import { ResourceChip } from "@/components/ui/ResourceChip";
 import { EdgeLightButton, edgeLightProps } from "@/components/ui/EdgeLight";
+import { warmDriveOverview } from "@/lib/drive/clientCache";
 import { ResourceDetailDrawer } from "./ResourceDetailDrawer";
 import { RevealStack } from "@/components/motion/RevealStack";
 
@@ -187,6 +188,9 @@ export function ResourcesView() {
           <EdgeLightButton
             type="button"
             variant="surface"
+            onPointerEnter={() => {
+              if (selectedFlavorId) void warmDriveOverview(selectedFlavorId).catch(() => {});
+            }}
             onClick={() => setDriveOpen(true)}
             title="Abrir archivos de Google Drive"
             className="min-h-9 px-2.5 sm:px-3.5"

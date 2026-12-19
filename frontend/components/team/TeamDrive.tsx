@@ -21,6 +21,16 @@ import {
 import { useAppStore } from "@/lib/store";
 import { FluidDrawer } from "@/components/ui/FluidDrawer";
 import {
+  getCachedDriveList,
+  getCachedDriveOverview,
+  invalidateDriveOverview,
+  invalidateDriveSpaceCache,
+  setCachedDriveList,
+  setCachedDriveOverview,
+  warmDriveOverview,
+  type DriveConfig,
+} from "@/lib/drive/clientCache";
+import {
   allows,
   permissions,
   folderType,
@@ -29,7 +39,6 @@ import {
   type Account,
   type Entry,
   type EventRow,
-  type Overview,
   type Quota,
   type Space,
   type Permission,
@@ -44,15 +53,8 @@ const caption = "text-xs text-[var(--text-secondary)]";
 const audiences = { private: "Solo yo", selected: "Miembros elegidos", team: "Todo el equipo" };
 type Directory = { id: string; name: string };
 type Tab = "Espacios" | "Favoritos" | "Recientes" | "Mis archivos" | "Compartidos" | "Conexiones";
-type Config = Overview & { managed: boolean };
+type Config = DriveConfig;
 type Payload = Record<string, unknown>;
-
-const DRIVE_OVERVIEW_CACHE = new Map<string, Config>();
-const DRIVE_LIST_CACHE = new Map<string, Entry[]>();
-
-function listCacheKey(flavor: string, spaceId: string, parentId: string): string {
-  return `${flavor}:${spaceId}:${parentId}`;
-}
 
 async function request<T>(flavor: string, action: string, data: Payload = {}, body?: Blob): Promise<T> {
   const query = body
@@ -92,11 +94,11 @@ export default function TeamDrive({
   const prefix = "companion.drive." + currentUser?.id + "." + flavor + ".";
   const picker = useRef<HTMLInputElement>(null);
   const [config, setConfig] = useState<Config | undefined>(() =>
-    DRIVE_OVERVIEW_CACHE.get(flavor),
+    getCachedDriveOverview(flavor),
   );
   const [tab, setTab] = useState<Tab>(() => (entry !== null ? "Conexiones" : "Espacios"));
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(() => (DRIVE_OVERVIEW_CACHE.has(flavor) ? "" : "Cargando…"));
+  const [busy, setBusy] = useState(() => (getCachedDriveOverview(flavor) ? "" : "Cargando…"));
   const [note, setNote] = useState(() =>
     entry === "cancelled"
       ? "No se pudo vincular la cuenta. Revisá la autorización y el cliente OAuth."
@@ -155,15 +157,15 @@ export default function TeamDrive({
 
   useEffect(() => {
     let live = true;
-    request<Config>(flavor, "overview")
+    void import("@/lib/drive/picker").catch(() => {});
+    warmDriveOverview(flavor)
       .then(async (data) => {
-        DRIVE_OVERVIEW_CACHE.set(flavor, data);
         if (!live) return;
         setConfig(data);
         if (target) await openTarget(data, target);
       })
       .catch((e) => {
-        if (live) setError(e.message);
+        if (live) setError(e instanceof Error ? e.message : "Revisá el acceso al espacio.");
       })
       .finally(() => {
         if (live) setBusy("");
@@ -206,8 +208,9 @@ export default function TeamDrive({
     setError("");
   }
   async function refresh() {
+    invalidateDriveOverview(flavor);
     const next = await call<Config>("overview");
-    DRIVE_OVERVIEW_CACHE.set(flavor, next);
+    setCachedDriveOverview(flavor, next);
     setConfig(next);
     if (space) {
       const matched = next.spaces.find((s) => s.id === space.id);
@@ -217,8 +220,9 @@ export default function TeamDrive({
   }
   async function open(target: Space, next: Directory[] = [], bypassCache = false) {
     const nextParentId = next.at(-1)?.id || "";
-    const cacheKey = listCacheKey(flavor, target.id, nextParentId);
-    const cachedEntries = bypassCache ? undefined : DRIVE_LIST_CACHE.get(cacheKey);
+    const cachedEntries = bypassCache
+      ? undefined
+      : getCachedDriveList(flavor, target.id, nextParentId);
     if (cachedEntries) {
       setSpace(target);
       setPath(next);
@@ -235,7 +239,7 @@ export default function TeamDrive({
       all.push(...page);
       if (page.length < 200) break;
     }
-    DRIVE_LIST_CACHE.set(cacheKey, all);
+    setCachedDriveList(flavor, target.id, nextParentId, all);
     setSpace(target);
     setPath(next);
     setEntries(all);
@@ -245,6 +249,7 @@ export default function TeamDrive({
     localStorage.setItem(prefix + "recent", JSON.stringify(ids));
   }
   async function reload() {
+    if (space) invalidateDriveSpaceCache(flavor, space.id);
     await open(space!, path, true);
     await refresh();
   }
