@@ -21,6 +21,10 @@ import {
 import { useAppStore } from "@/lib/store";
 import { FluidDrawer } from "@/components/ui/FluidDrawer";
 import {
+  DrivePreviewWindows,
+  type DrivePreviewItem,
+} from "@/components/team/DrivePreviewWindows";
+import {
   getCachedDriveList,
   getCachedDriveOverview,
   invalidateDriveOverview,
@@ -110,7 +114,10 @@ export default function TeamDrive({
   const [path, setPath] = useState<Directory[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [pending, setPending] = useState<{ item: Entry; parent: string }>();
-  const [preview, setPreview] = useState<{ url: string; name: string; type: string }>();
+  const [previews, setPreviews] = useState<DrivePreviewItem[]>([]);
+  const previewUrlsRef = useRef<string[]>([]);
+  const previewSeqRef = useRef(0);
+  const previewZRef = useRef(130);
   const [quota, setQuota] = useState<Record<string, Quota>>({});
   const [sharing, setSharing] = useState<Space>();
   const [events, setEvents] = useState<EventRow[]>();
@@ -174,12 +181,35 @@ export default function TeamDrive({
       live = false;
     };
   }, [flavor, target]);
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview.url);
-    },
-    [preview],
-  );
+  useEffect(() => {
+    const urls = previewUrlsRef.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.length = 0;
+    };
+  }, []);
+
+  function focusPreview(id: string) {
+    const nextZ = ++previewZRef.current;
+    setPreviews((prev) => prev.map((p) => (p.id === id ? { ...p, zIndex: nextZ } : p)));
+  }
+
+  function closePreview(id: string) {
+    setPreviews((prev) => {
+      const targetItem = prev.find((p) => p.id === id);
+      if (targetItem) {
+        URL.revokeObjectURL(targetItem.url);
+        previewUrlsRef.current = previewUrlsRef.current.filter((u) => u !== targetItem.url);
+      }
+      return prev.filter((p) => p.id !== id);
+    });
+  }
+
+  function closeAllPreviews() {
+    for (const url of previewUrlsRef.current) URL.revokeObjectURL(url);
+    previewUrlsRef.current = [];
+    setPreviews([]);
+  }
 
   function call<T = unknown>(action: string, data: Payload = {}, blob?: Blob) {
     return request<T>(flavor, action, { space: space?.id, parent, ...data }, blob);
@@ -460,7 +490,19 @@ export default function TeamDrive({
       const type = types[item.name.split(".").pop()?.toLowerCase() || ""];
       const blob = await call<Blob>("download", { item: item.id });
       if (inline && type) {
-        setPreview({ url: URL.createObjectURL(blob.slice(0, blob.size, type)), type, name: item.name });
+        const existing = previews.find((p) => p.id === item.id);
+        if (existing) {
+          focusPreview(item.id);
+          return;
+        }
+        const url = URL.createObjectURL(blob.slice(0, blob.size, type));
+        previewUrlsRef.current.push(url);
+        const offsetIndex = previewSeqRef.current++;
+        const zIndex = ++previewZRef.current;
+        setPreviews((prev) => [
+          ...prev,
+          { id: item.id, url, type, name: item.name, zIndex, offsetIndex },
+        ]);
         return;
       }
       const link = document.createElement("a");
@@ -494,8 +536,7 @@ export default function TeamDrive({
     );
   function dismiss() {
     if (busy) return;
-    if (preview) setPreview(undefined);
-    else if (sharing) setSharing(undefined);
+    if (sharing) setSharing(undefined);
     else if (events) setEvents(undefined);
     else close();
   }
@@ -511,6 +552,7 @@ export default function TeamDrive({
   });
 
   return (
+    <>
     <FluidDrawer
       open
       onClose={dismiss}
@@ -526,7 +568,7 @@ export default function TeamDrive({
         className="flex min-h-0 flex-1 flex-col gap-3"
       >
         <header className="flex shrink-0 items-center gap-2">
-          {space && !preview && !sharing && !events ? (
+          {space && !sharing && !events ? (
             <button disabled={!!busy} onClick={home} aria-label="Volver a espacios" className={button}>
               <ArrowLeft className={icon} />
             </button>
@@ -536,8 +578,7 @@ export default function TeamDrive({
           <div className="min-w-0 flex-1">
             <div className={caption}>{activeFlavor.agencyName}</div>
             <h2 className="truncate font-editorial text-xl font-bold">
-              {preview?.name ||
-                (sharing ? "Permisos" : events ? "Historial" : space?.name || "Archivos")}
+              {sharing ? "Permisos" : events ? "Historial" : space?.name || "Archivos"}
             </h2>
           </div>
           {selection && (
@@ -545,7 +586,7 @@ export default function TeamDrive({
               Listo ({selection.refs.length})
             </button>
           )}
-          {!selection && space && role === "admin" && !preview && !events && !sharing && (
+          {!selection && space && role === "admin" && !events && !sharing && (
             <>
               <button
                 aria-label="Historial"
@@ -585,15 +626,7 @@ export default function TeamDrive({
           </p>
         )}
         <fieldset disabled={!!busy} className="min-h-0 min-w-0 space-y-3 overflow-auto text-sm">
-          {preview ? (
-            preview.type.startsWith("video/") ? (
-              <video className="max-h-[65dvh] w-full" controls src={preview.url} />
-            ) : preview.type.startsWith("audio/") ? (
-              <audio controls src={preview.url} />
-            ) : (
-              <iframe title={preview.name} sandbox="" className="h-[60dvh] w-full" src={preview.url} />
-            )
-          ) : events ? (
+          {events ? (
             <>
               {!events.length && <p>Sin movimientos.</p>}
               {events.map((e, i) => (
@@ -969,6 +1002,13 @@ export default function TeamDrive({
         </fieldset>
       </div>
     </FluidDrawer>
+    <DrivePreviewWindows
+      previews={previews}
+      onFocus={focusPreview}
+      onClose={closePreview}
+      onCloseAll={closeAllPreviews}
+    />
+    </>
   );
 }
 
