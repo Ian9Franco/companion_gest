@@ -1656,9 +1656,13 @@ html[data-island-expanded="1"] .responsive-topbar {
   border-color: var(--ui-accent-ink);
   box-shadow: 0 0 0 3px var(--ui-accent-soft);
 }
-.planner-search input:focus-visible,
-.season-search input:focus,
-.season-search input:focus-visible { outline: none; box-shadow: none; }
+.app-shell-root .planner-search input:focus,
+.app-shell-root .planner-search input:focus-visible,
+.app-shell-root .season-search input:focus,
+.app-shell-root .season-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
 
 /* La paleta sigue definida por los tokens de cada flavor. */
 html[data-theme-reveal] *, html[data-theme-reveal] body {
