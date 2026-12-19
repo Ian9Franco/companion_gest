@@ -2,6 +2,8 @@
 
 **Go-live en producción:** checklist, carpeta raíz `companion` (`pontornoian@gmail.com`) y estado de Vercel → [DRIVE-GO-LIVE.md](./DRIVE-GO-LIVE.md).
 
+**Velocidad e interacción en la app** (tokens, cuellos de botella, plan de mejoras): [DRIVE-GUIA-INTERACCION.md](./DRIVE-GUIA-INTERACCION.md).
+
 ## Alcance y privacidad
 
 Cada miembro puede conectar varias cuentas Gmail. Una misma cuenta Google solo se vincula con un titular de Companion. El dueño conecta la cuenta y el resto entra con su sesión habitual. La autorización limitada `drive.file` permite usar elementos creados por la app y elementos elegidos con el selector. La app administra un índice propio. Los archivos ya existentes, incluso dentro de una carpeta seleccionada, no se publican automáticamente.
