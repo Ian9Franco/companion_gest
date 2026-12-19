@@ -11,7 +11,6 @@ import { islandAgendaPanelBodyClass, islandDragHandle } from "@/lib/dynamicIslan
 import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileViewport";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { LIST_CONTAINER_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
-import { IslandMetaSyncButton } from "./IslandMetaSyncButton";
 import { IslandAgendaTaskRow } from "./IslandAgendaTaskRow";
 import type { IslandUi } from "./islandUiClasses";
 
@@ -46,7 +45,6 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
     expandedTasks,
     extraTaskCount,
     nextTaskSummary,
-    showMetaSyncControl,
     metaSyncBusy,
     manualMetaSyncEnabled,
     batchSyncAllowed,
@@ -119,19 +117,8 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
                 <ArrowUpRight className="size-2.5 opacity-80" aria-hidden />
               </Link>
             ) : null}
-            {showMetaSyncControl && metaSync ? (
-              <IslandMetaSyncButton
-                metaSync={metaSync}
-                ghost={ghost}
-                disabled={metaSyncBusy}
-                compact={false}
-              />
-            ) : null}
           </div>
         </div>
-        {metaSync && (metaSync.linkedCount ?? 0) > 0 ? (
-          <p className={`-mt-1 text-[10px] ${faint}`}>{metaSync.lastSyncLabel}</p>
-        ) : null}
       {hasTasks ? (
         <motion.ul
           variants={LIST_CONTAINER_VARIANTS}

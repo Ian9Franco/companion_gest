@@ -161,7 +161,7 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
       exit="exit"
       className="flex h-11 w-full min-w-0 items-center gap-1 px-1.5 sm:gap-1.5 sm:px-2.5"
     >
-      {showMetaSyncControl && metaSync ? (
+      {showMetaSyncControl && metaSync && expandedMode !== "agenda" ? (
         <IslandMetaSyncButton
           metaSync={metaSync}
           ghost={ghost}
