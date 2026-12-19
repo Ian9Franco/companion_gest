@@ -11,6 +11,7 @@ import {
   Check,
   FileDown,
   FolderPlus,
+  Globe,
   History,
   MessageSquareText,
   MoreHorizontal,
@@ -32,6 +33,7 @@ import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { ClientDossierSidebar } from "./ClientDossierSidebar";
 import { ClientDossierSummaryTab } from "./ClientDossierSummaryTab";
 import { ClientDossierMarketingTab } from "./ClientDossierMarketingTab";
+import { ClientDossierWebTab } from "./ClientDossierWebTab";
 import { ClientDossierCustomTab } from "./ClientDossierCustomTab";
 import { ClientDossierActivityTab } from "./ClientDossierActivityTab";
 import { ClientMessageTemplatesPanel } from "./ClientMessageTemplatesPanel";
@@ -46,13 +48,19 @@ const MONTH_LABELS = [
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 ];
 
-type CoreTabId = "summary" | "marketing" | "templates" | "activity";
+type CoreTabId = "summary" | "marketing" | "web" | "templates" | "activity";
 type TabId = CoreTabId | string;
 
 /** Mapea IDs de solapas legadas guardadas en viewCache a la nueva estructura simplificada. */
 function normalizeSavedTab(raw: string | undefined, customTabIds: string[]): TabId {
   if (!raw) return "summary";
-  if (raw === "summary" || raw === "marketing" || raw === "templates" || raw === "activity") {
+  if (
+    raw === "summary" ||
+    raw === "marketing" ||
+    raw === "web" ||
+    raw === "templates" ||
+    raw === "activity"
+  ) {
     return raw;
   }
   if (customTabIds.includes(raw)) return raw;
@@ -476,6 +484,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
         {[
           { id: "summary" as TabId, label: "Resumen & Protocolo", icon: Sparkles },
           { id: "marketing" as TabId, label: "Marketing & Ads", icon: TrendingUp },
+          { id: "web" as TabId, label: "Sitio web", icon: Globe },
           {
             id: "templates" as TabId,
             label: `Plantillas${(dossier.messageTemplates?.length ?? 0) > 0 ? ` (${dossier.messageTemplates?.length})` : ""}`,
@@ -571,6 +580,13 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
               authorName={currentUser?.name}
               isAppAdmin={currentUser?.appRole === "admin"}
               onUpdateDossier={(next) => updateClientDossier(client.id, next)}
+            />
+          )}
+
+          {activeTab === "web" && (
+            <ClientDossierWebTab
+              client={client}
+              canConnect={currentUser?.appRole === "admin"}
             />
           )}
 
