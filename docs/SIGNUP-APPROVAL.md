@@ -30,7 +30,7 @@ La segunda actualiza el webhook hacia Vercel y agrega RPCs `admin_list_pending_s
 | `RESEND_FROM` | Opcional | Remitente (default `Companion <onboarding@resend.dev>`) |
 | `SIGNUP_APPROVAL_EMAIL` | Opcional | Admin destino (default `pontornoian@gmail.com`) |
 | `SIGNUP_APPROVAL_SECRET` | Sí** | Secreto compartido con Vault para webhook `pg_net` |
-| `NEXT_PUBLIC_APP_URL` | Recomendado | Origen público (ej. `https://companion-gest-two.vercel.app`) para enlaces del mail |
+| `NEXT_PUBLIC_APP_URL` | Recomendado | Origen público (ej. `https://companion-gest.vercel.app`) para enlaces del mail |
 
 \** Sin secreto, el trigger no llama a Vercel; el cliente intenta `POST /api/signup-approval/notify` tras registrarse.
 
