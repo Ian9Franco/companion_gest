@@ -82,11 +82,100 @@ function safeName(value: unknown) {
   return value.trim();
 }
 
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|avif)$/i;
+const MAX_DIRECT_THUMB_BYTES = 2 * 1024 * 1024;
+
 export async function GET(request: Request) {
   if (!configured) return response({ error: "Falta configurar Google." }, 503);
+  const url = new URL(request.url);
+  if (url.searchParams.get("thumb") === "1") {
+    try {
+      const { uid, db, flavor } = await session();
+      const rate = checkRateLimit(`drive:${uid}:thumb`, 180, 60_000);
+      if (!rate.ok) return response({ error: "Demasiadas solicitudes." }, 429);
+      const reqFlavor = url.searchParams.get("flavor");
+      const spaceId = url.searchParams.get("space");
+      const itemId = url.searchParams.get("item");
+      ensure(reqFlavor === flavor && spaceId && itemId, "Solicitud inválida.", 400);
+
+      const space = result(
+        await db
+          .from("drive_spaces")
+          .select("id,account_id,root_id,managed,audience,permission,recipients")
+          .eq("flavor_id", flavor)
+          .eq("id", spaceId)
+          .maybeSingle(),
+      );
+      ensure(space);
+      const account = result(
+        await db.from("drive_accounts").select("*").eq("id", space.account_id).maybeSingle(),
+      ) as Connection | null;
+      ensure(account?.secret);
+      const role = effectivePermission(space, account.owner_id, uid);
+      ensure(role && allows(role, "download"));
+
+      const entry = result(
+        await db
+          .from("drive_entries")
+          .select("google_id,name,mime,bytes")
+          .eq("space_id", space.id)
+          .eq("id", itemId)
+          .not("google_id", "is", null)
+          .maybeSingle(),
+      );
+      ensure(entry && entry.mime !== folderType);
+      const isImage =
+        (typeof entry.mime === "string" && entry.mime.startsWith("image/")) ||
+        IMAGE_EXT_RE.test(entry.name);
+      ensure(isImage, "No es una imagen.", 404);
+
+      const token = await access(account);
+      const api = google(token);
+      const meta = await api.json(
+        "files/" + encodeURIComponent(entry.google_id) + "?fields=thumbnailLink,mimeType",
+      );
+
+      const cacheHeaders = {
+        "Cache-Control": "private, max-age=300",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+      };
+
+      if (typeof meta.thumbnailLink === "string" && meta.thumbnailLink.startsWith("https://")) {
+        const thumbRes = await fetch(meta.thumbnailLink, { cache: "no-store" });
+        if (thumbRes.ok) {
+          const contentType = thumbRes.headers.get("content-type") || "image/jpeg";
+          return new Response(thumbRes.body, {
+            headers: { ...cacheHeaders, "Content-Type": contentType },
+          });
+        }
+      }
+
+      if (Number(entry.bytes) > 0 && Number(entry.bytes) <= MAX_DIRECT_THUMB_BYTES) {
+        const rawRes = await api.request(
+          "https://www.googleapis.com/drive/v3/files/" +
+            encodeURIComponent(entry.google_id) +
+            "?alt=media",
+        );
+        const contentType =
+          typeof meta.mimeType === "string" && meta.mimeType.startsWith("image/")
+            ? meta.mimeType
+            : "image/jpeg";
+        return new Response(rawRes.body, {
+          headers: { ...cacheHeaders, "Content-Type": contentType },
+        });
+      }
+
+      return response({ error: "Miniatura no disponible." }, 404);
+    } catch (e) {
+      if (e instanceof DriveError) return response({ error: e.message }, e.status);
+      return response({ error: "No se pudo cargar la miniatura." }, 502);
+    }
+  }
+
   const destination = new URL("/team", origin);
   try {
-    await connect(await session(), new URL(request.url).searchParams);
+    await connect(await session(), url.searchParams);
     destination.searchParams.set("drive", "connected");
   } catch {
     destination.searchParams.set("drive", "cancelled");

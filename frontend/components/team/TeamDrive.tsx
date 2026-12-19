@@ -923,7 +923,15 @@ export default function TeamDrive({
                               : download(item, true)
                         }
                       >
-                        <Icon className="size-5 shrink-0 text-[var(--ui-accent-ink)]" />
+                        {folder ? (
+                          <Folder className="size-5 shrink-0 text-[var(--ui-accent-ink)]" />
+                        ) : canDownload &&
+                          (item.mime.startsWith("image/") ||
+                            /\.(png|jpe?g|webp|gif|avif)$/i.test(item.name)) ? (
+                          <DriveThumb flavor={flavor} spaceId={space.id} itemId={item.id} />
+                        ) : (
+                          <Icon className="size-5 shrink-0 text-[var(--ui-accent-ink)]" />
+                        )}
                         <span className="truncate">{item.name}</span>
                       </button>
                       {!folder && <span className={caption}>{formatBytes(item.bytes)}</span>}
@@ -961,6 +969,35 @@ export default function TeamDrive({
         </fieldset>
       </div>
     </FluidDrawer>
+  );
+}
+
+function DriveThumb({
+  flavor,
+  spaceId,
+  itemId,
+}: {
+  flavor: string;
+  spaceId: string;
+  itemId: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return <FileText className="size-5 shrink-0 text-[var(--ui-accent-ink)]" />;
+  }
+  const src =
+    "/api/drive?" +
+    new URLSearchParams({ thumb: "1", flavor, space: spaceId, item: itemId }).toString();
+  return (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(true)}
+      className="size-10 shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] object-cover"
+    />
   );
 }
 
