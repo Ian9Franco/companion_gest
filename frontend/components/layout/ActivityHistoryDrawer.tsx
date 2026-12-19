@@ -6,7 +6,7 @@ import { GitCommitHorizontal, History, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { AppSection } from "@/lib/types";
 import { ISLAND_OPEN_HISTORY_EVENT } from "@/lib/dynamicIsland/islandConstants";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { EdgeLightCard } from "@/components/ui/EdgeLight";
 import { FluidDrawer } from "@/components/ui/FluidDrawer";
 
 function resolveSection(pathname: string): { id: AppSection; label: string } {
@@ -156,11 +156,11 @@ export function ActivityHistoryDrawer({
             sectionLogs.map((entry) => {
               const tone = TONE_STYLES[getActionTone(entry.action)];
               return (
-                <div
+                <EdgeLightCard
                   key={entry.id}
-                  onPointerMove={trackButtonEdge}
-                  style={{ "--ui-action-bg": tone.edge } as React.CSSProperties}
-                  className={`ui-edge-light relative space-y-1 rounded-xl border px-3 py-2.5 transition-colors ${tone.card}`}
+                  interactive={false}
+                  edgeColor={tone.edge}
+                  className={`relative space-y-1 rounded-xl border px-3 py-2.5 transition-colors ${tone.card}`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
@@ -187,7 +187,7 @@ export function ActivityHistoryDrawer({
                       {entry.detail}
                     </p>
                   )}
-                </div>
+                </EdgeLightCard>
               );
             })
           )}
