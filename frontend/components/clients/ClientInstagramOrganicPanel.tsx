@@ -5,8 +5,8 @@ import { Camera, ExternalLink, Loader2, Play, RefreshCw } from "lucide-react";
 import type { Client } from "@/lib/types";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
 import {
-  InstagramPhonePreview,
   isVideoMediaUrl,
+  openInstagramPhonePreview,
   type PhonePreviewMedia,
 } from "@/components/clients/InstagramPhonePreview";
 
@@ -80,9 +80,6 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
 
   const [state, setState] = useState<"idle" | "loading" | "refreshing" | "ready" | "error">("idle");
   const [hoveredPostId, setHoveredPostId] = useState<string | null>(null);
-  const [phoneState, setPhoneState] = useState<{ kind: "story" | "post"; index: number } | null>(
-    null,
-  );
   const [data, setData] = useState<FeedResponse | null>(null);
   const cacheLoadedKeyRef = useRef<string | null>(null);
 
@@ -142,31 +139,40 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
   const stories = useMemo(() => data?.stories ?? [], [data?.stories]);
   const isRefreshing = state === "refreshing" || Boolean(data?.syncing);
 
-  const phoneItems = useMemo((): PhonePreviewMedia[] => {
-    if (!phoneState) return [];
-    if (phoneState.kind === "story") {
-      return stories.map((s) => ({
-        id: s.id,
-        kind: "story",
-        media_type: "STORY",
-        permalink: s.permalink,
-        thumbnail_url: s.thumbnail_url,
-        media_url: s.media_url,
-        caption: s.caption,
-        timestamp: s.timestamp,
-      }));
-    }
-    return posts.map((p) => ({
-      id: p.id,
-      kind: "post",
-      media_type: p.media_type,
-      permalink: p.permalink,
-      thumbnail_url: p.thumbnail_url,
-      media_url: p.media_url,
-      caption: p.caption,
-      timestamp: p.timestamp,
-    }));
-  }, [phoneState, stories, posts]);
+  const openPhone = useCallback(
+    (kind: "story" | "post", index: number) => {
+      if (!profile) return;
+      const items: PhonePreviewMedia[] =
+        kind === "story"
+          ? stories.map((s) => ({
+              id: s.id,
+              kind: "story",
+              media_type: "STORY",
+              permalink: s.permalink,
+              thumbnail_url: s.thumbnail_url,
+              media_url: s.media_url,
+              caption: s.caption,
+              timestamp: s.timestamp,
+            }))
+          : posts.map((p) => ({
+              id: p.id,
+              kind: "post",
+              media_type: p.media_type,
+              permalink: p.permalink,
+              thumbnail_url: p.thumbnail_url,
+              media_url: p.media_url,
+              caption: p.caption,
+              timestamp: p.timestamp,
+            }));
+      openInstagramPhonePreview({
+        items,
+        activeIndex: index,
+        username: profile.username,
+        profileUrl: profile.profileUrl,
+      });
+    },
+    [posts, profile, stories],
+  );
 
   if (!profile) return null;
 
@@ -253,12 +259,12 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
           <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
             Historias hoy
           </p>
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div className="flex gap-2.5 overflow-x-auto px-1.5 py-2.5">
             {stories.map((s, idx) => (
               <button
                 key={s.id}
                 type="button"
-                onClick={() => setPhoneState({ kind: "story", index: idx })}
+                onClick={() => openPhone("story", idx)}
                 aria-label="Ver historia en reproductor"
                 className="shrink-0 cursor-pointer w-16 h-16 rounded-full p-0.5 bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af] transition-transform duration-200 hover:scale-105"
               >
@@ -287,7 +293,7 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
               <button
                 key={post.id}
                 type="button"
-                onClick={() => setPhoneState({ kind: "post", index: idx })}
+                onClick={() => openPhone("post", idx)}
                 onPointerEnter={() => setHoveredPostId(post.id)}
                 onPointerLeave={() =>
                   setHoveredPostId((cur) => (cur === post.id ? null : cur))
@@ -335,17 +341,6 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
           })}
         </div>
       )}
-
-      <InstagramPhonePreview
-        items={phoneItems}
-        activeIndex={phoneState?.index ?? null}
-        username={profile.username}
-        profileUrl={profile.profileUrl}
-        onChangeIndex={(next) =>
-          setPhoneState((cur) => (cur ? { ...cur, index: next } : null))
-        }
-        onClose={() => setPhoneState(null)}
-      />
 
       {posts.length > 0 && (
         <p className="text-[10px] text-[var(--text-muted)]">

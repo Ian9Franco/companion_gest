@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import {
   Check,
   Copy,
+  Eye,
+  EyeOff,
   Megaphone,
   Plus,
   Sliders,
@@ -65,6 +67,7 @@ export function ClientDossierMarketingTab({
     Boolean(isAppAdmin) ||
     Boolean(selectedFlavorId && flavorAdminFor === selectedFlavorId);
 
+  const [revealIds, setRevealIds] = useState(false);
   const [linkedMetaAdAccountId, setLinkedMetaAdAccountId] = useState<string | undefined>();
 
   useEffect(() => {
@@ -251,7 +254,17 @@ export function ClientDossierMarketingTab({
             </div>
 
             {integrationChips.length > 0 && (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRevealIds((v) => !v)}
+                  aria-pressed={revealIds}
+                  title={revealIds ? "Ocultar IDs sensibles" : "Mostrar IDs sensibles"}
+                  aria-label={revealIds ? "Ocultar IDs" : "Mostrar IDs"}
+                  className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                >
+                  {revealIds ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                </button>
                 {integrationChips.map((chip) => (
                   <button
                     key={chip.key}
@@ -264,7 +277,7 @@ export function ClientDossierMarketingTab({
                       {chip.label}:
                     </span>
                     <span className="font-mono font-semibold text-[var(--text-primary)]">
-                      {chip.val}
+                      {revealIds ? chip.val : "••••••••"}
                     </span>
                     {copiedKey === chip.key ? (
                       <Check className="w-3 h-3 text-emerald-500" />

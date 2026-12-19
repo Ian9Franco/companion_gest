@@ -10,6 +10,7 @@ import { SidebarIsland } from "./SidebarIsland";
 import { GlobalTopbar } from "./GlobalTopbar";
 import { NewItemModal } from "./NewItemModal";
 import { FloatingMediaPlayer } from "./FloatingMediaPlayer";
+import { GlobalInstagramPhonePreview } from "@/components/clients/InstagramPhonePreview";
 import { RouteBody } from "./RouteBody";
 import { SectionPreloadEffect } from "./SectionPreloadEffect";
 import { MobileScrollChromeProvider } from "./MobileScrollChromeContext";
@@ -193,6 +194,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
       </div>
       <NewItemModal />
       <FloatingMediaPlayer />
+      <GlobalInstagramPhonePreview />
     </MobileScrollChromeProvider>
   );
 }
