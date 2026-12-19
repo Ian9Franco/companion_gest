@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Megaphone } from "lucide-react";
+import { ArrowUpRight, LayoutGrid, Megaphone, Timer } from "lucide-react";
 import { MetaSyncSwitches } from "@/components/meta/MetaSyncSwitches";
 import { IslandSpotifyChip } from "./IslandSpotifyChip";
 import { CLIENT_PALETTES } from "@/lib/types";
@@ -34,6 +34,8 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
     focusRing,
     tone,
     countBadge,
+    notifBadge,
+    countdownChip,
   } = ui;
   const {
     clients,
@@ -46,6 +48,8 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
     myTodayTasks,
     expandedTasks,
     extraTaskCount,
+    nextTaskSummary,
+    unreadNotifications,
     showMetaSyncControl,
     metaSyncBusy,
     manualMetaSyncEnabled,
@@ -122,6 +126,16 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
                 ? `${doneCount}/${myTodayTasks.length} completadas`
                 : "Sin entregas hoy"}
             </span>
+            {nextTaskSummary ? (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${countdownChip(
+                  nextTaskSummary.isImminent,
+                )}`}
+              >
+                <Timer className="size-2.5" aria-hidden />
+                {nextTaskSummary.detailLabel}
+              </span>
+            ) : null}
           </p>
           {metaSync && (metaSync.linkedCount ?? 0) > 0 ? (
             <p className={`text-[10px] ${faint}`}>{metaSync.lastSyncLabel}</p>
@@ -129,15 +143,38 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
         </motion.div>
       }
       trailing={
-        spotify ? (
-          <IslandSpotifyChip
-            spotify={spotify}
-            onClick={() => setMode("spotify")}
-            focusRing={focusRing}
-            variant="prominent"
-            reducedMotion={Boolean(reducedMotion)}
-          />
-        ) : null
+        <div className="flex items-center gap-1.5">
+          {spotify ? (
+            <IslandSpotifyChip
+              spotify={spotify}
+              onClick={() => setMode("spotify")}
+              focusRing={focusRing}
+              variant="prominent"
+              reducedMotion={Boolean(reducedMotion)}
+            />
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setMode("menu")}
+            aria-label={
+              unreadNotifications > 0
+                ? `Abrir menú de acceso rápido (${unreadNotifications} avisos sin leer)`
+                : "Abrir menú de acceso rápido"
+            }
+            title="Acceso rápido"
+            className={`relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
+          >
+            <LayoutGrid className="size-4" aria-hidden />
+            {unreadNotifications > 0 ? (
+              <span
+                aria-hidden
+                className={`pointer-events-none absolute -right-0.5 -top-0.5 inline-flex min-w-4 h-4 items-center justify-center rounded-full px-1 text-[9.5px] font-extrabold tabular-nums ${notifBadge}`}
+              >
+                {unreadNotifications > 9 ? "9+" : unreadNotifications}
+              </span>
+            ) : null}
+          </button>
+        </div>
       }
     >
       {hasTasks ? (

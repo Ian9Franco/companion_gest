@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useCallback, useState, useTransition } from "react";
 import type { Client, TaskItem } from "@/lib/types";
+import { formatTaskTimeWindow } from "@/lib/dynamicIsland/islandNextTask";
 import { LIST_ITEM_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { preloadSectionJs } from "@/lib/sectionPreload";
 
@@ -40,6 +41,7 @@ export function IslandAgendaTaskRow({
   const [navigating, setNavigating] = useState(false);
   const href = `/tasks?task=${encodeURIComponent(task.id)}`;
   const isDone = task.status === "completada";
+  const timeWindow = formatTaskTimeWindow(task);
 
   const goToTask = useCallback(
     (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -117,7 +119,12 @@ export function IslandAgendaTaskRow({
                   className="size-2 shrink-0 rounded-full shadow-[0_0_0_1px_rgba(0,0,0,0.2)] transition-transform duration-200 group-hover:scale-110"
                   style={{ backgroundColor: accentColor }}
                 />
-                {client?.name ?? "Interna"}
+                <span className="truncate">{client?.name ?? "Interna"}</span>
+                {timeWindow ? (
+                  <span className="ml-auto shrink-0 font-mono text-[10px] font-semibold tabular-nums opacity-90">
+                    {timeWindow}
+                  </span>
+                ) : null}
               </p>
             </div>
           </Link>

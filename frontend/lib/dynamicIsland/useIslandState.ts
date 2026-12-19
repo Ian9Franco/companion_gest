@@ -11,7 +11,7 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 import { useReducedMotion } from "framer-motion";
-import { useAppStore } from "@/lib/store";
+import { type ThemePreference, useAppStore } from "@/lib/store";
 import type { TaskItem } from "@/lib/types";
 import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
 import { useSpotifyMediaOptional } from "@/components/spotify/SpotifyMediaProvider";
@@ -20,10 +20,14 @@ import { allowsMetaBatchSync } from "@/lib/meta/flavorSyncPolicy";
 import {
   AGENDA_SEEN_KEY,
   COMPACT_HEIGHT_PX,
+  ISLAND_OPEN_HISTORY_EVENT,
+  ISLAND_OPEN_MENU_EVENT,
   ISLAND_OPEN_NEWTASK_EVENT,
+  ISLAND_OPEN_NOTIFICATIONS_EVENT,
   ISLAND_OPEN_SEARCH_EVENT,
   TASK_ROTATE_MS,
 } from "@/lib/dynamicIsland/islandConstants";
+import { resolveNextTaskSummary } from "@/lib/dynamicIsland/islandNextTask";
 import {
   formatIslandClock,
   formatIslandDateLabel,
@@ -36,6 +40,7 @@ import {
   reduceIslandMachine,
   type ExpandedMode,
 } from "@/lib/dynamicIsland/islandStateMachine";
+import { useIslandIncomingNotification } from "@/lib/dynamicIsland/useIslandIncomingNotification";
 
 export function useIslandState() {
   const pathname = usePathname();
@@ -44,8 +49,14 @@ export function useIslandState() {
     clients,
     members,
     currentUser,
+    currentUserId,
+    hydrated,
+    notifications,
+    markNotificationRead,
     updateTaskStatus,
+    themePreference,
     resolvedTheme,
+    setThemePreference,
     resources,
     messages,
     searchQuery,
@@ -53,7 +64,12 @@ export function useIslandState() {
     addTask,
     setNewModalOpen,
     activeFlavor,
+    selectedFlavorId,
     isBusy,
+    toggleBusy,
+    pendingMutations,
+    syncNow,
+    logout,
   } = useAppStore();
   const metaSync = useMetaSyncOptional();
   const spotify = useSpotifyMediaOptional();
@@ -93,10 +109,28 @@ export function useIslandState() {
   const islandRef = useRef<HTMLDivElement>(null);
   const contentMeasureRef = useRef<HTMLDivElement>(null);
 
-  const { expandedMode, hoverWidened } = machine;
+  const { expandedMode } = machine;
   const reducedMotion = useReducedMotion();
 
+  const unreadNotifications = useMemo(
+    () =>
+      notifications.filter(
+        (n) => !n.read && (!currentUserId || n.recipientId === currentUserId),
+      ).length,
+    [notifications, currentUserId],
+  );
+
+  const { incomingNotification, dismissIncomingNotification } =
+    useIslandIncomingNotification({
+      notifications,
+      currentUserId,
+      hydrated,
+      isBusy,
+    });
+
   useEffect(() => {
+    agendaHoverDismissableRef.current = false;
+    setAgendaHoverDismissable(false);
     dispatch({ type: "CLOSE" });
   }, [pathname]);
 
@@ -142,9 +176,17 @@ export function useIslandState() {
   }, [tasks, archivedIds, currentUser, now]);
 
   const hasTasks = myTodayTasks.length > 0;
-  const incompleteTasks = myTodayTasks.filter((t) => t.status !== "completada");
+  const incompleteTasks = useMemo(
+    () => myTodayTasks.filter((t) => t.status !== "completada"),
+    [myTodayTasks],
+  );
   const incompleteCount = incompleteTasks.length;
   const allCompleteToday = hasTasks && incompleteCount === 0;
+
+  const nextTaskSummary = useMemo(
+    () => resolveNextTaskSummary(incompleteTasks, now),
+    [incompleteTasks, now],
+  );
 
   const agendaSig = useMemo(
     () => myTodayTasks.map((t) => `${t.id}:${t.status}`).join("|"),
@@ -181,8 +223,14 @@ export function useIslandState() {
   const manualMetaSyncEnabled =
     metaSync?.manualSyncEnabled !== false && !metaSync?.disabledByEnv;
   const spotifyPlaybackActive = Boolean(spotify?.engaged && spotify.media.playing);
+  const notificationActivityActive =
+    !metaRunning && !metaDone && Boolean(incomingNotification);
   const rotatePaused =
-    expandedMode === "agenda" || metaRunning || metaDone || spotifyPlaybackActive;
+    expandedMode === "agenda" ||
+    metaRunning ||
+    metaDone ||
+    notificationActivityActive ||
+    spotifyPlaybackActive;
 
   const isExpanded = expandedMode !== null;
 
@@ -241,15 +289,21 @@ export function useIslandState() {
   }, [metaDone, metaRunning, expandedMode, markAgendaSeen]);
 
   const handleShellPointerEnter = useCallback(
-    (pointerType: string) => {
+    (pointerType: string, target?: EventTarget | null) => {
       if (pointerType !== "mouse") return;
-      if (metaRunning || metaDone) return;
+      if (metaRunning || metaDone || notificationActivityActive) return;
       if (expandedMode !== null) return;
+      if (
+        target instanceof HTMLElement &&
+        target.closest("[data-island-direct-trigger]")
+      ) {
+        return;
+      }
       agendaHoverDismissableRef.current = true;
       setAgendaHoverDismissable(true);
       dispatch({ type: "SET_MODE", mode: "agenda" });
     },
-    [metaDone, metaRunning, expandedMode],
+    [metaDone, metaRunning, notificationActivityActive, expandedMode],
   );
 
   const handleShellPointerLeave = useCallback(
@@ -264,17 +318,61 @@ export function useIslandState() {
   );
 
   const toggleSpotify = useCallback(() => {
+    agendaHoverDismissableRef.current = false;
+    setAgendaHoverDismissable(false);
     dispatch({ type: "TOGGLE_MODE", mode: "spotify" });
   }, []);
 
+  const toggleMenu = useCallback(() => {
+    agendaHoverDismissableRef.current = false;
+    setAgendaHoverDismissable(false);
+    dispatch({ type: "TOGGLE_MODE", mode: "menu" });
+  }, []);
+
+  const cycleTheme = useCallback(() => {
+    const order: ThemePreference[] = ["auto", "morning", "afternoon", "night"];
+    const next = order[(order.indexOf(themePreference) + 1) % order.length] ?? "auto";
+    setThemePreference(next);
+  }, [themePreference, setThemePreference]);
+
+  const openNotificationsDrawer = useCallback(() => {
+    dismissIncomingNotification();
+    collapseIsland();
+    window.setTimeout(() => {
+      window.dispatchEvent(new Event(ISLAND_OPEN_NOTIFICATIONS_EVENT));
+    }, 0);
+  }, [collapseIsland, dismissIncomingNotification]);
+
+  const openHistoryDrawer = useCallback(() => {
+    collapseIsland();
+    window.setTimeout(() => {
+      window.dispatchEvent(new Event(ISLAND_OPEN_HISTORY_EVENT));
+    }, 0);
+  }, [collapseIsland]);
+
   useEffect(() => {
-    const openSearch = () => dispatch({ type: "TOGGLE_SEARCH" });
-    const openNewTask = () => dispatch({ type: "TOGGLE_NEWTASK" });
+    const openSearch = () => {
+      agendaHoverDismissableRef.current = false;
+      setAgendaHoverDismissable(false);
+      dispatch({ type: "TOGGLE_SEARCH" });
+    };
+    const openNewTask = () => {
+      agendaHoverDismissableRef.current = false;
+      setAgendaHoverDismissable(false);
+      dispatch({ type: "TOGGLE_NEWTASK" });
+    };
+    const openMenu = () => {
+      agendaHoverDismissableRef.current = false;
+      setAgendaHoverDismissable(false);
+      dispatch({ type: "TOGGLE_MODE", mode: "menu" });
+    };
     window.addEventListener(ISLAND_OPEN_SEARCH_EVENT, openSearch);
     window.addEventListener(ISLAND_OPEN_NEWTASK_EVENT, openNewTask);
+    window.addEventListener(ISLAND_OPEN_MENU_EVENT, openMenu);
     return () => {
       window.removeEventListener(ISLAND_OPEN_SEARCH_EVENT, openSearch);
       window.removeEventListener(ISLAND_OPEN_NEWTASK_EVENT, openNewTask);
+      window.removeEventListener(ISLAND_OPEN_MENU_EVENT, openMenu);
     };
   }, []);
 
@@ -368,12 +466,15 @@ export function useIslandState() {
   );
 
   return {
+    pathname,
     currentUser,
     tasks,
     clients,
     members,
     updateTaskStatus,
+    themePreference,
     resolvedTheme,
+    cycleTheme,
     searchQuery,
     setSearchQuery,
     setNewModalOpen,
@@ -381,7 +482,21 @@ export function useIslandState() {
     messages,
     metaSync,
     spotify,
+    activeFlavor,
+    selectedFlavorId,
     isBusy,
+    toggleBusy,
+    pendingMutations,
+    syncNow,
+    logout,
+    unreadNotifications,
+    incomingNotification,
+    notificationActivityActive,
+    dismissIncomingNotification,
+    markNotificationRead,
+    openNotificationsDrawer,
+    openHistoryDrawer,
+    nextTaskSummary,
     islandRef,
     contentMeasureRef,
     expandedMode,
@@ -417,6 +532,7 @@ export function useIslandState() {
     isClient,
     toggleAgenda,
     toggleSpotify,
+    toggleMenu,
     collapseIsland,
     setMode,
     handleQuickCreate,

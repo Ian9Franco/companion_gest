@@ -28,7 +28,11 @@ import {
   ISLAND_OPEN_SEARCH_EVENT,
 } from "@/components/dashboard/TodayDynamicIsland";
 import { computeLiveSearchResults } from "@/lib/search/liveSearchResults";
-import { isEditableKeyboardTarget } from "@/lib/dynamicIsland/islandKeyboard";
+import {
+  hasOpenExternalModal,
+  isEditableKeyboardTarget,
+  isNewTaskShortcutEvent,
+} from "@/lib/dynamicIsland/islandKeyboard";
 
 /**
  * Topbar global limpia: solo el buscador (sin barra de tabs extra)
@@ -50,6 +54,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
     toggleBusy,
     pendingMutations,
     syncNow,
+    isNewModalOpen,
     setNewModalOpen,
     logout,
   } = useAppStore();
@@ -59,19 +64,41 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "k") return;
-      if (isEditableKeyboardTarget(e.target)) return;
-      e.preventDefault();
-      const isMobile = window.matchMedia("(max-width: 1023.98px)").matches;
-      if (isMobile) {
-        window.dispatchEvent(new Event(ISLAND_OPEN_SEARCH_EVENT));
-      } else {
-        desktopSearchRef.current?.focus();
+      const editable =
+        isEditableKeyboardTarget(e.target) ||
+        isEditableKeyboardTarget(document.activeElement);
+
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
+        if (editable) return;
+        e.preventDefault();
+        const isMobile = window.matchMedia("(max-width: 1023.98px)").matches;
+        if (isMobile) {
+          window.dispatchEvent(new Event(ISLAND_OPEN_SEARCH_EVENT));
+        } else {
+          desktopSearchRef.current?.focus();
+        }
+        return;
+      }
+
+      if (
+        isNewTaskShortcutEvent({
+          key: e.key,
+          metaKey: e.metaKey,
+          ctrlKey: e.ctrlKey,
+          altKey: e.altKey,
+          repeat: e.repeat,
+          defaultPrevented: e.defaultPrevented,
+          editableTarget: editable,
+          externalModalOpen: isNewModalOpen || hasOpenExternalModal(),
+        })
+      ) {
+        e.preventDefault();
+        window.dispatchEvent(new Event(ISLAND_OPEN_NEWTASK_EVENT));
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [isNewModalOpen]);
 
   const cycleTheme = () => {
     const order: ThemePreference[] = ["auto", "morning", "afternoon", "night"];
@@ -151,7 +178,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
             placeholder="Buscar clientes, tareas, recursos o mensajes..."
             className="flex-1 min-w-0 bg-transparent text-base sm:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
-          {searchQuery && (
+          {searchQuery ? (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
@@ -159,6 +186,10 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
             >
               <X className="w-3.5 h-3.5" />
             </button>
+          ) : (
+            <kbd className="hidden xl:inline-flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--text-muted)]">
+              ⌘K
+            </kbd>
           )}
         </div>
 
@@ -199,7 +230,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
 
       {/* Dynamic Island — visible en móvil y desktop */}
       <div className="order-2 flex h-11 w-full min-w-0 max-w-full shrink-0 items-center justify-center overflow-visible lg:flex-1 lg:min-w-[10rem]">
-        <TodayDynamicIsland />
+        <TodayDynamicIsland seasonPaused={paused} onSeasonPause={onPause} />
       </div>
 
       {!paused && (
@@ -229,7 +260,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
           transition={MOTION_SPRINGS.snappy}
           onClick={cycleTheme}
           title={`Tema: ${themePreference === "auto" ? `Automático (${resolvedTheme})` : themePreference}`}
-          className="shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+          className="lg:hidden shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
         >
           <AnimatePresence mode="wait" initial={false}>
             <motion.span
@@ -340,8 +371,8 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
           </motion.button>
         )}
 
-        <Suspense fallback={<div className="w-9 h-9" />}>
-          <ActivityHistoryDrawer />
+        <Suspense fallback={null}>
+          <ActivityHistoryDrawer triggerClassName="lg:hidden" />
         </Suspense>
 
         <NotificationCenter />
@@ -358,11 +389,14 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
               setNewModalOpen(true);
             }
           }}
-          title="Nueva tarea"
+          title="Nueva tarea (atajo: N para tarea rápida)"
           className="season-create relative ml-auto shrink-0 inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 ui-action rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer overflow-hidden lg:ml-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span className="max-[440px]:sr-only">Nueva tarea</span>
+          <kbd className="hidden xl:inline-flex items-center rounded bg-black/15 px-1 py-0.2 font-mono text-[9.5px] font-bold opacity-85">
+            N
+          </kbd>
         </motion.button>
       </div>
     </header>

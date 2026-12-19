@@ -30,6 +30,7 @@ type Props = {
   contentMeasureRef: React.RefObject<HTMLDivElement | null>;
   expandedMode: ExpandedMode | null;
   isExpanded: boolean;
+  hasNotificationActivity?: boolean;
   showExpandBackdrop: boolean;
   expandedContentHeight: number;
   reducedMotion: boolean;
@@ -39,7 +40,7 @@ type Props = {
   tone: IslandGlassTone;
   glowVariant: IslandGlowVariant;
   activityPulseKey: number;
-  onShellPointerEnter: (pointerType: string) => void;
+  onShellPointerEnter: (pointerType: string, target?: EventTarget | null) => void;
   onShellPointerLeave: (pointerType: string) => void;
   onBackdropClose: () => void;
   children: ReactNode;
@@ -53,6 +54,7 @@ export function IslandShell({
   contentMeasureRef,
   expandedMode,
   isExpanded,
+  hasNotificationActivity = false,
   showExpandBackdrop,
   expandedContentHeight,
   reducedMotion,
@@ -71,7 +73,11 @@ export function IslandShell({
   useIslandBodyScrollLock(isExpanded && showExpandBackdrop, mobile);
 
   const shellTransition = reducedMotion ? { duration: 0 } : MOTION_SPRINGS.islandShell;
-  const shellWidth = resolveIslandShellWidth({ expandedMode, hoverWidened: false });
+  const shellWidth = resolveIslandShellWidth({
+    expandedMode,
+    hoverWidened: false,
+    hasNotificationActivity,
+  });
   const dragY = useMotionValue(0);
   const dragScale = useTransform(dragY, [0, 120], [1, 0.972]);
   const glowClass = islandAmbientGlowClass(tone, glowVariant);
@@ -97,6 +103,7 @@ export function IslandShell({
   return (
     <div
       ref={islandRef}
+      data-dynamic-island-anchor
       className="relative z-20 mx-auto h-11 w-full max-w-xl min-w-0 shrink-0"
     >
       <AnimatePresence>
@@ -136,7 +143,7 @@ export function IslandShell({
           !expandedMorph && !reducedMotion ? { scale: 0.97 } : undefined
         }
         onPointerEnter={(e) => {
-          if (e.pointerType === "mouse") onShellPointerEnter(e.pointerType);
+          if (e.pointerType === "mouse") onShellPointerEnter(e.pointerType, e.target);
         }}
         animate={{
           width: shellWidth,
@@ -150,7 +157,7 @@ export function IslandShell({
           height: shellTransition,
           borderRadius: shellTransition,
         }}
-        className={`absolute left-1/2 top-0 flex w-full max-w-[88%] flex-col overflow-hidden origin-top will-change-[height,width] lg:max-w-full ${
+        className={`absolute left-1/2 top-0 flex w-full max-w-[94%] flex-col overflow-hidden origin-top will-change-[height,width] sm:max-w-[90%] lg:max-w-full ${
           isExpanded ? "z-[95]" : "z-20"
         }`}
       >

@@ -8,6 +8,7 @@ import { GitCommitHorizontal, History, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { AppSection } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { ISLAND_OPEN_HISTORY_EVENT } from "@/lib/dynamicIsland/islandConstants";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
 import { FrostedOverlayBackdrop } from "@/components/ui/FrostedOverlayBackdrop";
 
@@ -71,7 +72,11 @@ const TONE_STYLES = {
  * El overlay se porta a `document.body` para no quedar recortado por el
  * `transform` del topbar móvil (`.responsive-topbar`).
  */
-export function ActivityHistoryDrawer() {
+export function ActivityHistoryDrawer({
+  triggerClassName = "",
+}: {
+  triggerClassName?: string;
+} = {}) {
   const pathname = usePathname();
   const { auditLog } = useAppStore();
   const [open, setOpen] = useState(false);
@@ -83,6 +88,17 @@ export function ActivityHistoryDrawer() {
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const onOpenFromIsland = () => {
+      setHasOpened(true);
+      setOpen(true);
+    };
+    window.addEventListener(ISLAND_OPEN_HISTORY_EVENT, onOpenFromIsland);
+    return () => {
+      window.removeEventListener(ISLAND_OPEN_HISTORY_EVENT, onOpenFromIsland);
+    };
   }, []);
 
   useEffect(() => {
@@ -209,7 +225,7 @@ export function ActivityHistoryDrawer() {
           setOpen(true);
         }}
         title={`Historial de cambios · ${section.label}`}
-        className="shrink-0 flex h-10 w-10 min-h-10 min-w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+        className={`shrink-0 flex h-10 w-10 min-h-10 min-w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] cursor-pointer ${triggerClassName}`}
       >
         <History className="w-4 h-4" />
       </button>

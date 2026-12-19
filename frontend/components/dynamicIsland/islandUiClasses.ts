@@ -1,9 +1,15 @@
 import {
+  islandCountdownChipClass,
+  islandDangerButtonClass,
   islandDivider,
   islandGhostButton,
   islandGlassTone,
   islandInsetSurface,
+  islandKbdClass,
   islandLinkText,
+  islandMenuTileActiveClass,
+  islandMenuTileClass,
+  islandNotificationBadgeClass,
   islandPillBoxShadow,
   islandPillClasses,
   islandPlayButton,
@@ -41,6 +47,12 @@ export function buildIslandUi(resolvedTheme: TimeTheme) {
     countBadge: islandTaskCountBadge(tone),
     softAction: islandSoftAction(tone),
     playBtn: islandPlayButton(tone),
+    menuTile: islandMenuTileClass(tone),
+    menuTileActive: islandMenuTileActiveClass(tone),
+    dangerBtn: islandDangerButtonClass(tone),
+    kbd: islandKbdClass(tone),
+    notifBadge: islandNotificationBadgeClass(tone),
+    countdownChip: (imminent: boolean) => islandCountdownChipClass(tone, imminent),
     focusRing,
   };
 }

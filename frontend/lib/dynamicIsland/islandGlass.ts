@@ -112,7 +112,7 @@ export function islandDragHandle(tone: IslandGlassTone): string {
   return tone === "night" ? "bg-black/18" : "bg-white/35";
 }
 
-export type IslandGlowVariant = "default" | "meta" | "success" | "spotify";
+export type IslandGlowVariant = "default" | "meta" | "success" | "spotify" | "notification";
 
 /** Halo sutil detrás del shell — sin hardcode en componentes. */
 export function islandAmbientGlowClass(
@@ -123,6 +123,11 @@ export function islandAmbientGlowClass(
     return tone === "night"
       ? "bg-[radial-gradient(ellipse_80%_120%_at_50%_-20%,rgba(251,191,36,0.35),transparent_70%)]"
       : "bg-[radial-gradient(ellipse_80%_120%_at_50%_-20%,rgba(251,191,36,0.22),transparent_72%)]";
+  }
+  if (variant === "notification") {
+    return tone === "night"
+      ? "bg-[radial-gradient(ellipse_85%_125%_at_50%_-20%,rgba(56,189,248,0.3),transparent_70%)]"
+      : "bg-[radial-gradient(ellipse_85%_125%_at_50%_-20%,rgba(56,189,248,0.24),transparent_72%)]";
   }
   if (variant === "success") {
     return tone === "night"
@@ -165,4 +170,48 @@ export function islandPressShaderClass(tone: IslandGlassTone): string {
 
 export function islandSpecularRingClass(_tone: IslandGlassTone): string {
   return "ring-1 ring-inset ring-[color-mix(in_srgb,var(--text-sidebar)_14%,transparent)]";
+}
+
+/** Tarjeta táctil del panel Menú (acceso rápido). */
+export function islandMenuTileClass(_tone: IslandGlassTone): string {
+  return "bg-[color-mix(in_srgb,var(--bg-sidebar-card)_84%,transparent)] hover:bg-[color-mix(in_srgb,var(--bg-sidebar-hover)_88%,transparent)] border border-[color-mix(in_srgb,var(--text-sidebar)_12%,transparent)] hover:border-[color-mix(in_srgb,var(--text-sidebar)_20%,transparent)] text-[var(--text-sidebar)]";
+}
+
+/** Tarjeta activa en Menú (sección actual o estado activado). */
+export function islandMenuTileActiveClass(tone: IslandGlassTone): string {
+  return tone === "night"
+    ? "bg-amber-200/70 border border-amber-400/75 text-amber-950"
+    : "bg-amber-400/20 border border-amber-300/40 text-amber-100";
+}
+
+/** Acción destructiva sutil en Menú (Cerrar sesión). */
+export function islandDangerButtonClass(tone: IslandGlassTone): string {
+  return tone === "night"
+    ? "bg-red-500/10 hover:bg-red-500/18 border border-red-500/25 text-red-900"
+    : "bg-red-500/14 hover:bg-red-500/24 border border-red-400/30 text-red-200";
+}
+
+/** Chip de atajo de teclado (<kbd>). */
+export function islandKbdClass(_tone: IslandGlassTone): string {
+  return "rounded-md px-1.5 py-0.5 font-mono text-[9.5px] font-bold tabular-nums bg-[color-mix(in_srgb,var(--text-sidebar)_12%,transparent)] text-[var(--text-sidebar-muted)] border border-[color-mix(in_srgb,var(--text-sidebar)_14%,transparent)]";
+}
+
+/** Contador de notificaciones no leídas sobre la píldora / menú. */
+export function islandNotificationBadgeClass(tone: IslandGlassTone): string {
+  return tone === "night"
+    ? "bg-amber-400 text-neutral-950 border border-amber-500/50"
+    : "bg-amber-400 text-neutral-950 border border-amber-200/60";
+}
+
+/** Chip de cuenta regresiva de próxima tarea. */
+export function islandCountdownChipClass(
+  tone: IslandGlassTone,
+  imminent: boolean,
+): string {
+  if (imminent) {
+    return tone === "night"
+      ? "bg-amber-200/85 text-amber-950 border border-amber-400/70"
+      : "bg-amber-400/22 text-amber-100 border border-amber-300/40";
+  }
+  return "bg-[color-mix(in_srgb,var(--text-sidebar)_11%,transparent)] text-[var(--text-sidebar-muted)] border border-[color-mix(in_srgb,var(--text-sidebar)_14%,transparent)]";
 }

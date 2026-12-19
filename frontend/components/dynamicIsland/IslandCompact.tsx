@@ -1,9 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Check } from "lucide-react";
-import { AGENDA_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
+import { Check, LayoutGrid } from "lucide-react";
+import { AGENDA_PANEL_ID, MENU_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { preloadSectionJs } from "@/lib/sectionPreload";
 import { IslandSpotifyChip } from "./IslandSpotifyChip";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { IslandMetaSyncButton } from "./IslandMetaSyncButton";
@@ -11,6 +13,7 @@ import {
   PreviewAgendaRotating,
   PreviewAllDone,
   PreviewMetaSync,
+  PreviewNotificationActivity,
   PreviewRest,
 } from "./IslandPreviews";
 import type { IslandUi } from "./islandUiClasses";
@@ -18,11 +21,14 @@ import type { IslandUi } from "./islandUiClasses";
 type Props = {
   ui: IslandUi;
   state: UseIslandStateReturn;
-  contentVariants: ReturnType<typeof import("@/lib/dynamicIsland/islandContentVariants").islandContentVariants>;
+  contentVariants: ReturnType<
+    typeof import("@/lib/dynamicIsland/islandContentVariants").islandContentVariants
+  >;
   timeReady: boolean;
 };
 
 export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) {
+  const router = useRouter();
   const {
     textPrimary,
     muted,
@@ -32,6 +38,8 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
     progressTrack,
     progressPercent,
     countBadge,
+    notifBadge,
+    countdownChip,
     timeText,
     focusRing,
   } = ui;
@@ -50,16 +58,38 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
     allCompleteToday,
     rotatingTask,
     rotatingAssignees,
+    nextTaskSummary,
     doneCount,
     myTodayTasks,
     dateLabel,
     timeLabel,
     reducedMotion,
     isBusy,
+    unreadNotifications,
+    incomingNotification,
+    notificationActivityActive,
+    dismissIncomingNotification,
+    markNotificationRead,
+    openNotificationsDrawer,
     toggleAgenda,
     toggleSpotify,
+    toggleMenu,
     showAgendaUnseenDot,
+    expandedMode,
   } = state;
+
+  const handleNotificationBannerTap = () => {
+    if (!incomingNotification) return;
+    const targetHref = incomingNotification.href;
+    markNotificationRead(incomingNotification.id);
+    dismissIncomingNotification();
+    if (targetHref) {
+      preloadSectionJs(targetHref);
+      router.push(targetHref);
+    } else {
+      openNotificationsDrawer();
+    }
+  };
 
   const compactPreview =
     metaRunning && progress ? (
@@ -75,6 +105,13 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
         <Check className="w-3.5 h-3.5" />
         Meta · {progress.succeededCount}/{progress.total}
       </span>
+    ) : notificationActivityActive && incomingNotification ? (
+      <PreviewNotificationActivity
+        notification={incomingNotification}
+        textPrimary={textPrimary}
+        muted={muted}
+        notifBadge={notifBadge}
+      />
     ) : hasTasks && incompleteCount > 0 && rotatingTask ? (
       <PreviewAgendaRotating
         doneCount={doneCount}
@@ -84,6 +121,10 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
         textPrimary={textPrimary}
         assignees={rotatingAssignees}
         task={rotatingTask}
+        nextTaskSummary={nextTaskSummary}
+        countdownChipClass={
+          nextTaskSummary ? countdownChip(nextTaskSummary.isImminent) : undefined
+        }
         timeText={timeText}
         timeLabel={timeLabel}
         faint={faint}
@@ -119,7 +160,7 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
       initial="enter"
       animate="center"
       exit="exit"
-      className="flex h-11 w-full min-w-0 items-center gap-1.5 px-3 sm:px-3.5"
+      className="flex h-11 w-full min-w-0 items-center gap-1.5 px-2.5 sm:px-3"
     >
       {showMetaSyncControl && metaSync ? (
         <IslandMetaSyncButton
@@ -135,11 +176,24 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
         >
           <div className="flex min-w-0 flex-1 items-center">{compactPreview}</div>
         </div>
+      ) : notificationActivityActive && incomingNotification ? (
+        <motion.button
+          type="button"
+          data-island-direct-trigger
+          onClick={handleNotificationBannerTap}
+          aria-label={`Abrir aviso: ${incomingNotification.title}`}
+          whileHover={reducedMotion ? undefined : { scale: 1.01 }}
+          whileTap={reducedMotion ? undefined : { scale: 0.985 }}
+          transition={MOTION_SPRINGS.gentle}
+          className={`flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-full text-left touch-manipulation ${textPrimary} ${focusRing}`}
+        >
+          <span className="flex min-w-0 flex-1 items-center">{compactPreview}</span>
+        </motion.button>
       ) : (
         <motion.button
           type="button"
           onClick={toggleAgenda}
-          aria-expanded={false}
+          aria-expanded={expandedMode === "agenda"}
           aria-controls={AGENDA_PANEL_ID}
           aria-label="Abrir agenda de hoy"
           title="Agenda de hoy"
@@ -151,7 +205,7 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
           <span className="flex min-w-0 flex-1 items-center">{compactPreview}</span>
           {showAgendaUnseenDot ? (
             <span
-              className="absolute left-1 top-1.5 size-2 rounded-full bg-amber-400 shadow-[0_0_0_1.5px_rgba(0,0,0,0.35)]"
+              className="absolute left-0.5 top-1.5 size-2 rounded-full bg-amber-400 shadow-[0_0_0_1.5px_rgba(0,0,0,0.35)]"
               aria-hidden
             />
           ) : null}
@@ -159,16 +213,46 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
       )}
       {spotify ? (
         <>
-          <span aria-hidden className={`h-6 w-px shrink-0 ${progressTrack}`} />
-          <IslandSpotifyChip
-            spotify={spotify}
-            onClick={toggleSpotify}
-            focusRing={focusRing}
-            variant="compact"
-            reducedMotion={Boolean(reducedMotion)}
-          />
+          <span aria-hidden className={`h-5 w-px shrink-0 ${progressTrack}`} />
+          <span data-island-direct-trigger className="inline-flex shrink-0">
+            <IslandSpotifyChip
+              spotify={spotify}
+              onClick={toggleSpotify}
+              focusRing={focusRing}
+              variant="compact"
+              reducedMotion={Boolean(reducedMotion)}
+            />
+          </span>
         </>
       ) : null}
+      <span aria-hidden className={`h-5 w-px shrink-0 ${progressTrack}`} />
+      <motion.button
+        type="button"
+        data-island-direct-trigger
+        onClick={toggleMenu}
+        aria-expanded={expandedMode === "menu"}
+        aria-controls={MENU_PANEL_ID}
+        aria-label={
+          unreadNotifications > 0
+            ? `Abrir menú de acceso rápido (${unreadNotifications} avisos sin leer)`
+            : "Abrir menú de acceso rápido"
+        }
+        title="Acceso rápido"
+        whileHover={reducedMotion ? undefined : { scale: 1.05 }}
+        whileTap={reducedMotion ? undefined : { scale: 0.94 }}
+        transition={MOTION_SPRINGS.gentle}
+        className={`relative inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
+      >
+        <LayoutGrid className="size-4" aria-hidden />
+        {unreadNotifications > 0 ? (
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute -right-0.5 -top-0.5 inline-flex min-w-4 h-4 items-center justify-center rounded-full px-1 text-[9.5px] font-extrabold tabular-nums ${notifBadge}`}
+          >
+            {unreadNotifications > 9 ? "9+" : unreadNotifications}
+          </span>
+        ) : null}
+      </motion.button>
     </motion.div>
   );
 }

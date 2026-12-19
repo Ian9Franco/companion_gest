@@ -1,13 +1,14 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { CalendarDays, Check, Clock, Loader2 } from "lucide-react";
+import { BellRing, Clock, Loader2, Timer } from "lucide-react";
 import { AvatarStack } from "@/components/ui/AvatarStack";
-import type { TaskItem } from "@/lib/types";
+import type { NotificationItem, TaskItem } from "@/lib/types";
 import type { MetaSyncProgress } from "@/lib/meta/metaSyncState";
 import { ISLAND_COPY } from "@/lib/dynamicIsland/islandCompactCopy";
 import { TASK_CROSSFADE } from "@/lib/dynamicIsland/islandContentVariants";
 import { ISLAND_LAYOUT } from "@/lib/dynamicIsland/islandLayoutIds";
+import type { NextTaskSummary } from "@/lib/dynamicIsland/islandNextTask";
 import { ISLAND_CLOCK_PLACEHOLDER } from "@/lib/dynamicIsland/islandTaskToday";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { IslandAnimatedNumber } from "./IslandAnimatedNumber";
@@ -54,6 +55,37 @@ export function PreviewMetaSync({
   );
 }
 
+export function PreviewNotificationActivity({
+  notification,
+  textPrimary,
+  muted,
+  notifBadge,
+}: {
+  notification: NotificationItem;
+  textPrimary: string;
+  muted: string;
+  notifBadge: string;
+}) {
+  return (
+    <div className="flex w-full min-w-0 items-center gap-2">
+      <span
+        className={`grid size-6 shrink-0 place-items-center rounded-full ${notifBadge}`}
+        aria-hidden
+      >
+        <BellRing className="size-3.5" />
+      </span>
+      <div className="min-w-0 flex-1 leading-tight">
+        <p className={`truncate text-[11px] font-extrabold ${textPrimary}`}>
+          {notification.title}
+        </p>
+        {notification.body ? (
+          <p className={`truncate text-[10px] ${muted}`}>{notification.body}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function PreviewAgendaRotating({
   doneCount,
   total,
@@ -62,6 +94,8 @@ export function PreviewAgendaRotating({
   textPrimary,
   assignees,
   task,
+  nextTaskSummary,
+  countdownChipClass,
   timeText,
   timeLabel,
   faint,
@@ -74,11 +108,15 @@ export function PreviewAgendaRotating({
   textPrimary: string;
   assignees: Parameters<typeof AvatarStack>[0]["members"];
   task: TaskItem;
+  nextTaskSummary?: NextTaskSummary | null;
+  countdownChipClass?: string;
   timeText: string;
   timeLabel: string;
   faint: string;
   reducedMotion: boolean;
 }) {
+  const showImminentCountdown = Boolean(nextTaskSummary?.isImminent && countdownChipClass);
+
   return (
     <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2">
       <IslandTaskCountBadge
@@ -105,7 +143,7 @@ export function PreviewAgendaRotating({
           >
             {assignees.length > 0 && <AvatarStack members={assignees} max={2} size="xs" />}
             {task.startTime && (
-              <span className={`text-[10px] font-mono font-bold shrink-0 ${timeText}`}>
+              <span className={`text-[10px] font-mono font-bold tabular-nums shrink-0 ${timeText}`}>
                 {task.startTime}
               </span>
             )}
@@ -115,12 +153,22 @@ export function PreviewAgendaRotating({
           </motion.div>
         </AnimatePresence>
       </div>
-      <span
-        className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-mono font-bold tabular-nums shrink-0 min-w-[2.75rem] justify-end ${faint}`}
-      >
-        <Clock className="w-2.5 h-2.5" />
-        {timeLabel}
-      </span>
+      {showImminentCountdown && nextTaskSummary ? (
+        <span
+          className={`hidden sm:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-mono font-bold tabular-nums shrink-0 ${countdownChipClass}`}
+          title={nextTaskSummary.detailLabel}
+        >
+          <Timer className="size-2.5" aria-hidden />
+          {nextTaskSummary.shortLabel}
+        </span>
+      ) : (
+        <span
+          className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-mono font-bold tabular-nums shrink-0 min-w-[2.75rem] justify-end ${faint}`}
+        >
+          <Clock className="w-2.5 h-2.5" />
+          {timeLabel}
+        </span>
+      )}
     </div>
   );
 }

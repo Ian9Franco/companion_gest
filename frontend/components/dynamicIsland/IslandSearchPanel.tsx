@@ -1,10 +1,13 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Search, X } from "lucide-react";
+import { ArrowUpRight, LayoutGrid, Search, X } from "lucide-react";
 import { computeLiveSearchResults } from "@/lib/search/liveSearchResults";
 import { SEARCH_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
+import { preloadSectionJs } from "@/lib/sectionPreload";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { LIST_CONTAINER_VARIANTS, LIST_ITEM_VARIANTS } from "@/lib/motion/presets";
 import { IslandExpandedPanel } from "./IslandExpandedPanel";
@@ -13,11 +16,14 @@ import type { IslandUi } from "./islandUiClasses";
 type Props = {
   ui: IslandUi;
   state: UseIslandStateReturn;
-  contentVariants: ReturnType<typeof import("@/lib/dynamicIsland/islandContentVariants").islandContentVariants>;
+  contentVariants: ReturnType<
+    typeof import("@/lib/dynamicIsland/islandContentVariants").islandContentVariants
+  >;
 };
 
 export function IslandSearchPanel({ ui, state, contentVariants }: Props) {
-  const { textPrimary, muted, inset, ghost, focusRing, tone } = ui;
+  const router = useRouter();
+  const { textPrimary, muted, faint, inset, ghost, kbd, focusRing } = ui;
   const {
     searchQuery,
     setSearchQuery,
@@ -26,16 +32,41 @@ export function IslandSearchPanel({ ui, state, contentVariants }: Props) {
     resources,
     messages,
     collapseIsland,
+    setMode,
     reducedMotion,
   } = state;
 
-  const liveResults = computeLiveSearchResults({
-    query: searchQuery,
-    clients,
-    tasks,
-    resources,
-    messages,
-  });
+  const liveResults = useMemo(
+    () =>
+      computeLiveSearchResults({
+        query: searchQuery,
+        clients,
+        tasks,
+        resources,
+        messages,
+      }),
+    [searchQuery, clients, tasks, resources, messages],
+  );
+
+  const groupedResults = useMemo(() => {
+    const groups = new Map<string, typeof liveResults>();
+    for (const item of liveResults) {
+      const bucket = groups.get(item.group) ?? [];
+      bucket.push(item);
+      groups.set(item.group, bucket);
+    }
+    return Array.from(groups.entries());
+  }, [liveResults]);
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && liveResults[0]) {
+      e.preventDefault();
+      const first = liveResults[0];
+      collapseIsland();
+      preloadSectionJs(first.href);
+      router.push(first.href);
+    }
+  };
 
   return (
     <IslandExpandedPanel
@@ -48,16 +79,28 @@ export function IslandSearchPanel({ ui, state, contentVariants }: Props) {
       onCollapse={collapseIsland}
       reducedMotion={Boolean(reducedMotion)}
       contentVariants={contentVariants}
+      trailing={
+        <button
+          type="button"
+          onClick={() => setMode("menu")}
+          aria-label="Volver al menú"
+          title="Menú"
+          className={`inline-flex size-9 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
+        >
+          <LayoutGrid className="size-4" aria-hidden />
+        </button>
+      }
     >
-      <div className={`flex items-center gap-2 rounded-2xl px-3.5 py-2 ${inset}`}>
+      <div className={`flex items-center gap-2 rounded-2xl px-3.5 py-2.5 ${inset}`}>
         <Search className={`size-4 shrink-0 ${muted}`} aria-hidden />
         <input
           autoFocus
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
+          onKeyDown={handleSearchKeyDown}
           placeholder="Escribí para buscar…"
           aria-label="Buscar en Companion"
-          className={`min-w-0 flex-1 bg-transparent text-sm ${textPrimary} ${tone === "night" ? "placeholder:text-neutral-500" : "placeholder:text-white/50"} focus:outline-none`}
+          className={`min-w-0 flex-1 bg-transparent text-sm ${textPrimary} placeholder:text-[var(--text-sidebar-muted)] placeholder:opacity-70 focus:outline-none`}
         />
         {searchQuery ? (
           <button
@@ -73,41 +116,55 @@ export function IslandSearchPanel({ ui, state, contentVariants }: Props) {
 
       {searchQuery.trim() ? (
         liveResults.length === 0 ? (
-          <p className={`px-1 py-2 text-xs ${muted}`}>
+          <div className={`rounded-2xl px-3.5 py-3 text-xs ${inset} ${muted}`}>
             Sin resultados para “{searchQuery.trim()}”.
-          </p>
+          </div>
         ) : (
-          <motion.ul
+          <motion.div
             variants={LIST_CONTAINER_VARIANTS}
             initial="hidden"
             animate="visible"
-            className="space-y-1 pr-0.5"
+            className="space-y-2.5 pr-0.5"
           >
-            {liveResults.map((res) => (
-              <motion.li key={res.id} variants={LIST_ITEM_VARIANTS}>
-                <Link
-                  href={res.href}
-                  onClick={collapseIsland}
-                  className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 ${inset} ${focusRing}`}
+            {groupedResults.map(([groupName, items]) => (
+              <div key={groupName} className="space-y-1">
+                <p
+                  className={`px-1 text-[9.5px] font-extrabold uppercase tracking-wider ${faint}`}
                 >
-                  <span className="min-w-0">
-                    <span className={`block text-[9px] font-bold uppercase tracking-wider ${muted}`}>
-                      {res.group}
-                    </span>
-                    <span className={`block truncate text-xs font-bold ${textPrimary}`}>
-                      {res.title}
-                    </span>
-                  </span>
-                  <ArrowUpRight className={`size-3.5 shrink-0 ${muted}`} />
-                </Link>
-              </motion.li>
+                  {groupName}
+                </p>
+                <ul className="space-y-1">
+                  {items.map((res) => (
+                    <motion.li key={res.id} variants={LIST_ITEM_VARIANTS}>
+                      <Link
+                        href={res.href}
+                        onClick={() => {
+                          preloadSectionJs(res.href);
+                          collapseIsland();
+                        }}
+                        className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 transition-colors ${inset} ${focusRing}`}
+                      >
+                        <span className={`block min-w-0 truncate text-xs font-bold ${textPrimary}`}>
+                          {res.title}
+                        </span>
+                        <ArrowUpRight className={`size-3.5 shrink-0 ${muted}`} aria-hidden />
+                      </Link>
+                    </motion.li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </motion.ul>
+          </motion.div>
         )
       ) : (
-        <p className={`px-1 py-1 text-xs leading-relaxed ${muted}`}>
-          Tip: <kbd className="font-mono text-[10px] opacity-80">Ctrl+K</kbd> en desktop o el ícono de
-          lupa en mobile.
+        <p className={`flex flex-wrap items-center gap-1.5 px-1 py-1 text-xs leading-relaxed ${muted}`}>
+          <span>Atajos:</span>
+          <kbd className={kbd}>⌘/Ctrl+K</kbd>
+          <span>buscar ·</span>
+          <kbd className={kbd}>Enter</kbd>
+          <span>abrir primero ·</span>
+          <kbd className={kbd}>N</kbd>
+          <span>nueva tarea</span>
         </p>
       )}
     </IslandExpandedPanel>

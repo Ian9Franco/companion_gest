@@ -10,6 +10,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Bell, BellRing, CheckCheck, Loader2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { ISLAND_OPEN_NOTIFICATIONS_EVENT } from "@/lib/dynamicIsland/islandConstants";
 import { useMetaAdsHeaderQuickView } from "@/lib/meta/useMetaAdsHeaderQuickView";
 import {
   CHANGE_KIND_META,
@@ -63,13 +64,20 @@ export function NotificationCenter() {
   const panelRef = React.useRef<HTMLDivElement>(null);
 
   const syncPanelPosition = () => {
-    const rect = bellRef.current?.getBoundingClientRect();
+    const bellRect = bellRef.current?.getBoundingClientRect();
+    const hasVisibleBell = Boolean(bellRect && bellRect.width > 0 && bellRect.height > 0);
+    const islandRect =
+      typeof document !== "undefined"
+        ? document.querySelector("[data-dynamic-island-anchor]")?.getBoundingClientRect()
+        : undefined;
+    const rect = hasVisibleBell ? bellRect : islandRect;
     if (!rect) return;
     const isLg = typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches;
     if (isLg) {
       const width = 384;
+      const anchorX = hasVisibleBell ? rect.right - width : rect.left + rect.width / 2 - width / 2;
       const left = Math.min(
-        Math.max(12, rect.right - width),
+        Math.max(12, anchorX),
         window.innerWidth - width - 12
       );
       setPanelStyle({
@@ -83,7 +91,7 @@ export function NotificationCenter() {
     } else {
       setPanelStyle({
         position: "fixed",
-        top: rect.bottom + 8,
+        top: Math.max(56, rect.bottom + 8),
         left: "max(0.75rem, env(safe-area-inset-left))",
         right: "max(0.75rem, env(safe-area-inset-right))",
         maxHeight: "min(70dvh, 32rem)",
@@ -91,6 +99,18 @@ export function NotificationCenter() {
       });
     }
   };
+
+  useEffect(() => {
+    const onOpenFromIsland = () => {
+      syncPanelPosition();
+      setHasOpened(true);
+      setOpen(true);
+    };
+    window.addEventListener(ISLAND_OPEN_NOTIFICATIONS_EVENT, onOpenFromIsland);
+    return () => {
+      window.removeEventListener(ISLAND_OPEN_NOTIFICATIONS_EVENT, onOpenFromIsland);
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
