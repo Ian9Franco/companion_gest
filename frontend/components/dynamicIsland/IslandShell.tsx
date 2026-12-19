@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useRef, useEffect, useState } from "react";
 import {
   AnimatePresence,
   animate,
@@ -20,6 +20,7 @@ import { resolveIslandShellWidth } from "@/lib/dynamicIsland/resolveIslandShellW
 import type { ExpandedMode } from "@/lib/dynamicIsland/islandStateMachine";
 import type { IslandGlassTone } from "@/lib/dynamicIsland/islandGlass";
 import { useIslandBodyScrollLock } from "@/lib/dynamicIsland/useIslandBodyScrollLock";
+import { useIslandFocusTrap } from "@/lib/dynamicIsland/useIslandFocusTrap";
 import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileViewport";
 import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { IslandExpandBackdrop } from "./IslandExpandBackdrop";
@@ -42,12 +43,15 @@ type Props = {
   activityPulseKey: number;
   onShellPointerEnter: (pointerType: string, target?: EventTarget | null) => void;
   onShellPointerLeave: (pointerType: string) => void;
+  onLongPress?: () => void;
   onBackdropClose: () => void;
   children: ReactNode;
 };
 
 const COLLAPSE_DRAG_PX = 52;
 const COLLAPSE_VELOCITY = 360;
+const LONG_PRESS_MS = 480;
+const LONG_PRESS_MOVE_PX = 10;
 
 export function IslandShell({
   islandRef,
@@ -66,11 +70,20 @@ export function IslandShell({
   activityPulseKey,
   onShellPointerEnter,
   onShellPointerLeave,
+  onLongPress,
   onBackdropClose,
   children,
 }: Props) {
   const mobile = useIslandMobileViewport();
-  useIslandBodyScrollLock(isExpanded && showExpandBackdrop, mobile);
+  const modalActive = isExpanded && showExpandBackdrop;
+  useIslandBodyScrollLock(modalActive, mobile);
+  useIslandFocusTrap({
+    containerRef: islandRef,
+    isExpanded,
+    expandedMode,
+    trapFocus: modalActive && mobile,
+    restoreFocus: modalActive,
+  });
 
   const shellTransition = reducedMotion ? { duration: 0 } : MOTION_SPRINGS.islandShell;
   const shellWidth = resolveIslandShellWidth({
@@ -82,10 +95,24 @@ export function IslandShell({
   const dragScale = useTransform(dragY, [0, 120], [1, 0.972]);
   const glowClass = islandAmbientGlowClass(tone, glowVariant);
   const [pressActive, setPressActive] = useState(false);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressNextClickRef = useRef(false);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressStartRef.current = null;
+  };
 
   useEffect(() => {
     if (!isExpanded) dragY.set(0);
+    if (isExpanded) clearLongPress();
   }, [isExpanded, dragY]);
+
+  useEffect(() => clearLongPress, []);
 
   const onDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     if (info.offset.y > COLLAPSE_DRAG_PX || info.velocity.y > COLLAPSE_VELOCITY) {
@@ -129,11 +156,46 @@ export function IslandShell({
         dragElastic={{ top: 0.08, bottom: 0.32 }}
         onDragEnd={onDragEnd}
         onPointerDown={(e) => {
-          if (!expandedMorph && e.button === 0) setPressActive(true);
+          if (!expandedMorph && e.button === 0) {
+            setPressActive(true);
+            if (onLongPress) {
+              clearLongPress();
+              longPressStartRef.current = { x: e.clientX, y: e.clientY };
+              longPressTimerRef.current = window.setTimeout(() => {
+                longPressTimerRef.current = null;
+                longPressStartRef.current = null;
+                suppressNextClickRef.current = true;
+                setPressActive(false);
+                onLongPress();
+              }, LONG_PRESS_MS);
+            }
+          }
         }}
-        onPointerUp={() => setPressActive(false)}
-        onPointerCancel={() => setPressActive(false)}
+        onPointerMove={(e) => {
+          const start = longPressStartRef.current;
+          if (!start) return;
+          if (
+            Math.hypot(e.clientX - start.x, e.clientY - start.y) > LONG_PRESS_MOVE_PX
+          ) {
+            clearLongPress();
+          }
+        }}
+        onPointerUp={() => {
+          clearLongPress();
+          setPressActive(false);
+        }}
+        onPointerCancel={() => {
+          clearLongPress();
+          setPressActive(false);
+        }}
+        onClickCapture={(e) => {
+          if (!suppressNextClickRef.current) return;
+          suppressNextClickRef.current = false;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
         onPointerLeave={(e) => {
+          clearLongPress();
           if (e.pointerType === "mouse") {
             onShellPointerLeave(e.pointerType);
             setPressActive(false);

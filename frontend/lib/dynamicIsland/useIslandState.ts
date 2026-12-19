@@ -75,7 +75,7 @@ export function useIslandState() {
   const spotify = useSpotifyMediaOptional();
 
   const [machine, dispatch] = useReducer(reduceIslandMachine, undefined, initialIslandMachineState);
-  const [agendaHoverDismissable, setAgendaHoverDismissable] = useState(false);
+  const [agendaHoverDismissableRaw, setAgendaHoverDismissable] = useState(false);
   const agendaHoverDismissableRef = useRef(false);
   const [quickTitle, setQuickTitle] = useState("");
   const isClient = useSyncExternalStore(
@@ -103,13 +103,15 @@ export function useIslandState() {
     void nowTick;
     return new Date();
   }, [isClient, nowTick]);
-  const [taskRotateIndex, setTaskRotateIndex] = useState(0);
+  const [taskRotateState, setTaskRotateState] = useState({ sig: "", index: 0 });
   const [expandedContentHeight, setExpandedContentHeight] = useState(COMPACT_HEIGHT_PX);
 
   const islandRef = useRef<HTMLDivElement>(null);
   const contentMeasureRef = useRef<HTMLDivElement>(null);
 
   const { expandedMode } = machine;
+  const agendaHoverDismissable =
+    agendaHoverDismissableRaw && expandedMode === "agenda";
   const reducedMotion = useReducedMotion();
 
   const unreadNotifications = useMemo(
@@ -130,7 +132,6 @@ export function useIslandState() {
 
   useEffect(() => {
     agendaHoverDismissableRef.current = false;
-    setAgendaHoverDismissable(false);
     dispatch({ type: "CLOSE" });
   }, [pathname]);
 
@@ -234,6 +235,9 @@ export function useIslandState() {
 
   const isExpanded = expandedMode !== null;
 
+  const taskRotateIndex =
+    taskRotateState.sig === previewTaskSig ? taskRotateState.index : 0;
+
   const rotatingTask =
     previewTasks[taskRotateIndex % Math.max(1, previewTasks.length)] ?? previewTasks[0];
   const rotatingAssignees = rotatingTask
@@ -241,14 +245,13 @@ export function useIslandState() {
     : [];
 
   useEffect(() => {
-    setTaskRotateIndex(0);
-  }, [previewTaskSig]);
-
-  useEffect(() => {
     if (previewTasks.length <= 1 || rotatePaused) return;
     const ms = reducedMotion ? 8_000 : TASK_ROTATE_MS;
     const id = window.setInterval(() => {
-      setTaskRotateIndex((i) => (i + 1) % previewTasks.length);
+      setTaskRotateState((prev) => {
+        const base = prev.sig === previewTaskSig ? prev.index : 0;
+        return { sig: previewTaskSig, index: (base + 1) % previewTasks.length };
+      });
     }, ms);
     return () => window.clearInterval(id);
   }, [previewTasks.length, rotatePaused, reducedMotion, previewTaskSig]);

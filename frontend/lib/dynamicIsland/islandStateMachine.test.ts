@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   initialIslandMachineState,
+  isExpandedMode,
   reduceIslandMachine,
+  type IslandMachineAction,
   type IslandMachineState,
 } from "./islandStateMachine";
 
@@ -20,7 +22,8 @@ describe("reduceIslandMachine", () => {
     let state = initialIslandMachineState();
     state = reduceIslandMachine(state, { type: "SET_MODE", mode: "agenda" });
     state = reduceIslandMachine(state, { type: "SET_MODE", mode: "spotify" });
-    expect(state.expandedMode).toBe("spotify");
+    state = reduceIslandMachine(state, { type: "SET_MODE", mode: "menu" });
+    expect(state.expandedMode).toBe("menu");
   });
 
   it("toggle search matches external island events", () => {
@@ -30,19 +33,28 @@ describe("reduceIslandMachine", () => {
     expect(state.expandedMode).toBeNull();
   });
 
-  it("toggle newtask", () => {
-    let state = initialIslandMachineState();
-    state = reduceIslandMachine(state, { type: "TOGGLE_NEWTASK" });
+  it("toggle newtask opens and closes", () => {
+    let state = reduceIslandMachine(initialIslandMachineState(), { type: "TOGGLE_NEWTASK" });
     expect(state.expandedMode).toBe("newtask");
+    state = reduceIslandMachine(state, { type: "TOGGLE_NEWTASK" });
+    expect(state.expandedMode).toBeNull();
   });
 
-  it("TOGGLE_MODE closes when same mode", () => {
+  it("TOGGLE_MODE closes when same mode including menu", () => {
     let state = reduceIslandMachine(initialIslandMachineState(), {
       type: "TOGGLE_MODE",
-      mode: "agenda",
+      mode: "menu",
     });
-    expect(state.expandedMode).toBe("agenda");
-    state = reduceIslandMachine(state, { type: "TOGGLE_MODE", mode: "agenda" });
+    expect(state.expandedMode).toBe("menu");
+    state = reduceIslandMachine(state, { type: "TOGGLE_MODE", mode: "menu" });
     expect(state.expandedMode).toBeNull();
+  });
+
+  it("validates expanded modes and ignores unknown actions", () => {
+    expect(isExpandedMode("menu")).toBe(true);
+    expect(isExpandedMode("unknown")).toBe(false);
+    const state = initialIslandMachineState();
+    const same = reduceIslandMachine(state, { type: "INVALID" } as unknown as IslandMachineAction);
+    expect(same).toBe(state);
   });
 });

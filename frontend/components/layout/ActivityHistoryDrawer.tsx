@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -80,15 +80,15 @@ export function ActivityHistoryDrawer({
   const pathname = usePathname();
   const { auditLog } = useAppStore();
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const [hasOpened, setHasOpened] = useState(false);
 
   const section = resolveSection(pathname);
   const sectionLogs = auditLog.filter((e) => e.section === section.id);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     const onOpenFromIsland = () => {

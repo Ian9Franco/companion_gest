@@ -54,23 +54,29 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
     contentMeasureRef,
     handleShellPointerEnter,
     handleShellPointerLeave,
+    toggleMenu,
     collapseIsland,
     isClient,
     metaRunning,
     metaDone,
+    progress,
+    incomingNotification,
     notificationActivityActive,
     spotify,
   } = state;
 
   const ui = useMemo(() => buildIslandUi(resolvedTheme), [resolvedTheme]);
 
-  const glowVariant = useMemo((): IslandGlowVariant => {
-    if (metaRunning) return "meta";
-    if (metaDone) return "success";
-    if (notificationActivityActive) return "notification";
-    if (spotify?.engaged && spotify.media.playing) return "spotify";
-    return "default";
-  }, [metaDone, metaRunning, notificationActivityActive, spotify?.engaged, spotify?.media.playing]);
+  const spotifyPlaying = Boolean(spotify?.engaged && spotify.media.playing);
+  const glowVariant: IslandGlowVariant = metaRunning
+    ? "meta"
+    : metaDone
+      ? "success"
+      : notificationActivityActive
+        ? "notification"
+        : spotifyPlaying
+          ? "spotify"
+          : "default";
 
   const activityPulseKey = useIslandActivityPulse(glowVariant, expandedMode);
 
@@ -79,56 +85,75 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
     [reducedMotion],
   );
 
+  const liveAnnouncement = useMemo(() => {
+    if (metaRunning && progress) {
+      return `Sincronizando Meta Ads: ${progress.completed} de ${progress.total} completadas`;
+    }
+    if (metaDone && progress) {
+      return `Sincronización de Meta Ads finalizada: ${progress.succeededCount} de ${progress.total} correctas`;
+    }
+    if (notificationActivityActive && incomingNotification) {
+      return `Nuevo aviso: ${incomingNotification.title}`;
+    }
+    return "";
+  }, [metaRunning, metaDone, progress, notificationActivityActive, incomingNotification]);
+
   if (!currentUser) return null;
 
   return (
-    <IslandShell
-      islandRef={islandRef}
-      contentMeasureRef={contentMeasureRef}
-      expandedMode={expandedMode}
-      isExpanded={isExpanded}
-      hasNotificationActivity={notificationActivityActive}
-      showExpandBackdrop={isExpanded && !agendaHoverDismissable}
-      expandedContentHeight={expandedContentHeight}
-      reducedMotion={Boolean(reducedMotion)}
-      pillClasses={ui.pillClasses}
-      pillShadow={ui.pillShadow}
-      textPrimary={ui.textPrimary}
-      tone={ui.tone}
-      glowVariant={glowVariant}
-      activityPulseKey={activityPulseKey}
-      onShellPointerEnter={handleShellPointerEnter}
-      onShellPointerLeave={handleShellPointerLeave}
-      onBackdropClose={collapseIsland}
-    >
-      <LayoutGroup id="companion-dynamic-island">
-        <AnimatePresence initial={false} mode="sync">
-          {expandedMode === "agenda" ? (
-            <IslandAgendaPanel ui={ui} state={state} contentVariants={contentVariants} />
-          ) : expandedMode === "menu" ? (
-            <IslandMenuPanel
-              ui={ui}
-              state={state}
-              contentVariants={contentVariants}
-              seasonPaused={seasonPaused}
-              onSeasonPause={onSeasonPause}
-            />
-          ) : expandedMode === "spotify" ? (
-            <IslandSpotifyPanel ui={ui} state={state} contentVariants={contentVariants} />
-          ) : expandedMode === "search" ? (
-            <IslandSearchPanel ui={ui} state={state} contentVariants={contentVariants} />
-          ) : expandedMode === "newtask" ? (
-            <IslandQuickTaskPanel ui={ui} state={state} contentVariants={contentVariants} />
-          ) : (
-            <IslandCompact
-              ui={ui}
-              state={state}
-              contentVariants={contentVariants}
-              timeReady={isClient}
-            />
-          )}
-        </AnimatePresence>
-      </LayoutGroup>
-    </IslandShell>
+    <>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </span>
+      <IslandShell
+        islandRef={islandRef}
+        contentMeasureRef={contentMeasureRef}
+        expandedMode={expandedMode}
+        isExpanded={isExpanded}
+        hasNotificationActivity={notificationActivityActive}
+        showExpandBackdrop={isExpanded && !agendaHoverDismissable}
+        expandedContentHeight={expandedContentHeight}
+        reducedMotion={Boolean(reducedMotion)}
+        pillClasses={ui.pillClasses}
+        pillShadow={ui.pillShadow}
+        textPrimary={ui.textPrimary}
+        tone={ui.tone}
+        glowVariant={glowVariant}
+        activityPulseKey={activityPulseKey}
+        onShellPointerEnter={handleShellPointerEnter}
+        onShellPointerLeave={handleShellPointerLeave}
+        onLongPress={toggleMenu}
+        onBackdropClose={collapseIsland}
+      >
+        <LayoutGroup id="companion-dynamic-island">
+          <AnimatePresence initial={false} mode="sync">
+            {expandedMode === "agenda" ? (
+              <IslandAgendaPanel ui={ui} state={state} contentVariants={contentVariants} />
+            ) : expandedMode === "menu" ? (
+              <IslandMenuPanel
+                ui={ui}
+                state={state}
+                contentVariants={contentVariants}
+                seasonPaused={seasonPaused}
+                onSeasonPause={onSeasonPause}
+              />
+            ) : expandedMode === "spotify" ? (
+              <IslandSpotifyPanel ui={ui} state={state} contentVariants={contentVariants} />
+            ) : expandedMode === "search" ? (
+              <IslandSearchPanel ui={ui} state={state} contentVariants={contentVariants} />
+            ) : expandedMode === "newtask" ? (
+              <IslandQuickTaskPanel ui={ui} state={state} contentVariants={contentVariants} />
+            ) : (
+              <IslandCompact
+                ui={ui}
+                state={state}
+                contentVariants={contentVariants}
+                timeReady={isClient}
+              />
+            )}
+          </AnimatePresence>
+        </LayoutGroup>
+      </IslandShell>
+    </>
   );
 }
