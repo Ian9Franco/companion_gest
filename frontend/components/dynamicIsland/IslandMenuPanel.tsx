@@ -1,22 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   Bell,
   CalendarClock,
   CalendarDays,
-  CheckSquare,
   CircleCheck,
   CircleMinus,
   CircleOff,
   ClipboardPlus,
-  Coins,
-  FolderOpen,
   History,
-  LayoutDashboard,
   LogOut,
-  MessageSquareHeart,
   Moon,
   PartyPopper,
   Pause,
@@ -27,35 +21,27 @@ import {
   Snowflake,
   Sun,
   Sunset,
-  Users,
 } from "lucide-react";
 import { MENU_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { islandAgendaPanelBodyClass } from "@/lib/dynamicIsland/islandGlass";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
-import { LIST_CONTAINER_VARIANTS, LIST_ITEM_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
+import {
+  LIST_CONTAINER_VARIANTS,
+  LIST_ITEM_VARIANTS,
+  MOTION_SPRINGS,
+} from "@/lib/motion/presets";
 import {
   setSeasonPreference,
   useSeasonalEvent,
   useSeasonPreference,
   type SeasonPreference,
 } from "@/lib/seasonalEvents";
-import { preloadSectionJs } from "@/lib/sectionPreload";
-import { patchLastView, readLastViews } from "@/lib/viewCache";
 import { IslandAnimatedNumber } from "./IslandAnimatedNumber";
 import { IslandExpandedPanel } from "./IslandExpandedPanel";
 import { IslandSpotifyChip } from "./IslandSpotifyChip";
 import type { IslandUi } from "./islandUiClasses";
 
 const SEASON_ORDER: SeasonPreference[] = ["auto", "doomsday-christmas", "new-year", "off"];
-
-const BASE_SECTIONS = [
-  { href: "/", label: "Inicio", Icon: LayoutDashboard },
-  { href: "/planner", label: "Planificador", Icon: CalendarDays },
-  { href: "/clients", label: "Clientes", Icon: Users },
-  { href: "/tasks", label: "Tareas", Icon: CheckSquare },
-  { href: "/resources", label: "Recursos", Icon: FolderOpen },
-  { href: "/team", label: "Equipo", Icon: MessageSquareHeart },
-] as const;
 
 type Props = {
   ui: IslandUi;
@@ -89,11 +75,7 @@ export function IslandMenuPanel({
   } = ui;
 
   const {
-    pathname,
     currentUser,
-    activeFlavor,
-    selectedFlavorId,
-    clients,
     themePreference,
     resolvedTheme,
     cycleTheme,
@@ -157,33 +139,6 @@ export function IslandMenuPanel({
     setSeasonPreference(next);
     onSeasonPause?.(false);
   };
-
-  const sections = activeFlavor.features.commissions
-    ? [...BASE_SECTIONS, { href: "/commissions", label: "Comisiones", Icon: Coins }]
-    : BASE_SECTIONS;
-
-  const resolveSectionHref = (href: string) => {
-    if (href !== "/clients") return href;
-    if (pathname.startsWith("/clients/")) return "/clients";
-    const savedId = selectedFlavorId
-      ? readLastViews(selectedFlavorId).clients?.activeClientId
-      : null;
-    if (savedId && clients.some((c) => c.id === savedId)) {
-      return `/clients/${savedId}`;
-    }
-    return "/clients";
-  };
-
-  const handleSectionClick = (href: string) => {
-    if (href === "/clients" && pathname.startsWith("/clients/") && selectedFlavorId) {
-      patchLastView(selectedFlavorId, "clients", { activeClientId: null });
-    }
-    preloadSectionJs(href);
-    collapseIsland();
-  };
-
-  const isSectionActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname.startsWith(href);
 
   return (
     <IslandExpandedPanel
@@ -256,7 +211,7 @@ export function IslandMenuPanel({
               <span className={`block truncate text-[10px] ${muted}`}>En toda la app</span>
             </span>
           </span>
-          <kbd className={`hidden sm:inline-block shrink-0 ${kbd}`}>⌘K</kbd>
+          <kbd className={`hidden shrink-0 sm:inline-block ${kbd}`}>⌘K</kbd>
         </motion.button>
 
         <motion.button
@@ -276,7 +231,7 @@ export function IslandMenuPanel({
               <span className={`block truncate text-[10px] ${muted}`}>Para hoy</span>
             </span>
           </span>
-          <kbd className={`hidden sm:inline-block shrink-0 ${kbd}`}>N</kbd>
+          <kbd className={`hidden shrink-0 sm:inline-block ${kbd}`}>N</kbd>
         </motion.button>
 
         <motion.button
@@ -300,7 +255,7 @@ export function IslandMenuPanel({
           </span>
           {unreadNotifications > 0 ? (
             <span
-              className={`inline-flex min-w-5 h-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold tabular-nums ${notifBadge}`}
+              className={`inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold tabular-nums ${notifBadge}`}
             >
               <IslandAnimatedNumber value={Math.min(unreadNotifications, 99)} />
               {unreadNotifications > 99 ? "+" : ""}
@@ -355,7 +310,7 @@ export function IslandMenuPanel({
           </span>
           {pendingMutations > 0 ? (
             <span
-              className={`inline-flex min-w-5 h-5 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-extrabold tabular-nums ${notifBadge}`}
+              className={`inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-extrabold tabular-nums ${notifBadge}`}
               title={`${pendingMutations} cambio(s) pendiente(s)`}
             >
               {pendingMutations > 9 ? "9+" : pendingMutations}
@@ -470,32 +425,6 @@ export function IslandMenuPanel({
         )}
       </motion.div>
 
-      <div className={`border-t pt-2.5 ${divider}`}>
-        <p className={`mb-2 px-0.5 text-[10px] font-extrabold uppercase tracking-wider ${faint}`}>
-          Ir a sección
-        </p>
-        <div className="grid grid-cols-3 gap-1.5">
-          {sections.map(({ href, label, Icon }) => {
-            const active = isSectionActive(href);
-            const resolvedHref = resolveSectionHref(href);
-            return (
-              <Link
-                key={href}
-                href={resolvedHref}
-                onClick={() => handleSectionClick(href)}
-                aria-current={active ? "page" : undefined}
-                className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-center transition-colors touch-manipulation ${
-                  active ? menuTileActive : menuTile
-                } ${focusRing}`}
-              >
-                <Icon className="size-4 shrink-0" aria-hidden />
-                <span className="w-full truncate text-[10.5px] font-bold">{label}</span>
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-
       <div className={`flex items-center justify-between gap-2 border-t pt-2.5 ${divider}`}>
         <button
           type="button"
@@ -503,7 +432,7 @@ export function IslandMenuPanel({
             collapseIsland();
             setNewModalOpen(true);
           }}
-          className={`inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold touch-manipulation ${ghost} ${focusRing}`}
+          className={`inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-2xl px-3 py-2 text-xs font-bold touch-manipulation ${ghost} ${focusRing}`}
         >
           <ClipboardPlus className="size-3.5" aria-hidden />
           Formulario completo
@@ -514,7 +443,7 @@ export function IslandMenuPanel({
             collapseIsland();
             logout();
           }}
-          className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors touch-manipulation ${dangerBtn} ${focusRing}`}
+          className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-bold transition-colors touch-manipulation ${dangerBtn} ${focusRing}`}
         >
           <LogOut className="size-3.5" aria-hidden />
           Salir

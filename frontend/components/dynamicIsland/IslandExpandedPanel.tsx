@@ -57,7 +57,7 @@ export function IslandExpandedPanel({
       animate="center"
       exit="exit"
       data-dynamic-island-panel
-      className="flex max-h-[min(36rem,74dvh)] min-w-0 flex-col"
+      className="flex max-h-[calc(100dvh-1.5rem)] min-w-0 flex-col overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <IslandPanelChrome
         ui={ui}

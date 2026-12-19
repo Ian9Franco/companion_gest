@@ -30,6 +30,23 @@ export function islandShellRadiusPx(expanded: boolean): number {
   return expanded ? 32 : 22;
 }
 
+/** Curvatura asimétrica: más redondeada hacia abajo al expandirse (silueta drop iOS). */
+export function islandShellCornerRadii(expanded: boolean) {
+  return expanded
+    ? {
+        borderTopLeftRadius: 28,
+        borderTopRightRadius: 28,
+        borderBottomLeftRadius: 52,
+        borderBottomRightRadius: 52,
+      }
+    : {
+        borderTopLeftRadius: 22,
+        borderTopRightRadius: 22,
+        borderBottomLeftRadius: 22,
+        borderBottomRightRadius: 22,
+      };
+}
+
 /** @deprecated Use islandPillClasses + islandPillBoxShadow on the rounded shell. */
 export function islandPillSurface(tone: IslandGlassTone): string {
   return islandPillClasses(tone);
@@ -142,14 +159,14 @@ export function islandAmbientGlowClass(
     : "bg-[radial-gradient(ellipse_90%_140%_at_50%_-30%,rgba(255,255,255,0.1),transparent_70%)]";
 }
 
-/** Cuerpo de panel expandido (padding consistente). */
+/** Cuerpo de panel expandido (sin scroll forzado; aire inferior para la curva). */
 export function islandPanelBodyClass(): string {
-  return "flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-4 pb-4 pt-0";
+  return "flex min-h-0 flex-1 flex-col gap-2.5 px-5 pb-7 pt-0";
 }
 
-/** Agenda: más aire respecto al borde redondeado del shell. */
+/** Agenda: más aire respecto al borde redondeado y la curva inferior del shell. */
 export function islandAgendaPanelBodyClass(): string {
-  return "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 pb-5 pt-1";
+  return "flex min-h-0 flex-1 flex-col gap-3 px-5 pb-8 pt-1";
 }
 
 /** Mobile: dim + blur (Fase 0). Desktop 2.5: solo desenfoque suave de foco. */

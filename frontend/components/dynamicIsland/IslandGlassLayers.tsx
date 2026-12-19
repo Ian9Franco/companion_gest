@@ -3,7 +3,7 @@
 import { motion } from "framer-motion";
 import {
   islandPressShaderClass,
-  islandShellRadiusPx,
+  islandShellCornerRadii,
   islandSpecularRingClass,
   type IslandGlassTone,
 } from "@/lib/dynamicIsland/islandGlass";
@@ -26,21 +26,21 @@ export function IslandGlassLayers({
 }) {
   const shader = islandPressShaderClass(tone);
   const ring = islandSpecularRingClass(tone);
-  const radius = islandShellRadiusPx(expanded);
+  const radii = islandShellCornerRadii(expanded);
 
   return (
     <>
       <motion.span
         aria-hidden
         className={`pointer-events-none absolute inset-0 ${pillClasses} ${ring}`}
-        animate={{ borderRadius: radius }}
+        animate={radii}
         transition={transition}
       />
       <motion.span
         aria-hidden
         className={`pointer-events-none absolute inset-0 ${shader}`}
         animate={{
-          borderRadius: radius,
+          ...radii,
           opacity:
             pressActive && !expanded && !reducedMotion
               ? 1
