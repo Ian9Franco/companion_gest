@@ -22,7 +22,7 @@ import type { IslandGlassTone } from "@/lib/dynamicIsland/islandGlass";
 import { useIslandBodyScrollLock } from "@/lib/dynamicIsland/useIslandBodyScrollLock";
 import { useIslandFocusTrap } from "@/lib/dynamicIsland/useIslandFocusTrap";
 import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileViewport";
-import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { getFluidShellTransition, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { IslandExpandBackdrop } from "./IslandExpandBackdrop";
 import { IslandGlassLayers } from "./IslandGlassLayers";
 
@@ -85,7 +85,7 @@ export function IslandShell({
     restoreFocus: modalActive,
   });
 
-  const shellTransition = reducedMotion ? { duration: 0 } : MOTION_SPRINGS.islandShell;
+  const shellTransition = getFluidShellTransition(reducedMotion);
   const shellWidth = resolveIslandShellWidth({
     expandedMode,
     hoverWidened: false,

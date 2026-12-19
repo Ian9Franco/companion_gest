@@ -1,0 +1,89 @@
+"use client";
+
+import React, { useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+  getFluidShellTransition,
+  MOTION_EASING,
+} from "@/lib/motion/presets";
+import { FrostedOverlayBackdrop } from "@/components/ui/FrostedOverlayBackdrop";
+
+export type FluidDrawerProps = {
+  open: boolean;
+  onClose: () => void;
+  ariaLabel: string;
+  closeAriaLabel?: string;
+  /** Clase de ancho máximo en desktop/tablet (ej. `sm:max-w-[30rem]`). */
+  maxWidthClassName?: string;
+  /** Clases extra del panel `<motion.aside>`. */
+  panelClassName?: string;
+  /** Clase de z-index del overlay. */
+  zIndexClassName?: string;
+  /** Atributo data opcional para detectores de click fuera. */
+  dataAttributes?: Record<string, string | boolean | undefined>;
+  children: React.ReactNode;
+};
+
+/**
+ * Panel lateral reutilizable con la misma física fluida (`FLUID_SHELL_SPRING`)
+ * que la Dynamic Island y la Sidebar. Pensado para Nueva tarea, Historial,
+ * Notificaciones, Drive y futuros drawers laterales.
+ */
+export function FluidDrawer({
+  open,
+  onClose,
+  ariaLabel,
+  closeAriaLabel = "Cerrar panel",
+  maxWidthClassName = "sm:max-w-[30rem]",
+  panelClassName = "",
+  zIndexClassName = "z-[80]",
+  dataAttributes,
+  children,
+}: FluidDrawerProps) {
+  const reducedMotion = useReducedMotion();
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const shellTransition = getFluidShellTransition(reducedMotion);
+
+  if (!mounted || typeof document === "undefined") return null;
+
+  return createPortal(
+    <AnimatePresence>
+      {open ? (
+        <motion.div
+          key="fluid-drawer-overlay"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{
+            duration: reducedMotion ? 0 : 0.24,
+            ease: MOTION_EASING.editorial,
+          }}
+          className={`fixed inset-0 ${zIndexClassName} flex h-dvh w-full justify-end sm:p-3`}
+          role="presentation"
+        >
+          <FrostedOverlayBackdrop ariaLabel={closeAriaLabel} onClose={onClose} />
+          <motion.aside
+            role="dialog"
+            aria-modal="true"
+            aria-label={ariaLabel}
+            initial={reducedMotion ? { opacity: 0 } : { x: "106%", opacity: 0.92 }}
+            animate={reducedMotion ? { opacity: 1 } : { x: 0, opacity: 1 }}
+            exit={reducedMotion ? { opacity: 0 } : { x: "106%", opacity: 0.85 }}
+            transition={shellTransition}
+            onClick={(e) => e.stopPropagation()}
+            {...dataAttributes}
+            className={`relative z-10 flex h-full w-full max-w-full flex-col overflow-hidden border border-[#E6E2D8] bg-[var(--bg-canvas)] shadow-[0_18px_48px_-12px_rgba(0,0,0,0.28)] will-change-[transform,opacity] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:rounded-[24px] sm:p-5 ${maxWidthClassName} ${panelClassName}`}
+          >
+            {children}
+          </motion.aside>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>,
+    document.body,
+  );
+}

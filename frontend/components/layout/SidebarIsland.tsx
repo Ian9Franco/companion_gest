@@ -17,7 +17,7 @@ import {
   UserCog,
   Users,
 } from "lucide-react";
-import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { getFluidShellTransition, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { APP_VERSION, useAppStore } from "@/lib/store";
 import { patchLastView, readLastViews } from "@/lib/viewCache";
 import { isPlannerPublication, TASK_ASSIGNEE_QUERY } from "@/lib/taskAssignees";
@@ -609,7 +609,7 @@ function SidebarFrame({
   onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
 }>) {
   const reducedMotion = useReducedMotion();
-  const shellTransition = reducedMotion ? { duration: 0 } : MOTION_SPRINGS.islandShell;
+  const shellTransition = getFluidShellTransition(reducedMotion);
 
   return (
     <motion.aside
