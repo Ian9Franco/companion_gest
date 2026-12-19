@@ -180,6 +180,99 @@ export async function fetchInstagramOrganicViaApify(
   };
 }
 
+function extractUsernameFromUrl(url: string): string {
+  const match = url.match(/instagram\.com\/([^/?#]+)/i);
+  return (match?.[1] ?? "").trim().toLowerCase().replace(/^@/, "");
+}
+
+function rowUsername(row: ApifyRow): string {
+  if (typeof row.ownerUsername === "string" && row.ownerUsername.trim()) {
+    return row.ownerUsername.trim().toLowerCase().replace(/^@/, "");
+  }
+  if (typeof row.inputUrl === "string" && row.inputUrl.trim()) {
+    return extractUsernameFromUrl(row.inputUrl);
+  }
+  return "";
+}
+
+/**
+ * Sincroniza múltiples perfiles de Instagram en solo 2 ejecuciones de Apify
+ * (1 run para posts + 1 run para historias) en lugar de 2×N runs individuales.
+ */
+export async function fetchInstagramOrganicBatchViaApify(
+  profiles: { username: string; profileUrl: string }[],
+  options: { postsLimit?: number; includeStories?: boolean } = {},
+): Promise<Map<string, ApifyInstagramOrganicResult>> {
+  const map = new Map<string, ApifyInstagramOrganicResult>();
+  if (profiles.length === 0) return map;
+
+  const postsLimit = Math.min(12, Math.max(1, options.postsLimit ?? 4));
+  const includeStories = options.includeStories !== false;
+  const directUrls = profiles.map((p) => p.profileUrl);
+
+  const postsByUser = new Map<string, OrganicMediaItem[]>();
+  const storiesByUser = new Map<string, ApifyInstagramStoryItem[]>();
+  const errorsByUser = new Map<string, string[]>();
+
+  const postRows = await runActorSyncDatasetItems({
+    directUrls,
+    resultsType: "posts",
+    resultsLimit: postsLimit,
+  });
+
+  for (const row of postRows) {
+    const key = rowUsername(row);
+    if (!key) continue;
+    if (isApifyErrorRow(row)) {
+      const msg = String(row.errorDescription ?? row.error ?? "");
+      if (msg) errorsByUser.set(key, [...(errorsByUser.get(key) ?? []), msg]);
+      continue;
+    }
+    const mapped = mapApifyPostRow(row);
+    if (mapped) postsByUser.set(key, [...(postsByUser.get(key) ?? []), mapped]);
+  }
+
+  let storyErrorFallback: string | undefined;
+  if (includeStories) {
+    try {
+      const storyRows = await runActorSyncDatasetItems({
+        directUrls,
+        resultsType: "stories",
+        resultsLimit: 10,
+      });
+      for (const row of storyRows) {
+        const key = rowUsername(row);
+        if (!key) continue;
+        const mapped = mapApifyStoryRow(row);
+        if (mapped) storiesByUser.set(key, [...(storiesByUser.get(key) ?? []), mapped]);
+      }
+    } catch (e) {
+      storyErrorFallback =
+        e instanceof Error ? e.message : "No se pudieron consultar historias (Apify).";
+    }
+  }
+
+  for (const p of profiles) {
+    const key = p.username.trim().toLowerCase().replace(/^@/, "");
+    const posts = (postsByUser.get(key) ?? []).slice(0, postsLimit);
+    const stories = storiesByUser.get(key) ?? [];
+    const hints = errorsByUser.get(key) ?? [];
+    map.set(key, {
+      method: "apify",
+      actor: "apify/instagram-scraper",
+      posts,
+      stories,
+      storiesNote:
+        stories.length === 0
+          ? storyErrorFallback ?? "Sin historias activas en este momento."
+          : undefined,
+      hints,
+    });
+  }
+
+  return map;
+}
+
 export function apifyInstagramConfigured(): boolean {
   return Boolean(apifyToken());
 }

@@ -1,16 +1,79 @@
-import { fetchInstagramOrganicViaApify } from "@/lib/apify/instagramOrganic";
+import { randomUUID } from "node:crypto";
+import { fetchInstagramOrganicViaApify, type ApifyInstagramOrganicResult } from "@/lib/apify/instagramOrganic";
 import {
   isSyncInProgress,
   markInstagramOrganicSyncing,
   readInstagramOrganicCache,
   writeInstagramOrganicCache,
   type InstagramOrganicCachePayload,
+  type InstagramOrganicCacheRow,
   type InstagramOrganicSyncSource,
   cacheRowToPayload,
 } from "@/lib/apify/instagramOrganicCache";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
+
+async function logNewOrganicItemsToAudit(
+  db: AdminDb,
+  params: {
+    flavorId: string;
+    username: string;
+    existing: InstagramOrganicCacheRow | null;
+    result: ApifyInstagramOrganicResult;
+  },
+): Promise<void> {
+  const { flavorId, username, existing, result } = params;
+  // Solo registrar novedades si ya existía un sync previo (evita spam en el primer seed).
+  if (!existing?.last_synced_at) return;
+
+  const prevPostIds = new Set((existing.posts ?? []).map((p) => p.id));
+  const prevStoryIds = new Set((existing.stories ?? []).map((s) => s.id));
+  const newPosts = result.posts.filter((p) => p.id && !prevPostIds.has(p.id));
+  const newStories = result.stories.filter((s) => s.id && !prevStoryIds.has(s.id));
+
+  const inserts: Record<string, string>[] = [];
+
+  for (const post of newPosts.slice(0, 5)) {
+    const captionSnippet = post.caption ? post.caption.trim().slice(0, 90) : "";
+    const detail =
+      [captionSnippet, post.permalink].filter(Boolean).join(" · ") ||
+      post.media_type ||
+      "Publicación";
+    inserts.push({
+      id: randomUUID(),
+      flavor_id: flavorId,
+      actor_name: "Instagram",
+      section: "clients",
+      action: "Nueva publicación",
+      target: `@${username}`,
+      detail,
+    });
+  }
+
+  if (newStories.length > 0) {
+    const detail =
+      newStories.length === 1
+        ? newStories[0]?.permalink || "1 historia nueva detectada"
+        : `${newStories.length} historias nuevas detectadas`;
+    inserts.push({
+      id: randomUUID(),
+      flavor_id: flavorId,
+      actor_name: "Instagram",
+      section: "clients",
+      action: newStories.length === 1 ? "Nueva historia" : "Nuevas historias",
+      target: `@${username}`,
+      detail,
+    });
+  }
+
+  if (inserts.length === 0) return;
+  try {
+    await db.from("audit_log").insert(inserts);
+  } catch {
+    /* audit log best-effort */
+  }
+}
 
 export type SyncClientInstagramOrganicInput = {
   clientId: string;
@@ -21,6 +84,8 @@ export type SyncClientInstagramOrganicInput = {
   includeStories?: boolean;
   source: InstagramOrganicSyncSource;
   force?: boolean;
+  /** Permite inyectar el resultado cuando viene de un batch `directUrls`. */
+  prefetchedResult?: ApifyInstagramOrganicResult;
 };
 
 /** Devuelve caché o ejecuta Apify y persiste el resultado (manual / cron). */
@@ -47,9 +112,18 @@ export async function syncClientInstagramOrganic(
   });
 
   try {
-    const result = await fetchInstagramOrganicViaApify(input.profileUrl, {
-      postsLimit,
-      includeStories,
+    const result =
+      input.prefetchedResult ??
+      (await fetchInstagramOrganicViaApify(input.profileUrl, {
+        postsLimit,
+        includeStories,
+      }));
+
+    await logNewOrganicItemsToAudit(db, {
+      flavorId: input.flavorId,
+      username: input.username,
+      existing,
+      result,
     });
 
     const syncStatus = result.posts.length > 0 ? "idle" : "error";
