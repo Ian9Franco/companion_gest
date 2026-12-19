@@ -57,7 +57,6 @@ export function IslandQuickActions({
           : "Noche"
   }`;
 
-  const desktopSizeClass = size === "panel" ? "lg:size-9" : "lg:size-8";
   const extraDisplayClass = desktopOnlyExtras ? "hidden lg:inline-flex" : "inline-flex";
 
   return (
@@ -74,9 +73,9 @@ export function IslandQuickActions({
         whileHover={reducedMotion ? undefined : { scale: 1.05 }}
         whileTap={reducedMotion ? undefined : { scale: 0.94 }}
         transition={MOTION_SPRINGS.gentle}
-        className={`relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation max-lg:min-h-11 max-lg:min-w-11 ${desktopSizeClass} ${ghost} ${focusRing}`}
+        className={`relative inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation lg:hidden ${ghost} ${focusRing}`}
       >
-        <Bell className="size-4 lg:size-3.5" aria-hidden />
+        <Bell className="size-4" aria-hidden />
         {unreadNotifications > 0 ? (
           <span
             aria-hidden
