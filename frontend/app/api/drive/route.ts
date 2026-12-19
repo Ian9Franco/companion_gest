@@ -136,7 +136,7 @@ export async function GET(request: Request) {
       );
 
       const cacheHeaders = {
-        "Cache-Control": "private, max-age=300",
+        "Cache-Control": "private, max-age=1800, stale-while-revalidate=600",
         "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",
       };

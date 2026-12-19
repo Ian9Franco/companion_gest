@@ -9,11 +9,18 @@ import {
   Folder,
   FolderInput,
   FolderPlus,
+  Link2,
+  MessageSquare,
+  Pin,
+  PinOff,
   RefreshCw,
+  Share2,
   Star,
   Upload,
   X,
   ArrowLeft,
+  CalendarDays,
+  CheckSquare,
   Settings2,
   Users,
   History,
@@ -27,10 +34,14 @@ import {
 import {
   getCachedDriveList,
   getCachedDriveOverview,
+  getCachedDrivePreviewBlob,
   invalidateDriveOverview,
   invalidateDriveSpaceCache,
+  readLastDriveLocation,
+  saveLastDriveLocation,
   setCachedDriveList,
   setCachedDriveOverview,
+  setCachedDrivePreviewBlob,
   warmDriveOverview,
   type DriveConfig,
 } from "@/lib/drive/clientCache";
@@ -114,6 +125,11 @@ export default function TeamDrive({
   const [path, setPath] = useState<Directory[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [pending, setPending] = useState<{ item: Entry; parent: string }>();
+  const [shareItemId, setShareItemId] = useState<string | null>(null);
+  const [floating, setFloating] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return window.localStorage.getItem(prefix + "floating") === "1";
+  });
   const [previews, setPreviews] = useState<DrivePreviewItem[]>([]);
   const previewUrlsRef = useRef<string[]>([]);
   const previewSeqRef = useRef(0);
@@ -169,7 +185,17 @@ export default function TeamDrive({
       .then(async (data) => {
         if (!live) return;
         setConfig(data);
-        if (target) await openTarget(data, target);
+        if (target) {
+          await openTarget(data, target);
+        } else if (entry === null) {
+          const saved = readLastDriveLocation(prefix);
+          if (saved) {
+            const matchedSpace = data.spaces.find((s) => s.id === saved.spaceId);
+            if (matchedSpace) {
+              await open(matchedSpace, saved.path);
+            }
+          }
+        }
       })
       .catch((e) => {
         if (live) setError(e instanceof Error ? e.message : "Revisá el acceso al espacio.");
@@ -232,10 +258,12 @@ export default function TeamDrive({
     setPath([]);
     setEntries([]);
     setPending(undefined);
+    setShareItemId(null);
     setSharing(undefined);
     setEvents(undefined);
     setFilter("");
     setError("");
+    saveLastDriveLocation(prefix, null);
   }
   async function refresh() {
     invalidateDriveOverview(flavor);
@@ -277,6 +305,7 @@ export default function TeamDrive({
     const ids = [target.id, ...recent.filter((id) => id !== target.id)].slice(0, 20);
     setRecent(ids);
     localStorage.setItem(prefix + "recent", JSON.stringify(ids));
+    saveLastDriveLocation(prefix, { spaceId: target.id, path: next });
   }
   async function reload() {
     if (space) invalidateDriveSpaceCache(flavor, space.id);
@@ -488,12 +517,18 @@ export default function TeamDrive({
         mp3: "audio/mpeg",
       };
       const type = types[item.name.split(".").pop()?.toLowerCase() || ""];
-      const blob = await call<Blob>("download", { item: item.id });
       if (inline && type) {
         const existing = previews.find((p) => p.id === item.id);
         if (existing) {
           focusPreview(item.id);
           return;
+        }
+        const cachedBlob = space
+          ? getCachedDrivePreviewBlob(flavor, space.id, item.id)
+          : undefined;
+        const blob = cachedBlob ?? (await call<Blob>("download", { item: item.id }));
+        if (!cachedBlob && space) {
+          setCachedDrivePreviewBlob(flavor, space.id, item.id, blob);
         }
         const url = URL.createObjectURL(blob.slice(0, blob.size, type));
         previewUrlsRef.current.push(url);
@@ -505,6 +540,7 @@ export default function TeamDrive({
         ]);
         return;
       }
+      const blob = await call<Blob>("download", { item: item.id });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
       link.download = item.name;
@@ -551,6 +587,46 @@ export default function TeamDrive({
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
+  function toggleFloating() {
+    setFloating((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(prefix + "floating", next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }
+
+  function shareDriveItem(item: Entry, mode: "copy" | "chat" | "task" | "planner") {
+    if (!space) return;
+    const ref = `${space.id}/${item.id}`;
+    const link = `${window.location.origin}/team?driveRef=${encodeURIComponent(ref)}`;
+    if (mode === "task" || mode === "planner") {
+      window.dispatchEvent(
+        new CustomEvent("companion:new-task-with-drive", {
+          detail: { ref, itemType: mode === "planner" ? "publication" : "task" },
+        }),
+      );
+      setShareItemId(null);
+      setNote(
+        mode === "planner"
+          ? `Vinculado en Planificador: ${item.name}`
+          : `Vinculado en Nueva tarea: ${item.name}`,
+      );
+      return;
+    }
+    const text = `Drive · ${item.name}\n${link}`;
+    void navigator.clipboard?.writeText(mode === "chat" ? text : link).catch(() => {});
+    setShareItemId(null);
+    setNote(
+      mode === "chat"
+        ? `Copiado para pegar en el chat: ${item.name}`
+        : `Enlace copiado: ${item.name}`,
+    );
+  }
+
   return (
     <>
     <FluidDrawer
@@ -561,6 +637,7 @@ export default function TeamDrive({
       maxWidthClassName="sm:max-w-[42rem]"
       panelClassName="bg-[var(--bg-surface)] text-[var(--text-primary)]"
       zIndexClassName="z-[110]"
+      modal={Boolean(selection) || !floating}
       dataAttributes={{ "data-drive-drawer": "" }}
     >
       <div
@@ -605,6 +682,22 @@ export default function TeamDrive({
                 <Users className={icon} />
               </button>
             </>
+          )}
+          {!selection && (
+            <button
+              type="button"
+              onClick={toggleFloating}
+              aria-pressed={floating}
+              title={
+                floating
+                  ? "Modo flotante activo (podés usar la app detrás)"
+                  : "Fijar abierto para seguir trabajando en la app"
+              }
+              aria-label={floating ? "Desactivar modo flotante" : "Mantener abierto mientras trabajás"}
+              className={button + (floating ? " ui-accent-soft" : "")}
+            >
+              {floating ? <PinOff className={icon} /> : <Pin className={icon} />}
+            </button>
           )}
           <button className={button} aria-label="Cerrar" onClick={dismiss} disabled={!!busy}>
             <X className={icon} />
@@ -978,6 +1071,19 @@ export default function TeamDrive({
                           <Download className={icon} />
                         </button>
                       )}
+                      {!selection && (
+                        <button
+                          type="button"
+                          className={button + (shareItemId === item.id ? " ui-accent-soft" : "")}
+                          aria-label={"Compartir " + item.name}
+                          title="Compartir en chat, tarea o planificador"
+                          onClick={() =>
+                            setShareItemId((cur) => (cur === item.id ? null : item.id))
+                          }
+                        >
+                          <Share2 className={icon} />
+                        </button>
+                      )}
                       {editable && (
                         <button
                           className={button}
@@ -991,6 +1097,45 @@ export default function TeamDrive({
                   );
                 })}
               </div>
+              {shareItemId && (() => {
+                const targetShare = entries.find((e) => e.id === shareItemId);
+                if (!targetShare) return null;
+                return (
+                  <div className="ui-panel flex flex-wrap items-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] p-2.5 text-xs">
+                    <span className="mr-1 min-w-0 truncate font-bold">
+                      Compartir “{targetShare.name}”
+                    </span>
+                    <button
+                      type="button"
+                      className={button + " ui-field min-h-8 px-2.5"}
+                      onClick={() => shareDriveItem(targetShare, "task")}
+                    >
+                      <CheckSquare className="size-3.5" /> Tarea
+                    </button>
+                    <button
+                      type="button"
+                      className={button + " ui-field min-h-8 px-2.5"}
+                      onClick={() => shareDriveItem(targetShare, "planner")}
+                    >
+                      <CalendarDays className="size-3.5" /> Planificador
+                    </button>
+                    <button
+                      type="button"
+                      className={button + " ui-field min-h-8 px-2.5"}
+                      onClick={() => shareDriveItem(targetShare, "chat")}
+                    >
+                      <MessageSquare className="size-3.5" /> Copiar para chat
+                    </button>
+                    <button
+                      type="button"
+                      className={button + " ui-field min-h-8 px-2.5"}
+                      onClick={() => shareDriveItem(targetShare, "copy")}
+                    >
+                      <Link2 className="size-3.5" /> Enlace
+                    </button>
+                  </div>
+                );
+              })()}
               <p className={caption}>
                 {editable
                   ? "Arrastrá archivos para subirlos o mové elementos entre carpetas del espacio. "

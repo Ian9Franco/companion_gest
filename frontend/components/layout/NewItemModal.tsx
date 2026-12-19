@@ -52,9 +52,22 @@ export function NewItemModal() {
   const [endTime, setEndTime] = useState("11:30");
 
   useEffect(() => {
+    const onNewTaskWithDrive = (e: Event) => {
+      const detail = (e as CustomEvent<{ ref?: string; itemType?: "task" | "publication" }>).detail;
+      if (!detail?.ref) return;
+      setItemType(detail.itemType === "publication" ? "publication" : "task");
+      setDriveRefs([detail.ref]);
+      setNewModalOpen(true);
+    };
+    window.addEventListener("companion:new-task-with-drive", onNewTaskWithDrive);
+    return () => {
+      window.removeEventListener("companion:new-task-with-drive", onNewTaskWithDrive);
+    };
+  }, [setNewModalOpen]);
+
+  useEffect(() => {
     if (!isNewModalOpen) return;
     setPublication("pendiente");
-    setDriveRefs([]);
     setAssigneeIds([]);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";

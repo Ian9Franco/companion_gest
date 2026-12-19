@@ -20,6 +20,8 @@ export type FluidDrawerProps = {
   panelClassName?: string;
   /** Clase de z-index del overlay. */
   zIndexClassName?: string;
+  /** Si false, el drawer no bloquea ni oscurece el resto de la app (modo flotante). */
+  modal?: boolean;
   /** Atributo data opcional para detectores de click fuera. */
   dataAttributes?: Record<string, string | boolean | undefined>;
   children: React.ReactNode;
@@ -38,6 +40,7 @@ export function FluidDrawer({
   maxWidthClassName = "sm:max-w-[30rem]",
   panelClassName = "",
   zIndexClassName = "z-[80]",
+  modal = true,
   dataAttributes,
   children,
 }: FluidDrawerProps) {
@@ -63,13 +66,17 @@ export function FluidDrawer({
             duration: reducedMotion ? 0 : 0.24,
             ease: MOTION_EASING.editorial,
           }}
-          className={`fixed inset-0 ${zIndexClassName} flex h-dvh w-full justify-end sm:p-3`}
+          className={`fixed inset-0 ${zIndexClassName} flex h-dvh w-full justify-end sm:p-3 ${
+            modal ? "" : "pointer-events-none"
+          }`}
           role="presentation"
         >
-          <FrostedOverlayBackdrop ariaLabel={closeAriaLabel} onClose={onClose} />
+          {modal ? (
+            <FrostedOverlayBackdrop ariaLabel={closeAriaLabel} onClose={onClose} />
+          ) : null}
           <motion.aside
             role="dialog"
-            aria-modal="true"
+            aria-modal={modal ? "true" : undefined}
             aria-label={ariaLabel}
             initial={reducedMotion ? { opacity: 0 } : { x: "106%", opacity: 0.92 }}
             animate={reducedMotion ? { opacity: 1 } : { x: 0, opacity: 1 }}
@@ -77,7 +84,7 @@ export function FluidDrawer({
             transition={shellTransition}
             onClick={(e) => e.stopPropagation()}
             {...dataAttributes}
-            className={`relative z-10 flex h-full w-full max-w-full flex-col overflow-hidden border border-[#E6E2D8] bg-[var(--bg-canvas)] shadow-[0_18px_48px_-12px_rgba(0,0,0,0.28)] will-change-[transform,opacity] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:rounded-[24px] sm:p-5 ${maxWidthClassName} ${panelClassName}`}
+            className={`pointer-events-auto relative z-10 flex h-full w-full max-w-full flex-col overflow-hidden border border-[#E6E2D8] bg-[var(--bg-canvas)] shadow-[0_18px_48px_-12px_rgba(0,0,0,0.28)] will-change-[transform,opacity] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:rounded-[24px] sm:p-5 ${maxWidthClassName} ${panelClassName}`}
           >
             {children}
           </motion.aside>
