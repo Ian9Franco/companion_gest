@@ -159,7 +159,7 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
       initial="enter"
       animate="center"
       exit="exit"
-      className="flex h-11 w-full min-w-0 items-center gap-1 px-1.5 sm:gap-1.5 sm:px-2.5"
+      className="flex h-11 w-full min-w-0 items-center gap-1.5 px-2.5 sm:px-3"
     >
       {showMetaSyncControl && metaSync && expandedMode !== "agenda" ? (
         <IslandMetaSyncButton
@@ -199,9 +199,9 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
           whileHover={reducedMotion ? undefined : { scale: 1.012 }}
           whileTap={reducedMotion ? undefined : { scale: 0.985 }}
           transition={MOTION_SPRINGS.gentle}
-          className={`relative flex h-full min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-full pl-1.5 text-left touch-manipulation ${textPrimary} ${focusRing}`}
+          className={`relative flex h-full min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden rounded-full pl-1 text-left touch-manipulation ${textPrimary} ${focusRing}`}
         >
-          <span className="flex min-w-0 flex-1 items-center">{compactPreview}</span>
+          <span className="flex min-w-0 flex-1 items-center overflow-hidden">{compactPreview}</span>
           {showAgendaUnseenDot ? (
             <span
               className="absolute left-0.5 top-1.5 size-2 rounded-full bg-amber-400 shadow-[0_0_0_1.5px_rgba(0,0,0,0.35)]"

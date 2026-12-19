@@ -73,13 +73,13 @@ export function IslandQuickActions({
         whileHover={reducedMotion ? undefined : { scale: 1.05 }}
         whileTap={reducedMotion ? undefined : { scale: 0.94 }}
         transition={MOTION_SPRINGS.gentle}
-        className={`relative inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation lg:hidden ${ghost} ${focusRing}`}
+        className={`relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation lg:hidden ${ghost} ${focusRing}`}
       >
-        <Bell className="size-4" aria-hidden />
+        <Bell className="size-3.5" aria-hidden />
         {unreadNotifications > 0 ? (
           <span
             aria-hidden
-            className={`pointer-events-none absolute right-0 top-0 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-extrabold leading-none tabular-nums ${notifBadge}`}
+            className={`pointer-events-none absolute -right-0.5 -top-0.5 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-[8.5px] font-extrabold leading-none tabular-nums ${notifBadge}`}
           >
             {unreadNotifications > 9 ? "9+" : unreadNotifications}
           </span>
@@ -127,9 +127,9 @@ export function IslandQuickActions({
           whileHover={reducedMotion ? undefined : { scale: 1.05 }}
           whileTap={reducedMotion ? undefined : { scale: 0.94 }}
           transition={MOTION_SPRINGS.gentle}
-          className={`relative inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation lg:hidden ${ghost} ${focusRing}`}
+          className={`relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation lg:hidden ${ghost} ${focusRing}`}
         >
-          <LayoutGrid className="size-4" aria-hidden />
+          <LayoutGrid className="size-3.5" aria-hidden />
         </motion.button>
       ) : null}
     </div>

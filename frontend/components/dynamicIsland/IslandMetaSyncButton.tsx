@@ -41,7 +41,7 @@ export function IslandMetaSyncButton({
       whileTap={running || disabled ? undefined : { scale: 0.94 }}
       transition={MOTION_SPRINGS.gentle}
       className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl font-bold touch-manipulation disabled:cursor-not-allowed disabled:opacity-45 ${
-        compact ? "max-lg:min-h-11 max-lg:min-w-10 lg:size-8" : "min-h-9 px-2.5 py-1"
+        compact ? "size-8" : "min-h-9 px-2.5 py-1"
       } text-[10px] ${ghost}`}
     >
       {running ? (

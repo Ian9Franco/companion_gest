@@ -193,16 +193,19 @@ export function PreviewAllDone({
   timeLabel: string;
 }) {
   return (
-    <div className="flex w-full min-w-0 items-center gap-2 text-xs">
+    <div className="flex w-full min-w-0 items-center gap-1.5 overflow-hidden text-xs">
       <IslandTaskCountBadge
         doneCount={doneCount}
         total={total}
         badgeClass={countBadge}
         variant="done"
       />
-      <span className={`font-bold shrink-0 ${textPrimary}`}>Hoy {dateLabel}</span>
-      <span className={`${muted} shrink-0`}>· {ISLAND_COPY.allDone}</span>
-      <span className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-mono ml-auto tabular-nums min-w-[2.75rem] justify-end ${faint}`}>
+      <span className={`min-w-0 truncate font-bold ${textPrimary}`}>
+        <span className="hidden sm:inline">Hoy </span>
+        {dateLabel}
+      </span>
+      <span className={`min-w-0 truncate ${muted}`}>· {ISLAND_COPY.allDone}</span>
+      <span className={`ml-auto hidden min-w-[2.75rem] shrink-0 items-center justify-end gap-1 font-mono text-[10px] tabular-nums sm:inline-flex ${faint}`}>
         <Clock className="w-2.5 h-2.5" />
         {timeLabel}
       </span>
@@ -232,11 +235,14 @@ export function PreviewRest({
   const displayTime = timeReady ? timeLabel : ISLAND_CLOCK_PLACEHOLDER;
 
   return (
-    <div className="flex w-full min-w-0 items-center gap-2 text-xs">
-      <span className="size-2 rounded-full bg-[var(--ui-accent)] shrink-0" />
-      <span className={`font-bold shrink-0 ${textPrimary}`}>Hoy {dateLabel}</span>
-      <span className={`${muted} shrink-0`}>· {statusLabel}</span>
-      <span className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-mono ml-auto tabular-nums min-w-[2.75rem] justify-end ${faint}`}>
+    <div className="flex w-full min-w-0 items-center gap-1.5 overflow-hidden text-xs">
+      <span className="size-2 shrink-0 rounded-full bg-[var(--ui-accent)]" />
+      <span className={`shrink-0 font-bold ${textPrimary}`}>
+        <span className="hidden sm:inline">Hoy </span>
+        {dateLabel}
+      </span>
+      <span className={`min-w-0 truncate ${muted}`}>· {statusLabel}</span>
+      <span className={`ml-auto hidden min-w-[2.75rem] shrink-0 items-center justify-end gap-1 font-mono text-[10px] tabular-nums sm:inline-flex ${faint}`}>
         <Clock className="w-2.5 h-2.5" />
         {displayTime}
       </span>

@@ -37,7 +37,7 @@ export function IslandSpotifyChip({
       className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full touch-manipulation ${focusRing} ${
         prominent
           ? "h-11 min-w-11 bg-[#1DB954]/18 px-3.5 ring-1 ring-inset ring-[#1DB954]/45"
-          : "max-lg:min-h-11 max-lg:min-w-11 px-2 lg:h-9 lg:px-2.5"
+          : "size-8 px-1.5 lg:h-8 lg:w-auto lg:px-2"
       }`}
     >
       <SpotifyLogo
