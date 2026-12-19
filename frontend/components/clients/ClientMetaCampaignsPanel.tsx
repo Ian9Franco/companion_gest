@@ -144,14 +144,16 @@ function MetaAdResultsChips({
           CPL: {results.costPerLead}
         </span>
       )}
-      {results.resultsCount && results.resultsLabel && (
+      {results.resultsCount &&
+        results.resultsLabel &&
+        (results.resultsLabel !== "Compras" || results.purchases) && (
         <span className="keep-light rounded bg-[#DCFCE7] text-[#14532D] px-1.5 py-0.5">
           {results.resultsLabel}: {results.resultsCount}
         </span>
       )}
       {showPurchases && results.purchases && (
         <span className="keep-light rounded bg-[#DCFCE7] text-[#14532D] px-1.5 py-0.5">
-          Compras Meta: {results.purchases}
+          Compras: {results.purchases}
         </span>
       )}
       {results.costPerPurchase && (
@@ -181,6 +183,33 @@ function formatCreatedDate(iso?: string): string | null {
 
 const META_NEW_ENTITY_SURFACE =
   "bg-emerald-500/[0.07] border-emerald-500/30";
+
+function AdCreativeThumbnail({ ad }: { ad: ClientAd }) {
+  const [failed, setFailed] = useState(false);
+  const proxySrc =
+    ad.metaCreativeId && !failed
+      ? `/api/meta/creative-thumbnail?id=${encodeURIComponent(ad.metaCreativeId)}`
+      : null;
+  const src = proxySrc || ad.creativeThumbnailUrl || ad.creativeImageUrl;
+  if (!src) return null;
+  return (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img
+      src={src}
+      alt=""
+      className="w-14 h-14 rounded-lg object-cover border border-[var(--border-subtle)] shrink-0 bg-[var(--bg-muted)]"
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (proxySrc && (ad.creativeThumbnailUrl || ad.creativeImageUrl)) {
+          setFailed(true);
+          return;
+        }
+        setFailed(true);
+      }}
+    />
+  );
+}
 
 function MetaNuevoBadge() {
   return (
@@ -1595,17 +1624,13 @@ export function ClientMetaCampaignsPanel({
                                       </div>
                                     </div>
 
-                                    {(ad.creativeThumbnailUrl || ad.headline || ad.primaryText) && (
+                                    {(ad.creativeThumbnailUrl ||
+                                      ad.creativeImageUrl ||
+                                      ad.metaCreativeId ||
+                                      ad.headline ||
+                                      ad.primaryText) && (
                                       <div className="flex gap-2.5 pt-0.5">
-                                        {ad.creativeThumbnailUrl && (
-                                          <img
-                                            src={ad.creativeThumbnailUrl}
-                                            alt=""
-                                            className="w-14 h-14 rounded-lg object-cover border border-[var(--border-subtle)] shrink-0 bg-[var(--bg-muted)]"
-                                            loading="lazy"
-                                            referrerPolicy="no-referrer"
-                                          />
-                                        )}
+                                        <AdCreativeThumbnail ad={ad} />
                                         <div className="min-w-0 flex-1 space-y-0.5">
                                           {ad.headline && (
                                             <p className="text-[11px] font-bold text-[var(--text-primary)] line-clamp-2">

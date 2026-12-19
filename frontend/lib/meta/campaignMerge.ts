@@ -22,7 +22,7 @@ import {
 } from "@/lib/meta/structureGraph";
 import { findAdMatchAcrossSets, findEntityMatch } from "@/lib/meta/mergeMatch";
 import { healMetaCampaigns } from "@/lib/meta/mergeHeal";
-import { resultLabelForObjective } from "@/lib/meta/metricsCompare";
+import { primaryResultsCount, resultLabelForObjective } from "@/lib/meta/metricsCompare";
 
 export type BuiltMetaTree = {
   campaign: MetaCampaignRow;
@@ -64,19 +64,6 @@ function formatRoas(roas: number | null): string | undefined {
 function formatCtr(ctr: number): string | undefined {
   if (ctr <= 0) return undefined;
   return `${ctr.toFixed(2).replace(".", ",")}%`;
-}
-
-function primaryResultsCount(agg: AggregatedInsights, objective?: string): number {
-  const key = (objective ?? "").toUpperCase();
-  if (key.includes("MESSAGE") && agg.messages > 0) return Math.round(agg.messages);
-  if (key.includes("LEAD") && agg.leads > 0) return Math.round(agg.leads);
-  if (key.includes("TRAFFIC") || key.includes("LINK_CLICK")) {
-    return Math.round(agg.clicks);
-  }
-  if (agg.purchases > 0) return Math.round(agg.purchases);
-  if (agg.messages > 0) return Math.round(agg.messages);
-  if (agg.leads > 0) return Math.round(agg.leads);
-  return Math.round(agg.clicks);
 }
 
 function formatUnitCost(spend: number, count: number, currency: string): string | undefined {
@@ -187,6 +174,7 @@ function mergeAd(
     results: nextResults,
     creativeThumbnailUrl: thumb || prev?.creativeThumbnailUrl,
     creativeImageUrl: row.creative?.image_url || prev?.creativeImageUrl,
+    metaCreativeId: row.creative?.id || prev?.metaCreativeId,
     metaEffectiveStatus: row.effective_status ?? row.status ?? prev?.metaEffectiveStatus,
   };
 }

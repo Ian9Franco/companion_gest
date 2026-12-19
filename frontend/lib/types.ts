@@ -497,6 +497,8 @@ export interface ClientAd {
   notes?: string;
   creativeThumbnailUrl?: string;
   creativeImageUrl?: string;
+  /** ID del creative en Meta — para refrescar miniatura vía API */
+  metaCreativeId?: string;
   /** Valor crudo `effective_status` de Meta (entrega / errores) */
   metaEffectiveStatus?: string;
 }

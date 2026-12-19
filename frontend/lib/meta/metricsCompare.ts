@@ -117,6 +117,31 @@ export function resultLabelForObjective(objective?: string): string {
   return "Resultados";
 }
 
+/** Resultado principal según objetivo — sin usar clics como compras en campañas de ventas. */
+export function primaryResultsCount(
+  agg: {
+    clicks: number;
+    purchases: number;
+    messages: number;
+    leads: number;
+  },
+  objective?: string,
+): number {
+  const key = (objective ?? "").toUpperCase();
+  if (key.includes("MESSAGE")) return Math.round(agg.messages);
+  if (key.includes("LEAD")) return Math.round(agg.leads);
+  if (key.includes("TRAFFIC") || key.includes("LINK_CLICK")) {
+    return Math.round(agg.clicks);
+  }
+  if (key.includes("SALE") || key.includes("CONVERSION")) {
+    return Math.round(agg.purchases);
+  }
+  if (agg.purchases > 0) return Math.round(agg.purchases);
+  if (agg.messages > 0) return Math.round(agg.messages);
+  if (agg.leads > 0) return Math.round(agg.leads);
+  return Math.round(agg.clicks);
+}
+
 export function resultsFromActions(
   actions: { action_type: string; value: string }[] | undefined,
   objective?: string,
