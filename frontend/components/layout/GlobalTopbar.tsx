@@ -160,7 +160,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
               onBlur={() => setTimeout(() => setFocused(false), 180)}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar clientes, tareas, recursos o mensajes..."
-              className="min-w-0 flex-1 bg-transparent text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-sm"
+              className="season-search-input min-w-0 flex-1 bg-transparent text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus-visible:outline-none sm:text-sm"
             />
             {searchQuery ? (
               <button

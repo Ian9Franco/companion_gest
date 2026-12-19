@@ -1420,7 +1420,7 @@ html[data-island-expanded="1"] .responsive-topbar {
   opacity: 1;
 }
 
-.app-shell-root :is(button, a, input, textarea, select, [tabindex="0"]):not(.chat-composer-input):focus-visible,
+.app-shell-root :is(button, a, input, textarea, select, [tabindex="0"]):not(.chat-composer-input):not(.season-search-input):focus-visible,
 .notification-surface :is(button, a):focus-visible {
   outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
@@ -1658,8 +1658,8 @@ html[data-island-expanded="1"] .responsive-topbar {
 }
 .app-shell-root .planner-search input:focus,
 .app-shell-root .planner-search input:focus-visible,
-.app-shell-root .season-search input:focus,
-.app-shell-root .season-search input:focus-visible {
+.app-shell-root .season-search .season-search-input:focus,
+.app-shell-root .season-search .season-search-input:focus-visible {
   outline: none;
   box-shadow: none;
 }
