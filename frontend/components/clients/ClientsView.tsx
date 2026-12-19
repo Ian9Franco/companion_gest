@@ -29,7 +29,7 @@ import {
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { ProgressRing } from "@/components/ui/ProgressRing";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { ClientPrioritizeToggle } from "@/components/clients/ClientPrioritizeToggle";
 
 const CLIENTS_INDUSTRY_FILTER_LAYOUT = "clients-industry-filter";
@@ -299,7 +299,7 @@ export function ClientsView() {
               type="button"
               onClick={() => setSelectedCategory("all")}
               aria-pressed={selectedCategory === "all"}
-              onPointerMove={selectedCategory === "all" ? trackButtonEdge : undefined}
+              {...(selectedCategory === "all" ? edgeLightProps() : {})}
               data-open={selectedCategory === "all" ? "true" : undefined}
               className={`relative overflow-hidden rounded-full border px-3.5 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
                 selectedCategory === "all"
@@ -328,7 +328,7 @@ export function ClientsView() {
                     type="button"
                     onClick={() => setSelectedCategory(cat)}
                     aria-pressed={isSelected}
-                    onPointerMove={isSelected ? trackButtonEdge : undefined}
+                    {...(isSelected ? edgeLightProps() : {})}
                     data-open={isSelected ? "true" : undefined}
                     style={{
                       color: catTokens.textOnPastel,

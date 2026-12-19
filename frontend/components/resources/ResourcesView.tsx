@@ -16,10 +16,9 @@ import {
   MOTION_SPRINGS,
 } from "@/lib/motion/presets";
 import { ResourceChip } from "@/components/ui/ResourceChip";
-import { EdgeLightButton } from "@/components/ui/EdgeLight";
+import { EdgeLightButton, edgeLightProps } from "@/components/ui/EdgeLight";
 import { ResourceDetailDrawer } from "./ResourceDetailDrawer";
 import { RevealStack } from "@/components/motion/RevealStack";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
 
 const TeamDrive = lazy(() => import("@/components/team/TeamDrive"));
 
@@ -542,7 +541,7 @@ export function ResourcesView() {
               initial={{ opacity: 0.75 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.2 }}
-              onPointerMove={isSelected ? trackButtonEdge : undefined}
+              {...(isSelected ? edgeLightProps() : {})}
               className={`rounded-2xl [--task-detail-radius:1rem] ui-panel ui-card-interaction task-detail-card p-4 flex flex-col justify-between min-w-0 ${
                 isSelected ? "ui-edge-light" : ""
               }`}

@@ -6,7 +6,7 @@ import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Clock, Plus, Video } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem } from "@/lib/types";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import type { SimpleDate } from "./PlannerView";
 import { canDeleteTask } from "@/lib/taskPermissions";
@@ -386,7 +386,7 @@ export function WeekGrid({
                         setOverCol(null);
                       }}
                       onClick={() => onSelect(task.id)}
-                      onPointerMove={trackButtonEdge}
+                      {...edgeLightProps()}
                       onMouseEnter={(e) => {
                         if (dragId) return;
                         cancelHide();

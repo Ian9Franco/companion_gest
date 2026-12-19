@@ -20,7 +20,7 @@ import { getMetaChangeEventIso, groupMetaChangesByClientSorted } from "@/lib/met
 import { fetchMetaStructureChangesForToday } from "@/lib/meta/metaStructureChangesQuery";
 import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
 import { CollapsibleGrid } from "@/components/ui/CollapsibleGrid";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 
 const MAX_ITEMS_PER_CLIENT = 5;
 
@@ -200,7 +200,7 @@ export function DashboardMetaChangesCard({
                         return (
                           <li key={item.id}>
                             <div
-                              onPointerMove={trackButtonEdge}
+                              {...edgeLightProps()}
                               className="ui-edge-light ui-row-control ui-selectable-surface group relative overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 transition-colors hover:border-[var(--border-strong)]"
                             >
                               <div className="relative z-10 flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">

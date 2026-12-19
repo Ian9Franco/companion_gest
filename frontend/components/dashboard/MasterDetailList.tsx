@@ -14,7 +14,7 @@ import { ResourceChip } from "@/components/ui/ResourceChip";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { isTaskUnassigned } from "@/lib/taskAssignees";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { TaskTypeBadge } from "@/components/tasks/TaskTypeBadge";
 
 interface MasterDetailListProps {
@@ -89,7 +89,7 @@ export function ActiveTasksListPanel({
               type="button"
               aria-pressed={isSelected}
               onClick={() => onSelect(task.id)}
-              onPointerMove={trackButtonEdge}
+              {...edgeLightProps()}
               className="ui-edge-light ui-row-control ui-selectable-surface relative w-full text-left rounded-full px-3.5 py-2.5 border border-[#E6E2D8] bg-white flex items-center gap-3 cursor-pointer overflow-hidden"
             >
               <span

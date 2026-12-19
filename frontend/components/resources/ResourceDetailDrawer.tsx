@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { CalendarPlus, ExternalLink, Pin, Send, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { DRAWER_PANEL_VARIANTS, EXPAND_PANEL_VARIANTS } from "@/lib/motion/presets";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { ResourceComment, ResourceItem } from "@/lib/types";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
@@ -165,7 +165,7 @@ export function ResourceDetailDrawer({
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            onPointerMove={trackButtonEdge}
+            {...edgeLightProps()}
             className="relative w-full max-w-2xl h-full overflow-y-auto overflow-x-hidden rounded-l-2xl bg-[#FAF8F3] border-l border-[#E6E2D8] p-5 space-y-5 shadow-2xl task-detail-card ui-edge-light [--task-detail-radius:1rem]"
           >
         <div className="flex items-start justify-between gap-3 border-b border-[#E6E2D8] pb-3">

@@ -2,7 +2,7 @@
 
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -142,7 +142,7 @@ function TeamChannelButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      onPointerMove={trackButtonEdge}
+      {...edgeLightProps()}
       className={`ui-edge-light ui-row-control relative w-full cursor-pointer rounded-xl text-xs font-bold${
         unread && !active ? " chat-channel-unread" : ""
       }`}
@@ -646,7 +646,7 @@ export function TeamView() {
                     type="button"
                     aria-expanded={clientsMenuOpen}
                     onClick={() => setClientsMenuOpen((open) => !open)}
-                    onPointerMove={trackButtonEdge}
+                    {...edgeLightProps()}
                     className="ui-edge-light ui-row-control relative w-full cursor-pointer rounded-xl text-xs font-bold"
                   >
                     <span className="relative z-10 flex w-full min-w-0 items-center justify-between gap-2 px-3 py-2">
@@ -798,7 +798,7 @@ export function TeamView() {
                         key={member.id}
                         type="button"
                         aria-pressed={active}
-                        onPointerMove={trackButtonEdge}
+                        {...edgeLightProps()}
                         onClick={() => void openDirectWithMember(member.id)}
                         className={`ui-edge-light ui-row-control relative w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer${
                           unread && !active ? " chat-channel-unread" : ""

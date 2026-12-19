@@ -6,7 +6,7 @@ import { DriveLinks } from "@/components/team/DriveLinks";
 
 import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight, Check, Clock, Eye, MessageSquare } from "lucide-react";
@@ -385,7 +385,7 @@ export const TaskCard = React.memo(function TaskCard({
     <motion.div
       id={`task-${task.id}`}
       data-open={open}
-      onPointerMove={trackButtonEdge}
+      {...edgeLightProps()}
       initial={enterIndex != null ? { opacity: 0.65, y: 3 } : false}
       animate={{ opacity: 1, y: 0 }}
       whileHover={{ y: -1.5 }}

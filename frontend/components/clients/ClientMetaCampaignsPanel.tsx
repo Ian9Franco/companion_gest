@@ -31,7 +31,7 @@ import {
 } from "@/lib/types";
 import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
 import { MetaAdsManagerLinkButton } from "@/components/meta/MetaAdsManagerLinkButton";
-import { trackButtonEdge } from "@/lib/trackButtonEdge";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { buildMetaAdAccountCampaignsUrl } from "@/lib/meta/adsManagerUrl";
 import { isNewMetaEntity } from "@/lib/meta/isNewMetaEntity";
 import { metaSevenDayMetricParts } from "@/lib/meta/metaSevenDayMetrics";
@@ -863,7 +863,7 @@ export function ClientMetaCampaignsPanel({
                 }`}
               >
                 <div
-                  onPointerMove={trackButtonEdge}
+                  {...edgeLightProps()}
                   className="ui-edge-light ui-selectable-surface p-3.5 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-canvas-alt)]/45"
                 >
                   <button
@@ -1459,7 +1459,7 @@ export function ClientMetaCampaignsPanel({
                                   return (
                                   <div
                                     key={ad.id}
-                                    onPointerMove={trackButtonEdge}
+                                    {...edgeLightProps()}
                                     className={`ui-edge-light ui-selectable-surface rounded-xl border p-3 space-y-1.5 motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5 ${
                                       adIsNew
                                         ? META_NEW_ENTITY_SURFACE
