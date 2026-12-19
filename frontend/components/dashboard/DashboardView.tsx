@@ -29,7 +29,6 @@ import { TeamMemberFacepile } from "./TeamMemberFacepile";
 import { ActiveTasksListPanel, TaskInspectorPanel } from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
 import { DashboardMetaChangesCard } from "./DashboardMetaChangesCard";
-import { DashboardDriveFoldersCard } from "./DashboardDriveFoldersCard";
 import { useSidebarSide } from "@/lib/sidebarDock";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
@@ -636,11 +635,6 @@ export function DashboardView() {
             </CollapsibleGrid>
           </motion.section>
         )}
-
-        {/* Showcase V2 de Carpetas y Espacios de Google Drive */}
-        <motion.div variants={BENTO_ITEM_VARIANTS}>
-          <DashboardDriveFoldersCard tasks={filteredTasks} />
-        </motion.div>
 
         {/* Cambios registrados hoy en Meta Ads */}
         <motion.div variants={BENTO_ITEM_VARIANTS}>

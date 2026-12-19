@@ -19,6 +19,7 @@ import {
   History,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { FluidDrawer } from "@/components/ui/FluidDrawer";
 import {
   allows,
   permissions,
@@ -45,6 +46,13 @@ type Directory = { id: string; name: string };
 type Tab = "Espacios" | "Favoritos" | "Recientes" | "Mis archivos" | "Compartidos" | "Conexiones";
 type Config = Overview & { managed: boolean };
 type Payload = Record<string, unknown>;
+
+const DRIVE_OVERVIEW_CACHE = new Map<string, Config>();
+const DRIVE_LIST_CACHE = new Map<string, Entry[]>();
+
+function listCacheKey(flavor: string, spaceId: string, parentId: string): string {
+  return `${flavor}:${spaceId}:${parentId}`;
+}
 
 async function request<T>(flavor: string, action: string, data: Payload = {}, body?: Blob): Promise<T> {
   const query = body
@@ -82,12 +90,13 @@ export default function TeamDrive({
   const { activeFlavor, currentUser } = useAppStore();
   const flavor = activeFlavor.id;
   const prefix = "companion.drive." + currentUser?.id + "." + flavor + ".";
-  const dialog = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const [config, setConfig] = useState<Config>();
+  const [config, setConfig] = useState<Config | undefined>(() =>
+    DRIVE_OVERVIEW_CACHE.get(flavor),
+  );
   const [tab, setTab] = useState<Tab>(() => (entry !== null ? "Conexiones" : "Espacios"));
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState("Cargando…");
+  const [busy, setBusy] = useState(() => (DRIVE_OVERVIEW_CACHE.has(flavor) ? "" : "Cargando…"));
   const [note, setNote] = useState(() =>
     entry === "cancelled"
       ? "No se pudo vincular la cuenta. Revisá la autorización y el cliente OAuth."
@@ -145,11 +154,10 @@ export default function TeamDrive({
   const canDownload = allows(role, "download");
 
   useEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
     let live = true;
     request<Config>(flavor, "overview")
       .then(async (data) => {
+        DRIVE_OVERVIEW_CACHE.set(flavor, data);
         if (!live) return;
         setConfig(data);
         if (target) await openTarget(data, target);
@@ -162,7 +170,6 @@ export default function TeamDrive({
       });
     return () => {
       live = false;
-      el.close();
     };
   }, [flavor, target]);
   useEffect(
@@ -200,6 +207,7 @@ export default function TeamDrive({
   }
   async function refresh() {
     const next = await call<Config>("overview");
+    DRIVE_OVERVIEW_CACHE.set(flavor, next);
     setConfig(next);
     if (space) {
       const matched = next.spaces.find((s) => s.id === space.id);
@@ -207,17 +215,27 @@ export default function TeamDrive({
       else home();
     }
   }
-  async function open(target: Space, next: Directory[] = []) {
+  async function open(target: Space, next: Directory[] = [], bypassCache = false) {
+    const nextParentId = next.at(-1)?.id || "";
+    const cacheKey = listCacheKey(flavor, target.id, nextParentId);
+    const cachedEntries = bypassCache ? undefined : DRIVE_LIST_CACHE.get(cacheKey);
+    if (cachedEntries) {
+      setSpace(target);
+      setPath(next);
+      setEntries(cachedEntries);
+      setFilter("");
+    }
     const all: Entry[] = [];
     while (true) {
       const page = await call<Entry[]>("list", {
         space: target.id,
-        parent: next.at(-1)?.id || "",
+        parent: nextParentId,
         offset: all.length,
       });
       all.push(...page);
       if (page.length < 200) break;
     }
+    DRIVE_LIST_CACHE.set(cacheKey, all);
     setSpace(target);
     setPath(next);
     setEntries(all);
@@ -227,7 +245,7 @@ export default function TeamDrive({
     localStorage.setItem(prefix + "recent", JSON.stringify(ids));
   }
   async function reload() {
-    await open(space!, path);
+    await open(space!, path, true);
     await refresh();
   }
   function favorite(id: string) {
@@ -238,7 +256,7 @@ export default function TeamDrive({
 
   async function select(account: string, folder: boolean) {
     const { choose } = await import("@/lib/drive/picker");
-    const selection = await choose(dialog.current!, await call("picker", { account }), folder);
+    const selection = await choose(null, await call("picker", { account }), folder);
     if (!selection) return;
     if (folder) {
       if (
@@ -476,19 +494,32 @@ export default function TeamDrive({
     else if (events) setEvents(undefined);
     else close();
   }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      dismiss();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
   return (
-    <dialog
-      ref={dialog}
-      onKeyDown={(event) => event.stopPropagation()}
-      onClick={(event) => event.stopPropagation()}
-      onCancel={(e) => {
-        e.preventDefault();
-        dismiss();
-      }}
-      aria-label="Archivos"
-      className="m-auto max-h-[90dvh] w-[min(94vw,56rem)] rounded-3xl bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl backdrop:bg-black/40"
+    <FluidDrawer
+      open
+      onClose={dismiss}
+      ariaLabel="Archivos"
+      closeAriaLabel="Cerrar Drive"
+      maxWidthClassName="sm:max-w-[42rem]"
+      panelClassName="bg-[var(--bg-surface)] text-[var(--text-primary)]"
+      zIndexClassName="z-[110]"
+      dataAttributes={{ "data-drive-drawer": "" }}
     >
-      <div className="flex max-h-[90dvh] flex-col gap-3 p-4 sm:p-6">
+      <div
+        onKeyDown={(event) => event.stopPropagation()}
+        className="flex min-h-0 flex-1 flex-col gap-3"
+      >
         <header className="flex shrink-0 items-center gap-2">
           {space && !preview && !sharing && !events ? (
             <button disabled={!!busy} onClick={home} aria-label="Volver a espacios" className={button}>
@@ -924,7 +955,7 @@ export default function TeamDrive({
           )}
         </fieldset>
       </div>
-    </dialog>
+    </FluidDrawer>
   );
 }
 

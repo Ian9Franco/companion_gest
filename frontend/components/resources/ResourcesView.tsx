@@ -2,9 +2,9 @@
 
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 
-import React, { useMemo, useState } from "react";
+import React, { lazy, Suspense, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, ExternalLink, Film, Folder, Pin, Play, Plus, Settings2, Trash2, X } from "lucide-react";
+import { BookOpen, Cloud, ExternalLink, Film, Folder, Pin, Play, Plus, Settings2, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import { CLIENT_PALETTES, ResourceItem } from "@/lib/types";
@@ -16,9 +16,12 @@ import {
   MOTION_SPRINGS,
 } from "@/lib/motion/presets";
 import { ResourceChip } from "@/components/ui/ResourceChip";
+import { EdgeLightButton } from "@/components/ui/EdgeLight";
 import { ResourceDetailDrawer } from "./ResourceDetailDrawer";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { trackButtonEdge } from "@/lib/trackButtonEdge";
+
+const TeamDrive = lazy(() => import("@/components/team/TeamDrive"));
 
 const FOLDERS: {
   id: ResourceItem["kind"] | "all";
@@ -78,6 +81,7 @@ export function ResourcesView() {
     if (cached.resourceId) setSelectedResourceId(cached.resourceId);
   });
   const [showAdd, setShowAdd] = useState(false);
+  const [driveOpen, setDriveOpen] = useState(false);
   const [entryType, setEntryType] = useState<"link" | "sop">("link");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -180,15 +184,27 @@ export function ResourcesView() {
 
 
         </div>
+        <div className="col-start-2 row-start-1 flex items-center gap-2">
+          <EdgeLightButton
+            type="button"
+            variant="surface"
+            onClick={() => setDriveOpen(true)}
+            title="Abrir archivos de Google Drive"
+            className="min-h-9 px-2.5 sm:px-3.5"
+          >
+            <Cloud className="size-3.5 text-[var(--ui-accent-ink)]" aria-hidden />
+            <span className="hidden sm:inline">Drive</span>
+          </EdgeLightButton>
           <motion.button
             type="button"
             transition={MOTION_SPRINGS.snappy}
             onClick={() => setShowAdd((s) => !s)}
-            className="col-start-2 row-start-1 inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#141413] text-white px-2.5 py-2 sm:px-4 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#141413] text-white px-2.5 py-2 sm:px-4 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Nueva entrada<span className="hidden sm:inline"> / SOP</span></span>
           </motion.button>
+        </div>
       </div>
 
       {/* Filtros por categoría de Knowledge Base + alta/baja de categorías */}
@@ -694,6 +710,12 @@ export function ResourcesView() {
         resource={selectedResource}
         onClose={() => setSelectedResourceId(null)}
       />
+
+      {driveOpen ? (
+        <Suspense fallback={null}>
+          <TeamDrive entry={null} close={() => setDriveOpen(false)} />
+        </Suspense>
+      ) : null}
     </RevealStack>
   );
 }
