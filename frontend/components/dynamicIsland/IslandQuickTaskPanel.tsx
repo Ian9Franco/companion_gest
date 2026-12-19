@@ -43,7 +43,7 @@ export function IslandQuickTaskPanel({ ui, state, contentVariants }: Props) {
           onClick={() => setMode("menu")}
           aria-label="Volver al menú"
           title="Menú"
-          className={`inline-flex size-9 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
+          className={`inline-flex size-9 cursor-pointer items-center justify-center rounded-full touch-manipulation lg:hidden ${ghost} ${focusRing}`}
         >
           <LayoutGrid className="size-4" aria-hidden />
         </button>

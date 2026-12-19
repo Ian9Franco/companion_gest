@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowUpRight, LayoutGrid, Megaphone, Timer } from "lucide-react";
+import { ArrowUpRight, Megaphone, Timer } from "lucide-react";
 import { MetaSyncSwitches } from "@/components/meta/MetaSyncSwitches";
+import { IslandQuickActions } from "./IslandQuickActions";
 import { IslandSpotifyChip } from "./IslandSpotifyChip";
 import { CLIENT_PALETTES } from "@/lib/types";
 import { teamMetaRunningLabel } from "@/lib/meta/teamSyncDisplay";
@@ -34,7 +35,6 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
     focusRing,
     tone,
     countBadge,
-    notifBadge,
     countdownChip,
   } = ui;
   const {
@@ -49,7 +49,6 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
     expandedTasks,
     extraTaskCount,
     nextTaskSummary,
-    unreadNotifications,
     showMetaSyncControl,
     metaSyncBusy,
     manualMetaSyncEnabled,
@@ -153,27 +152,7 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
               reducedMotion={Boolean(reducedMotion)}
             />
           ) : null}
-          <button
-            type="button"
-            onClick={() => setMode("menu")}
-            aria-label={
-              unreadNotifications > 0
-                ? `Abrir menú de acceso rápido (${unreadNotifications} avisos sin leer)`
-                : "Abrir menú de acceso rápido"
-            }
-            title="Acceso rápido"
-            className={`relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
-          >
-            <LayoutGrid className="size-4" aria-hidden />
-            {unreadNotifications > 0 ? (
-              <span
-                aria-hidden
-                className={`pointer-events-none absolute -right-0.5 -top-0.5 inline-flex min-w-4 h-4 items-center justify-center rounded-full px-1 text-[9.5px] font-extrabold tabular-nums ${notifBadge}`}
-              >
-                {unreadNotifications > 9 ? "9+" : unreadNotifications}
-              </span>
-            ) : null}
-          </button>
+          <IslandQuickActions ui={ui} state={state} size="panel" />
         </div>
       }
     >

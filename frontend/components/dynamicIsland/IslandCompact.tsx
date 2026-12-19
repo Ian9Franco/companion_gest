@@ -2,18 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import {
-  Bell,
-  Check,
-  History,
-  LayoutGrid,
-  Moon,
-  Sun,
-  Sunset,
-} from "lucide-react";
-import { AGENDA_PANEL_ID, MENU_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
+import { Check } from "lucide-react";
+import { AGENDA_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { preloadSectionJs } from "@/lib/sectionPreload";
+import { IslandQuickActions } from "./IslandQuickActions";
 import { IslandSpotifyChip } from "./IslandSpotifyChip";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { IslandMetaSyncButton } from "./IslandMetaSyncButton";
@@ -73,41 +66,16 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
     timeLabel,
     reducedMotion,
     isBusy,
-    themePreference,
-    resolvedTheme,
-    cycleTheme,
-    unreadNotifications,
     incomingNotification,
     notificationActivityActive,
     dismissIncomingNotification,
     markNotificationRead,
     openNotificationsDrawer,
-    openHistoryDrawer,
     toggleAgenda,
     toggleSpotify,
-    toggleMenu,
     showAgendaUnseenDot,
     expandedMode,
   } = state;
-
-  const ThemeIcon =
-    resolvedTheme === "night" ? Moon : resolvedTheme === "afternoon" ? Sunset : Sun;
-
-  const themeTitle = `Tema: ${
-    themePreference === "auto"
-      ? `Automático (${
-          resolvedTheme === "morning"
-            ? "Mañana"
-            : resolvedTheme === "afternoon"
-              ? "Tarde"
-              : "Noche"
-        })`
-      : themePreference === "morning"
-        ? "Mañana"
-        : themePreference === "afternoon"
-          ? "Tarde"
-          : "Noche"
-  }`;
 
   const handleNotificationBannerTap = () => {
     if (!incomingNotification) return;
@@ -257,72 +225,7 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
         </>
       ) : null}
       <span aria-hidden className={`h-5 w-px shrink-0 ${progressTrack}`} />
-      <motion.button
-        type="button"
-        data-island-direct-trigger
-        onClick={openNotificationsDrawer}
-        aria-label={
-          unreadNotifications > 0
-            ? `Notificaciones sin leer: ${unreadNotifications}`
-            : "Centro de notificaciones"
-        }
-        title="Notificaciones"
-        whileHover={reducedMotion ? undefined : { scale: 1.05 }}
-        whileTap={reducedMotion ? undefined : { scale: 0.94 }}
-        transition={MOTION_SPRINGS.gentle}
-        className={`relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation max-lg:min-h-11 max-lg:min-w-11 lg:size-8 ${ghost} ${focusRing}`}
-      >
-        <Bell className="size-4 lg:size-3.5" aria-hidden />
-        {unreadNotifications > 0 ? (
-          <span
-            aria-hidden
-            className={`pointer-events-none absolute right-0.5 top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9.5px] font-extrabold tabular-nums lg:-right-0.5 lg:-top-0.5 ${notifBadge}`}
-          >
-            {unreadNotifications > 9 ? "9+" : unreadNotifications}
-          </span>
-        ) : null}
-      </motion.button>
-      <motion.button
-        type="button"
-        data-island-direct-trigger
-        onClick={cycleTheme}
-        aria-label={themeTitle}
-        title={themeTitle}
-        whileHover={reducedMotion ? undefined : { scale: 1.05 }}
-        whileTap={reducedMotion ? undefined : { scale: 0.94 }}
-        transition={MOTION_SPRINGS.gentle}
-        className={`hidden size-8 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation lg:inline-flex ${ghost} ${focusRing}`}
-      >
-        <ThemeIcon className="size-3.5" aria-hidden />
-      </motion.button>
-      <motion.button
-        type="button"
-        data-island-direct-trigger
-        onClick={openHistoryDrawer}
-        aria-label="Abrir historial de esta sección"
-        title="Historial"
-        whileHover={reducedMotion ? undefined : { scale: 1.05 }}
-        whileTap={reducedMotion ? undefined : { scale: 0.94 }}
-        transition={MOTION_SPRINGS.gentle}
-        className={`hidden size-8 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation lg:inline-flex ${ghost} ${focusRing}`}
-      >
-        <History className="size-3.5" aria-hidden />
-      </motion.button>
-      <motion.button
-        type="button"
-        data-island-direct-trigger
-        onClick={toggleMenu}
-        aria-expanded={expandedMode === "menu"}
-        aria-controls={MENU_PANEL_ID}
-        aria-label="Abrir menú de acceso rápido"
-        title="Acceso rápido"
-        whileHover={reducedMotion ? undefined : { scale: 1.05 }}
-        whileTap={reducedMotion ? undefined : { scale: 0.94 }}
-        transition={MOTION_SPRINGS.gentle}
-        className={`relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation max-lg:min-h-11 max-lg:min-w-11 lg:size-8 ${ghost} ${focusRing}`}
-      >
-        <LayoutGrid className="size-4 lg:size-3.5" aria-hidden />
-      </motion.button>
+      <IslandQuickActions ui={ui} state={state} size="compact" />
     </motion.div>
   );
 }
