@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Loader2, RefreshCw, ShoppingBag } from "lucide-react";
-import { EdgeLightButton } from "@/components/ui/EdgeLight";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
+import { Loader2, RefreshCw, ShoppingBag, TrendingUp } from "lucide-react";
+import { EdgeLightButton, edgeLightProps } from "@/components/ui/EdgeLight";
+import { MOTION_EASING } from "@/lib/motion/presets";
 import type { Client } from "@/lib/types";
 
 type DailyMetric = {
@@ -18,6 +20,7 @@ type OrderRow = {
   orderNumber: string;
   paymentStatus: string;
   createdAtArt: string;
+  orderedAtIso: string;
   subtotal: number;
   shipping: number;
   total: number;
@@ -38,6 +41,8 @@ type MetricsResponse = {
   error?: string;
 };
 
+type RangeKey = "7d" | "14d" | "30d" | "all";
+
 function formatCurrency(amount: number, currency = "ARS"): string {
   try {
     return new Intl.NumberFormat("es-AR", {
@@ -48,6 +53,12 @@ function formatCurrency(amount: number, currency = "ARS"): string {
   } catch {
     return `${currency} ${amount.toLocaleString("es-AR")}`;
   }
+}
+
+function formatShortDay(isoDay: string): string {
+  const parts = isoDay.split("-");
+  if (parts.length !== 3) return isoDay;
+  return `${parts[2]}/${parts[1]}`;
 }
 
 function formatSyncedAt(iso: string | null): string {
@@ -72,6 +83,7 @@ export function ClientDossierWebTab({
   const [data, setData] = useState<MetricsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [range, setRange] = useState<RangeKey>("30d");
   const [error, setError] = useState<string | null>(null);
 
   const fetchMetrics = useCallback(
@@ -98,13 +110,151 @@ export function ClientDossierWebTab({
   );
 
   useEffect(() => {
-    void fetchMetrics(false);
-  }, [fetchMetrics]);
+    let active = true;
+    fetch(`/api/clients/${encodeURIComponent(client.id)}/tiendanube/metrics`, {
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        const json = (await res.json()) as MetricsResponse;
+        if (!res.ok) throw new Error(json.error || "No se pudo cargar Tiendanube.");
+        if (active) setData(json);
+      })
+      .catch((e) => {
+        if (active) {
+          setError(e instanceof Error ? e.message : "Error al cargar métricas de Tiendanube.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [client.id]);
 
-  const totalOrders = data?.metrics.reduce((acc, m) => acc + m.ordersCount, 0) ?? 0;
-  const totalSales = data?.metrics.reduce((acc, m) => acc + m.grossSales, 0) ?? 0;
-  const avgTicket = totalOrders > 0 ? totalSales / totalOrders : 0;
-  const currency = data?.metrics[0]?.currency ?? data?.orders[0]?.currency ?? "ARS";
+  const cutoffMs = useMemo(() => {
+    if (range === "all") return 0;
+    const anchorIso =
+      data?.lastSyncedAt ||
+      (data?.metrics[0]?.day ? `${data.metrics[0].day}T23:59:59-03:00` : null);
+    if (!anchorIso) return 0;
+    const anchorMs = new Date(anchorIso).getTime();
+    if (Number.isNaN(anchorMs)) return 0;
+    const days = range === "7d" ? 7 : range === "14d" ? 14 : 30;
+    return anchorMs - days * 86_400_000;
+  }, [range, data?.lastSyncedAt, data?.metrics]);
+
+  const filteredMetrics = useMemo(() => {
+    const rows = data?.metrics ?? [];
+    if (range === "all") return rows;
+    return rows.filter((m) => new Date(`${m.day}T23:59:59-03:00`).getTime() >= cutoffMs);
+  }, [data?.metrics, range, cutoffMs]);
+
+  const filteredOrders = useMemo(() => {
+    const rows = data?.orders ?? [];
+    if (range === "all") return rows;
+    return rows.filter((o) => {
+      if (!o.orderedAtIso) return true;
+      return new Date(o.orderedAtIso).getTime() >= cutoffMs;
+    });
+  }, [data?.orders, range, cutoffMs]);
+
+  const summary = useMemo(() => {
+    const totalOrders = filteredMetrics.reduce((acc, m) => acc + m.ordersCount, 0);
+    const totalSales = filteredMetrics.reduce((acc, m) => acc + m.grossSales, 0);
+    const totalShipping = filteredMetrics.reduce((acc, m) => acc + m.shippingTotal, 0);
+    const avgTicket = totalOrders > 0 ? totalSales / totalOrders : 0;
+
+    const totalUnits = filteredOrders.reduce(
+      (acc, o) => acc + o.lineItems.reduce((sum, item) => sum + (item.quantity || 1), 0),
+      0,
+    );
+    const freeShippingOrders = filteredOrders.filter((o) => o.shipping <= 0).length;
+    const freeShippingPct =
+      filteredOrders.length > 0 ? (freeShippingOrders / filteredOrders.length) * 100 : 0;
+
+    let bestDay: DailyMetric | null = null;
+    for (const m of filteredMetrics) {
+      if (!bestDay || m.grossSales > bestDay.grossSales) bestDay = m;
+    }
+
+    const currency = filteredMetrics[0]?.currency ?? filteredOrders[0]?.currency ?? "ARS";
+
+    return {
+      totalOrders,
+      totalSales,
+      totalShipping,
+      avgTicket,
+      totalUnits,
+      freeShippingPct,
+      bestDay,
+      currency,
+    };
+  }, [filteredMetrics, filteredOrders]);
+
+  const chartSeries = useMemo(
+    () => filteredMetrics.slice().sort((a, b) => a.day.localeCompare(b.day)).slice(-20),
+    [filteredMetrics],
+  );
+  const maxDaySales = useMemo(
+    () => Math.max(1, ...chartSeries.map((d) => d.grossSales)),
+    [chartSeries],
+  );
+
+  const topProducts = useMemo(() => {
+    const counts = new Map<string, { name: string; qty: number; revenue: number }>();
+    for (const order of filteredOrders) {
+      for (const item of order.lineItems) {
+        const key = item.name.trim().toLowerCase();
+        if (!key) continue;
+        const prev = counts.get(key) ?? { name: item.name.trim(), qty: 0, revenue: 0 };
+        const qty = item.quantity || 1;
+        prev.qty += qty;
+        prev.revenue += (item.price || 0) * qty;
+        counts.set(key, prev);
+      }
+    }
+    return Array.from(counts.values())
+      .sort((a, b) => b.qty - a.qty || b.revenue - a.revenue)
+      .slice(0, 5);
+  }, [filteredOrders]);
+
+  const kpis = [
+    {
+      label: "Ventas pagadas",
+      value: formatCurrency(summary.totalSales, summary.currency),
+      dot: "#22C55E",
+    },
+    {
+      label: "Órdenes",
+      value: String(summary.totalOrders),
+      dot: "#3B82F6",
+    },
+    {
+      label: "Ticket prom.",
+      value: formatCurrency(summary.avgTicket, summary.currency),
+    },
+    {
+      label: "Unidades",
+      value: String(summary.totalUnits),
+    },
+    {
+      label: "Envíos",
+      value: formatCurrency(summary.totalShipping, summary.currency),
+    },
+    {
+      label: "Envío gratis",
+      value: `${summary.freeShippingPct.toFixed(0)}%`,
+    },
+    {
+      label: "Mejor día",
+      value: summary.bestDay ? formatShortDay(summary.bestDay.day) : "—",
+      dot: summary.bestDay ? "#F59E0B" : undefined,
+      sub: summary.bestDay
+        ? formatCurrency(summary.bestDay.grossSales, summary.currency)
+        : undefined,
+    },
+  ];
 
   return (
     <div className="space-y-4">
@@ -121,22 +271,43 @@ export function ClientDossierWebTab({
               </p>
             ) : null}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {data?.connected ? (
-              <EdgeLightButton
-                type="button"
-                size="sm"
-                variant="surface"
-                disabled={refreshing}
-                onClick={() => void fetchMetrics(true)}
-              >
-                {refreshing ? (
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                ) : (
-                  <RefreshCw className="size-3.5" aria-hidden />
-                )}
-                <span>{refreshing ? "Actualizando…" : "Actualizar"}</span>
-              </EdgeLightButton>
+              <>
+                <div className="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-0.5 text-[11px] font-bold">
+                  {(["7d", "14d", "30d", "all"] as const).map((key) => {
+                    const active = range === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setRange(key)}
+                        className={`cursor-pointer rounded-lg px-2.5 py-1 transition-colors ${
+                          active
+                            ? "bg-[var(--text-primary)] text-[var(--bg-canvas)]"
+                            : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {key === "all" ? "Todo" : key}
+                      </button>
+                    );
+                  })}
+                </div>
+                <EdgeLightButton
+                  type="button"
+                  size="sm"
+                  variant="surface"
+                  disabled={refreshing}
+                  onClick={() => void fetchMetrics(true)}
+                >
+                  {refreshing ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <RefreshCw className="size-3.5" aria-hidden />
+                  )}
+                  <span>{refreshing ? "Actualizando…" : "Actualizar"}</span>
+                </EdgeLightButton>
+              </>
             ) : canConnect ? (
               <a
                 href={`/api/tiendanube/oauth/start?clientId=${encodeURIComponent(client.id)}`}
@@ -179,36 +350,116 @@ export function ClientDossierWebTab({
 
         {data?.connected ? (
           <>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                  Ventas pagadas (caché)
-                </p>
-                <p className="mt-1 text-lg font-extrabold tabular-nums text-[var(--text-primary)]">
-                  {formatCurrency(totalSales, currency)}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                  Órdenes pagadas
-                </p>
-                <p className="mt-1 text-lg font-extrabold tabular-nums text-[var(--text-primary)]">
-                  {totalOrders}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                  Ticket promedio
-                </p>
-                <p className="mt-1 text-lg font-extrabold tabular-nums text-[var(--text-primary)]">
-                  {formatCurrency(avgTicket, currency)}
-                </p>
-              </div>
+            {/* KPIs estilo Meta Ads */}
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+              {kpis.map((kpi, idx) => (
+                <motion.div
+                  key={kpi.label}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, delay: idx * 0.02, ease: MOTION_EASING.editorial }}
+                  {...edgeLightProps()}
+                  className="ui-edge-light ui-selectable-surface group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)]/55 px-3.5 py-3 motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      {kpi.label}
+                    </p>
+                    {kpi.dot ? (
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: kpi.dot,
+                          boxShadow: `0 0 8px ${kpi.dot}`,
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                  <p className="mt-1.5 truncate text-base font-extrabold tabular-nums text-[var(--text-primary)]">
+                    {kpi.value}
+                  </p>
+                  {kpi.sub ? (
+                    <p className="mt-0.5 truncate text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
+                      {kpi.sub}
+                    </p>
+                  ) : null}
+                </motion.div>
+              ))}
             </div>
 
-            {data.orders.length === 0 ? (
+            {/* Sparkline de ventas diarias + Top productos */}
+            {chartSeries.length > 0 ? (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)]/40 p-4 lg:col-span-2">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <p className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                      <TrendingUp className="size-3.5 text-[#22C55E]" aria-hidden />
+                      Ventas diarias
+                    </p>
+                    <span className="text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
+                      {chartSeries.length} día{chartSeries.length === 1 ? "" : "s"} con ventas
+                    </span>
+                  </div>
+                  <div className="flex h-28 items-end gap-1.5">
+                    {chartSeries.map((day, idx) => {
+                      const pct = Math.max(8, Math.round((day.grossSales / maxDaySales) * 100));
+                      return (
+                        <div
+                          key={day.day}
+                          className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
+                          title={`${formatShortDay(day.day)} · ${formatCurrency(day.grossSales, day.currency)} (${day.ordersCount} ${day.ordersCount === 1 ? "orden" : "órdenes"})`}
+                        >
+                          <motion.div
+                            initial={{ scaleY: 0 }}
+                            animate={{ scaleY: 1 }}
+                            transition={{
+                              duration: 0.35,
+                              delay: idx * 0.02,
+                              ease: MOTION_EASING.editorial,
+                            }}
+                            style={{ height: `${pct}%`, transformOrigin: "bottom" }}
+                            className="w-full max-w-8 rounded-t-lg bg-gradient-to-t from-[#22C55E]/70 to-[#4ADE80] transition-opacity group-hover:opacity-85"
+                          />
+                          <span className="w-full truncate text-center font-mono text-[9px] tabular-nums text-[var(--text-muted)]">
+                            {formatShortDay(day.day)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)]/40 p-4">
+                  <p className="mb-3 text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                    Top productos
+                  </p>
+                  {topProducts.length === 0 ? (
+                    <p className="text-xs text-[var(--text-muted)]">Sin productos en este rango.</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {topProducts.map((prod) => (
+                        <li
+                          key={prod.name}
+                          className="flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="min-w-0 truncate font-semibold text-[var(--text-primary)]">
+                            {prod.name}
+                          </span>
+                          <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[var(--text-secondary)]">
+                            {prod.qty} u.
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Tabla de órdenes */}
+            {filteredOrders.length === 0 ? (
               <p className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/40 p-4 text-center text-xs text-[var(--text-muted)]">
-                Sin órdenes cacheadas todavía. Tocá «Actualizar» para traer las últimas órdenes pagadas.
+                Sin órdenes pagadas en este período.
               </p>
             ) : (
               <div className="overflow-x-auto rounded-2xl border border-[var(--border-subtle)]">
@@ -218,13 +469,13 @@ export function ClientDossierWebTab({
                       <th className="px-3 py-2.5 font-bold">Orden</th>
                       <th className="px-3 py-2.5 font-bold">Fecha (ART)</th>
                       <th className="px-3 py-2.5 font-bold">Productos</th>
-                      <th className="px-3 py-2.5 font-bold text-right">Subtotal</th>
-                      <th className="px-3 py-2.5 font-bold text-right">Envío</th>
-                      <th className="px-3 py-2.5 font-bold text-right">Total</th>
+                      <th className="px-3 py-2.5 text-right font-bold">Subtotal</th>
+                      <th className="px-3 py-2.5 text-right font-bold">Envío</th>
+                      <th className="px-3 py-2.5 text-right font-bold">Total</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-subtle)]">
-                    {data.orders.map((order) => (
+                    {filteredOrders.map((order) => (
                       <tr key={order.externalOrderId} className="hover:bg-[var(--ui-hover)]">
                         <td className="px-3 py-2.5 font-mono font-bold text-[var(--text-primary)]">
                           {order.orderNumber}
