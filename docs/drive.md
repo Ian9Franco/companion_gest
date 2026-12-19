@@ -23,10 +23,10 @@ El equipo recibe identificadores internos. No recibe el enlace raíz, enlaces de
 
 | Entorno | Origen JavaScript | Redirección autorizada |
 | --- | --- | --- |
-| Producción | `https://companion-gest-two.vercel.app` | `https://companion-gest-two.vercel.app/api/drive` |
+| Producción | `https://companion-gest.vercel.app` | `https://companion-gest.vercel.app/api/drive` |
 | Local | `http://localhost:3000` | `http://localhost:3000/api/drive` |
 
-5. En APIs y servicios → Credenciales generá una clave de API para Google Picker. Restringila a Google Picker API y a sitios web autorizados, por ejemplo `https://companion-gest-two.vercel.app/*` y `http://localhost:3000/*`. La clave de Picker llega al navegador del propietario. El secreto del cliente OAuth jamás debe llegar al navegador.
+5. En APIs y servicios → Credenciales generá una clave de API para Google Picker. Restringila a Google Picker API y a sitios web autorizados, por ejemplo `https://companion-gest.vercel.app/*` y `http://localhost:3000/*`. La clave de Picker llega al navegador del propietario. El secreto del cliente OAuth jamás debe llegar al navegador.
 6. En Supabase SQL Editor ejecutá una vez `supabase/migrations/20261216190000_drive_spaces.sql` y luego `supabase/migrations/20261216200000_task_drive_refs.sql` sobre el proyecto que ya tenga las migraciones previas de Companion. Si usás el flujo de migraciones de Supabase aplicala por ese medio una sola vez. No habilites acceso directo de usuarios a esas tablas.
 7. En Vercel → proyecto → Settings → Environment Variables completá las variables indicadas abajo y hacé un despliegue del código actualizado. Para desarrollar localmente usá `frontend/.env.local` y reiniciá Next.js. Usá una base y un proyecto OAuth separados para pruebas si es posible.
 

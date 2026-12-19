@@ -1,6 +1,6 @@
 # Google Drive — Go-live definitivo en Companion
 
-Checklist para dejar **Drive operativo en producción** (`companion-gest-two.vercel.app`) para el equipo. El código (`/api/drive`, `TeamDrive`, vínculos en tareas/planificador) ya está en el repo; las migraciones `drive_spaces` y `task_drive_refs` figuran aplicadas en el proyecto Supabase de producción (ver [SUPABASE-MIGRATIONS-STATUS.md](./SUPABASE-MIGRATIONS-STATUS.md)).
+Checklist para dejar **Drive operativo en producción** (`companion-gest.vercel.app`) para el equipo. El código (`/api/drive`, `TeamDrive`, vínculos en tareas/planificador) ya está en el repo; las migraciones `drive_spaces` y `task_drive_refs` figuran aplicadas en el proyecto Supabase de producción (ver [SUPABASE-MIGRATIONS-STATUS.md](./SUPABASE-MIGRATIONS-STATUS.md)).
 
 **Bloqueo actual (dic. 2026):** en Vercel **no** están las variables `DRIVE_*`. Sin ellas, Equipo → Archivos responde *Falta completar la configuración de Google Drive en el servidor.*
 
@@ -43,7 +43,7 @@ Volvé a intentar **Vincular raíz de equipos** solo después de esto.
 
 ## Variables en Vercel (proyecto `companion-gest`)
 
-Mismas claves en **Production** y **Preview**. `NEXT_PUBLIC_APP_URL` debe ser exactamente `https://companion-gest-two.vercel.app` (sin `/` final) en producción.
+Mismas claves en **Production** y **Preview**. `NEXT_PUBLIC_APP_URL` debe ser exactamente `https://companion-gest.vercel.app` (sin `/` final) en producción.
 
 | Variable | Tipo | Notas |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ Seguir [drive.md](./drive.md) § Preparar el despliegue:
 - Proyecto GCP **solo** para Companion Drive.
 - APIs: **Drive** + **Picker**.
 - Scope único: `https://www.googleapis.com/auth/drive.file`.
-- Redirect: `https://companion-gest-two.vercel.app/api/drive` (y `http://localhost:3000/api/drive` para local).
+- Redirect: `https://companion-gest.vercel.app/api/drive` (y `http://localhost:3000/api/drive` para local).
 - OAuth en **Producción** (no solo Testing) para evitar refresh cada 7 días.
 
 Tras cargar variables → **Redeploy** de producción.

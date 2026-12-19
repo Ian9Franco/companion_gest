@@ -23,7 +23,11 @@ GET /api/meta/organic-media/pilot?username=ian.franco._&limit=4
 
 Respuesta JSON: `items[]` (`thumbnail_url`, `permalink`, `media_type`, `timestamp`, `caption`), `method`, `pagesWithInstagram`, `hints[]` si algo falla.
 
-**No exponer** el token en el cliente; probar logueado en la app (mismo origen) o desde el navegador en dev.
+**No exponer** el token en el cliente; probar logueado en la app (mismo origen).
+
+Producción (Palo Alto, sesión iniciada):
+
+`https://companion-gest.vercel.app/api/meta/organic-media/pilot`
 
 ### Variable opcional
 

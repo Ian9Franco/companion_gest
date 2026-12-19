@@ -24,6 +24,7 @@ next-env.d.ts
 .env
 .env.*
 !.env.example
+/docs/env/
 
 # Logs and debug
 npm-debug.log*

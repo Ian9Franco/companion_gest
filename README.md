@@ -6,7 +6,7 @@
 
 **Plataforma web y PWA de gestión operativa para agencias de marketing, diseño y desarrollo web**, construida sobre una arquitectura *multi-flavor* (marca blanca con aislamiento real de datos por agencia en Supabase RLS), sincronización en tiempo real, Google Drive integrado y caché *stale-while-revalidate* para una experiencia ágil en escritorio y móvil.
 
-- **Demo en vivo:** [companion-gest-two.vercel.app](https://companion-gest-two.vercel.app/)
+- **Demo en vivo:** [companion-gest.vercel.app](https://companion-gest.vercel.app/)
 - **Versión actual:** `v0.4.0` (calculada automáticamente en build como `v<version>+<sha>` desde `frontend/package.json`)
 - **Stack principal:** Next.js 16 (App Router + precarga explícita de secciones) · React 19 · TypeScript · Tailwind CSS v4 · Framer Motion · Lucide React · Resend · Supabase (Auth, PostgreSQL + RLS, Realtime, Storage, Edge Functions)
 
