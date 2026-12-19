@@ -11,6 +11,7 @@ import { islandAgendaPanelBodyClass, islandDragHandle } from "@/lib/dynamicIslan
 import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileViewport";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { LIST_CONTAINER_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { InstagramBatchSyncButton } from "@/components/clients/InstagramBatchSyncButton";
 import { IslandAgendaTaskRow } from "./IslandAgendaTaskRow";
 import type { IslandUi } from "./islandUiClasses";
 
@@ -198,6 +199,12 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
                 >
                   Todas ({metaSync.linkedCount})
                 </button>
+              )}
+              {metaSync.canSyncAllLinked && (
+                <InstagramBatchSyncButton
+                  label="Sync IG (todos)"
+                  className={`w-full min-w-0 flex-1 rounded-xl px-2 py-2 text-[10.5px] font-bold ${ghost} sm:min-w-[9rem] ${focusRing}`}
+                />
               )}
             </div>
           ) : !manualMetaSyncEnabled ? (

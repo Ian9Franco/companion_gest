@@ -31,6 +31,7 @@ import { RevealStack } from "@/components/motion/RevealStack";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { ClientPrioritizeToggle } from "@/components/clients/ClientPrioritizeToggle";
+import { InstagramBatchSyncButton } from "@/components/clients/InstagramBatchSyncButton";
 
 const CLIENTS_INDUSTRY_FILTER_LAYOUT = "clients-industry-filter";
 
@@ -259,6 +260,13 @@ export function ClientsView() {
           </motion.button>
 
         </div>
+        <div className="col-start-2 row-start-1 flex items-center gap-2">
+          {metaSync?.canSyncAllLinked ? (
+            <InstagramBatchSyncButton
+              label="Sync IG"
+              className="min-h-9 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+            />
+          ) : null}
           <motion.button
             type="button"
             transition={MOTION_SPRINGS.snappy}
@@ -268,11 +276,12 @@ export function ClientsView() {
                 return !open;
               });
             }}
-            className="col-start-2 row-start-1 inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-[#141413] text-white px-2.5 py-2 sm:px-4 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-[#141413] text-white px-2.5 py-2 sm:px-4 text-xs font-semibold hover:bg-[#2A2A28] cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Nuevo cliente</span>
           </motion.button>
+        </div>
       </div>
 
       {/* Filtros por Rubro + alta/baja de rubros */}
