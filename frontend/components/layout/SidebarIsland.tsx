@@ -7,6 +7,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import {
   CalendarDays,
   CheckSquare,
+  ShieldCheck,
   ClipboardList,
   Coins,
   Cloud,
@@ -513,12 +514,31 @@ export function SidebarIsland({
             className="flex items-center justify-between px-1 gap-1 pt-1 text-[10px] text-[var(--text-sidebar-muted)]"
           >
             {expanded && (
-              <span
-                title={`${APP_VERSION} · ${activeFlavor.baseProduct}`}
-                className="font-mono tracking-tight truncate min-w-0 flex-1 pr-1"
+              <div className="min-w-0 flex-1 pr-1 flex flex-col leading-tight">
+                <span
+                  title={`${APP_VERSION} · ${activeFlavor.baseProduct}`}
+                  className="font-mono tracking-tight truncate"
+                >
+                  {APP_VERSION}
+                </span>
+                <Link
+                  href="/privacy"
+                  title="Política de Privacidad"
+                  className="text-[9.5px] font-semibold opacity-75 hover:opacity-100 hover:underline truncate"
+                >
+                  Privacidad
+                </Link>
+              </div>
+            )}
+            {!expanded && (
+              <Link
+                href="/privacy"
+                title="Política de Privacidad"
+                aria-label="Política de Privacidad"
+                className="w-7 h-7 rounded-lg grid place-items-center opacity-70 hover:opacity-100 transition-opacity shrink-0"
               >
-                {APP_VERSION}
-              </span>
+                <ShieldCheck className="w-3.5 h-3.5" />
+              </Link>
             )}
             {expanded && <SeasonPicker sidebar paused={effectsPaused} onPause={onPause} />}
             <a
