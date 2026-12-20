@@ -71,7 +71,7 @@ const WEEKDAY_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
 /** Ranuras fijas de redes en agenda (misma columna aunque la entrada no use esa red). */
 const AGENDA_PLATFORM_SLOT_IDS: PublishPlatform[] = ["IG", "IH", "FB", "TT", "LI", "YT", "EM", "X"];
-const AGENDA_PLATFORM_SLOT_WIDTH = "1.25rem";
+const AGENDA_PLATFORM_SLOT_WIDTH = "1.5rem";
 
 const AGENDA_ENTRY_ROW_GRID = {
   withClient_withCounters:
@@ -103,7 +103,7 @@ function AgendaPlatformSlots({
   onCycle: (task: TaskItem, platform: PublishPlatform) => void;
 }) {
   return (
-    <div className="agenda-networks hidden md:flex w-[11rem] shrink-0 items-center gap-0.5 justify-start">
+    <div className="agenda-networks hidden md:flex w-[13rem] shrink-0 items-center gap-1 justify-start">
       {AGENDA_PLATFORM_SLOT_IDS.map((id) => {
         const active =
           Boolean(task.platformStatuses?.[id]) || task.platforms.includes(id);
@@ -134,7 +134,7 @@ function AgendaPlatformSlots({
               borderColor: meta.border,
               width: AGENDA_PLATFORM_SLOT_WIDTH,
             }}
-            className="keep-light shrink-0 rounded border py-0.5 text-[9px] font-extrabold leading-none cursor-pointer transition-transform active:scale-95"
+            className="keep-light shrink-0 rounded-md border-2 py-1 text-[10.5px] font-extrabold leading-none cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform active:scale-95"
           >
             {id}
           </button>
@@ -146,7 +146,7 @@ function AgendaPlatformSlots({
 
 function AgendaPlatformSlotHeaders() {
   return (
-    <div className="hidden md:flex w-[11rem] shrink-0 items-center gap-0.5 justify-start text-[8px] font-extrabold text-[var(--text-muted)]">
+    <div className="hidden md:flex w-[13rem] shrink-0 items-center gap-1 justify-start text-[10px] font-extrabold text-[var(--text-secondary)]">
       {AGENDA_PLATFORM_SLOT_IDS.map((id) => (
         <span
           key={id}
@@ -475,7 +475,9 @@ export function ClientAgendaPlanner({
             {showClientCol && <span className="truncate">Cliente</span>}
             <span className="truncate">Contenido / Título</span>
             <AgendaPlatformSlotHeaders />
-            {showAgendaCounters && <span className="text-center">P·D·V</span>}
+            {showAgendaCounters && (
+              <span className="text-center text-[10px] tracking-tight">P·D·V</span>
+            )}
             <span className="text-center truncate">Tipo</span>
             <span className="text-center">Producción</span>
             <span className="text-center">Publicación</span>
@@ -844,7 +846,7 @@ export function ClientAgendaPlanner({
                           {showAgendaCounters && (
                             <span
                               title={`Publicaciones: ${task.pubCount ?? 0} · Diseños: ${task.disCount ?? 0} · Videos: ${task.vidCount ?? 0} (editar a la derecha)`}
-                              className={`hidden md:inline-flex w-[3.25rem] shrink-0 justify-center items-center gap-0.5 rounded-md px-0.5 py-0.5 font-mono text-[9px] font-bold border ${
+                              className={`hidden md:inline-flex w-[3.85rem] shrink-0 justify-center items-center gap-0.5 rounded-md px-1 py-1 font-mono text-[10.5px] font-extrabold border-2 ${
                                 allCountsZero
                                   ? "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300"
                                   : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"

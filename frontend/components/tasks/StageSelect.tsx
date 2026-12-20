@@ -44,27 +44,31 @@ export function StageSelect({
   const creator = members.find((m) => m.id === task.createdBy)?.name;
   const title = name + " · " + label(changed, members) + (creator ? "\nCreado por " + creator : "");
   const status = task.status === "planificada" ? "a_planificar" : task.status;
+  const selectClass =
+    "planner-stage-select keep-light min-w-0 w-full cursor-pointer rounded-lg border-2 font-extrabold shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] " +
+    (compact ? "px-1.5 py-1 text-[10.5px] max-md:min-w-[4.5rem]" : "px-2.5 py-2 text-xs");
   return (
     <label
-      className={compact ? "min-w-0 max-md:flex-1" : "block min-w-0 space-y-1"}
+      className={compact ? "min-w-0 max-md:flex-1 md:w-[4.75rem] shrink-0" : "block min-w-0 space-y-1"}
       title={title}
       onClick={(e) => e.stopPropagation()}
     >
       <span
         className={
           (compact ? "md:sr-only " : "") +
-          "block text-[10px] font-bold uppercase text-[var(--text-secondary)]"
+          "block text-[10px] font-bold uppercase text-[var(--text-muted)]"
         }
       >
         {name}
       </span>
       <select
         aria-label={name + " de " + task.title}
-        className={
-          "keep-light min-w-0 w-full cursor-pointer rounded-lg border border-black/10 font-bold " +
-          (compact ? "px-1 py-1 text-[10px]" : "px-2 py-2 text-xs")
-        }
-        style={{ backgroundColor: meta.bg, color: meta.fg }}
+        className={selectClass}
+        style={{
+          backgroundColor: meta.bg,
+          color: meta.fg,
+          borderColor: `color-mix(in srgb, ${meta.fg} 38%, ${meta.bg})`,
+        }}
         value={production ? status : pub}
         onChange={(e) => {
           if (production) {
