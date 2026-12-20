@@ -12,10 +12,12 @@ type Props = { value?: string[]; onChange: (next: string[]) => void; disabled?: 
 export function DriveLinks({ value = [], onChange, disabled }: Props) {
   const { activeFlavor, currentUser } = useAppStore();
   const flavor = activeFlavor.id;
+  const driveOnly = value.filter((ref) => !ref.startsWith("pin:"));
+  const otherRefs = value.filter((ref) => ref.startsWith("pin:"));
   const [modal, setModal] = useState<string>();
   const [resolved, setResolved] = useState<Record<string, DriveLocation>>({});
   const [ready, setReady] = useState(false);
-  const signature = value.join(",");
+  const signature = driveOnly.join(",");
   useEffect(() => {
     if (!signature) return;
     const controller = new AbortController();
@@ -61,7 +63,10 @@ export function DriveLinks({ value = [], onChange, disabled }: Props) {
 
   function toggle(ref: string) {
     if (disabled) return;
-    onChange(value.includes(ref) ? value.filter((id) => id !== ref) : [...value, ref]);
+    const nextDrive = driveOnly.includes(ref)
+      ? driveOnly.filter((id) => id !== ref)
+      : [...driveOnly, ref];
+    onChange([...nextDrive, ...otherRefs]);
   }
   return (
     <section
@@ -70,7 +75,7 @@ export function DriveLinks({ value = [], onChange, disabled }: Props) {
     >
       <div className="flex flex-wrap items-center justify-between gap-1">
         <span className="inline-flex items-center gap-1.5 font-bold">
-          <Cloud className="size-4" /> Drive {value.length ? "· " + value.length : ""}
+          <Cloud className="size-4" /> Drive {driveOnly.length ? "· " + driveOnly.length : ""}
         </span>
         <button
           type="button"
@@ -82,7 +87,7 @@ export function DriveLinks({ value = [], onChange, disabled }: Props) {
           Vincular
         </button>
       </div>
-      {value.map((ref) => {
+      {driveOnly.map((ref) => {
         const info = resolved[ref];
         const label = info
           ? [info.name, ...info.path.map((f) => f.name), info.file?.name].filter(Boolean).join(" / ")

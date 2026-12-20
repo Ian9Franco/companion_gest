@@ -3,6 +3,7 @@ import { StageSelect, StatusAttribution } from "./StageSelect";
 import { hasPublication } from "@/lib/taskWorkflow";
 
 import { DriveLinks } from "@/components/team/DriveLinks";
+import { PinterestPinLinks } from "@/components/tasks/PinterestPinLinks";
 
 import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 
@@ -312,7 +313,7 @@ function TaskThread({
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           placeholder="Comentar la tarea"
-          className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#E6E2D8] px-3 text-base"
+          className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#E6E2D8] px-3 text-base focus:outline-none focus:border-[var(--text-primary)] focus:ring-0 focus-visible:outline-none"
         />
         <button
           type="submit"
@@ -706,7 +707,12 @@ export const TaskCard = React.memo(function TaskCard({
                   </div>
                 )}
                 <DriveLinks
-                  key={task.id}
+                  key={`drive-${task.id}`}
+                  value={task.driveRefs}
+                  onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
+                />
+                <PinterestPinLinks
+                  key={`pin-${task.id}`}
                   value={task.driveRefs}
                   onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
                 />
@@ -971,7 +977,12 @@ export const TaskCard = React.memo(function TaskCard({
               )}
               <StatusAttribution task={task} members={members} creator />
               <DriveLinks
-                key={task.id}
+                key={`drive-${task.id}`}
+                value={task.driveRefs}
+                onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
+              />
+              <PinterestPinLinks
+                key={`pin-${task.id}`}
                 value={task.driveRefs}
                 onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
               />
