@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import {
+  Bookmark,
   CalendarDays,
   CheckSquare,
   ClipboardList,
@@ -37,6 +38,7 @@ const NAV_ITEMS = [
   { href: "/clients", label: "Clientes", Icon: Users },
   { href: "/tasks", label: "Tareas", Icon: CheckSquare },
   { href: "/resources", label: "Recursos", Icon: FolderOpen },
+  { href: "/resources?pinterest=open", label: "Pinterest", Icon: Bookmark },
   { href: "/team", label: "Equipo", Icon: MessageSquareHeart },
 ];
 

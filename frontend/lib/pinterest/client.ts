@@ -14,6 +14,7 @@ export type PinterestConfig = {
   clientSecret: string;
   redirectUri: string;
   appUrl: string;
+  manualAccessToken: string;
   configured: boolean;
   missing: string[];
 };
@@ -22,6 +23,7 @@ export function getPinterestConfig(): PinterestConfig {
   const clientId = process.env.PINTEREST_CLIENT_ID?.trim() || "";
   const clientSecret = process.env.PINTEREST_CLIENT_SECRET?.trim() || "";
   const redirectUri = process.env.PINTEREST_REDIRECT_URI?.trim() || "";
+  const manualAccessToken = process.env.PINTEREST_ACCESS_TOKEN?.trim() || "";
   const appUrl =
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
     (redirectUri ? new URL(redirectUri).origin : "http://localhost:3000");
@@ -37,6 +39,7 @@ export function getPinterestConfig(): PinterestConfig {
     clientSecret,
     redirectUri,
     appUrl: appUrl.replace(/\/+$/, ""),
+    manualAccessToken,
     configured: missing.length === 0,
     missing,
   };

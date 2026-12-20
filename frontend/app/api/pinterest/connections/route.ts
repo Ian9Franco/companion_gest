@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 import { getPinterestConfig } from "@/lib/pinterest/client";
+import { hasPinterestEncryptionKey } from "@/lib/pinterest/crypto";
 
 /** Lista conexiones del flavor activo SIN exponer jamás tokens ni secretos. */
 export async function GET() {
@@ -55,6 +56,8 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       configured: cfg.configured,
+      manualTokenAvailable: Boolean(cfg.manualAccessToken),
+      hasEncryptionKey: hasPinterestEncryptionKey(),
       missingEnv: cfg.missing,
       connections,
       myConnection: connections.find((c) => c.isMine) ?? null,

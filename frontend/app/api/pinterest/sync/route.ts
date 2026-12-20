@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 import { getPinterestConfig } from "@/lib/pinterest/client";
+import { hasPinterestEncryptionKey } from "@/lib/pinterest/crypto";
 import {
   type PinterestConnectionRow,
   syncPinterestConnection,
@@ -10,10 +11,9 @@ const SYNC_COOLDOWN_MS = 2 * 60_000;
 
 /** Sincronización manual de tableros y Pines de la conexión del usuario actual. */
 export async function POST() {
-  const cfg = getPinterestConfig();
-  if (!cfg.configured) {
+  if (!hasPinterestEncryptionKey()) {
     return NextResponse.json(
-      { ok: false, error: `Faltan variables de Pinterest: ${cfg.missing.join(", ")}` },
+      { ok: false, error: "Falta PINTEREST_TOKEN_ENCRYPTION_KEY en el servidor." },
       { status: 503 },
     );
   }

@@ -7,6 +7,7 @@ import {
   Bookmark,
   ExternalLink,
   Heart,
+  KeyRound,
   Link2,
   Loader2,
   RefreshCw,
@@ -87,6 +88,8 @@ const STATUS_MESSAGES: Record<string, { kind: "ok" | "error"; text: string }> = 
  */
 export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string | null }) {
   const [configured, setConfigured] = useState(true);
+  const [manualTokenAvailable, setManualTokenAvailable] = useState(false);
+  const [hasEncryptionKey, setHasEncryptionKey] = useState(true);
   const [missingEnv, setMissingEnv] = useState<string[]>([]);
   const [connections, setConnections] = useState<PinterestConnectionItem[]>([]);
   const [myConnection, setMyConnection] = useState<PinterestConnectionItem | null>(null);
@@ -94,6 +97,9 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
   const [pins, setPins] = useState<PinterestPinItem[]>([]);
 
   const [loading, setLoading] = useState(true);
+  const [connectingManual, setConnectingManual] = useState(false);
+  const [tokenFormOpen, setTokenFormOpen] = useState(false);
+  const [tokenInput, setTokenInput] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(() =>
@@ -125,6 +131,8 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
       const connJson = (await connRes.json()) as {
         ok?: boolean;
         configured?: boolean;
+        manualTokenAvailable?: boolean;
+        hasEncryptionKey?: boolean;
         missingEnv?: string[];
         connections?: PinterestConnectionItem[];
         myConnection?: PinterestConnectionItem | null;
@@ -132,6 +140,8 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
       };
       if (connRes.ok && connJson.ok) {
         setConfigured(Boolean(connJson.configured));
+        setManualTokenAvailable(Boolean(connJson.manualTokenAvailable));
+        setHasEncryptionKey(connJson.hasEncryptionKey !== false);
         setMissingEnv(connJson.missingEnv ?? []);
         setConnections(connJson.connections ?? []);
         setMyConnection(connJson.myConnection ?? null);
@@ -163,6 +173,37 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
     for (const c of connections) map.set(c.userId, c.memberName);
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [connections]);
+
+  const handleConnectManualToken = async (customToken?: string) => {
+    if (connectingManual) return;
+    setConnectingManual(true);
+    setFeedback(null);
+    try {
+      const payload = customToken ? { token: customToken.trim() } : {};
+      const res = await fetch("/api/pinterest/connect-token", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as { ok?: boolean; username?: string; error?: string };
+      if (!res.ok || !json.ok) {
+        setFeedback({ kind: "error", text: json.error ?? "No se pudo conectar el token de Pinterest." });
+        return;
+      }
+      setTokenInput("");
+      setTokenFormOpen(false);
+      setFeedback({
+        kind: "ok",
+        text: `Token guardado y validado (@${json.username || "pinterest"}). Tocá Sincronizar para traer tus tableros y Pines.`,
+      });
+      await loadAll();
+    } catch {
+      setFeedback({ kind: "error", text: "Error de red al conectar token de Pinterest." });
+    } finally {
+      setConnectingManual(false);
+    }
+  };
 
   const handleSync = async () => {
     if (syncing) return;
@@ -276,11 +317,20 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
               <button
                 type="button"
                 onClick={handleSync}
-                disabled={syncing || !configured}
+                disabled={syncing || !hasEncryptionKey}
                 className="inline-flex items-center gap-1.5 rounded-full bg-[var(--text-primary)] px-3.5 py-1.5 text-xs font-bold text-[var(--bg-canvas)] disabled:opacity-50 cursor-pointer"
               >
                 {syncing ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
                 Sincronizar
+              </button>
+              <button
+                type="button"
+                onClick={() => setTokenFormOpen((v) => !v)}
+                disabled={!hasEncryptionKey}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)]/50 disabled:opacity-50 cursor-pointer"
+              >
+                <KeyRound className="size-3.5" />
+                Rotar token
               </button>
               <button
                 type="button"
@@ -290,6 +340,29 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
               >
                 <Unlink className="size-3.5" />
                 Desconectar
+              </button>
+            </>
+          ) : !configured && hasEncryptionKey ? (
+            <>
+              {manualTokenAvailable && (
+                <button
+                  type="button"
+                  onClick={() => void handleConnectManualToken()}
+                  disabled={connectingManual}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
+                >
+                  <Link2 className="size-3.5" />
+                  Usar token env
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setTokenFormOpen((v) => !v)}
+                disabled={connectingManual}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#E60023] px-3.5 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                <KeyRound className="size-3.5" />
+                {tokenFormOpen ? "Cerrar" : "Conectar con token"}
               </button>
             </>
           ) : (
@@ -312,7 +385,46 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
         </div>
       </div>
 
-      {!configured && (
+      {tokenFormOpen && hasEncryptionKey && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!tokenInput.trim()) return;
+            void handleConnectManualToken(tokenInput);
+          }}
+          className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center"
+        >
+          <input
+            type="password"
+            value={tokenInput}
+            onChange={(e) => setTokenInput(e.target.value)}
+            placeholder="Pegá tu token de Pinterest (Producción limitada)..."
+            autoComplete="off"
+            autoFocus
+            className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
+          />
+          <button
+            type="submit"
+            disabled={connectingManual || tokenInput.trim().length < 16}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#E60023] px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+          >
+            {connectingManual ? <Loader2 className="size-3.5 animate-spin" /> : <KeyRound className="size-3.5" />}
+            Guardar y validar
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTokenFormOpen(false);
+              setTokenInput("");
+            }}
+            className="inline-flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] cursor-pointer"
+          >
+            Cancelar
+          </button>
+        </form>
+      )}
+
+      {!configured && !hasEncryptionKey && (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-[var(--text-primary)] flex items-start gap-2">
           <AlertCircle className="size-4 shrink-0 text-amber-500 mt-0.5" />
           <div>
