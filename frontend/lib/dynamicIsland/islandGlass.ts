@@ -152,7 +152,9 @@ export function islandAmbientGlowClass(
       : "bg-[radial-gradient(ellipse_80%_120%_at_50%_-20%,rgba(74,222,128,0.2),transparent_72%)]";
   }
   if (variant === "spotify") {
-    return "bg-[radial-gradient(ellipse_80%_120%_at_50%_-20%,rgba(29,185,84,0.25),transparent_70%)]";
+    return tone === "night"
+      ? "bg-[radial-gradient(ellipse_80%_120%_at_50%_-20%,rgba(255,255,255,0.12),transparent_70%)]"
+      : "bg-[radial-gradient(ellipse_80%_120%_at_50%_-20%,rgba(0,0,0,0.08),transparent_72%)]";
   }
   return tone === "night"
     ? "bg-[radial-gradient(ellipse_90%_140%_at_50%_-30%,rgba(0,0,0,0.06),transparent_70%)]"

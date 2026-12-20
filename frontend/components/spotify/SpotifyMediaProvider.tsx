@@ -30,6 +30,8 @@ export type SpotifyMediaState = {
   deviceName?: string;
   connectedSpotify?: boolean;
   notice?: string;
+  progressMs?: number;
+  durationMs?: number;
 };
 
 type SpotifyMediaContextValue = {
@@ -78,6 +80,8 @@ export function SpotifyMediaProvider({ children }: { children: React.ReactNode }
         artist: sp.artist,
         albumArt: sp.albumArt,
         deviceName: sp.deviceName,
+        progressMs: sp.progressMs,
+        durationMs: sp.durationMs,
         connectedSpotify: true,
         notice: undefined,
       });
