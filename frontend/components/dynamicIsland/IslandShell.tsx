@@ -302,12 +302,17 @@ export function IslandShell({
         {splitLayout && satellite ? (
           <motion.div
             key="spotify-satellite-wrap"
-            initial={reducedMotion ? false : { opacity: 0, scale: 0.88, x: 8 }}
-            animate={{ opacity: 1, scale: 1, x: 0 }}
+            className="origin-left"
+            initial={
+              reducedMotion
+                ? false
+                : { opacity: 0, scale: 0.42, x: -28, filter: "blur(3px)" }
+            }
+            animate={{ opacity: 1, scale: 1, x: 0, filter: "blur(0px)" }}
             exit={
               reducedMotion
-                ? { opacity: 0 }
-                : { opacity: 0, scale: 0.9, x: -10, filter: "blur(2px)" }
+                ? { opacity: 0, scale: 0.5, x: -22 }
+                : { opacity: 0, scale: 0.38, x: -32, filter: "blur(4px)" }
             }
             transition={MOTION_SPRINGS.islandSquish}
           >
