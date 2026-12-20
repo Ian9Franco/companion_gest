@@ -9,7 +9,6 @@ import { preloadSectionJs } from "@/lib/sectionPreload";
 import { IslandQuickActions } from "./IslandQuickActions";
 import { IslandSpotifyChip } from "./IslandSpotifyChip";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
-import { IslandMetaSyncButton } from "./IslandMetaSyncButton";
 import {
   PreviewAgendaRotating,
   PreviewAllDone,
@@ -161,14 +160,6 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
       exit="exit"
       className="flex h-11 w-full min-w-0 items-center gap-1.5 px-2.5 sm:px-3"
     >
-      {showMetaSyncControl && metaSync && expandedMode !== "agenda" ? (
-        <IslandMetaSyncButton
-          metaSync={metaSync}
-          ghost={ghost}
-          disabled={metaSyncBusy}
-          compact
-        />
-      ) : null}
       {metaRunning || metaDone ? (
         <div
           className={`flex h-full min-w-0 flex-1 items-center gap-2 text-left ${textPrimary}`}

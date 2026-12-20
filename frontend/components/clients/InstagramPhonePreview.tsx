@@ -16,6 +16,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import { ShareInstagramMediaButton } from "@/components/clients/ShareInstagramMediaButton";
 
 export type PhonePreviewMedia = {
   id: string;
@@ -575,6 +576,12 @@ export function GlobalInstagramPhonePreview() {
                       {muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
                     </button>
                   ) : null}
+                  <ShareInstagramMediaButton
+                    username={payload.username}
+                    profileUrl={payload.profileUrl}
+                    item={active}
+                    activeMediaUrl={currentSlideUrl}
+                  />
                   <a
                     href={active.permalink || payload.profileUrl}
                     target="_blank"
@@ -695,14 +702,14 @@ export function GlobalInstagramPhonePreview() {
                   </>
                 )}
 
-                {(hasCarousel ? slideIndex > 0 : hasPrev) ? (
+                {(hasCarousel ? slideIndex > 0 || hasPrev : hasPrev) ? (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (hasCarousel) {
+                      if (hasCarousel && slideIndex > 0) {
                         goCarouselSlide(slideIndex - 1);
-                      } else {
+                      } else if (hasPrev) {
                         setPayload((cur) =>
                           cur ? { ...cur, activeIndex: cur.activeIndex - 1 } : null,
                         );
@@ -714,14 +721,14 @@ export function GlobalInstagramPhonePreview() {
                     <ChevronLeft className="size-4" />
                   </button>
                 ) : null}
-                {(hasCarousel ? slideIndex < carouselSlides.length - 1 : hasNext) ? (
+                {(hasCarousel ? slideIndex < carouselSlides.length - 1 || hasNext : hasNext) ? (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (hasCarousel) {
+                      if (hasCarousel && slideIndex < carouselSlides.length - 1) {
                         goCarouselSlide(slideIndex + 1);
-                      } else {
+                      } else if (hasNext) {
                         setPayload((cur) =>
                           cur ? { ...cur, activeIndex: cur.activeIndex + 1 } : null,
                         );

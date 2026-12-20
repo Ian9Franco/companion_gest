@@ -379,23 +379,41 @@ export function ClientCompetitorsPanel({ clientId }: ClientCompetitorsPanelProps
             {competitors.map((comp) => {
               const isSelected = selected?.id === comp.id;
               return (
-                <button
+                <div
                   key={comp.id}
-                  type="button"
-                  onClick={() => setSelectedId(comp.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold border transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1 rounded-full pl-3 pr-1.5 py-1 text-xs font-bold border transition-colors ${
                     isSelected
                       ? "bg-[var(--accent-primary)] text-white border-[var(--accent-primary)]"
                       : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  <span>@{comp.username}</span>
-                  {comp.posts.length > 0 && (
-                    <span className={`text-[10px] ${isSelected ? "opacity-80" : "text-[var(--text-muted)]"}`}>
-                      {comp.posts.length}
-                    </span>
-                  )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(comp.id)}
+                    className="inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>@{comp.username}</span>
+                    {comp.posts.length > 0 && (
+                      <span className={`text-[10px] ${isSelected ? "opacity-80" : "text-[var(--text-muted)]"}`}>
+                        {comp.posts.length}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(comp)}
+                    disabled={deletingId === comp.id}
+                    title={`Eliminar @${comp.username}`}
+                    aria-label={`Eliminar @${comp.username}`}
+                    className={`grid size-4 place-items-center rounded-full cursor-pointer transition-colors disabled:opacity-50 ${
+                      isSelected
+                        ? "hover:bg-white/25 text-white/85 hover:text-white"
+                        : "hover:bg-rose-500/15 text-[var(--text-muted)] hover:text-rose-500"
+                    }`}
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </div>
               );
             })}
           </div>

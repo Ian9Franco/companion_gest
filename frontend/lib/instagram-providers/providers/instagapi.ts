@@ -246,3 +246,65 @@ export class InstaGapiInstagramProvider implements InstagramProvider {
     };
   }
 }
+
+export type InstaGapiStoryItem = {
+  id: string;
+  media_type: "STORY";
+  permalink?: string;
+  thumbnail_url?: string;
+  media_url?: string;
+  timestamp?: string;
+  caption?: string;
+};
+
+/**
+ * Consulta historias activas (24 h) mediante el endpoint puntual de InstaGapi:
+ * `GET /api/v1/user/stories/by/username?username=<handle>`
+ * Consume 1 request del cupo mensual (solo usar bajo demanda manual).
+ */
+export async function fetchStoriesViaInstaGapi(
+  username: string,
+): Promise<{ stories: InstaGapiStoryItem[]; unitsConsumed: number }> {
+  const handle = normalizeHandle(username);
+  const storiesPath =
+    process.env.INSTAGAPI_STORIES_PATH?.trim() || "/v1/user/stories/by/username";
+  const payload = await instaGapiGet(storiesPath, { username: handle });
+  const rows = extractPostArray(payload);
+  const nowMs = Date.now();
+  const maxAgeMs = 24 * 60 * 60 * 1000;
+
+  const stories: InstaGapiStoryItem[] = [];
+  for (const row of rows) {
+    const id = String(row.id ?? row.pk ?? row.code ?? "").trim();
+    if (!id) continue;
+
+    const timestamp = normalizeTimestamp(row.taken_at ?? row.timestamp);
+    if (timestamp) {
+      const t = new Date(timestamp).getTime();
+      if (!Number.isNaN(t)) {
+        const age = nowMs - t;
+        if (age > maxAgeMs || age < -60 * 60 * 1000) continue;
+      }
+    }
+
+    const thumbnailUrl = asOptionalString(
+      row.thumbnail_url ?? row.display_url ?? row.image_url,
+    );
+    const videoUrl = asOptionalString(row.video_url);
+    const code = asOptionalString(row.code);
+
+    stories.push({
+      id,
+      media_type: "STORY",
+      permalink:
+        asOptionalString(row.url ?? row.permalink) ??
+        `https://www.instagram.com/stories/${handle}/${code || id}/`,
+      thumbnail_url: thumbnailUrl,
+      media_url: videoUrl ?? thumbnailUrl,
+      timestamp,
+      caption: asOptionalString(row.caption_text ?? row.caption),
+    });
+  }
+
+  return { stories, unitsConsumed: 1 };
+}

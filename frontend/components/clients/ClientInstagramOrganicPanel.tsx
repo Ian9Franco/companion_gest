@@ -82,7 +82,48 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
   const [state, setState] = useState<"idle" | "loading" | "refreshing" | "ready" | "error">("idle");
   const [hoveredPostId, setHoveredPostId] = useState<string | null>(null);
   const [data, setData] = useState<FeedResponse | null>(null);
+  const [fetchingStories, setFetchingStories] = useState(false);
+  const [storiesFeedback, setStoriesFeedback] = useState<string | null>(null);
   const cacheLoadedKeyRef = useRef<string | null>(null);
+
+  const fetchStoriesToday = useCallback(async () => {
+    if (!profile || fetchingStories) return;
+    setFetchingStories(true);
+    setStoriesFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/clients/${encodeURIComponent(client.id)}/instagram-stories`,
+        { method: "POST", credentials: "same-origin" },
+      );
+      const json = (await res.json()) as {
+        ok: boolean;
+        error?: string;
+        stories?: FeedStory[];
+        storiesNote?: string | null;
+        usage?: { usedUnits: number; quotaLimit: number };
+      };
+      if (!res.ok || !json.ok) {
+        setStoriesFeedback(json.error ?? "No se pudieron consultar historias hoy.");
+        return;
+      }
+      setData((prev) => ({
+        ...(prev ?? { ok: true }),
+        stories: json.stories ?? [],
+        storiesNote: json.storiesNote ?? undefined,
+      }));
+      const count = json.stories?.length ?? 0;
+      const quota = json.usage ? ` · InstaGapi ${json.usage.usedUnits}/${json.usage.quotaLimit}` : "";
+      setStoriesFeedback(
+        count > 0
+          ? `${count} ${count === 1 ? "historia activa" : "historias activas"}${quota}`
+          : `Sin historias activas en 24 h${quota}`,
+      );
+    } catch {
+      setStoriesFeedback("Error de red consultando historias.");
+    } finally {
+      setFetchingStories(false);
+    }
+  }, [client.id, fetchingStories, profile]);
 
   const applyResponse = useCallback((json: FeedResponse, resOk: boolean) => {
     setData(json);
@@ -212,6 +253,20 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
           </a>
           <button
             type="button"
+            onClick={() => void fetchStoriesToday()}
+            disabled={fetchingStories}
+            title="Buscar historias activas de hoy (consume 1 request de InstaGapi)"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-50 cursor-pointer"
+          >
+            {fetchingStories ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <Camera className="w-3 h-3" />
+            )}
+            <span>Buscar historias hoy</span>
+          </button>
+          <button
+            type="button"
             onClick={() => void refreshFromApify()}
             disabled={isRefreshing}
             className="p-1.5 rounded-lg border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-50"
@@ -265,6 +320,12 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
           {hint}
         </p>
       ))}
+
+      {storiesFeedback && (
+        <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
+          {storiesFeedback}
+        </p>
+      )}
 
       {stories.length > 0 && (
         <div className="space-y-2">

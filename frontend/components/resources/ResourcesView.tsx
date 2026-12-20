@@ -5,6 +5,7 @@ import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import React, { lazy, Suspense, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { BookOpen, Cloud, ExternalLink, Film, Folder, Pin, Play, Plus, Settings2, Trash2, X } from "lucide-react";
+import { GlassFolderCard } from "@/components/ui/GlassFolderCard";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import { CLIENT_PALETTES, ResourceItem } from "@/lib/types";
@@ -337,39 +338,32 @@ export function ResourcesView() {
           const items = resources.filter((r) => r.kind === folder.id);
           const active = kindFilter === folder.id;
           return (
-            <motion.button
+            <motion.div
               key={folder.id}
-              type="button"
               variants={LIST_ITEM_VARIANTS}
-              onClick={() =>
-                setKindFilter((prev) =>
-                  prev === folder.id ? "all" : folder.id
-                )
-              }
-              aria-pressed={active}
-              className={`ui-option rounded-2xl p-3.5 text-left border cursor-pointer ${
-                active
-                  ? "shadow-[var(--ui-shadow-hover)]"
-                  : "ui-panel ui-card-interaction"
+              className={`rounded-[24px] transition-shadow ${
+                active ? "ring-2 ring-[var(--ui-accent,var(--text-primary))] shadow-[var(--ui-shadow-hover)]" : ""
               }`}
             >
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <span
-                  className="keep-light size-9 shrink-0 rounded-xl flex items-center justify-center text-[#141413]"
-                  style={{ backgroundColor: folder.accent }}
-                >
-                  {folder.id === "video" ? (
-                    <Film className="w-5 h-5" />
+              <GlassFolderCard
+                name={folder.label}
+                accent={folder.accent}
+                subtitle={`${items.length} ${items.length === 1 ? "archivo" : "archivos"}`}
+                subtitleIcon={
+                  folder.id === "video" ? (
+                    <Film className="size-3" />
                   ) : (
-                    <Folder className="w-5 h-5" />
-                  )}
-                </span>
-                <span className="text-xs font-bold tabular-nums opacity-70">
-                  {items.length} archivos
-                </span>
-              </div>
-              <p className="text-sm font-bold">{folder.label}</p>
-            </motion.button>
+                    <Folder className="size-3" />
+                  )
+                }
+                badge={active ? "Activo" : undefined}
+                onClick={() =>
+                  setKindFilter((prev) =>
+                    prev === folder.id ? "all" : folder.id
+                  )
+                }
+              />
+            </motion.div>
           );
         })}
       </motion.div>

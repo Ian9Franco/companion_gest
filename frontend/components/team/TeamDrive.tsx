@@ -26,11 +26,9 @@ import {
   History,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { DriveLinkExistingPanel } from "@/components/team/DriveLinkExistingPanel";
 import { FluidDrawer } from "@/components/ui/FluidDrawer";
-import {
-  DrivePreviewWindows,
-  type DrivePreviewItem,
-} from "@/components/team/DrivePreviewWindows";
+import { openDrivePreviewWindow } from "@/components/team/GlobalDrivePreviewWindows";
 import {
   getCachedDriveList,
   getCachedDriveOverview,
@@ -130,10 +128,6 @@ export default function TeamDrive({
     if (typeof window === "undefined") return false;
     return window.localStorage.getItem(prefix + "floating") === "1";
   });
-  const [previews, setPreviews] = useState<DrivePreviewItem[]>([]);
-  const previewUrlsRef = useRef<string[]>([]);
-  const previewSeqRef = useRef(0);
-  const previewZRef = useRef(130);
   const [quota, setQuota] = useState<Record<string, Quota>>({});
   const [sharing, setSharing] = useState<Space>();
   const [events, setEvents] = useState<EventRow[]>();
@@ -207,35 +201,7 @@ export default function TeamDrive({
       live = false;
     };
   }, [flavor, target]);
-  useEffect(() => {
-    const urls = previewUrlsRef.current;
-    return () => {
-      for (const url of urls) URL.revokeObjectURL(url);
-      urls.length = 0;
-    };
-  }, []);
 
-  function focusPreview(id: string) {
-    const nextZ = ++previewZRef.current;
-    setPreviews((prev) => prev.map((p) => (p.id === id ? { ...p, zIndex: nextZ } : p)));
-  }
-
-  function closePreview(id: string) {
-    setPreviews((prev) => {
-      const targetItem = prev.find((p) => p.id === id);
-      if (targetItem) {
-        URL.revokeObjectURL(targetItem.url);
-        previewUrlsRef.current = previewUrlsRef.current.filter((u) => u !== targetItem.url);
-      }
-      return prev.filter((p) => p.id !== id);
-    });
-  }
-
-  function closeAllPreviews() {
-    for (const url of previewUrlsRef.current) URL.revokeObjectURL(url);
-    previewUrlsRef.current = [];
-    setPreviews([]);
-  }
 
   function call<T = unknown>(action: string, data: Payload = {}, blob?: Blob) {
     return request<T>(flavor, action, { space: space?.id, parent, ...data }, blob);
@@ -518,11 +484,6 @@ export default function TeamDrive({
       };
       const type = types[item.name.split(".").pop()?.toLowerCase() || ""];
       if (inline && type) {
-        const existing = previews.find((p) => p.id === item.id);
-        if (existing) {
-          focusPreview(item.id);
-          return;
-        }
         const cachedBlob = space
           ? getCachedDrivePreviewBlob(flavor, space.id, item.id)
           : undefined;
@@ -531,13 +492,9 @@ export default function TeamDrive({
           setCachedDrivePreviewBlob(flavor, space.id, item.id, blob);
         }
         const url = URL.createObjectURL(blob.slice(0, blob.size, type));
-        previewUrlsRef.current.push(url);
-        const offsetIndex = previewSeqRef.current++;
-        const zIndex = ++previewZRef.current;
-        setPreviews((prev) => [
-          ...prev,
-          { id: item.id, url, type, name: item.name, zIndex, offsetIndex },
-        ]);
+        // El host global en DashboardChrome gestiona el ciclo de vida y revocación del blob
+        // para que la ventana flotante siga abierta aunque se cierre el drawer de Drive.
+        openDrivePreviewWindow({ id: item.id, url, type, name: item.name });
         return;
       }
       const blob = await call<Blob>("download", { item: item.id });
@@ -1146,6 +1103,15 @@ export default function TeamDrive({
                     >
                       <Link2 className="size-3.5" /> Enlace
                     </button>
+                    {space && (
+                      <DriveLinkExistingPanel
+                        driveRef={`${space.id}/${targetShare.id}`}
+                        itemName={targetShare.name}
+                        onLinked={(taskTitle) =>
+                          setNote(`Vinculado “${targetShare.name}” en ${taskTitle}`)
+                        }
+                      />
+                    )}
                   </div>
                 );
               })()}
@@ -1160,12 +1126,6 @@ export default function TeamDrive({
         </fieldset>
       </div>
     </FluidDrawer>
-    <DrivePreviewWindows
-      previews={previews}
-      onFocus={focusPreview}
-      onClose={closePreview}
-      onCloseAll={closeAllPreviews}
-    />
     </>
   );
 }
