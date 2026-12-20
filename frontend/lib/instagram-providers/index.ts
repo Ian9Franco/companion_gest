@@ -21,7 +21,8 @@ type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
 
 /**
  * Crea el Provider Manager por defecto para inteligencia competitiva:
- * Bright Data (principal) → InstaGapi (backup) → Apify (último fallback).
+ * Bright Data (principal) → Apify (último fallback).
+ * InstaGapi queda reservado exclusivamente para historias bajo demanda.
  */
 export function createCompetitorProviderManager(
   db?: AdminDb,
@@ -30,7 +31,6 @@ export function createCompetitorProviderManager(
   return new InstagramProviderManager(
     [
       new BrightDataInstagramProvider(),
-      new InstaGapiInstagramProvider(),
       new ApifyInstagramProvider(),
     ],
     {

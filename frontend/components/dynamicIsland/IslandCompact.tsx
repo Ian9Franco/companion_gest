@@ -8,6 +8,7 @@ import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { preloadSectionJs } from "@/lib/sectionPreload";
 import { IslandQuickActions } from "./IslandQuickActions";
 import { IslandSpotifyChip } from "./IslandSpotifyChip";
+import { IslandWeatherIcon } from "./IslandWeatherIcon";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import {
   PreviewAgendaRotating,
@@ -201,6 +202,7 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
           ) : null}
         </motion.button>
       )}
+      <IslandWeatherIcon className={textPrimary} />
       {spotify ? (
         <>
           <span aria-hidden className={`h-5 w-px shrink-0 ${progressTrack}`} />

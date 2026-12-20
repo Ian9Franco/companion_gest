@@ -109,26 +109,25 @@ function makeFakeProvider(
 }
 
 describe("InstagramProviderManager", () => {
-  it("falls back from bright_data to instagapi on error", async () => {
+  it("falls back from bright_data to apify on error (reserving instagapi for stories)", async () => {
     const bd = makeFakeProvider("bright_data", { error: new Error("timeout") });
-    const ig = makeFakeProvider("instagapi", {
-      posts: [{ platformPostId: "ig-1", mediaType: "IMAGE", sourceProvider: "instagapi" }],
-      units: 1,
+    const apify = makeFakeProvider("apify", {
+      posts: [{ platformPostId: "ap-1", mediaType: "IMAGE", sourceProvider: "apify" }],
+      units: 20_000,
     });
-    const apify = makeFakeProvider("apify", { posts: [] });
     const { store, logs } = makeUsageStore();
 
-    const manager = new InstagramProviderManager([bd, ig, apify], {
+    const manager = new InstagramProviderManager([bd, apify], {
       usageStore: store,
       retriesPerProvider: 0,
     });
 
     const outcome = await manager.getPosts("acme", { limit: 4 }, { flavorId: "palo-alto" });
-    expect(outcome.provider).toBe("instagapi");
-    expect(outcome.data[0]?.platformPostId).toBe("ig-1");
+    expect(outcome.provider).toBe("apify");
+    expect(outcome.data[0]?.platformPostId).toBe("ap-1");
     expect(logs).toEqual([
       { provider: "bright_data", status: "error" },
-      { provider: "instagapi", status: "success" },
+      { provider: "apify", status: "success" },
     ]);
   });
 
@@ -145,6 +144,7 @@ describe("InstagramProviderManager", () => {
     });
 
     const manager = new InstagramProviderManager([bd, ig, apify], {
+      priorityOrder: ["bright_data", "instagapi", "apify"],
       usageStore: store,
       retriesPerProvider: 0,
     });

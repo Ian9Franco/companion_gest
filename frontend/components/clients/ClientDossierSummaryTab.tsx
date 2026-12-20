@@ -497,9 +497,9 @@ export function ClientDossierSummaryTab({
           )}
       </section>
 
-      {!isEditing && <ClientInstagramOrganicPanel client={client} />}
+      {!isEditing && <ClientInstagramOrganicPanel client={client} onRecordDiff={onRecordDiff} />}
 
-      {!isEditing && <ClientCompetitorsPanel clientId={client.id} />}
+      {!isEditing && <ClientCompetitorsPanel clientId={client.id} onRecordDiff={onRecordDiff} />}
 
       {/* 2. Servicios contratados (alimentan PDF mensual y Comisiones) */}
       {(activeServices.length > 0 || isEditing) && (

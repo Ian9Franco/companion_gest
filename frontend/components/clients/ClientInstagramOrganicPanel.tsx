@@ -65,10 +65,11 @@ function truncateCaption(text: string, max = 72): string {
 
 interface ClientInstagramOrganicPanelProps {
   client: Client;
+  onRecordDiff?: (sectionLabel: string, prevText: string, nextText: string) => void;
 }
 
 /** Feed IG desde caché Supabase; Apify solo al tocar Actualizar. */
-export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPanelProps) {
+export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInstagramOrganicPanelProps) {
   const socialLinksKey = (client.dossier.socialLinks ?? [])
     .map((s) => `${s.platform}\0${s.url}`)
     .join("\n");
@@ -113,6 +114,13 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
       }));
       const count = json.stories?.length ?? 0;
       const quota = json.usage ? ` · InstaGapi ${json.usage.usedUnits}/${json.usage.quotaLimit}` : "";
+      if (count > 0) {
+        onRecordDiff?.(
+          `Instagram · Historias (@${profile.username})`,
+          "",
+          `+${count} ${count === 1 ? "historia activa" : "historias activas"} detectada(s)`,
+        );
+      }
       setStoriesFeedback(
         count > 0
           ? `${count} ${count === 1 ? "historia activa" : "historias activas"}${quota}`

@@ -17,9 +17,14 @@ import {
   type ProviderOperation,
 } from "@/lib/instagram-providers/types";
 
+/**
+ * Prioridad por defecto para competidores:
+ * Bright Data (principal) → Apify (fallback).
+ * InstaGapi se reserva exclusivamente para el botón manual "Buscar historias hoy"
+ * para proteger su cupo gratuito de 30 requests/mes.
+ */
 export const DEFAULT_COMPETITOR_PRIORITY: InstagramProviderName[] = [
   "bright_data",
-  "instagapi",
   "apify",
 ];
 

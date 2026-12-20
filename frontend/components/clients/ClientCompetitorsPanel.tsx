@@ -95,6 +95,7 @@ function truncateCaption(text: string, max = 64): string {
 
 interface ClientCompetitorsPanelProps {
   clientId: string;
+  onRecordDiff?: (sectionLabel: string, prevText: string, nextText: string) => void;
 }
 
 /**
@@ -103,7 +104,7 @@ interface ClientCompetitorsPanelProps {
  * - El refresh es 100% manual y por competidor seleccionado (con cooldown en servidor).
  * - Al tocar un post reutiliza `openInstagramPhonePreview` para no duplicar modales.
  */
-export function ClientCompetitorsPanel({ clientId }: ClientCompetitorsPanelProps) {
+export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompetitorsPanelProps) {
   const [loading, setLoading] = useState(true);
   const [competitors, setCompetitors] = useState<CompetitorItem[]>([]);
   const [usage, setUsage] = useState<ProviderUsageItem[]>([]);
@@ -189,6 +190,9 @@ export function ClientCompetitorsPanel({ clientId }: ClientCompetitorsPanelProps
         setFeedback({ kind: "error", text: json.error ?? "No se pudo agregar." });
         return;
       }
+      const prevHandles = competitors.map((c) => `@${c.username}`).join("\n");
+      const nextHandles = [...competitors.map((c) => `@${c.username}`), `@${json.competitor.username}`].join("\n");
+      onRecordDiff?.("Resumen · Competencia", prevHandles, nextHandles);
       setNewHandle("");
       setAddingOpen(false);
       await loadCache();
@@ -227,6 +231,13 @@ export function ClientCompetitorsPanel({ clientId }: ClientCompetitorsPanelProps
         return;
       }
       const label = json.provider ? PROVIDER_LABELS[json.provider] ?? json.provider : "OK";
+      if ((json.itemsNew ?? 0) > 0) {
+        onRecordDiff?.(
+          `Competencia · @${comp.username}`,
+          "",
+          `+${json.itemsNew} nueva(s) publicación(es) detectada(s) vía ${label}`,
+        );
+      }
       setFeedback({
         kind: "ok",
         text: `@${comp.username} actualizado vía ${label} (${json.itemsNew ?? 0} nuevos / ${json.itemsReturned ?? 0} leídos).`,
@@ -253,6 +264,12 @@ export function ClientCompetitorsPanel({ clientId }: ClientCompetitorsPanelProps
         setFeedback({ kind: "error", text: json.error ?? "No se pudo eliminar." });
         return;
       }
+      const prevHandles = competitors.map((c) => `@${c.username}`).join("\n");
+      const nextHandles = competitors
+        .filter((c) => c.id !== comp.id)
+        .map((c) => `@${c.username}`)
+        .join("\n");
+      onRecordDiff?.("Resumen · Competencia", prevHandles, nextHandles);
       await loadCache();
     } catch {
       setFeedback({ kind: "error", text: "Error de red al eliminar." });
