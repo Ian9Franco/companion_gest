@@ -23,9 +23,11 @@ export type TasksMode = "board" | "list" | "client";
 
 export interface TasksViewState {
   mode?: TasksMode;
+  /** Orden en Tareas: más nuevas primero o agrupado por cliente (no oculta filas). */
+  sortBy?: "recent" | "client";
   /** @deprecated use clientIds — legacy single-client filter */
   clientId?: string | "all";
-  /** Por cliente: vacío = todos los clientes; uno o más = filtro multi-select */
+  /** Filtro opcional de clientes en vista «Por cliente»; vacío = todos */
   clientIds?: string[];
   onlyMyTasks?: boolean;
   assigneeScope?: "mine" | "team" | "unassigned";
