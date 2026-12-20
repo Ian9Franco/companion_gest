@@ -64,6 +64,31 @@ export function isPlannerPublicationTerminal(pub: PublicationState): boolean {
   return pub === "publicada" || pub === "cancelada";
 }
 
+export type PlannerEntryRowTone = "none" | "success" | "cancelled";
+
+/** Fondo de renglón en UI (no aplica al PDF del informe). */
+export function plannerEntryRowTone(task: TaskItem): PlannerEntryRowTone {
+  if (task.itemType === "task") return "none";
+  if (task.tags?.includes("nota_interna")) {
+    if (task.status === "descartada") return "cancelled";
+    if (task.status === "completada") return "success";
+    return "none";
+  }
+  if (task.status === "descartada" || publicationOf(task) === "cancelada") {
+    return "cancelled";
+  }
+  if (task.status === "completada" && publicationOf(task) === "publicada") {
+    return "success";
+  }
+  return "none";
+}
+
+export function plannerEntryRowClass(tone: PlannerEntryRowTone): string {
+  if (tone === "success") return "planner-entry-row-success";
+  if (tone === "cancelled") return "planner-entry-row-cancelled";
+  return "";
+}
+
 /** Tachado en agenda: producción Y publicación cerradas (finalizada o cancelada). */
 export function isPlannerEntryComplete(task: TaskItem): boolean {
   if (task.itemType === "task") return false;

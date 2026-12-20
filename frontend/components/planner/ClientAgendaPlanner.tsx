@@ -1,6 +1,12 @@
 "use client";
 import { StageSelect } from "@/components/tasks/StageSelect";
-import { channelPatch, isPlannerEntryComplete, publicationOf } from "@/lib/taskWorkflow";
+import {
+  channelPatch,
+  isPlannerEntryComplete,
+  plannerEntryRowClass,
+  plannerEntryRowTone,
+  publicationOf,
+} from "@/lib/taskWorkflow";
 
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 
@@ -75,13 +81,13 @@ const AGENDA_PLATFORM_SLOT_WIDTH = "1.5rem";
 
 const AGENDA_ENTRY_ROW_GRID = {
   withClient_withCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(0,1fr)_11rem_3.25rem_4.5rem_6.25rem_6.25rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(0,1fr)_13rem_3.85rem_4.5rem_4.75rem_4.75rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
   withClient_noCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(0,1fr)_11rem_4.5rem_6.25rem_6.25rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(0,1fr)_13rem_4.5rem_4.75rem_4.75rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
   noClient_withCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(0,1fr)_11rem_3.25rem_4.5rem_6.25rem_6.25rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(0,1fr)_13rem_3.85rem_4.5rem_4.75rem_4.75rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
   noClient_noCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(0,1fr)_11rem_4.5rem_6.25rem_6.25rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(0,1fr)_13rem_4.5rem_4.75rem_4.75rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
 } as const;
 
 function agendaEntryRowGridClass(showClientCol: boolean, showCounters: boolean): string {
@@ -570,6 +576,7 @@ export function ClientAgendaPlanner({
                     const isDraft = task.status === "borrador";
                     const isInternalNote = task.tags?.includes("nota_interna");
                     const entryComplete = isPlannerEntryComplete(task);
+                    const rowToneClass = plannerEntryRowClass(plannerEntryRowTone(task));
 
                     const isSelected = task.id === selectedId;
 
@@ -587,9 +594,9 @@ export function ClientAgendaPlanner({
                           }}
                           onClick={() => onSelectTask(task.id)}
                           {...(isSelected ? edgeLightProps() : {})}
-                          className={`relative rounded-xl [--task-detail-radius:0.75rem] px-2.5 py-2 flex flex-wrap items-center gap-2 border border-[#D97706]/35 border-l-[3px] border-l-[#D97706] bg-[var(--bg-canvas)] max-w-full transition-colors hover:border-[#D97706]/65 task-detail-card ${
-                            isSelected ? "ui-edge-light" : ""
-                          }`}
+                          className={`relative rounded-xl [--task-detail-radius:0.75rem] px-2.5 py-2 flex flex-wrap items-center gap-2 border border-[#D97706]/35 border-l-[3px] border-l-[#D97706] max-w-full transition-colors hover:border-[#D97706]/65 task-detail-card ${
+                            rowToneClass || "bg-[var(--bg-canvas)]"
+                          } ${isSelected ? "ui-edge-light" : ""}`}
                         >
                           <span className="cursor-grab active:cursor-grabbing text-[var(--text-muted)] hover:text-[var(--text-primary)]">
                             <GripVertical className="w-3.5 h-3.5" />
@@ -611,7 +618,7 @@ export function ClientAgendaPlanner({
                             }
                             placeholder="Instructivo / fix interno..."
                             className={`min-w-[140px] flex-1 bg-transparent text-xs font-bold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:bg-[var(--bg-surface)] rounded-md px-2 py-1 transition-colors ${
-                              entryComplete ? "line-through opacity-60" : ""
+                              entryComplete ? "planner-entry-strike" : ""
                             }`}
                           />
 
@@ -742,8 +749,8 @@ export function ClientAgendaPlanner({
                               ? "border-dashed border-[#EF4444]/65 bg-[#EF4444]/10"
                               : "border-[#EF4444]/55 bg-[#EF4444]/10"
                             : isDraft
-                            ? "border-dashed border-[#0EA5E9] bg-[var(--ui-accent-soft)]"
-                            : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                              ? "border-dashed border-[#0EA5E9] bg-[var(--ui-accent-soft)]"
+                              : rowToneClass || "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
                         }`}
                       >
                         {/* Drag handle */}
@@ -782,7 +789,7 @@ export function ClientAgendaPlanner({
                               task.title?.trim()
                                 ? "text-[var(--text-primary)]"
                                 : "text-[var(--text-muted)] italic"
-                            } ${entryComplete ? "line-through opacity-60" : ""}`}
+                            } ${entryComplete ? "planner-entry-strike" : ""}`}
                           >
                             {task.title?.trim() || "Sin título (clic para editar)"}
                           </span>

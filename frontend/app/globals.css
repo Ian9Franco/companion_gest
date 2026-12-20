@@ -1718,6 +1718,45 @@ html[data-theme-reveal]::view-transition-new(root) {
   @keyframes scope-arrive { from { opacity: .55; translate: 0 4px; } }
 }
 
+/* Estados visuales de filas del planificador (solo UI; el informe PDF no usa estas clases). */
+.planner-entry-row-success {
+  background: color-mix(in srgb, #22c55e 13%, var(--bg-canvas));
+  border-color: color-mix(in srgb, #22c55e 40%, var(--border-subtle));
+}
+
+.planner-entry-row-cancelled {
+  background: color-mix(in srgb, #ef4444 12%, var(--bg-canvas));
+  border-color: color-mix(in srgb, #ef4444 38%, var(--border-subtle));
+}
+
+[data-theme="night"] .planner-entry-row-success {
+  background: color-mix(in srgb, #22c55e 18%, var(--bg-canvas));
+  border-color: color-mix(in srgb, #4ade80 32%, var(--border-subtle));
+}
+
+[data-theme="night"] .planner-entry-row-cancelled {
+  background: color-mix(in srgb, #ef4444 16%, var(--bg-canvas));
+  border-color: color-mix(in srgb, #f87171 30%, var(--border-subtle));
+}
+
+.planner-entry-strike {
+  text-decoration: line-through;
+  opacity: 0.62;
+}
+
+@media print {
+  .planner-entry-row-success,
+  .planner-entry-row-cancelled {
+    background: transparent !important;
+    border-color: #e6e2d8 !important;
+  }
+
+  .planner-entry-strike {
+    text-decoration: none !important;
+    opacity: 1 !important;
+  }
+}
+
 /* El inspector y los presets pueden reducir el ancho de Agenda en escritorio. */
 @container agenda (width < 66rem) {
   @media (min-width: 48rem) {

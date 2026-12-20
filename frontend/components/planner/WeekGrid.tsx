@@ -1,6 +1,8 @@
 "use client";
 import {
   isPlannerEntryComplete,
+  plannerEntryRowClass,
+  plannerEntryRowTone,
   productionLabel,
   publicationOf,
   publishing,
@@ -376,6 +378,8 @@ export function WeekGrid({
                   const isSelected = task.id === selectedId;
                   const isInProgress = task.status === "en_progreso";
                   const isDraft = task.status === "borrador";
+                  const rowToneClass = plannerEntryRowClass(plannerEntryRowTone(task));
+                  const entryComplete = isPlannerEntryComplete(task);
 
                   return (
                     <div
@@ -406,7 +410,8 @@ export function WeekGrid({
                           ? "ui-action border-transparent shadow-xs"
                           : isDraft
                             ? "bg-[var(--bg-surface)] text-[var(--text-primary)] border-dashed border-[#0EA5E9]"
-                            : "ui-selectable-surface bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-subtle)]"
+                            : rowToneClass ||
+                              "ui-selectable-surface bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-subtle)]"
                       } ${
                         isSelected
                           ? "ring-2 ring-[var(--ui-accent-ink)]"
@@ -447,7 +452,7 @@ export function WeekGrid({
                       {/* Título contenido sin desbordar */}
                       <p
                         className={`relative z-10 text-[11.5px] font-extrabold leading-snug line-clamp-2 break-words [overflow-wrap:anywhere] ${
-                          isPlannerEntryComplete(task) ? "line-through opacity-60" : ""
+                          entryComplete ? "planner-entry-strike" : ""
                         }`}
                       >
                         {task.title}
