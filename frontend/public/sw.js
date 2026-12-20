@@ -7,7 +7,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-const DEFAULT_ICON = "/favicon.ico";
+const DEFAULT_ICON = "/companion.jpg";
 
 function resolveNotificationUrl(relative) {
   const raw = typeof relative === "string" && relative.trim() ? relative.trim() : "/";

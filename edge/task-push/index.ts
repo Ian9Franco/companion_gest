@@ -78,7 +78,7 @@ async function appendPriorityWatchers(
   for (const id of data ?? []) recipients.add(String(id));
 }
 
-const ICON_PATH = "/flavors/paloalto/icono.png";
+const ICON_PATH = "/companion.jpg";
 
 function notificationAssets() {
   const origin = appOrigin();

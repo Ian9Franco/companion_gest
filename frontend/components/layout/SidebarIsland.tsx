@@ -511,7 +511,11 @@ export function SidebarIsland({
           )}
 
           <div
-            className="flex items-center justify-between px-1 gap-1 pt-1 text-[10px] text-[var(--text-sidebar-muted)]"
+            className={`px-1 pt-1 text-[10px] text-[var(--text-sidebar-muted)] ${
+              expanded
+                ? "flex items-center justify-between gap-1"
+                : "flex flex-col items-center gap-1.5"
+            }`}
           >
             {expanded && (
               <div className="min-w-0 flex-1 pr-1 flex flex-col leading-tight">
