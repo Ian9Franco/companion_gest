@@ -112,6 +112,7 @@ export default function TeamDrive({
   const [tab, setTab] = useState<Tab>(() => (entry !== null ? "Conexiones" : "Espacios"));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(() => (getCachedDriveOverview(flavor) ? "" : "Cargando…"));
+  const [syncingBg, setSyncingBg] = useState(false);
   const [note, setNote] = useState(() =>
     entry === "cancelled"
       ? "No se pudo vincular la cuenta. Revisá la autorización y el cliente OAuth."
@@ -186,6 +187,21 @@ export default function TeamDrive({
           if (saved) {
             const matchedSpace = data.spaces.find((s) => s.id === saved.spaceId);
             if (matchedSpace) {
+              const nextParentId = saved.path.at(-1)?.id || "";
+              const cachedEntries = getCachedDriveList(flavor, matchedSpace.id, nextParentId);
+              if (cachedEntries) {
+                setSpace(matchedSpace);
+                setPath(saved.path);
+                setEntries(cachedEntries);
+                setBusy("");
+                setSyncingBg(true);
+                void open(matchedSpace, saved.path)
+                  .catch(() => {})
+                  .finally(() => {
+                    if (live) setSyncingBg(false);
+                  });
+                return;
+              }
               await open(matchedSpace, saved.path);
             }
           }
@@ -673,9 +689,9 @@ export default function TeamDrive({
             <X className={icon} />
           </button>
         </header>
-        {busy && (
-          <p role="status" className="truncate text-xs">
-            {busy}
+        {(busy || syncingBg) && (
+          <p role="status" className="truncate text-xs opacity-75">
+            {busy || "Actualizando en segundo plano…"}
           </p>
         )}
         {error && (

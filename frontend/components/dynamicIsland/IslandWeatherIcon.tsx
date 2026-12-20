@@ -53,8 +53,8 @@ export function IslandWeatherIcon({ className = "" }: { className?: string }) {
       <motion.span
         title={label}
         aria-label={label}
-        className={`inline-flex shrink-0 items-center justify-center text-amber-400 ${className}`}
-        animate={reducedMotion ? undefined : { opacity: [1, 0.55, 1], y: [0, -1, 0] }}
+        className={`inline-flex shrink-0 items-center justify-center opacity-90 ${className}`}
+        animate={reducedMotion ? undefined : { opacity: [0.95, 0.55, 0.95], y: [0, -1, 0] }}
         transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
       >
         <CloudLightning className="size-3.5" aria-hidden="true" />
@@ -67,7 +67,7 @@ export function IslandWeatherIcon({ className = "" }: { className?: string }) {
       <motion.span
         title={label}
         aria-label={label}
-        className={`inline-flex shrink-0 items-center justify-center text-sky-400 ${className}`}
+        className={`inline-flex shrink-0 items-center justify-center opacity-90 ${className}`}
         animate={reducedMotion ? undefined : { y: [0, 1.5, 0] }}
         transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
       >
@@ -81,7 +81,7 @@ export function IslandWeatherIcon({ className = "" }: { className?: string }) {
       <motion.span
         title={label}
         aria-label={label}
-        className={`inline-flex shrink-0 items-center justify-center text-sky-200 ${className}`}
+        className={`inline-flex shrink-0 items-center justify-center opacity-90 ${className}`}
         animate={reducedMotion ? undefined : { rotate: 360 }}
         transition={{ duration: 14, repeat: Infinity, ease: "linear" }}
       >
@@ -110,7 +110,7 @@ export function IslandWeatherIcon({ className = "" }: { className?: string }) {
         <motion.span
           title={label}
           aria-label={label}
-          className={`inline-flex shrink-0 items-center justify-center text-amber-200 ${className}`}
+          className={`inline-flex shrink-0 items-center justify-center opacity-90 ${className}`}
           animate={reducedMotion ? undefined : { rotate: [-6, 6, -6] }}
           transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
         >
@@ -122,7 +122,7 @@ export function IslandWeatherIcon({ className = "" }: { className?: string }) {
       <motion.span
         title={label}
         aria-label={label}
-        className={`inline-flex shrink-0 items-center justify-center text-amber-400 ${className}`}
+        className={`inline-flex shrink-0 items-center justify-center opacity-90 ${className}`}
         animate={reducedMotion ? undefined : { rotate: 360 }}
         transition={{ duration: 22, repeat: Infinity, ease: "linear" }}
       >
