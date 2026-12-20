@@ -20,6 +20,21 @@ const PLATFORM_STATUS_LABELS: Record<string, string> = {
 
 type Admin = ReturnType<typeof createClient>;
 
+/** Limpia sintaxis `![img](url)` / `![gif](url)` y URLs largas para notificaciones legibles. */
+function formatChatPreviewForNotification(raw: string): string {
+  const hasImg = /!\[img\]\([^)]+\)/i.test(raw);
+  const hasGif = /!\[gif\]\([^)]+\)/i.test(raw);
+  const cleaned = raw
+    .replace(/!\[(?:img|gif)\]\([^)]+\)/gi, "")
+    .replace(/https?:\/\/(?:www\.)?instagram\.com\/(?:p|reel|stories)\/[^\s]+/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const prefix = hasGif ? "GIF" : hasImg ? "Imagen" : "";
+  if (prefix && cleaned) return `${prefix} · ${cleaned}`.slice(0, 140);
+  if (prefix) return prefix;
+  return raw.slice(0, 140);
+}
+
 function plannerTaskHref(task: {
   id: string;
   client_id?: string | null;
@@ -397,7 +412,7 @@ Deno.serve(async (request) => {
       .select("display_name")
       .eq("id", body.author_id)
       .maybeSingle();
-    const preview = String(body.content || "").slice(0, 140);
+    const preview = formatChatPreviewForNotification(String(body.content || ""));
     const who = author?.display_name || "Equipo";
     let place = "#General del equipo";
     if (channel?.kind === "dm") {

@@ -20,6 +20,20 @@ import { getMetaChangeEventIso } from "@/lib/meta/structureChangeSort";
 import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
 import { FluidDrawer } from "@/components/ui/FluidDrawer";
 
+function formatNotificationBody(raw: string): string {
+  const hasImg = /!\[img\]\([^)]+\)/i.test(raw);
+  const hasGif = /!\[gif\]\([^)]+\)/i.test(raw);
+  const cleaned = raw
+    .replace(/!\[(?:img|gif)\]\([^)]+\)/gi, "")
+    .replace(/https?:\/\/(?:www\.)?instagram\.com\/(?:p|reel|stories)\/[^\s]+/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const prefix = hasGif ? "GIF" : hasImg ? "Imagen" : "";
+  if (prefix && cleaned) return `${prefix} · ${cleaned}`.slice(0, 140);
+  if (prefix) return prefix;
+  return raw;
+}
+
 /**
  * Centro de Notificaciones + activación de notificaciones Web Push (PWA móvil/desktop).
  */
@@ -395,7 +409,7 @@ export function NotificationCenter() {
                         </span>
                       </div>
                       <p className="text-[11px] text-[#5C5A55] mt-0.5 line-clamp-2">
-                        {n.body}
+                        {formatNotificationBody(n.body)}
                       </p>
                     </Link>
                   </motion.div>

@@ -34,9 +34,10 @@ export function ShareInstagramMediaButton({
   activeMediaUrl,
 }: ShareInstagramMediaButtonProps) {
   const router = useRouter();
-  const { addTask, sendMessage, chatChannels, currentUser } = useAppStore();
+  const { addTask, sendMessage, chatChannels, currentUser, members, openDirectMessage } = useAppStore();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"menu" | "chat">("menu");
+  const [busyDm, setBusyDm] = useState<string | null>(null);
   const [doneLabel, setDoneLabel] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -53,12 +54,28 @@ export function ShareInstagramMediaButton({
   const permalink = item.permalink || profileUrl;
   const thumbUrl = activeMediaUrl || item.thumbnail_url || item.media_url;
 
-  const channels = useMemo(() => {
-    const list = chatChannels.filter((c) => !c.deletedAt && !c.archivedAt);
-    const general = list.find((c) => c.id === "general");
-    const rest = list.filter((c) => c.id !== "general").slice(0, 6);
-    return general ? [general, ...rest] : rest;
-  }, [chatChannels]);
+  const clientChannels = useMemo(
+    () =>
+      chatChannels.filter(
+        (c) => !c.deletedAt && !c.archivedAt && c.id !== "general" && c.kind !== "dm",
+      ),
+    [chatChannels],
+  );
+
+  const dmTargets = useMemo(() => {
+    return members
+      .filter((m) => m.id && m.id !== currentUser?.id)
+      .map((m) => {
+        const existing = chatChannels.find(
+          (ch) => ch.kind === "dm" && !ch.deletedAt && ch.participantIds.includes(m.id),
+        );
+        return {
+          memberId: m.id,
+          name: m.name,
+          channelId: existing?.id ?? null,
+        };
+      });
+  }, [members, chatChannels, currentUser?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -148,6 +165,21 @@ export function ShareInstagramMediaButton({
     router.push(`/team?channel=${encodeURIComponent(channelId)}`);
   };
 
+  const shareToDm = async (memberId: string, existingChannelId: string | null) => {
+    if (busyDm) return;
+    if (existingChannelId) {
+      shareToChannel(existingChannelId);
+      return;
+    }
+    setBusyDm(memberId);
+    try {
+      const dmId = await openDirectMessage(memberId);
+      if (dmId) shareToChannel(dmId);
+    } finally {
+      setBusyDm(null);
+    }
+  };
+
   return (
     <div ref={containerRef} className="relative">
       <button
@@ -215,17 +247,51 @@ export function ShareInstagramMediaButton({
                   Volver
                 </button>
               </div>
-              <div className="max-h-48 overflow-y-auto space-y-0.5">
-                {channels.map((ch) => (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    onClick={() => shareToChannel(ch.id)}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold hover:bg-[var(--bg-muted)]"
-                  >
-                    <span className="truncate">{ch.name}</span>
-                  </button>
-                ))}
+              <div className="max-h-56 overflow-y-auto space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => shareToChannel("general")}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold hover:bg-[var(--bg-muted)]"
+                >
+                  <span className="truncate"># General del equipo</span>
+                </button>
+
+                {clientChannels.length > 0 && (
+                  <>
+                    <p className="px-2.5 pt-2 pb-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      Clientes
+                    </p>
+                    {clientChannels.map((ch) => (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() => shareToChannel(ch.id)}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold hover:bg-[var(--bg-muted)]"
+                      >
+                        <span className="truncate">{ch.name}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+
+                {dmTargets.length > 0 && (
+                  <>
+                    <p className="px-2.5 pt-2 pb-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      Mensajes directos
+                    </p>
+                    {dmTargets.map((dm) => (
+                      <button
+                        key={dm.memberId}
+                        type="button"
+                        disabled={busyDm === dm.memberId}
+                        onClick={() => void shareToDm(dm.memberId, dm.channelId)}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold hover:bg-[var(--bg-muted)] disabled:opacity-50"
+                      >
+                        <span className="truncate">@{dm.name}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
               </div>
             </div>
           )}
