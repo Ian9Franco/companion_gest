@@ -7,20 +7,26 @@ const SCROLL_UP_THRESHOLD = 14;
 const TOP_EPSILON = 6;
 const BOTTOM_EPSILON = 6;
 
-function applyChromeAttributes(compact: boolean) {
+function applyChromeAttributes(navCompact: boolean, islandCompact: boolean) {
   const root = document.documentElement;
-  const value = compact ? "1" : "0";
-  if (root.dataset.mobileNavCompact !== value) {
-    root.dataset.mobileNavCompact = value;
+  const navValue = navCompact ? "1" : "0";
+  const islandValue = islandCompact ? "1" : "0";
+  if (root.dataset.mobileNavCompact !== navValue) {
+    root.dataset.mobileNavCompact = navValue;
   }
-  if (root.dataset.mobileHeaderHidden !== value) {
-    root.dataset.mobileHeaderHidden = value;
+  if (root.dataset.mobileIslandCompact !== islandValue) {
+    root.dataset.mobileIslandCompact = islandValue;
+  }
+  // La Dynamic Island permanece visible. El atributo viejo solo la ocultaba.
+  if (root.dataset.mobileHeaderHidden) {
+    delete root.dataset.mobileHeaderHidden;
   }
 }
 
 function clearChromeAttributes() {
   const root = document.documentElement;
   delete root.dataset.mobileNavCompact;
+  delete root.dataset.mobileIslandCompact;
   delete root.dataset.mobileHeaderHidden;
 }
 
@@ -51,7 +57,8 @@ export function useMobileScrollChromeSync(options?: {
 
       const lastYByTarget = new WeakMap<HTMLElement, number>();
       const anchorYByTarget = new WeakMap<HTMLElement, number>();
-      let compact = false;
+      let navCompact = false;
+      let islandCompact = false;
       let pendingTarget: HTMLElement | null = null;
       let frame = 0;
 
@@ -80,21 +87,28 @@ export function useMobileScrollChromeSync(options?: {
         const atBottom = maxScroll > 0 && y >= maxScroll - BOTTOM_EPSILON;
         const travel = y - anchorY;
 
-        let nextCompact = compact;
+        let nextNav = navCompact;
+        let nextIsland = islandCompact;
         if (atTop) {
-          nextCompact = false;
+          nextNav = false;
+          nextIsland = false;
         } else if (travel >= SCROLL_DOWN_THRESHOLD) {
-          nextCompact = true;
+          // Navbar se comprime al bajar. La isla conserva su forma.
+          nextNav = true;
+          nextIsland = false;
         } else if (travel <= -SCROLL_UP_THRESHOLD && !atBottom) {
-          nextCompact = false;
+          // Al subir, la navbar vuelve y la isla se comprime un poco.
+          nextNav = false;
+          nextIsland = true;
         } else if (!force) {
           return;
         }
 
         anchorYByTarget.set(scroller, y);
-        if (nextCompact === compact && !force) return;
-        compact = nextCompact;
-        applyChromeAttributes(compact);
+        if (nextNav === navCompact && nextIsland === islandCompact && !force) return;
+        navCompact = nextNav;
+        islandCompact = nextIsland;
+        applyChromeAttributes(navCompact, islandCompact);
       };
 
       const onScrollCapture = (event: Event) => {
@@ -114,10 +128,11 @@ export function useMobileScrollChromeSync(options?: {
         if (frame) cancelAnimationFrame(frame);
         frame = 0;
         pendingTarget = null;
-        compact = false;
+        navCompact = false;
+        islandCompact = false;
         lastYByTarget.set(main, main.scrollTop);
         anchorYByTarget.set(main, main.scrollTop);
-        applyChromeAttributes(false);
+        applyChromeAttributes(false, false);
       };
 
       reset();

@@ -39,6 +39,7 @@ import {
 } from "@/lib/seasonalEvents";
 import { IslandAnimatedNumber } from "./IslandAnimatedNumber";
 import { IslandExpandedPanel } from "./IslandExpandedPanel";
+import { IslandMetaTools } from "./IslandMetaTools";
 import { IslandSpotifyChip } from "./IslandSpotifyChip";
 import { PinterestLogo } from "@/components/ui/PinterestLogo";
 import type { IslandUi } from "./islandUiClasses";
@@ -446,6 +447,8 @@ export function IslandMenuPanel({
           </motion.button>
         )}
       </motion.div>
+
+      <IslandMetaTools ui={ui} state={state} />
 
       <div className={`flex items-center justify-between gap-2 border-t pt-2.5 ${divider}`}>
         <button

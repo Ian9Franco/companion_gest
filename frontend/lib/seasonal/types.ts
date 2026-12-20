@@ -35,6 +35,10 @@ export interface BuenosAiresWeather {
   raining: boolean;
   /** Indica si el cielo está nublado/cubierto o con neblina (códigos 7xx / 801-804). */
   cloudy?: boolean;
+  /** Cobertura visual: 0 despejado, 1 pocas, 2 dispersas, 3 rotas, 4 cubierto. */
+  cloudCover?: 0 | 1 | 2 | 3 | 4;
+  /** Niebla, bruma o humo (códigos OpenWeather 7xx). */
+  fog?: boolean;
   /** Intensidad visual derivada del código OpenWeather (0 = seco, 1 = ligera, 2 = moderada, 3 = fuerte). */
   intensity: 0 | 1 | 2 | 3;
   /** Etiqueta legible opcional (ej. "Rain", "Drizzle", "Clear"). */

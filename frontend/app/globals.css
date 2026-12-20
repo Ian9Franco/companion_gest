@@ -66,16 +66,15 @@
     pointer-events: none;
     transform: translate3d(0, 0, 0);
     opacity: 1;
-    transition:
-      transform var(--mobile-chrome-duration) var(--mobile-chrome-ease),
-      opacity 220ms var(--mobile-chrome-ease);
-    will-change: transform, opacity;
   }
 
-  html[data-mobile-header-hidden="1"] .responsive-topbar {
-    transform: translate3d(0, -105%, 0);
-    opacity: 0;
-    pointer-events: none;
+  [data-dynamic-island-anchor] {
+    transform-origin: center top;
+    transition: transform var(--mobile-chrome-duration) var(--mobile-chrome-ease);
+  }
+
+  html[data-mobile-island-compact="1"]:not([data-island-expanded="1"]) [data-dynamic-island-anchor] {
+    transform: translate3d(0, 1px, 0) scale(0.88);
   }
 
   .responsive-topbar-inner {
@@ -383,8 +382,13 @@
   .mobile-nav-item .mobile-nav-item-inner,
   .mobile-nav-item--active .mobile-nav-item-inner,
   .responsive-topbar,
-  .mobile-nav-label {
+  .mobile-nav-label,
+  [data-dynamic-island-anchor] {
     transition: none;
+  }
+
+  html[data-mobile-island-compact="1"]:not([data-island-expanded="1"]) [data-dynamic-island-anchor] {
+    transform: none;
   }
 
   html[data-mobile-nav-compact="1"] .mobile-bottom-nav {
@@ -1149,8 +1153,7 @@ select {
   box-shadow: 0 6px 18px rgba(15, 15, 15, 0.14);
 }
 
-/* Dynamic Island expandida: topbar por encima del blur del viewport y siempre visible
-   aunque data-mobile-header-hidden="1" estuviera activo por scroll. */
+/* Dynamic Island expandida: topbar por encima del blur del viewport. */
 html[data-island-expanded="1"] .responsive-topbar {
   z-index: 100;
   transform: translate3d(0, 0, 0);

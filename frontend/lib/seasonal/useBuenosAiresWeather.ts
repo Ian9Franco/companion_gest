@@ -29,12 +29,36 @@ export function setDebugRainLevel(level: DebugRainLevel): void {
 
 const DRY_FALLBACK: BuenosAiresWeather = {
   raining: false,
+  cloudy: false,
+  cloudCover: 0,
+  fog: false,
   intensity: 0,
   condition: null,
   tempC: null,
   weatherId: null,
   live: false,
 };
+
+/** Cobertura visual a partir del código OpenWeather. */
+export function cloudCoverFromWeatherId(
+  weatherId: number | null,
+): 0 | 1 | 2 | 3 | 4 {
+  if (weatherId == null) return 0;
+  if (weatherId >= 200 && weatherId < 300) return 4;
+  if (weatherId >= 300 && weatherId < 400) return 2;
+  if (weatherId >= 500 && weatherId < 600) return weatherId >= 502 ? 4 : 3;
+  if (weatherId >= 600 && weatherId < 700) return 3;
+  if (weatherId >= 700 && weatherId < 800) return 3;
+  if (weatherId === 801) return 1;
+  if (weatherId === 802) return 2;
+  if (weatherId === 803) return 3;
+  if (weatherId === 804) return 4;
+  return 0;
+}
+
+function isFogCode(weatherId: number | null): boolean {
+  return weatherId != null && weatherId >= 700 && weatherId < 800;
+}
 
 /**
  * Consulta `/api/weather/buenos-aires` para activar la lluvia exclusiva
@@ -67,10 +91,12 @@ export function useBuenosAiresWeather(): BuenosAiresWeather {
         const data = (await res.json()) as Partial<BuenosAiresWeather> & { ok?: boolean };
         if (!active || !data.ok) return;
         const code = typeof data.weatherId === "number" ? data.weatherId : null;
-        const isCloudy = code != null && ((code >= 700 && code < 800) || (code >= 801 && code <= 804));
+        const cloudCover = cloudCoverFromWeatherId(code);
         setWeather({
           raining: Boolean(data.raining),
-          cloudy: isCloudy,
+          cloudy: cloudCover > 0,
+          cloudCover,
+          fog: isFogCode(code),
           intensity: data.intensity ?? 0,
           condition: data.condition ?? null,
           tempC: typeof data.tempC === "number" ? data.tempC : null,
@@ -97,6 +123,8 @@ export function useBuenosAiresWeather(): BuenosAiresWeather {
       ...weather,
       raining: false,
       cloudy: true,
+      cloudCover: 3,
+      fog: false,
       intensity: 0,
       condition: "Clouds (preview)",
       weatherId: 803,
@@ -105,10 +133,14 @@ export function useBuenosAiresWeather(): BuenosAiresWeather {
   }
 
   if (debugLevel !== null) {
+    const weatherId = debugLevel === 0 ? 800 : debugLevel === 1 ? 300 : debugLevel === 2 ? 500 : 200;
+    const cloudCover = cloudCoverFromWeatherId(weatherId);
     return {
       ...weather,
       raining: debugLevel > 0,
-      cloudy: debugLevel >= 2,
+      cloudy: cloudCover > 0,
+      cloudCover,
+      fog: false,
       intensity: debugLevel,
       condition:
         debugLevel === 0
@@ -118,7 +150,7 @@ export function useBuenosAiresWeather(): BuenosAiresWeather {
             : debugLevel === 2
               ? "Rain (preview)"
               : "Storm (preview)",
-      weatherId: debugLevel === 0 ? 800 : debugLevel === 1 ? 300 : debugLevel === 2 ? 500 : 200,
+      weatherId,
       live: true,
     };
   }

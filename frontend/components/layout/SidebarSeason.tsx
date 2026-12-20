@@ -139,9 +139,13 @@ export function SidebarSeason({ season, paused }: { season: Season; paused: bool
           break;
       }
 
-      // 2. Capa atmosférica si está nublado o cubierto.
-      if (weather.cloudy) {
-        drawCloudyOverlay(drawCtx);
+      const cover = weather.cloudCover ?? 0;
+      if (cover > 0 || weather.fog) {
+        drawCloudyOverlay(drawCtx, {
+          cover,
+          fog: weather.fog,
+          storm: weather.intensity === 3,
+        });
       }
 
       // 3. Capa combinada de lluvia si OpenWeather detecta lluvia en Buenos Aires.
@@ -206,7 +210,14 @@ export function SidebarSeason({ season, paused }: { season: Season; paused: bool
       reduce.removeEventListener("change", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [paused, season, weather.cloudy, weather.intensity, weather.raining]);
+  }, [
+    paused,
+    season,
+    weather.cloudCover,
+    weather.fog,
+    weather.intensity,
+    weather.raining,
+  ]);
 
   return (
     <canvas

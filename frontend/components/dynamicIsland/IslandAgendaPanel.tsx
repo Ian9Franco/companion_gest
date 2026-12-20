@@ -2,16 +2,13 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Megaphone, Timer } from "lucide-react";
-import { MetaSyncSwitches } from "@/components/meta/MetaSyncSwitches";
+import { ArrowUpRight, Timer } from "lucide-react";
 import { CLIENT_PALETTES } from "@/lib/types";
-import { teamMetaRunningLabel } from "@/lib/meta/teamSyncDisplay";
 import { AGENDA_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { islandAgendaPanelBodyClass, islandDragHandle } from "@/lib/dynamicIsland/islandGlass";
 import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileViewport";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { LIST_CONTAINER_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
-import { InstagramBatchSyncButton } from "@/components/clients/InstagramBatchSyncButton";
 import { IslandAgendaTaskRow } from "./IslandAgendaTaskRow";
 import type { IslandUi } from "./islandUiClasses";
 
@@ -26,7 +23,6 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
   const {
     textPrimary,
     muted,
-    faint,
     ghost,
     inset,
     linkText,
@@ -37,7 +33,6 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
   } = ui;
   const {
     clients,
-    metaSync,
     dateLabel,
     hasTasks,
     incompleteCount,
@@ -46,9 +41,6 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
     expandedTasks,
     extraTaskCount,
     nextTaskSummary,
-    metaSyncBusy,
-    manualMetaSyncEnabled,
-    batchSyncAllowed,
     collapseIsland,
     reducedMotion,
     agendaHoverDismissable,
@@ -158,87 +150,6 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
         </div>
       )}
 
-      {metaSync && (metaSync.linkedCount ?? 0) > 0 && (
-        <div className={`rounded-[1.125rem] px-3.5 py-3 text-[11px] space-y-2 ${inset}`}>
-          <div>
-            <p className={`font-bold inline-flex items-center gap-1.5 ${textPrimary}`}>
-              <Megaphone className="w-3.5 h-3.5" />
-              Meta Ads
-            </p>
-            <p className={`mt-0.5 ${muted}`}>
-              {metaSync.displayProgress.status === "running"
-                ? teamMetaRunningLabel(metaSync.teamSync) ||
-                  `Sincronizando… ${metaSync.displayProgress.percent}%`
-                : metaSync.displayProgress.status === "done"
-                  ? `Última pasada: ${metaSync.displayProgress.succeededCount}/${metaSync.displayProgress.total} ok`
-                  : `${metaSync.linkedCount} cuenta(s) vinculada(s) · ads_read`}
-            </p>
-            <p className={`mt-1 text-[10px] ${faint}`}>{metaSync.lastSyncLabel}</p>
-            {metaSync.teamSyncBlockedMessage ? (
-              <p className={`mt-1 text-[10px] font-semibold ${muted}`}>
-                {metaSync.teamSyncBlockedMessage}
-              </p>
-            ) : null}
-          </div>
-          {manualMetaSyncEnabled && batchSyncAllowed ? (
-            <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap">
-              <button
-                type="button"
-                disabled={metaSyncBusy || metaSync.loadingLinks}
-                onClick={() => void metaSync.syncBatch(10)}
-                className={`inline-flex w-full min-w-0 flex-1 items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed sm:min-w-[9rem] ${focusRing}`}
-              >
-                {metaSync.teamSyncBlocked ? "Sync en curso" : "Pasada (tanda 10)"}
-              </button>
-              {metaSync.canSyncAllLinked && (metaSync.linkedCount ?? 0) > 10 && (
-                <button
-                  type="button"
-                  disabled={metaSyncBusy || metaSync.loadingLinks}
-                  onClick={() => void metaSync.syncAllLinked()}
-                  className={`inline-flex w-full min-w-0 flex-1 items-center justify-center rounded-xl px-2 py-2 text-[10.5px] font-bold disabled:opacity-45 ${ghost} cursor-pointer disabled:cursor-not-allowed sm:min-w-[9rem] ${focusRing}`}
-                >
-                  Todas ({metaSync.linkedCount})
-                </button>
-              )}
-              {metaSync.canSyncAllLinked && (
-                <InstagramBatchSyncButton
-                  label="Sync IG (todos)"
-                  className={`w-full min-w-0 flex-1 rounded-xl px-2 py-2 text-[10.5px] font-bold ${ghost} sm:min-w-[9rem] ${focusRing}`}
-                />
-              )}
-            </div>
-          ) : !manualMetaSyncEnabled ? (
-            <p className={`text-[10px] font-semibold ${muted}`}>
-              Refresh manual pausado para este workspace
-              {metaSync.disabledByEnv ? " (kill switch de entorno activo)" : ""}.
-            </p>
-          ) : null}
-          {!metaSync.autoSyncEnabled && (
-            <p className={`text-[10px] ${faint}`}>
-              Sync automático pausado{metaSync.disabledByEnv ? " por entorno" : ""}.
-            </p>
-          )}
-          <div
-            style={
-              {
-                "--text-primary": tone === "night" ? "#1c1917" : "#ffffff",
-                "--text-secondary":
-                  tone === "night" ? "#44403c" : "rgba(255,255,255,0.85)",
-                "--text-muted":
-                  tone === "night" ? "#57534e" : "rgba(255,255,255,0.72)",
-                "--bg-muted":
-                  tone === "night" ? "rgba(0,0,0,0.07)" : "rgba(255,255,255,0.14)",
-                "--border-subtle":
-                  tone === "night" ? "rgba(0,0,0,0.14)" : "rgba(255,255,255,0.22)",
-                "--ui-accent": "#292524",
-                "--island-warn": tone === "night" ? "#B45309" : "#fbbf24",
-              } as React.CSSProperties
-            }
-          >
-            <MetaSyncSwitches badgeSurface={tone === "night" ? "light" : "dark"} />
-          </div>
-        </div>
-      )}
         {!agendaHoverDismissable ? (
           <motion.button
             type="button"

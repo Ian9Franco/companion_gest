@@ -25,7 +25,8 @@ export function IslandWeatherCanvas({
   const elapsed = useRef(0);
   const weather = useBuenosAiresWeather();
 
-  const active = Boolean(weather.cloudy || (weather.raining && weather.intensity > 0));
+  const cover = weather.cloudCover ?? 0;
+  const active = Boolean(cover > 0 || weather.fog || (weather.raining && weather.intensity > 0));
 
   useEffect(() => {
     if (!active) return;
@@ -65,8 +66,12 @@ export function IslandWeatherCanvas({
         seeds,
       };
 
-      if (weather.cloudy) {
-        drawCloudyOverlay(drawCtx);
+      if (cover > 0 || weather.fog) {
+        drawCloudyOverlay(drawCtx, {
+          cover,
+          fog: weather.fog,
+          storm: weather.intensity === 3,
+        });
       }
       if (weather.raining && weather.intensity > 0) {
         drawBuenosAiresRain(drawCtx, weather.intensity as 1 | 2 | 3);
@@ -110,7 +115,15 @@ export function IslandWeatherCanvas({
       observer.disconnect();
       document.removeEventListener("visibilitychange", resizeCanvas);
     };
-  }, [active, lightSurface, reducedMotion, weather.cloudy, weather.intensity, weather.raining]);
+  }, [
+    active,
+    cover,
+    lightSurface,
+    reducedMotion,
+    weather.fog,
+    weather.intensity,
+    weather.raining,
+  ]);
 
   if (!active) return null;
 

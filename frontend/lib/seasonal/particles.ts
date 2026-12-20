@@ -336,66 +336,86 @@ export function drawSummerSunMotes(params: DrawContext) {
   ctx.globalAlpha = 1;
 }
 
+const RAIN_POOL = createParticleSeeds(160);
+const CLOUD_POOL = createParticleSeeds(12);
+
+export type CloudOverlayOptions = {
+  /** 0 despejado … 4 cubierto. */
+  cover?: 0 | 1 | 2 | 3 | 4;
+  fog?: boolean;
+  storm?: boolean;
+};
+
 /**
  * Capa exclusiva de lluvia para días con lluvia en Buenos Aires (OpenWeather).
- * Se superpone encima de la estación activa con gotas diagonales y micro salpicaduras.
+ * Mezcla llovizna, gotas medias y cortinas cercanas según la intensidad.
  */
 export function drawBuenosAiresRain(
   params: DrawContext,
   intensity: 1 | 2 | 3 = 2,
 ) {
-  const { ctx, width, height, time, palette, seeds } = params;
+  const { ctx, width, height, time, palette } = params;
   const dropColor = palette.lightSurface ? "#334155" : "#BAE6FD";
-  const count = Math.min(seeds.length, intensity === 1 ? 26 : intensity === 2 ? 44 : 64);
-  const slant = intensity === 3 ? 6.5 : 4;
-  const lengthBase = intensity === 3 ? 16 : 11;
-  const speedBase = intensity === 3 ? 280 : 210;
+  const profile =
+    intensity === 1
+      ? { count: 48, slant: 2.1, length: 5.5, speed: 130, width: 0.7, alpha: 0.34 }
+      : intensity === 2
+        ? { count: 92, slant: 4.6, length: 11, speed: 230, width: 1.05, alpha: 0.48 }
+        : { count: 148, slant: 8.4, length: 17, speed: 340, width: 1.35, alpha: 0.62 };
 
   ctx.save();
   ctx.strokeStyle = dropColor;
   ctx.lineCap = "round";
-  ctx.lineWidth = intensity === 3 ? 1.25 : 1;
 
-  for (let i = 0; i < count; i++) {
-    const seed = seeds[i];
-    const speed = speedBase + seed.speed * 2.2;
-    const y = (seed.y * height + time * speed) % (height + 24) - 12;
-    const x = ((seed.x * width + time * speed * (slant / 28)) % (width + 16)) - 8;
-    const len = lengthBase + seed.radius * 3.5;
+  for (let i = 0; i < profile.count; i++) {
+    const seed = RAIN_POOL[i % RAIN_POOL.length]!;
+    const layer = seed.variant % 4;
+    const far = layer === 0;
+    const mist = layer === 1;
+    const near = layer === 3;
+    const wind = profile.slant * (0.55 + (seed.phase % 1.4) * 0.45) * (near ? 1.25 : far ? 0.55 : 1);
+    const speed = profile.speed * (far ? 0.42 : mist ? 0.62 : near ? 1.35 : 1) + seed.speed * (near ? 3.2 : 1.1);
+    const len =
+      profile.length * (far ? 0.35 : mist ? 0.55 : near ? 1.45 : 1) +
+      seed.radius * (near ? 4.2 : 1.6);
+    const y = (seed.y * height + time * speed) % (height + len + 28) - len;
+    const drift = time * speed * (wind / (near ? 22 : 34));
+    const x = ((seed.x * width + drift) % (width + 28)) - 14;
 
-    ctx.globalAlpha = edgeAlpha(x, width, 0.24, 0.48);
+    ctx.lineWidth = profile.width * (far ? 0.45 : mist ? 0.7 : near ? 1.55 : 1);
+    ctx.globalAlpha =
+      edgeAlpha(x, width, profile.alpha * (far ? 0.45 : mist ? 0.62 : near ? 1 : 0.82), profile.alpha) *
+      (mist ? 0.75 : 1);
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x + slant, y + len);
+    ctx.lineTo(x + wind, y + len);
     ctx.stroke();
 
-    // Micro salpicadura al tocar el borde inferior.
-    if (y + len > height - 6 && y < height) {
-      const ripple = ((y + len - (height - 6)) / 6) * 4;
-      ctx.globalAlpha = 0.22;
+    if (near && y + len > height - 8 && y < height) {
+      const ripple = ((y + len - (height - 8)) / 8) * (3 + (seed.variant % 3));
+      ctx.globalAlpha = 0.28;
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
-      ctx.ellipse(x + slant, height - 2, ripple + 1.5, 1, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + wind, height - 2, ripple + 1.2, 0.9, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
 
-  // Truenos / relámpagos ocasionales cuando es tormenta (intensity === 3).
   if (intensity === 3 && !params.reducedOrPaused) {
-    const cycle = time % 7.8;
+    const cycle = time % 6.4;
     const flash =
-      cycle < 0.14
-        ? 1 - cycle / 0.14
-        : cycle > 0.2 && cycle < 0.34
-          ? (1 - (cycle - 0.2) / 0.14) * 0.65
+      cycle < 0.1
+        ? 1 - cycle / 0.1
+        : cycle > 0.16 && cycle < 0.28
+          ? (1 - (cycle - 0.16) / 0.12) * 0.7
           : 0;
 
     if (flash > 0.01) {
-      ctx.globalAlpha = flash * (palette.lightSurface ? 0.18 : 0.22);
+      ctx.globalAlpha = flash * (palette.lightSurface ? 0.16 : 0.2);
       ctx.fillStyle = palette.lightSurface ? "#475569" : "#F8FAFC";
       ctx.fillRect(0, 0, width, height);
 
-      // Rayo sutil zigzag cerca del borde superior
-      const boltX = width * (0.25 + ((Math.floor(time / 7.8) * 37) % 50) / 100);
+      const boltX = width * (0.18 + ((Math.floor(time / 6.4) * 37) % 64) / 100);
       ctx.globalAlpha = flash * (palette.lightSurface ? 0.55 : 0.85);
       ctx.strokeStyle = palette.lightSurface ? "#0F172A" : "#FEF08A";
       ctx.lineWidth = 1.6;
@@ -413,33 +433,61 @@ export function drawBuenosAiresRain(
 }
 
 /**
- * Capa atmosférica suave para días nublados o cubiertos en Buenos Aires.
- * Dibuja bandas de nubes lentas y translúcidas sin tapar la navegación.
+ * Nubes según la cobertura: pocas y rápidas, dispersas, rotas o un manto cubierto.
+ * La niebla usa bandas horizontales en lugar de cúmulos.
  */
-export function drawCloudyOverlay(params: DrawContext) {
+export function drawCloudyOverlay(params: DrawContext, options: CloudOverlayOptions = {}) {
   const { ctx, width, height, time, palette } = params;
-  const cloudColor = palette.lightSurface ? "#475569" : "#E2E8F0";
+  const cover = options.cover ?? 2;
+  if (cover <= 0 && !options.fog) return;
 
-  const clouds = [
-    { y: height * 0.09, speed: 6.5, scale: 1.0, alpha: palette.lightSurface ? 0.09 : 0.11, offset: 0.1 },
-    { y: height * 0.28, speed: 4.8, scale: 1.25, alpha: palette.lightSurface ? 0.07 : 0.09, offset: 0.55 },
-    { y: height * 0.58, speed: 5.5, scale: 1.1, alpha: palette.lightSurface ? 0.06 : 0.08, offset: 0.8 },
-    { y: height * 0.82, speed: 3.9, scale: 1.3, alpha: palette.lightSurface ? 0.07 : 0.08, offset: 0.35 },
-  ];
+  const storm = Boolean(options.storm);
+  const cloudColor = storm
+    ? palette.lightSurface
+      ? "#1E293B"
+      : "#94A3B8"
+    : palette.lightSurface
+      ? "#475569"
+      : "#E2E8F0";
+  const count = cover <= 1 ? 2 : cover === 2 ? 4 : cover === 3 ? 7 : 9;
+  const alphaBase = (storm ? 0.16 : 0.08) + cover * (palette.lightSurface ? 0.018 : 0.022);
+  const scaleBase = 0.72 + cover * 0.18;
 
   ctx.save();
   ctx.fillStyle = cloudColor;
 
-  for (const c of clouds) {
-    const span = width + 140;
-    const cx = (((c.offset * span + time * c.speed) % span) - 70);
-    const r = 24 * c.scale;
-    ctx.globalAlpha = c.alpha;
+  if (cover >= 4 || storm) {
+    ctx.globalAlpha = palette.lightSurface ? 0.08 : 0.1;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  for (let i = 0; i < count; i++) {
+    const seed = CLOUD_POOL[i % CLOUD_POOL.length]!;
+    const y = height * (0.08 + ((i * 0.17 + seed.y * 0.2) % 0.84));
+    const speed = (storm ? 2.4 : 8.5 - cover * 1.15) * (0.7 + (seed.speed % 9) / 18);
+    const span = width + 180;
+    const cx = ((seed.x * span + time * speed) % span) - 90;
+    const r = (16 + seed.radius * 8) * scaleBase * (0.85 + (i % 3) * 0.18);
+    ctx.globalAlpha = alphaBase * (0.7 + (seed.phase % 1));
     ctx.beginPath();
-    ctx.ellipse(cx, c.y, r * 1.9, r * 0.58, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx - r * 0.75, c.y + 3, r * 1.1, r * 0.45, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx + r * 0.8, c.y + 4, r * 1.2, r * 0.46, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, y, r * 1.85, r * 0.52, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx - r * 0.7, y + r * 0.12, r * 1.05, r * 0.42, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + r * 0.78, y + r * 0.16, r * 1.15, r * 0.4, 0, 0, Math.PI * 2);
+    if (cover >= 3) {
+      ctx.ellipse(cx + r * 0.1, y - r * 0.28, r * 0.72, r * 0.36, 0, 0, Math.PI * 2);
+    }
     ctx.fill();
+  }
+
+  if (options.fog) {
+    ctx.fillStyle = palette.lightSurface ? "#64748B" : "#CBD5E1";
+    for (let band = 0; band < 3; band++) {
+      const y = height * (0.18 + band * 0.28) + Math.sin(time * 0.35 + band) * 4;
+      ctx.globalAlpha = 0.07 + band * 0.02;
+      ctx.beginPath();
+      ctx.ellipse(width * 0.5, y, width * 0.62, height * 0.16, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   ctx.restore();

@@ -54,8 +54,12 @@ export function IslandWeatherIcon({ className = "" }: { className?: string }) {
         title={label}
         aria-label={label}
         className={`inline-flex shrink-0 items-center justify-center opacity-90 ${className}`}
-        animate={reducedMotion ? undefined : { opacity: [0.95, 0.55, 0.95], y: [0, -1, 0] }}
-        transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+        animate={
+          reducedMotion
+            ? undefined
+            : { opacity: [0.95, 0.4, 1, 0.55, 0.95], y: [0, -1.5, 0.5, -1, 0], rotate: [0, -4, 3, 0] }
+        }
+        transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
       >
         <CloudLightning className="size-3.5" aria-hidden="true" />
       </motion.span>
@@ -63,13 +67,20 @@ export function IslandWeatherIcon({ className = "" }: { className?: string }) {
   }
 
   if (id >= 300 && id < 600) {
+    const drizzle = id < 500;
     return (
       <motion.span
         title={label}
         aria-label={label}
         className={`inline-flex shrink-0 items-center justify-center opacity-90 ${className}`}
-        animate={reducedMotion ? undefined : { y: [0, 1.5, 0] }}
-        transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
+        animate={
+          reducedMotion
+            ? undefined
+            : drizzle
+              ? { y: [0, 1, 0], opacity: [0.7, 0.95, 0.7] }
+              : { y: [0, 2.2, 0], x: [0, 0.6, 0] }
+        }
+        transition={{ duration: drizzle ? 2.8 : 1.35, repeat: Infinity, ease: "easeInOut" }}
       >
         <CloudRain className="size-3.5" aria-hidden="true" />
       </motion.span>
@@ -131,13 +142,22 @@ export function IslandWeatherIcon({ className = "" }: { className?: string }) {
     );
   }
 
+  const cover = weather.cloudCover ?? 2;
   return (
     <motion.span
       title={label}
       aria-label={label}
       className={`inline-flex shrink-0 items-center justify-center opacity-85 ${className}`}
-      animate={reducedMotion ? undefined : { x: [-1.5, 1.5, -1.5] }}
-      transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
+      animate={
+        reducedMotion
+          ? undefined
+          : cover >= 4
+            ? { x: [-0.6, 0.6, -0.6], opacity: [0.7, 0.9, 0.7] }
+            : cover <= 1
+              ? { x: [-2.2, 2.2, -2.2] }
+              : { x: [-1.5, 1.5, -1.5] }
+      }
+      transition={{ duration: cover >= 4 ? 6.5 : cover <= 1 ? 3.2 : 4.5, repeat: Infinity, ease: "easeInOut" }}
     >
       <Cloud className="size-3.5" aria-hidden="true" />
     </motion.span>
