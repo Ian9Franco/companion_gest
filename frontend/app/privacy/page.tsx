@@ -80,8 +80,8 @@ export default function PrivacyPolicyPage() {
           <p>
             En el módulo orgánico e inteligencia competitiva, Companion puede consultar únicamente
             información pública de perfiles, publicaciones, carruseles, reels e historias visibles
-            públicamente mediante proveedores externos (Apify, Bright Data e InstaGapi) bajo
-            demanda y con caché/cuotas controladas.
+            públicamente mediante proveedores externos de datos públicos bajo demanda y con
+            caché/cuotas controladas.
           </p>
         </section>
 

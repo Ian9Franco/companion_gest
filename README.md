@@ -7,8 +7,9 @@
 **Plataforma web y PWA de gestión operativa para agencias de marketing, diseño y desarrollo web**, construida sobre una arquitectura *multi-flavor* (marca blanca con aislamiento real de datos por agencia en Supabase RLS), sincronización en tiempo real, Google Drive integrado y caché *stale-while-revalidate* para una experiencia ágil en escritorio y móvil.
 
 - **Demo en vivo:** [companion-gest.vercel.app](https://companion-gest.vercel.app/)
-- **Versión actual:** `v0.4.0` (calculada automáticamente en build como `v<version>+<sha>` desde `frontend/package.json`)
-- **Stack principal:** Next.js 16 (App Router + precarga explícita de secciones) · React 19 · TypeScript · Tailwind CSS v4 · Framer Motion · Lucide React · Resend · Supabase (Auth, PostgreSQL + RLS, Realtime, Storage, Edge Functions)
+- **Política de Privacidad:** [companion-gest.vercel.app/privacy](https://companion-gest.vercel.app/privacy)
+- **Versión actual:** `v0.5.66` (calculada automáticamente en build como `v<version>+<sha>` desde `frontend/package.json`)
+- **Stack principal:** Next.js 16 (App Router + precarga explícita de secciones) · React 19 · TypeScript · Tailwind CSS v4 · Framer Motion · Lucide React · Resend · Vitest · Supabase (Auth, PostgreSQL + RLS, Realtime, Storage, Edge Functions)
 
 ---
 
@@ -41,15 +42,19 @@ Los 3 flavors tienen habilitados los módulos operativos completos (`commissions
 
 ### 3. Clientes 360° (`/clients` y `/clients/[id]`)
 - Directorio con vista de **Activos / Archivados**, búsqueda instantánea y agrupación/gestión de **rubros personalizados**.
-- Ficha 360° dedicada por cuenta: contactos, locales, protocolo de respuestas, brief, estrategia de comunicación, promociones, presupuesto/fee, seguimiento de Ads (Meta/Google/Mailing), changelog web, notas guardadas desde el chat, presets de publicación y **solapas personalizadas**.
+- Solapa **Resumen & Radar**: contactos, locales, protocolo de respuestas, brief, estrategia, promociones, presupuesto/fee, **Instagram orgánico propio** (con historias del día bajo demanda y cooldown), y **Radar de competencia** que muestra hasta 3 perfiles públicos en simultáneo con redundancia de proveedores, caché en Supabase, métricas y alertas de cuota.
+- **Visor colgante interactivo** (hasta 2 credenciales simultáneas en desktop, adaptable en mobile): física de péndulo, arrastre desde el cordón superior, reproducción de video/reels, carrusel con auto-avance y navegación entre posts, y compartir directo a tareas/planificador/chat.
+- **Marketing & Ads** (Meta Ads cacheado con gráficos área/línea), **Sitio web** (Tiendanube OAuth 2.0 con métricas y tabla de ventas colapsable), **Historial Git** unificado y **solapas personalizadas**.
 - **Acceso granular a clientes:** los integrantes sin acceso completo pueden solicitar acceso total o parcial por plataforma/servicio, con aprobación de administradores (ver [docs/CLIENT-ACCESS.md](./docs/CLIENT-ACCESS.md)).
 
 ### 4. Tablero de Tareas (`/tasks`)
 - 7 columnas de flujo operativo (`Borrador`, `A planificar`, `Planificada`, `En progreso`, `En revisión`, `Completada`, `Descartada`) + archivo de finalizadas y prioridades (`Alta`, `Media`, `Baja`).
-- Subtareas con progreso en anillo SVG, botón **Tomar tarea** para piezas sin responsable, filtros *Mis tareas* y *No leídos primero*, indicadores de lectura (`Visto por...`), hilos de comentarios en tiempo real y adjuntos de **Google Drive** (ver [docs/ASIGNACION-TAREAS.md](./docs/ASIGNACION-TAREAS.md) y [docs/TOMAR-TAREA.md](./docs/TOMAR-TAREA.md)).
+- **Tarjetas Liquid Glass 3D Flip** en modo tablero (clic para girar y ver detalles/hilo) y **vista Lista tipo acordeón** con ordenamiento por cliente o antigüedad.
+- Subtareas con progreso en anillo SVG, botón **Tomar tarea**, filtros *Mis tareas* y *No leídos primero*, indicadores de lectura (`Visto por...`), hilos de comentarios en tiempo real y adjuntos de **Google Drive** y **Pines de Pinterest** (ver [docs/ASIGNACION-TAREAS.md](./docs/ASIGNACION-TAREAS.md) y [docs/TOMAR-TAREA.md](./docs/TOMAR-TAREA.md)).
 
-### 5. Recursos y Knowledge Base (`/resources`)
-- Carpetas por tipo (`Herramientas`, `Documentación`, `Foros`, `Reportes`) + filtro entre **Links rápidos** y **Guías / SOPs internos**.
+### 5. Recursos, Knowledge Base y Pinterest (`/resources`)
+- Carpetas estilo **GlassFolder** por tipo (`Herramientas`, `Documentación`, `Foros`, `Reportes`, `Videos / Multimedia`) + filtro entre **Links rápidos** y **Guías / SOPs internos**.
+- **Biblioteca visual compartida de Pinterest (API v5):** conexión OAuth 2.0 de solo lectura (más rotación de token desde UI para *Producción limitada* cifrado con AES-256-GCM), grid **Masonry** nativo, vista ampliada, búsqueda y filtros por integrante, tablero, fecha y favoritos.
 - Fijado superior, alta/baja de **categorías personalizadas**, eliminación segura con confirmación y drawer lateral con edición y conversación en vivo.
 
 ### 6. Chat de Equipo, Google Drive y Administración (`/team`)
@@ -67,9 +72,10 @@ Los 3 flavors tienen habilitados los módulos operativos completos (`commissions
 ### 8. Comisiones & Honorarios (`/commissions`)
 - Cálculo automático mensual de entregables `PUB / DIS / VID` desde el Planificador (contabilizando piezas donde el integrante figura como responsable o creador) multiplicado por tarifas unitarias configurables por integrante + registro de trabajos adicionales.
 
-### 9. Performance, Temas, Push y Herramientas Locales
-- **Temas horarios y estacionales:** 3 temas automáticos (`morning`, `afternoon`, `night`) en `styles/tokens.css` + eventos estacionales configurables (`seasonalEvents.ts` / `styles/seasonal.css`).
-- **Caché SWR y Realtime:** caché local *stale-while-revalidate* (`localStorage`) por agencia, carga incremental (*delta*) de mensajes por canal y presencia en memoria sin consultas extra a Postgres.
+### 9. Dynamic Island, Performance, Temas, Clima, Push y Herramientas Locales
+- **Temas horarios, estacionales y clima real:** 3 temas automáticos (`morning`, `afternoon`, `night`) en `styles/tokens.css`, 4 estaciones de Argentina + overlay de lluvia y **ícono animado de clima en Buenos Aires** dentro de la Dynamic Island (vía OpenWeather server-side, sin geolocalización de usuario).
+- **Sidebar viva:** íconos con rotación suave contextual en **Recursos** (carpeta, Pinterest, YouTube, Drive) y **Clientes** (equipo, Facebook, Tiendanube, Instagram), además de acceso a `/privacy`.
+- **Caché SWR y Realtime:** caché local *stale-while-revalidate* (`localStorage`/`sessionStorage`) por agencia (incluyendo **Google Drive instantáneo** con revalidación en segundo plano), carga incremental (*delta*) de mensajes por canal y presencia en memoria.
 - **PWA & Web Push:** Web App Manifest (`app/manifest.ts`), Service Worker *push-only* (`public/sw.js`) y Edge Function `edge/task-push` para notificaciones push y correos de Meet.
 - **Integraciones nativas locales (solo dev):** con `COMPANION_NATIVE_TOOLS=true`, apertura segura de carpetas locales (`/api/open-path`) y widget de control multimedia del sistema operativo para Spotify / YouTube (`/api/media-control`).
 
@@ -146,6 +152,8 @@ Abrir [http://localhost:3000](http://localhost:3000). Si antes usaste mocks y ah
 ### Integraciones opcionales (servidor / Vercel)
 - **Aprobación de registros:** requiere `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `SIGNUP_APPROVAL_SECRET`, `NEXT_PUBLIC_APP_URL` y opcionalmente `SIGNUP_APPROVAL_EMAIL` / `RESEND_FROM`. Ver [docs/SIGNUP-APPROVAL.md](./docs/SIGNUP-APPROVAL.md).
 - **Google Drive:** requiere `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET`, `DRIVE_ENCRYPTION_KEY`, `DRIVE_PICKER_API_KEY`, `DRIVE_TEAM_ROOT_ID`, además de `NEXT_PUBLIC_APP_URL` y `SUPABASE_SERVICE_ROLE_KEY`. Ver [docs/drive.md](./docs/drive.md).
+- **Pinterest API v5 (solo lectura):** `PINTEREST_CLIENT_ID`, `PINTEREST_CLIENT_SECRET`, `PINTEREST_REDIRECT_URI` y `PINTEREST_TOKEN_ENCRYPTION_KEY` (cifrado AES-256-GCM; soporta rotación de token desde la UI mientras *Acceso trial* está pendiente).
+- **Meta Ads / Tiendanube / Inteligencia competitiva / Clima:** ver plantilla completa en [frontend/.env.example](./frontend/.env.example).
 - **Herramientas nativas en dev (`localhost`):** `COMPANION_NATIVE_TOOLS=true` y `COMPANION_NATIVE_ROOTS` (rutas absolutas autorizadas separadas por `;` en Windows).
 
 ### Scripts útiles
