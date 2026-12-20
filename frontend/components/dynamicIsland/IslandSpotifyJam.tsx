@@ -26,7 +26,7 @@ function openTrack(url: string | undefined) {
 }
 
 export function IslandSpotifyJam({ ui, flavorId, currentUser, media, engaged }: Props) {
-  const { focusRing, muted, ghost } = ui;
+  const { focusRing, muted, ghost, textPrimary } = ui;
   const [shareJam, setShareJam] = useState(false);
 
   useEffect(() => {
@@ -34,7 +34,8 @@ export function IslandSpotifyJam({ ui, flavorId, currentUser, media, engaged }: 
     setShareJam(localStorage.getItem(SPOTIFY_JAM_SHARE_STORAGE_KEY) === "1");
   }, []);
 
-  const toggleShare = (next: boolean) => {
+  const toggleShare = () => {
+    const next = !shareJam;
     setShareJam(next);
     if (typeof window !== "undefined") {
       localStorage.setItem(SPOTIFY_JAM_SHARE_STORAGE_KEY, next ? "1" : "0");
@@ -52,69 +53,50 @@ export function IslandSpotifyJam({ ui, flavorId, currentUser, media, engaged }: 
   const mePlaying = Boolean(media.playing && media.title);
 
   return (
-    <div className="space-y-2.5">
-      <label
-        className={`flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-2.5 ${focusRing}`}
-      >
-        <input
-          type="checkbox"
-          checked={shareJam}
-          onChange={(e) => toggleShare(e.target.checked)}
-          className="mt-0.5 size-4 shrink-0 accent-[#1DB954]"
-        />
-        <span className="min-w-0">
-          <span className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)]">
-            <Users className="size-3.5 shrink-0 opacity-80" />
-            Jam con el equipo
-          </span>
-          <span className={`mt-0.5 block text-[10px] leading-snug ${muted}`}>
-            Sin API de Spotify Jam: avisamos en tiempo real qué suena y abrís la misma pista en tu
-            app.
-          </span>
-        </span>
-      </label>
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={shareJam}
+          onClick={toggleShare}
+          title={shareJam ? "Jam desactivado" : "Jam con el equipo"}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10px] font-bold touch-manipulation cursor-pointer ${focusRing} ${
+            shareJam
+              ? "bg-[#1DB954]/22 text-[var(--text-sidebar)] ring-1 ring-[#1DB954]/35"
+              : ghost
+          }`}
+        >
+          <Users className="size-3.5 shrink-0" />
+          Jam
+        </button>
 
-      {shareJam && peersOnSameTrack.length > 0 && mePlaying ? (
-        <div className="rounded-xl bg-[#1DB954]/12 px-3 py-2 ring-1 ring-[#1DB954]/25">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-[#1a7a3e]">
-            Escuchando juntos
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {peersOnSameTrack.map((peer) => (
-              <JamPeerChip key={peer.userId} peer={peer} />
-            ))}
-          </div>
-        </div>
-      ) : null}
+        {shareJam && mePlaying && peersOnSameTrack.length > 0 ? (
+          <span className={`text-[10px] font-semibold ${muted}`}>· juntos</span>
+        ) : null}
+
+        {shareJam &&
+          peersOnSameTrack.map((peer) => <JamPeerChip key={peer.userId} peer={peer} />)}
+      </div>
 
       {shareJam && peersListeningOther.length > 0 ? (
-        <ul className="space-y-1.5">
+        <ul className="space-y-1">
           {peersListeningOther.map((peer) => (
-            <li
-              key={peer.userId}
-              className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2"
-            >
+            <li key={peer.userId} className="flex items-center gap-2 min-w-0">
               <ProfileAvatar
                 icon={peer.icon as TeamMember["icon"]}
                 color={peer.color}
                 avatarUrl={peer.avatarUrl}
                 size="xs"
               />
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-bold text-[var(--text-primary)] truncate">
-                  {peer.name}
-                </p>
-                <p className={`text-[10px] truncate ${muted}`}>
-                  {peer.title}
-                  {peer.artist ? ` · ${peer.artist}` : ""}
-                </p>
-              </div>
+              <span className={`min-w-0 flex-1 truncate text-[10px] font-medium ${textPrimary}`}>
+                {peer.name.split(" ")[0]}
+              </span>
               <button
                 type="button"
                 onClick={() => openTrack(peer.trackUrl)}
                 disabled={!peer.trackUrl}
-                title={peer.trackUrl ? "Abrir en Spotify" : "Sin enlace de pista"}
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${ghost} disabled:opacity-40 cursor-pointer ${focusRing}`}
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${ghost} disabled:opacity-40 cursor-pointer ${focusRing}`}
               >
                 Unirme
               </button>
@@ -122,25 +104,16 @@ export function IslandSpotifyJam({ ui, flavorId, currentUser, media, engaged }: 
           ))}
         </ul>
       ) : null}
-
-      {shareJam && mePlaying && media.trackUrl ? (
-        <button
-          type="button"
-          onClick={() => {
-            void navigator.clipboard?.writeText(media.trackUrl ?? "");
-          }}
-          className={`w-full rounded-xl py-2 text-[10px] font-semibold ${ghost} cursor-pointer ${focusRing}`}
-        >
-          Copiar enlace de esta pista
-        </button>
-      ) : null}
     </div>
   );
 }
 
 function JamPeerChip({ peer }: { peer: TeamJamNowPlaying }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-2 py-1 text-[10px] font-bold text-[#141413]">
+    <span
+      className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--bg-sidebar-hover)_70%,transparent)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-sidebar)]"
+      title={peer.name}
+    >
       <ProfileAvatar
         icon={peer.icon as TeamMember["icon"]}
         color={peer.color}
