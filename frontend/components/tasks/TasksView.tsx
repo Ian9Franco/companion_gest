@@ -92,7 +92,6 @@ export function TasksView() {
     members,
     currentUser,
     currentUserId,
-    activeClientFilter,
     touchRecentClient,
     searchQuery,
     updateTaskStatus,
@@ -120,18 +119,21 @@ export function TasksView() {
     () => ({
       unreadFirst,
       mode: preferredMode,
+      sortBy,
       assigneeScope,
       clientIds: selectedClientIds,
     }),
-    [unreadFirst, preferredMode, assigneeScope, selectedClientIds]
+    [unreadFirst, preferredMode, sortBy, assigneeScope, selectedClientIds]
   );
   usePersistView(selectedFlavorId, "tasks", viewSnapshot, (saved) => {
     if (typeof saved.tasks?.unreadFirst === "boolean") setUnreadFirst(saved.tasks.unreadFirst);
-    if (saved.tasks?.mode === "client") {
+    if (saved.tasks?.sortBy === "recent" || saved.tasks?.sortBy === "client") {
+      setSortBy(saved.tasks.sortBy);
+    } else if (saved.tasks?.mode === "client") {
       setSortBy("client");
-      setPreferredMode("board");
-    } else {
-      setPreferredMode(TASK_MODES.find(({ id }) => id === saved.tasks?.mode)?.id);
+    }
+    if (saved.tasks?.mode && saved.tasks.mode !== "client") {
+      setPreferredMode(saved.tasks.mode);
     }
     const scope = saved.tasks?.assigneeScope ?? (saved.tasks?.onlyMyTasks === true ? "mine" : "team");
     setAssigneeScope(scope);
@@ -225,7 +227,7 @@ export function TasksView() {
       setClientDropdownOpen(false);
       setClientSearch("");
     }
-  }, [mode]);
+  }, [sortBy]);
 
   useEffect(() => {
     const fromUrl = parseTaskAssigneeScope(searchParams.get(TASK_ASSIGNEE_QUERY));
@@ -290,9 +292,10 @@ export function TasksView() {
             ? isTaskUnassigned(task.assigneeIds)
             : Boolean(currentUserId && task.assigneeIds.includes(currentUserId));
       const matchClient =
-        sortBy === "client"
-          ? selectedClientIdSet.size === 0 || selectedClientIdSet.has(task.clientId)
-          : activeClientFilter === "all" || task.clientId === activeClientFilter;
+        sortBy !== "client" ||
+        selectedClientIdSet.size === 0 ||
+        !task.clientId ||
+        selectedClientIdSet.has(task.clientId);
       return (typeFilter === "all" || itemKind === typeFilter)
         && (priorityFilter === "all" || normalizeTaskPriority(task.priority) === priorityFilter)
         && (!pendingOnly ||
@@ -324,7 +327,7 @@ export function TasksView() {
       const diff = unread(b) - unread(a);
       return diff !== 0 ? diff : compareBySort(a, b);
     });
-  }, [tasks, clients, sortBy, activeClientFilter, selectedClientIdSet, assigneeScope, onlyToday, currentUserId, searchQuery,
+  }, [tasks, clients, sortBy, selectedClientIdSet, assigneeScope, onlyToday, currentUserId, searchQuery,
     archivedClientIds, unreadFirst, taskReads, typeFilter, priorityFilter, pendingOnly, localDateKey, requestedTask]);
 
   const { columns, finalized } = useMemo(() => {
@@ -807,7 +810,7 @@ export function TasksView() {
       )}
 
       {mode === "list" && liveTasks.length > 0 && (
-        <TaskList key={`${mode}:${sortBy}:${assigneeScope}:${onlyToday}:${typeFilter}:${priorityFilter}:${selectedClientIds.join(",")}:${activeClientFilter}:${searchQuery}:${unreadFirst}`}
+        <TaskList key={`${mode}:${sortBy}:${assigneeScope}:${onlyToday}:${typeFilter}:${priorityFilter}:${selectedClientIds.join(",")}:${searchQuery}:${unreadFirst}`}
           tasks={liveTasks} groupByClient={sortBy === "client"} clientById={clientById} memberById={memberById}
           currentUserId={currentUserId} taskReads={taskReads} openTaskId={openTaskId} requestedTask={requestedTask}
           requestedComment={requestedComment} taskEditors={taskEditors} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />
