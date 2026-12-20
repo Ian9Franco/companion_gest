@@ -104,6 +104,17 @@ export function mapInstaGapiPostRow(row: RawRow): NormalizedInstagramPost | null
     row.thumbnail_url ?? row.display_url ?? row.image_url,
   );
   const videoUrl = asOptionalString(row.video_url);
+  const mediaUrls: string[] = [];
+  for (const key of ["resources", "carousel_media"]) {
+    const arr = row[key];
+    if (!Array.isArray(arr)) continue;
+    for (const item of arr) {
+      if (!item || typeof item !== "object") continue;
+      const obj = item as RawRow;
+      const url = asOptionalString(obj.video_url ?? obj.thumbnail_url ?? obj.display_url ?? obj.image_url);
+      if (url && !mediaUrls.includes(url)) mediaUrls.push(url);
+    }
+  }
 
   return {
     platformPostId,
@@ -111,6 +122,7 @@ export function mapInstaGapiPostRow(row: RawRow): NormalizedInstagramPost | null
     permalink,
     thumbnailUrl,
     mediaUrl: videoUrl ?? thumbnailUrl,
+    mediaUrls: mediaUrls.length > 1 ? mediaUrls : undefined,
     caption: captionText,
     publishedAt: normalizeTimestamp(row.taken_at ?? row.timestamp),
     likesCount: asOptionalNumber(row.like_count ?? row.likes_count ?? row.likes),

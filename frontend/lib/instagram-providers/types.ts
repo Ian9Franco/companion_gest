@@ -24,6 +24,7 @@ export type NormalizedInstagramPost = {
   permalink?: string;
   thumbnailUrl?: string;
   mediaUrl?: string;
+  mediaUrls?: string[];
   caption?: string;
   publishedAt?: string;
   likesCount?: number;

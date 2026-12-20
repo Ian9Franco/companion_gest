@@ -81,7 +81,10 @@ export async function syncCompetitorPosts(
         comments_count: p.commentsCount ?? null,
         views_count: p.viewsCount ?? null,
         source_provider: p.sourceProvider,
-        raw_metadata: p.rawMetadata ?? {},
+        raw_metadata: {
+          ...(p.rawMetadata ?? {}),
+          ...(p.mediaUrls && p.mediaUrls.length > 1 ? { media_urls: p.mediaUrls } : {}),
+        },
         fetched_at: now,
         updated_at: now,
       }));

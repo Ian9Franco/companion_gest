@@ -65,7 +65,7 @@ export async function GET(_request: NextRequest, ctx: Ctx) {
       const { data: postRows } = await db
         .from("competitor_posts")
         .select(
-          "id, competitor_id, platform_post_id, media_type, permalink, thumbnail_url, media_url, caption, published_at, likes_count, comments_count, views_count, source_provider, fetched_at",
+          "id, competitor_id, platform_post_id, media_type, permalink, thumbnail_url, media_url, caption, published_at, likes_count, comments_count, views_count, source_provider, raw_metadata, fetched_at",
         )
         .in("competitor_id", competitorIds)
         .order("published_at", { ascending: false, nullsFirst: false })
@@ -105,6 +105,15 @@ export async function GET(_request: NextRequest, ctx: Ctx) {
           permalink: p.permalink ? String(p.permalink) : undefined,
           thumbnailUrl: p.thumbnail_url ? String(p.thumbnail_url) : undefined,
           mediaUrl: p.media_url ? String(p.media_url) : undefined,
+          mediaUrls: (() => {
+            const raw =
+              p.raw_metadata && typeof p.raw_metadata === "object"
+                ? (p.raw_metadata as Record<string, unknown>).media_urls
+                : undefined;
+            if (!Array.isArray(raw)) return undefined;
+            const urls = raw.filter((u): u is string => typeof u === "string" && u.trim() !== "");
+            return urls.length > 1 ? urls : undefined;
+          })(),
           caption: p.caption ? String(p.caption) : undefined,
           publishedAt: p.published_at ? String(p.published_at) : undefined,
           likesCount: p.likes_count != null ? Number(p.likes_count) : undefined,

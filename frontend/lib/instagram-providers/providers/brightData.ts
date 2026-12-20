@@ -53,6 +53,45 @@ function asOptionalString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
+function extractBrightDataMediaUrls(row: RawRow): string[] | undefined {
+  const urls: string[] = [];
+  const push = (val: unknown) => {
+    const s = asOptionalString(val);
+    if (s && !urls.includes(s)) urls.push(s);
+  };
+
+  for (const key of ["photos", "images", "videos"]) {
+    const arr = row[key];
+    if (Array.isArray(arr)) {
+      for (const item of arr) {
+        if (typeof item === "string") push(item);
+        else if (item && typeof item === "object") {
+          const obj = item as RawRow;
+          push(obj.url ?? obj.video_url ?? obj.image_url ?? obj.display_url);
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(row.post_content)) {
+    for (const item of row.post_content) {
+      if (!item || typeof item !== "object") continue;
+      const obj = item as RawRow;
+      push(obj.url ?? obj.video_url ?? obj.image_url ?? obj.display_url);
+    }
+  }
+
+  if (Array.isArray(row.child_posts)) {
+    for (const item of row.child_posts) {
+      if (!item || typeof item !== "object") continue;
+      const obj = item as RawRow;
+      push(obj.video_url ?? obj.videoUrl ?? obj.display_url ?? obj.displayUrl ?? obj.url);
+    }
+  }
+
+  return urls.length > 1 ? urls : undefined;
+}
+
 export function mapBrightDataPostRow(row: RawRow): NormalizedInstagramPost | null {
   if (row.error || row.error_code) return null;
 
@@ -68,6 +107,7 @@ export function mapBrightDataPostRow(row: RawRow): NormalizedInstagramPost | nul
   const thumbnailUrl = asOptionalString(row.thumbnail ?? row.display_url ?? row.displayUrl);
   const videoUrl = asOptionalString(row.video_url ?? row.videoUrl);
   const permalink = asOptionalString(row.url ?? row.permalink);
+  const mediaUrls = extractBrightDataMediaUrls(row);
 
   return {
     platformPostId,
@@ -75,6 +115,7 @@ export function mapBrightDataPostRow(row: RawRow): NormalizedInstagramPost | nul
     permalink,
     thumbnailUrl,
     mediaUrl: videoUrl ?? thumbnailUrl,
+    mediaUrls,
     caption: asOptionalString(row.description ?? row.caption),
     publishedAt: asOptionalString(row.date_posted ?? row.timestamp ?? row.taken_at),
     likesCount: asOptionalNumber(row.likes ?? row.likes_count ?? row.likesCount),

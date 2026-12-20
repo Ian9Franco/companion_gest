@@ -26,6 +26,7 @@ type CompetitorPost = {
   permalink?: string;
   thumbnailUrl?: string;
   mediaUrl?: string;
+  mediaUrls?: string[];
   caption?: string;
   publishedAt?: string;
   likesCount?: number;
@@ -291,6 +292,7 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
         permalink: p.permalink,
         thumbnail_url: p.thumbnailUrl,
         media_url: p.mediaUrl ?? p.thumbnailUrl,
+        media_urls: p.mediaUrls && p.mediaUrls.length > 1 ? p.mediaUrls : undefined,
         timestamp: p.publishedAt,
         caption: p.caption,
       };

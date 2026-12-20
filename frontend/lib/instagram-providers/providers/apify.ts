@@ -73,6 +73,7 @@ export class ApifyInstagramProvider implements InstagramProvider {
       permalink: p.permalink,
       thumbnailUrl: p.thumbnail_url,
       mediaUrl: p.media_url,
+      mediaUrls: p.media_urls,
       caption: p.caption,
       publishedAt: p.timestamp,
       sourceProvider: "apify",
