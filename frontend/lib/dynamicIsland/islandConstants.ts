@@ -19,6 +19,10 @@ export const TASK_ROTATE_MS = 3_000;
 /** Altura de la píldora compacta. El anclaje del header reserva siempre esta altura. */
 export const COMPACT_HEIGHT_PX = 44;
 
+/** Satélite Spotify separado (compacto split, estilo iOS). */
+export const SPOTIFY_SATELLITE_WIDTH_PX = 56;
+export const ISLAND_SPLIT_GAP_PX = 10;
+
 export const COMPACT_WIDTH_PX = 368;
 export const COMPACT_IDLE_WIDTH_PX = 352;
 export const DESKTOP_COMPACT_WIDTH_PX = 480;
@@ -26,7 +30,7 @@ export const DESKTOP_COMPACT_IDLE_WIDTH_PX = 420;
 export const NOTIFICATION_COMPACT_WIDTH_PX = 408;
 export const HOVER_WIDTH_PX = 400;
 export const AGENDA_WIDTH_PX = 468;
-export const SPOTIFY_WIDTH_PX = 436;
+export const SPOTIFY_WIDTH_PX = 448;
 export const SEARCH_WIDTH_PX = 460;
 export const NEWTASK_WIDTH_PX = 420;
 export const MENU_WIDTH_PX = 436;
