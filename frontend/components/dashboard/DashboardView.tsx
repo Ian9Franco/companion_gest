@@ -422,9 +422,9 @@ export function DashboardView() {
         {/* Fila 2: Píldoras de clientes (máx. 4 recientes) + dropdown "Ver todos" | EQUIPO HOY */}
         <motion.div
           variants={BENTO_CONTAINER_VARIANTS}
-          className="relative z-20 flex min-w-0 items-center justify-between gap-3"
+          className="relative z-20 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
         >
-          <div className="client-pill-strip flex h-9 min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="client-pill-strip flex h-9 min-w-0 w-full sm:flex-1 flex-nowrap items-center gap-2 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <motion.div variants={BENTO_ITEM_VARIANTS} className="shrink-0">
               <PillFilter
                 label="Todos los clientes"
@@ -460,6 +460,7 @@ export function DashboardView() {
             })}
           </div>
 
+          <div className="flex min-w-0 w-full shrink-0 items-center justify-end gap-2 sm:w-auto sm:gap-3">
           {visibleClients.length > 4 && (
             <div ref={clientMenuRef} className="relative shrink-0">
               <button
@@ -468,7 +469,7 @@ export function DashboardView() {
                 onClick={() => {
                   setClientMenuOpen((open) => !open);
                 }}
-                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                className={`inline-flex h-9 max-w-full shrink-0 items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
                   clientMenuOpen
                     ? "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                     : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
@@ -572,7 +573,7 @@ export function DashboardView() {
           )}
 
           {!onlyMyTasks && (
-            <div className="dashboard-team flex h-9 shrink-0 items-center gap-2 border-l border-[var(--border-subtle)] pl-3">
+            <div className="dashboard-team flex h-9 min-w-0 shrink-0 items-center gap-2 border-l border-[var(--border-subtle)] pl-2 sm:pl-3">
               <span className="hidden lg:inline text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] shrink-0">
                 Equipo hoy
               </span>
@@ -611,6 +612,7 @@ export function DashboardView() {
               />
             </div>
           )}
+          </div>
         </motion.div>
 
         {/* Bento Grid KPIs — transición tipo Shuffle Stack (variants propagan visible a BentoCard) */}
