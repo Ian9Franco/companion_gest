@@ -235,7 +235,7 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
               } as React.CSSProperties
             }
           >
-            <MetaSyncSwitches />
+            <MetaSyncSwitches badgeSurface={tone === "night" ? "light" : "dark"} />
           </div>
         </div>
       )}

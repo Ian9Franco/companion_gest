@@ -80,7 +80,15 @@ export function FluidDrawer({
             aria-label={ariaLabel}
             initial={reducedMotion ? { opacity: 0 } : { x: "106%", opacity: 0.92 }}
             animate={reducedMotion ? { opacity: 1 } : { x: 0, opacity: 1 }}
-            exit={reducedMotion ? { opacity: 0 } : { x: "106%", opacity: 0.85 }}
+            exit={
+              reducedMotion
+                ? { opacity: 0, transition: { duration: 0.12 } }
+                : {
+                    x: "106%",
+                    opacity: 0.85,
+                    transition: { duration: 0.28, ease: [0.32, 0.72, 0, 1] },
+                  }
+            }
             transition={shellTransition}
             onClick={(e) => e.stopPropagation()}
             {...dataAttributes}

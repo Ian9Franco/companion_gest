@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { dossierHref, formatDossierMoney } from "@/lib/dossierNormalize";
 import { Client, formatServiceFrequency } from "@/lib/types";
+import { ClientCompetitorsPanel } from "./ClientCompetitorsPanel";
 import { ClientDigitalLinksPanel } from "./ClientDigitalLinksPanel";
 import { ClientInstagramOrganicPanel } from "./ClientInstagramOrganicPanel";
 import { ClientServicesPanel } from "./ClientServicesPanel";
@@ -497,6 +498,8 @@ export function ClientDossierSummaryTab({
       </section>
 
       {!isEditing && <ClientInstagramOrganicPanel client={client} />}
+
+      {!isEditing && <ClientCompetitorsPanel clientId={client.id} />}
 
       {/* 2. Servicios contratados (alimentan PDF mensual y Comisiones) */}
       {(activeServices.length > 0 || isEditing) && (

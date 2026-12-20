@@ -15,9 +15,9 @@ import {
   History,
   MessageSquareText,
   MoreHorizontal,
+  FileText,
   Pencil,
   RotateCcw,
-  Sparkles,
   Trash2,
   TrendingUp,
 } from "lucide-react";
@@ -482,7 +482,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
       {/* Barra de solapas en 1 sola línea limpia (estilo editorial con subrayado activo) */}
       <nav className="flex items-center gap-1 border-b border-[var(--border-subtle)] overflow-x-auto pb-0.5">
         {[
-          { id: "summary" as TabId, label: "Resumen & Protocolo", icon: Sparkles },
+          { id: "summary" as TabId, label: "Resumen & Protocolo", icon: FileText },
           { id: "marketing" as TabId, label: "Marketing & Ads", icon: TrendingUp },
           { id: "web" as TabId, label: "Sitio web", icon: Globe },
           {

@@ -4,20 +4,18 @@ import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import {
-  ArrowUpRight,
   Cloud,
-  Folder,
   FolderOpen,
   HardDrive,
   Loader2,
   Lock,
   Users,
 } from "lucide-react";
+import { GlassFolderCard } from "@/components/ui/GlassFolderCard";
 import { useAppStore } from "@/lib/store";
 import type { Overview, Space } from "@/lib/teamDrive";
 import type { TaskItem } from "@/lib/types";
 import { EdgeLightButton } from "@/components/ui/EdgeLight";
-import { edgeLightProps } from "@/components/ui/EdgeLight";
 
 const TeamDrive = lazy(() => import("@/components/team/TeamDrive"));
 
@@ -35,7 +33,7 @@ function readCachedSpaces(key: string): Space[] | null {
     const raw = window.sessionStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { ts: number; spaces: Space[] };
-    if (Date.now() - parsed.ts > 5 * 60 * 1000) return null;
+    if (Date.now() - parsed.ts > 30 * 60 * 1000) return null;
     return parsed.spaces;
   } catch {
     return null;
@@ -190,46 +188,19 @@ export function DashboardDriveFoldersCard({ tasks }: { tasks: TaskItem[] }) {
             const linkedTasks = taskCountBySpace.get(sp.id) ?? 0;
 
             return (
-              <button
+              <GlassFolderCard
                 key={sp.id}
-                type="button"
-                {...edgeLightProps()}
+                name={sp.name}
+                accent={accent}
+                subtitle={aud.label}
+                subtitleIcon={<AudIcon className="w-3 h-3" />}
+                badge={
+                  linkedTasks > 0
+                    ? `${linkedTasks} ${linkedTasks === 1 ? "tarea" : "tareas"}`
+                    : undefined
+                }
                 onClick={() => setDriveModalTarget(sp.id)}
-                className="ui-edge-light ui-row-control ui-selectable-surface group relative text-left rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)]/45 p-4 flex flex-col justify-between gap-3.5 cursor-pointer motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5 overflow-hidden"
-              >
-                <div className="flex items-start justify-between gap-2 w-full">
-                  <div
-                    className="grid size-10 shrink-0 place-items-center rounded-2xl border border-black/5"
-                    style={{
-                      backgroundColor: `${accent}1A`,
-                      color: accent,
-                    }}
-                  >
-                    <Folder className="w-5 h-5 fill-current/20" />
-                  </div>
-
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] group-hover:bg-[var(--text-primary)] group-hover:text-[var(--bg-surface)] transition-colors">
-                    <ArrowUpRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                  </span>
-                </div>
-
-                <div className="space-y-1 min-w-0 w-full">
-                  <p className="text-sm font-extrabold text-[var(--text-primary)] truncate">
-                    {sp.name}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold text-[var(--text-muted)]">
-                    <span className="inline-flex items-center gap-1">
-                      <AudIcon className="w-3 h-3" />
-                      {aud.label}
-                    </span>
-                    {linkedTasks > 0 && (
-                      <span className="rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2 py-0.2 text-[10px] font-bold text-[var(--text-secondary)]">
-                        {linkedTasks} {linkedTasks === 1 ? "tarea" : "tareas"}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </button>
+              />
             );
           })}
         </div>

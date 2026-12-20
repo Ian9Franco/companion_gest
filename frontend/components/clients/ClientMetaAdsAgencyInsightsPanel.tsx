@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import {
   AlertTriangle,
   CalendarRange,
@@ -10,6 +11,7 @@ import {
   ShieldCheck,
   TrendingUp,
 } from "lucide-react";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
@@ -416,11 +418,11 @@ export function ClientMetaAdsAgencyInsightsPanel({ clientId, dossier }: Props) {
       <PacingBlock pacing={pacing} />
 
       {pop && (
-        <section className="space-y-2">
-          <h3 className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1">
-            <TrendingUp className="w-3 h-3" /> 7d vs 7d anterior (desde cache Supabase)
+        <section className="space-y-2.5">
+          <h3 className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
+            <TrendingUp className="w-3.5 h-3.5 text-[#8B5CF6]" /> 7d vs 7d anterior (desde cache Supabase)
           </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             {[
               { label: "Gasto", delta: pop.spend, fmt: (n: number) => formatMoney(n, pop.currency) },
               { label: "Resultados", delta: pop.results, fmt: (n: number) => n.toLocaleString("es-AR") },
@@ -428,73 +430,115 @@ export function ClientMetaAdsAgencyInsightsPanel({ clientId, dossier }: Props) {
               { label: "Freq.", delta: pop.frequency, fmt: (n: number) => n.toFixed(2) },
               { label: "ROAS", delta: pop.roas, fmt: (n: number) => n.toFixed(2) },
               { label: "CPA/CPL", delta: pop.cpa, fmt: (n: number) => formatMoney(n, pop.currency) },
-            ].map((row) => (
-              <div
+            ].map((row, idx) => (
+              <motion.div
                 key={row.label}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 px-2.5 py-2"
+                initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.22, delay: idx * 0.03, ease: [0.22, 1, 0.36, 1] }}
+                {...edgeLightProps()}
+                className="ui-edge-light ui-selectable-surface group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 backdrop-blur-md px-3 py-2.5 space-y-1 shadow-xs motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5"
               >
-                <p className="text-[9px] font-bold uppercase text-[var(--text-muted)]">{row.label}</p>
-                <p className="text-sm font-extrabold tabular-nums">{row.fmt(row.delta.current)}</p>
-                <DeltaPill pct={row.delta.pctChange} />
-              </div>
+                <p className="text-[9.5px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  {row.label}
+                </p>
+                <div className="flex items-end justify-between gap-1.5">
+                  <p className="text-sm font-extrabold text-[var(--text-primary)] tabular-nums truncate">
+                    {row.fmt(row.delta.current)}
+                  </p>
+                  <DeltaPill pct={row.delta.pctChange} />
+                </div>
+              </motion.div>
             ))}
           </div>
         </section>
       )}
 
-      {objectiveRows.length > 0 && (
-        <section className="space-y-2">
-          <h3 className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Resultados por objetivo (7d)
-          </h3>
-          <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)]">
-            <table className="min-w-full text-[11px]">
-              <thead className="bg-[var(--bg-muted)] text-[var(--text-muted)] uppercase text-[9px]">
-                <tr>
-                  <th className="text-left px-2 py-1.5">Objetivo</th>
-                  <th className="text-right px-2 py-1.5">Gasto</th>
-                  <th className="text-right px-2 py-1.5">Resultados</th>
-                  <th className="text-right px-2 py-1.5">Δ 7d</th>
-                </tr>
-              </thead>
-              <tbody>
-                {objectiveRows.map((r) => {
-                  const d = buildPeriodDelta(r.currentResults, r.previousResults);
-                  return (
-                    <tr key={r.objectiveKey} className="border-t border-[var(--border-subtle)]">
-                      <td className="px-2 py-1.5 font-semibold">{r.label}</td>
-                      <td className="px-2 py-1.5 text-right tabular-nums">
-                        {formatMoney(r.spend, pop?.currency ?? "USD")}
-                      </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums">{r.results}</td>
-                      <td className="px-2 py-1.5 text-right">
-                        <DeltaPill pct={d.pctChange} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      {objectiveRows.length > 0 && (() => {
+        const maxObjSpend = Math.max(1, ...objectiveRows.map((r) => r.spend));
+        return (
+          <section className="space-y-2.5">
+            <h3 className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Resultados por objetivo (7d)
+            </h3>
+            <div className="overflow-x-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 backdrop-blur-md">
+              <table className="min-w-full text-[11px]">
+                <thead className="bg-[var(--bg-muted)]/60 text-[var(--text-muted)] uppercase text-[9px] tracking-wider">
+                  <tr>
+                    <th className="text-left px-3 py-2">Objetivo</th>
+                    <th className="text-right px-3 py-2">Gasto</th>
+                    <th className="text-right px-3 py-2">Resultados</th>
+                    <th className="text-right px-3 py-2">Δ 7d</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {objectiveRows.map((r, idx) => {
+                    const d = buildPeriodDelta(r.currentResults, r.previousResults);
+                    const pct = Math.max(4, Math.round((r.spend / maxObjSpend) * 100));
+                    return (
+                      <motion.tr
+                        key={r.objectiveKey}
+                        initial={{ opacity: 0, x: -4 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.2, delay: idx * 0.03, ease: [0.22, 1, 0.36, 1] }}
+                        className="border-t border-[var(--border-subtle)] transition-colors hover:bg-[var(--bg-muted)]/45"
+                      >
+                        <td className="px-3 py-2.5 font-semibold min-w-[160px]">
+                          <p className="text-[var(--text-primary)]">{r.label}</p>
+                          <div className="mt-1 h-1.5 w-full max-w-[180px] overflow-hidden rounded-full bg-[var(--bg-muted)]">
+                            <motion.div
+                              initial={{ width: 0 }}
+                              animate={{ width: `${pct}%` }}
+                              transition={{ duration: 0.45, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
+                              className="h-full rounded-full"
+                              style={{
+                                background: "linear-gradient(90deg, #8B5CF6 0%, #3B82F6 100%)",
+                              }}
+                            />
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono font-bold tabular-nums text-[var(--text-primary)]">
+                          {formatMoney(r.spend, pop?.currency ?? "USD")}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-bold tabular-nums text-[var(--text-primary)]">
+                          {r.results.toLocaleString("es-AR")}
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          <DeltaPill pct={d.pctChange} />
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })()}
 
       {placements.length > 0 && (
-        <section className="space-y-2">
-          <h3 className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1">
-            <Layers className="w-3 h-3" /> Ubicaciones (últimos 7d)
+        <section className="space-y-2.5">
+          <h3 className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
+            <Layers className="w-3.5 h-3.5 text-[#3B82F6]" /> Ubicaciones (últimos 7d)
           </h3>
-          <div className="space-y-1.5">
-            {placements.map((p) => (
-              <div key={p.key} className="flex items-center gap-2 text-[11px]">
-                <span className="w-36 shrink-0 font-semibold truncate">{p.label}</span>
+          <div className="space-y-2">
+            {placements.map((p, idx) => (
+              <div key={p.key} className="flex items-center gap-2.5 text-[11px] group">
+                <span className="w-36 shrink-0 font-semibold truncate text-[var(--text-primary)]">
+                  {p.label}
+                </span>
                 <div className="flex-1 h-2 rounded-full bg-[var(--bg-muted)] overflow-hidden">
-                  <div
-                    className="h-full bg-[#3B82F6]/80 rounded-full"
-                    style={{ width: `${Math.max(4, (p.spend / maxPlacementSpend) * 100)}%` }}
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${Math.max(4, (p.spend / maxPlacementSpend) * 100)}%` }}
+                    transition={{ duration: 0.45, delay: idx * 0.03, ease: [0.22, 1, 0.36, 1] }}
+                    className="h-full rounded-full"
+                    style={{
+                      background: "linear-gradient(90deg, #3B82F6 0%, #38BDF8 100%)",
+                    }}
                   />
                 </div>
-                <span className="w-20 text-right tabular-nums font-mono text-[10px]">
+                <span className="w-20 text-right tabular-nums font-mono font-bold text-[10px] text-[var(--text-primary)]">
                   {formatMoney(p.spend, pop?.currency ?? "USD")}
                 </span>
                 <span className="w-12 text-right tabular-nums text-[10px] text-[var(--text-muted)]">

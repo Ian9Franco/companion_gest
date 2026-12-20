@@ -2,10 +2,10 @@
 
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
-import { ArrowUpRight, ChevronDown, Layers, Lightbulb, UserCheck, UserPlus } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Layers, Lightbulb, Search, UserCheck, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import {
@@ -99,7 +99,9 @@ export function DashboardView() {
   } = useAppStore();
   const [sidebarSide] = useSidebarSide();
   const [memberFilter, setMemberFilter] = useState<DashboardMemberFilter>("all");
-  const [showAllClientPills, setShowAllClientPills] = useState(false);
+  const [clientMenuOpen, setClientMenuOpen] = useState(false);
+  const [clientSearch, setClientSearch] = useState("");
+  const clientMenuRef = useRef<HTMLDivElement>(null);
   const [poolOpen, setPoolOpen] = useState(false);
   const [statsMonth, setStatsMonth] = useState(11);
   const [statsYear, setStatsYear] = useState(2026);
@@ -112,8 +114,29 @@ export function DashboardView() {
     () => clients.filter((client) => !client.archivedAt),
     [clients]
   );
-  const clientFilter =
+  const selectedClientFilter =
     activeClientFilter !== "all" && archivedClientIds.has(activeClientFilter) ? "all" : activeClientFilter;
+  const clientFilter = selectedClientFilter;
+
+  useEffect(() => {
+    if (!clientMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (clientMenuRef.current && !clientMenuRef.current.contains(e.target as Node)) {
+        setClientMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setClientMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [clientMenuOpen]);
 
   const activeTasks = useMemo(
     () =>
@@ -158,15 +181,24 @@ export function DashboardView() {
     });
   }, [visibleClients, recentClientIds, activeTasks]);
 
+  // Siempre muestra como máximo los últimos 4 clientes visitados (nunca más de 4).
   const displayedClientPills = useMemo(() => {
-    if (showAllClientPills || orderedVisibleClients.length <= 5) return orderedVisibleClients;
-    const base = orderedVisibleClients.slice(0, 5);
-    if (clientFilter !== "all" && !base.some((c) => c.id === clientFilter)) {
-      const selected = orderedVisibleClients.find((c) => c.id === clientFilter);
-      if (selected) return [...base, selected];
+    const top4 = orderedVisibleClients.slice(0, 4);
+    if (
+      selectedClientFilter !== "all" &&
+      !top4.some((c) => c.id === selectedClientFilter)
+    ) {
+      const selected = orderedVisibleClients.find((c) => c.id === selectedClientFilter);
+      if (selected) return [selected, ...top4.slice(0, 3)];
     }
-    return base;
-  }, [orderedVisibleClients, showAllClientPills, clientFilter]);
+    return top4;
+  }, [orderedVisibleClients, selectedClientFilter]);
+
+  const dropdownClients = useMemo(() => {
+    const q = clientSearch.trim().toLowerCase();
+    if (!q) return orderedVisibleClients;
+    return orderedVisibleClients.filter((c) => c.name.toLowerCase().includes(q));
+  }, [orderedVisibleClients, clientSearch]);
 
   const openTaskCountByMemberId = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -324,91 +356,249 @@ export function DashboardView() {
             sidebarSide === "right" ? "xl:order-2" : "xl:order-1"
           }`}
         >
-        {/* Saludo Editorial Dinámico + Equipo hoy al costado */}
+        {/* Fila 1: Saludo + subtítulo (izq) | Todo el equipo / Mis tareas (der) */}
         <motion.div
           variants={BENTO_ITEM_VARIANTS}
-          className="flex flex-wrap items-start justify-between gap-4"
+          className="flex flex-wrap items-center justify-between gap-3"
         >
           <div className="min-w-0 flex-[1_1_18rem]">
             <h1 className="font-editorial text-2xl md:text-3xl font-bold tracking-tight text-[#141413]">
               {greeting}, {currentUser?.name ?? "Equipo"}
             </h1>
-            <div className="min-h-11" onMouseEnter={() => setPausedPrompt(true)} onMouseLeave={() => setPausedPrompt(false)}>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activePrompt}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.2 }}
-                className="mt-2 flex items-center gap-2 text-[var(--text-secondary)]"
-              >
-                <motion.span aria-hidden initial={{ rotate: -20, scale: 0.8 }}
-                  animate={{ rotate: [ -20, 9, 0 ], scale: [0.8, 1.12, 1] }}
-                  transition={{ duration: 0.48, ease: "easeOut" }} className="shrink-0 text-[var(--ui-accent-ink)]">
-                  <Lightbulb className="size-4" />
-                </motion.span>
-                <span className="line-clamp-2 text-[13px] font-medium leading-snug" title={activePrompt}>
-                  {activePrompt}
-                </span>
-              </motion.div>
-            </AnimatePresence>
+            <div onMouseEnter={() => setPausedPrompt(true)} onMouseLeave={() => setPausedPrompt(false)}>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activePrompt}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.2 }}
+                  className="mt-1 flex items-center gap-2 text-[var(--text-secondary)]"
+                >
+                  <motion.span
+                    aria-hidden
+                    initial={{ rotate: -20, scale: 0.8 }}
+                    animate={{ rotate: [-20, 9, 0], scale: [0.8, 1.12, 1] }}
+                    transition={{ duration: 0.48, ease: "easeOut" }}
+                    className="shrink-0 text-[var(--ui-accent-ink)]"
+                  >
+                    <Lightbulb className="size-4" />
+                  </motion.span>
+                  <span className="truncate text-[13px] font-medium leading-snug" title={activePrompt}>
+                    {activePrompt}
+                  </span>
+                </motion.div>
+              </AnimatePresence>
             </div>
           </div>
 
-          <div className="flex w-full min-w-0 flex-col items-stretch gap-2.5 md:w-auto md:items-end">
-            {/* Toggle Mis Tareas / Todo el Equipo (Nueva tarea vive en la topbar) */}
-            <div className="flex w-full flex-col gap-2 min-[420px]:flex-row min-[420px]:flex-wrap min-[420px]:items-center md:w-auto md:justify-end md:gap-2.5">
-              <SlidingGroup className="inline-flex w-full min-[420px]:w-auto max-w-full items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)]">
-                <button
-                  type="button"
-                  onClick={() => { setMemberFilter("all"); setOnlyMyTasks(false); }}
-                  aria-pressed={!onlyMyTasks}
-                  className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-2 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
-                >
-                  <span className="relative z-10">Todo el equipo ({activeTasks.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setMemberFilter("all"); setOnlyMyTasks(true); }}
-                  aria-pressed={onlyMyTasks}
-                  className="ui-option inline-flex min-h-8 items-center gap-1 rounded-lg px-2 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
-                >
-                  <UserCheck className="w-3 h-3 relative z-10" />
-                  <span className="relative z-10">
-                    Mis tareas (
-                    {currentUser
-                      ? activeTasks.filter((t) => t.assigneeIds.includes(currentUser.id)).length
-                      : 0}
-                    )
-                  </span>
-                </button>
-              </SlidingGroup>
-            </div>
+          <SlidingGroup className="inline-flex w-full sm:w-auto max-w-full shrink-0 items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)]">
+            <button
+              type="button"
+              onClick={() => { setMemberFilter("all"); setOnlyMyTasks(false); }}
+              aria-pressed={!onlyMyTasks}
+              className="ui-option inline-flex min-h-8 flex-1 sm:flex-none items-center justify-center gap-1 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
+            >
+              <span className="relative z-10">Todo el equipo ({activeTasks.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setMemberFilter("all"); setOnlyMyTasks(true); }}
+              aria-pressed={onlyMyTasks}
+              className="ui-option inline-flex min-h-8 flex-1 sm:flex-none items-center justify-center gap-1 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
+            >
+              <UserCheck className="w-3 h-3 relative z-10" />
+              <span className="relative z-10">
+                Mis tareas (
+                {currentUser
+                  ? activeTasks.filter((t) => t.assigneeIds.includes(currentUser.id)).length
+                  : 0}
+                )
+              </span>
+            </button>
+          </SlidingGroup>
+        </motion.div>
 
-            {/* Pulso del Equipo Hoy al costado del saludo */}
-            <div className="dashboard-team flex w-full min-w-0 flex-wrap items-center justify-start gap-x-2 gap-y-2 overflow-visible py-1 md:justify-end">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] shrink-0">
+        {/* Fila 2: Píldoras de clientes (máx. 4 recientes) + dropdown "Ver todos" | EQUIPO HOY */}
+        <motion.div
+          variants={BENTO_CONTAINER_VARIANTS}
+          className="relative z-20 flex min-w-0 items-center justify-between gap-3"
+        >
+          <div className="client-pill-strip flex h-9 min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <motion.div variants={BENTO_ITEM_VARIANTS} className="shrink-0">
+              <PillFilter
+                label="Todos los clientes"
+                active={selectedClientFilter === "all"}
+                iconBg="var(--ui-accent-soft)"
+                icon={<Layers className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  setActiveClientFilter("all");
+                }}
+                className="!h-9 !py-0"
+              />
+            </motion.div>
+            {displayedClientPills.map((client) => {
+              const palette = CLIENT_PALETTES[client.palette];
+              return (
+                <motion.div key={client.id} variants={BENTO_ITEM_VARIANTS} className="shrink-0">
+                  <PillFilter
+                    label={client.name}
+                    active={selectedClientFilter === client.id}
+                    iconBg={palette.bg}
+                    icon={
+                      <span className="text-[10px] font-extrabold">
+                        {client.name.slice(0, 2).toUpperCase()}
+                      </span>
+                    }
+                    onClick={() => {
+                      setActiveClientFilter(client.id);
+                    }}
+                    className="!h-9 !py-0"
+                  />
+                </motion.div>
+              );
+            })}
+          </div>
+
+          {visibleClients.length > 4 && (
+            <div ref={clientMenuRef} className="relative shrink-0">
+              <button
+                type="button"
+                aria-expanded={clientMenuOpen}
+                onClick={() => {
+                  setClientMenuOpen((open) => !open);
+                }}
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                  clientMenuOpen
+                    ? "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <span>Ver todos ({visibleClients.length})</span>
+                <ChevronDown
+                  className={`size-3.5 transition-transform ${clientMenuOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+
+              <AnimatePresence>
+                {clientMenuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                    transition={{ duration: 0.16, ease: "easeOut" }}
+                    className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-float)]"
+                  >
+                    <div className="border-b border-[var(--border-subtle)] p-2">
+                      <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5">
+                        <Search className="size-3.5 shrink-0 text-[var(--text-muted)]" />
+                        <input
+                          type="text"
+                          value={clientSearch}
+                          onChange={(e) => setClientSearch(e.target.value)}
+                          placeholder="Buscar cliente..."
+                          autoFocus
+                          className="w-full bg-transparent text-xs font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto p-1.5 space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveClientFilter("all");
+                          setClientMenuOpen(false);
+                          setClientSearch("");
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold cursor-pointer transition-colors ${
+                          selectedClientFilter === "all"
+                            ? "bg-[var(--ui-accent-soft)] text-[var(--text-primary)]"
+                            : "text-[var(--text-primary)] hover:bg-[var(--ui-hover,var(--bg-muted))]"
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]">
+                            <Layers className="size-3.5" />
+                          </span>
+                          <span className="truncate">Todos los clientes</span>
+                        </span>
+                        {selectedClientFilter === "all" && (
+                          <Check className="size-3.5 shrink-0 text-[var(--ui-accent-ink)]" />
+                        )}
+                      </button>
+                      {dropdownClients.map((client) => {
+                        const palette = CLIENT_PALETTES[client.palette];
+                        const isSelected = selectedClientFilter === client.id;
+                        return (
+                          <button
+                            key={client.id}
+                            type="button"
+                            onClick={() => {
+                              setActiveClientFilter(client.id);
+                              setClientMenuOpen(false);
+                              setClientSearch("");
+                            }}
+                            className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold cursor-pointer transition-colors ${
+                              isSelected
+                                ? "bg-[var(--ui-accent-soft)] text-[var(--text-primary)]"
+                                : "text-[var(--text-primary)] hover:bg-[var(--ui-hover,var(--bg-muted))]"
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-2 min-w-0">
+                              <span
+                                className="keep-light grid size-6 shrink-0 place-items-center rounded-lg text-[10px] font-extrabold text-[#141413]"
+                                style={{ backgroundColor: palette.bg }}
+                              >
+                                {client.name.slice(0, 2).toUpperCase()}
+                              </span>
+                              <span className="truncate">{client.name}</span>
+                            </span>
+                            {isSelected && (
+                              <Check className="size-3.5 shrink-0 text-[var(--ui-accent-ink)]" />
+                            )}
+                          </button>
+                        );
+                      })}
+                      {dropdownClients.length === 0 && (
+                        <p className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
+                          Sin coincidencias
+                        </p>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
+          {!onlyMyTasks && (
+            <div className="dashboard-team flex h-9 shrink-0 items-center gap-2 border-l border-[var(--border-subtle)] pl-3">
+              <span className="hidden lg:inline text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] shrink-0">
                 Equipo hoy
               </span>
               <button
                 type="button"
+                aria-label={`Sin asignar (${unassignedActiveCount})`}
                 aria-pressed={memberFilter === UNASSIGNED_MEMBER_FILTER}
+                title={`Sin asignar (${unassignedActiveCount})`}
                 onClick={() => {
                   setOnlyMyTasks(false);
                   setMemberFilter((prev) =>
                     prev === UNASSIGNED_MEMBER_FILTER ? "all" : UNASSIGNED_MEMBER_FILTER
                   );
                 }}
-                className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold cursor-pointer transition-colors ${
+                className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-full border border-dashed cursor-pointer transition-colors ${
                   memberFilter === UNASSIGNED_MEMBER_FILTER
-                    ? "border-[#141413] bg-[#141413] text-white"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                    ? "border-[var(--ui-action-bg,#141413)] bg-[var(--ui-action-bg,#141413)] text-[var(--ui-action-text,#fff)]"
+                    : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--text-primary)]"
                 }`}
               >
-                <UserPlus className="w-3 h-3 shrink-0" />
-                <span>Sin asignar</span>
-                <span className="tabular-nums opacity-90">({unassignedActiveCount})</span>
+                <UserPlus className="h-4 w-4" />
+                <span
+                  className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-[var(--bg-canvas)] bg-[var(--text-primary)] px-1 text-[9px] font-extrabold leading-none text-[var(--bg-surface)] tabular-nums"
+                >
+                  {unassignedActiveCount}
+                </span>
               </button>
               <TeamMemberFacepile
                 members={members}
@@ -420,59 +610,36 @@ export function DashboardView() {
                 }}
               />
             </div>
-          </div>
-        </motion.div>
-
-        {/* Tira de Filtros Pill por Cliente */}
-        <motion.div
-          variants={BENTO_CONTAINER_VARIANTS}
-          className="client-pill-strip flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1 md:mx-0 md:px-0 md:flex-wrap md:overflow-visible"
-        >
-          <motion.div variants={BENTO_ITEM_VARIANTS} className="shrink-0">
-          <PillFilter
-            label="Todos los clientes"
-            active={clientFilter === "all"}
-            iconBg="var(--ui-accent-soft)"
-            icon={<Layers className="w-3.5 h-3.5" />}
-            onClick={() => setActiveClientFilter("all")}
-          />
-          </motion.div>
-          {displayedClientPills.map((client) => {
-            const palette = CLIENT_PALETTES[client.palette];
-            return (
-              <motion.div key={client.id} variants={BENTO_ITEM_VARIANTS} className="shrink-0">
-              <PillFilter
-                label={client.name}
-                active={clientFilter === client.id}
-                iconBg={palette.bg}
-                icon={
-                  <span className="text-[10px] font-extrabold">
-                    {client.name.slice(0, 2).toUpperCase()}
-                  </span>
-                }
-                onClick={() => setActiveClientFilter(client.id)}
-              />
-              </motion.div>
-            );
-          })}
-          {visibleClients.length > 5 && (
-            <button
-              type="button"
-              onClick={() => setShowAllClientPills((prev) => !prev)}
-              className="shrink-0 rounded-xl px-3 py-2.5 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--ui-accent-soft)] hover:text-[var(--text-primary)] cursor-pointer transition-colors whitespace-nowrap"
-            >
-              {showAllClientPills
-                ? "Mostrar menos"
-                : `Ver todos (${visibleClients.length})`}
-            </button>
           )}
         </motion.div>
 
-        {/* Bento Grid KPIs */}
-        <motion.section key={String(onlyMyTasks) + memberFilter + clientFilter}
-          initial="hidden" animate="visible"
-          variants={BENTO_CONTAINER_VARIANTS}
-          className="grid grid-cols-1 sm:grid-cols-2 min-[1200px]:grid-cols-2 xl:grid-cols-4 gap-3.5"
+        {/* Bento Grid KPIs — transición tipo Shuffle Stack (variants propagan visible a BentoCard) */}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.section
+            key={`${onlyMyTasks}-${memberFilter}-${clientFilter}`}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            variants={{
+              hidden: { opacity: 0, y: 10, scale: 0.985 },
+              visible: {
+                opacity: 1,
+                y: 0,
+                scale: 1,
+                transition: {
+                  duration: 0.16,
+                  ease: [0.22, 1, 0.36, 1],
+                  staggerChildren: 0.025,
+                },
+              },
+              exit: {
+                opacity: 0,
+                y: -6,
+                scale: 0.985,
+                transition: { duration: 0.22, ease: "easeOut" },
+              },
+            }}
+            className="grid grid-cols-1 sm:grid-cols-2 min-[1200px]:grid-cols-2 xl:grid-cols-4 gap-3.5"
         >
           <BentoCard
             palette="amber"
@@ -541,6 +708,7 @@ export function DashboardView() {
             </div>
           </BentoCard>
         </motion.section>
+        </AnimatePresence>
 
         {!onlyMyTasks && memberFilter === "all" && unassignedActiveCount > 0 && (
           <motion.section

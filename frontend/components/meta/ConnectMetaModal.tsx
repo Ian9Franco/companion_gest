@@ -40,7 +40,13 @@ interface ConnectMetaModalProps {
   onChanged?: () => void;
 }
 
-export function MetaCredentialBadge({ className = "" }: { className?: string }) {
+export function MetaCredentialBadge({
+  className = "",
+  surface = "auto",
+}: {
+  className?: string;
+  surface?: "auto" | "light" | "dark";
+}) {
   const [info, setInfo] = useState<MetaCredentialsStatus | null>(null);
 
   useEffect(() => {
@@ -58,10 +64,26 @@ export function MetaCredentialBadge({ className = "" }: { className?: string }) 
 
   if (!info) return null;
 
+  const toneClass = (kind: "invalid" | "db" | "env") => {
+    if (surface === "light") {
+      if (kind === "invalid") return "border-rose-700/40 bg-rose-600/15 text-rose-900";
+      if (kind === "db") return "border-emerald-700/40 bg-emerald-600/15 text-emerald-900";
+      return "border-sky-700/40 bg-sky-600/15 text-sky-900";
+    }
+    if (surface === "dark") {
+      if (kind === "invalid") return "border-rose-400/40 bg-rose-500/20 text-rose-100";
+      if (kind === "db") return "border-emerald-400/40 bg-emerald-500/20 text-emerald-100";
+      return "border-sky-400/40 bg-sky-500/20 text-sky-100";
+    }
+    if (kind === "invalid") return "border-rose-500/35 bg-rose-500/15 text-rose-700 dark:text-rose-300";
+    if (kind === "db") return "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300";
+    return "border-sky-500/35 bg-sky-500/15 text-sky-700 dark:text-sky-300";
+  };
+
   if (info.status === "invalid") {
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded-full border border-rose-500/35 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300 ${className}`}
+        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${toneClass("invalid")} ${className}`}
       >
         <AlertTriangle className="size-2.5" />
         Reconectar
@@ -72,7 +94,7 @@ export function MetaCredentialBadge({ className = "" }: { className?: string }) 
   if (info.source === "db") {
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 ${className}`}
+        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${toneClass("db")} ${className}`}
       >
         <CheckCircle2 className="size-2.5" />
         Workspace{info.tokenLast4 ? ` · ••••${info.tokenLast4}` : ""}
@@ -83,7 +105,7 @@ export function MetaCredentialBadge({ className = "" }: { className?: string }) 
   if (info.source === "env" || info.source === "legacy") {
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded-full border border-sky-500/35 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300 ${className}`}
+        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${toneClass("env")} ${className}`}
       >
         <ShieldCheck className="size-2.5" />
         Env

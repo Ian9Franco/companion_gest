@@ -1,18 +1,26 @@
 import { useSyncExternalStore } from "react";
+import {
+  ALL_SEASON_IDS,
+  resolveActiveSeasonAt,
+  specialEventAt,
+  type SeasonId,
+} from "@/lib/seasonal";
 
-// Fechas locales inclusivas. Cada edición se retira sola, incluso con la app abierta.
-const events = [
-  { id: "doomsday-christmas", start: "2026-12-15", end: "2026-12-28" },
-  { id: "new-year", start: "2026-12-29", end: "2027-01-04" },
-] as const;
+/**
+ * Re-exportado para mantener compatibilidad con componentes existentes.
+ * Incluye tanto eventos especiales (Navidad / Año Nuevo) como las 4 estaciones
+ * astronómicas de Argentina (Verano, Otoño, Invierno, Primavera).
+ */
+export type Season = SeasonId;
 
-export type Season = (typeof events)[number]["id"];
+/** Devuelve el evento especial o la estación de Argentina para una fecha dada. */
+export function seasonalEventAt(now: Date): Season {
+  return resolveActiveSeasonAt(now);
+}
 
-export function seasonalEventAt(now: Date) {
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  const date = `${now.getFullYear()}-${month}-${day}`;
-  return events.find(({ start, end }) => start <= date && date <= end)?.id ?? null;
+/** Devuelve solo si hoy hay un evento especial (ej. Navidad / Año Nuevo). */
+export function activeHolidayEventAt(now: Date) {
+  return specialEventAt(now);
 }
 
 function subscribe(refresh: () => void) {
@@ -45,7 +53,7 @@ function readPreference(): SeasonPreference {
   try {
     const value = localStorage.getItem(preferenceKey);
     if (value === "off") return value;
-    return events.find((event) => event.id === value)?.id ?? "auto";
+    return ALL_SEASON_IDS.find((id) => id === value) ?? "auto";
   } catch {
     return "auto";
   }
@@ -76,19 +84,27 @@ export function setSeasonPreference(value: SeasonPreference) {
 }
 
 export function useSeasonPreference() {
-  return useSyncExternalStore(subscribePreference, readPreference, (): SeasonPreference => "auto");
+  return useSyncExternalStore(
+    subscribePreference,
+    readPreference,
+    (): SeasonPreference => "auto",
+  );
 }
 
 export function useSeasonalEvent(): Season | null {
   const preference = useSeasonPreference();
-  const scheduled = useSyncExternalStore(subscribe, () => seasonalEventAt(new Date()), () => null);
+  const scheduled = useSyncExternalStore(
+    subscribe,
+    () => resolveActiveSeasonAt(new Date()),
+    () => null,
+  );
   if (preference === "off") return null;
   return preference === "auto" ? scheduled : preference;
 }
 
 // La tarjeta puede cambiar de columna al completarse. Los destellos sobreviven al cambio.
 export function sparkleOnCompletion(control: HTMLElement, status: string) {
-  if (status !== "completada" || !control.closest('[data-season]')) return;
+  if (status !== "completada" || !control.closest("[data-season]")) return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !control.animate) return;
   const box = control.getBoundingClientRect();
   const x = box.left + box.width / 2;
@@ -98,16 +114,27 @@ export function sparkleOnCompletion(control: HTMLElement, status: string) {
     star.setAttribute("aria-hidden", "true");
     star.textContent = "✦";
     Object.assign(star.style, {
-      position: "fixed", pointerEvents: "none", zIndex: "100", lineHeight: "1",
-      left: `${x - 7}px`, top: `${y - 9}px`, color: "var(--holiday-spark)",
+      position: "fixed",
+      pointerEvents: "none",
+      zIndex: "100",
+      lineHeight: "1",
+      left: `${x - 7}px`,
+      top: `${y - 9}px`,
+      color: "var(--holiday-spark)",
       fontSize: offset ? "12px" : "16px",
     });
     document.body.appendChild(star);
-    const burst = star.animate([
-      { opacity: 0, transform: "translateY(0) scale(.3)" },
-      { opacity: 1, offset: .3 },
-      { opacity: 0, transform: `translate(${offset * 24}px, ${offset ? -30 : -44}px) rotate(50deg)` },
-    ], { duration: 580, easing: "ease-out" });
+    const burst = star.animate(
+      [
+        { opacity: 0, transform: "translateY(0) scale(.3)" },
+        { opacity: 1, offset: 0.3 },
+        {
+          opacity: 0,
+          transform: `translate(${offset * 24}px, ${offset ? -30 : -44}px) rotate(50deg)`,
+        },
+      ],
+      { duration: 580, easing: "ease-out" },
+    );
     burst.onfinish = burst.oncancel = () => star.remove();
   }
 }

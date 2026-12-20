@@ -16,6 +16,7 @@ type FeedPost = {
   permalink?: string;
   thumbnail_url?: string;
   media_url?: string;
+  media_urls?: string[];
   timestamp?: string;
   caption?: string;
 };
@@ -136,7 +137,17 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
   }, [client.id, loadCache, profile]);
 
   const posts = useMemo(() => data?.posts ?? [], [data?.posts]);
-  const stories = useMemo(() => data?.stories ?? [], [data?.stories]);
+  const stories = useMemo(() => {
+    const nowMs = Date.now();
+    const maxAgeMs = 24 * 60 * 60 * 1000;
+    return (data?.stories ?? []).filter((s) => {
+      if (!s.timestamp) return false;
+      const t = new Date(s.timestamp).getTime();
+      if (Number.isNaN(t)) return false;
+      const age = nowMs - t;
+      return age >= -60 * 60 * 1000 && age <= maxAgeMs;
+    });
+  }, [data?.stories]);
   const isRefreshing = state === "refreshing" || Boolean(data?.syncing);
 
   const openPhone = useCallback(
@@ -161,6 +172,7 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
               permalink: p.permalink,
               thumbnail_url: p.thumbnail_url,
               media_url: p.media_url,
+              media_urls: p.media_urls,
               caption: p.caption,
               timestamp: p.timestamp,
             }));

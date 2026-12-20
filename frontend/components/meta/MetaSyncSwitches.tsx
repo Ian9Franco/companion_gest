@@ -28,7 +28,7 @@ function Toggle({ checked, disabled, label, onChange }: ToggleProps) {
       }`}
     >
       <span
-        className={`inline-block size-3.5 rounded-full bg-white shadow-sm transition-transform ${
+        className={`keep-light inline-block size-3.5 rounded-full bg-white shadow-sm ring-1 ring-black/10 transition-transform ${
           checked ? "translate-x-[18px]" : "translate-x-0.5"
         }`}
       />
@@ -38,13 +38,17 @@ function Toggle({ checked, disabled, label, onChange }: ToggleProps) {
 
 type MetaSyncSwitchesProps = {
   className?: string;
+  badgeSurface?: "auto" | "light" | "dark";
 };
 
 /**
  * Admin-only switches for the active flavor. Lives in the Meta Sync popover
  * (expanded dynamic island) and writes to `meta_sync_status`.
  */
-export function MetaSyncSwitches({ className = "" }: MetaSyncSwitchesProps) {
+export function MetaSyncSwitches({
+  className = "",
+  badgeSurface = "auto",
+}: MetaSyncSwitchesProps) {
   const {
     isFlavorAdmin,
     autoSyncEnabled,
@@ -83,7 +87,7 @@ export function MetaSyncSwitches({ className = "" }: MetaSyncSwitchesProps) {
           Switch del workspace
         </p>
         <div className="flex items-center gap-1.5">
-          <MetaCredentialBadge />
+          <MetaCredentialBadge surface={badgeSurface} />
           {saving && <Loader2 className="size-3 animate-spin text-[var(--text-muted)]" />}
         </div>
       </div>

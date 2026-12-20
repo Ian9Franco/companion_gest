@@ -3,6 +3,7 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import type { Client, TaskItem, TaskStatus, TeamMember } from "@/lib/types";
 import { TaskCard } from "./TaskColumn";
+import { useSmoothWheelScroll } from "@/lib/motion/useSmoothWheelScroll";
 import type { PresencePeer } from "@/lib/supabase/useWorkspacePresence";
 
 const PAGE_SIZE = 20;
@@ -28,6 +29,7 @@ export function TaskList({
   const [limit, setLimit] = useState(PAGE_SIZE);
   const list = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
+  useSmoothWheelScroll(list);
   const hasMore = tasks.length > limit;
   const groups = useMemo(() => {
     const named = new Map<string, TaskItem[]>();
@@ -85,19 +87,31 @@ export function TaskList({
                 <span className="rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[11px]">{group.items.length}</span>
               </h2>
             )}
-            <div className={groupByClient ? "grid min-w-0 gap-2 sm:grid-cols-2 2xl:grid-cols-3" : "grid min-w-0 gap-2"}>
+            <div className="space-y-2 min-w-0">
               {visible.map((task) => {
                 const readIds = taskReads[task.id] ?? [];
-                return <TaskCard key={task.id} compact task={task} client={clientById.get(task.clientId)}
-                  taskMembers={task.assigneeIds.flatMap((id) => {
-                    const member = memberById.get(id);
-                    return member ? [member] : [];
-                  })}
-                  readIds={readIds}
-                  unread={currentUserId !== null && !readIds.includes(currentUserId)}
-                  open={openTaskId === task.id} highlightComment={requestedTask === task.id ? requestedComment : ""}
-                  editor={taskEditors?.[task.id] ?? null}
-                  enterIndex={null} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />;
+                return (
+                  <TaskCard
+                    key={task.id}
+                    compact
+                    variant="row"
+                    task={task}
+                    client={clientById.get(task.clientId)}
+                    taskMembers={task.assigneeIds.flatMap((id) => {
+                      const member = memberById.get(id);
+                      return member ? [member] : [];
+                    })}
+                    readIds={readIds}
+                    unread={currentUserId !== null && !readIds.includes(currentUserId)}
+                    open={openTaskId === task.id}
+                    highlightComment={requestedTask === task.id ? requestedComment : ""}
+                    editor={taskEditors?.[task.id] ?? null}
+                    enterIndex={null}
+                    onToggleOpen={onToggleOpen}
+                    onStatus={onStatus}
+                    onToggleSubtask={onToggleSubtask}
+                  />
+                );
               })}
             </div>
           </section>

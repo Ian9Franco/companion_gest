@@ -84,15 +84,50 @@ export function mapApifyPostRow(row: ApifyRow): OrganicMediaItem | null {
   const displayUrl = typeof row.displayUrl === "string" ? row.displayUrl : undefined;
   const videoUrl = typeof row.videoUrl === "string" ? row.videoUrl : undefined;
 
+  // Extrae todas las imágenes/videos si la publicación es un carrusel (Sidecar).
+  const mediaUrls: string[] = [];
+  if (Array.isArray(row.childPosts)) {
+    for (const child of row.childPosts) {
+      if (!child || typeof child !== "object") continue;
+      const c = child as ApifyRow;
+      const url =
+        typeof c.videoUrl === "string"
+          ? c.videoUrl
+          : typeof c.displayUrl === "string"
+            ? c.displayUrl
+            : undefined;
+      if (url && !mediaUrls.includes(url)) mediaUrls.push(url);
+    }
+  }
+  if (mediaUrls.length === 0 && Array.isArray(row.images)) {
+    for (const img of row.images) {
+      if (typeof img === "string" && img && !mediaUrls.includes(img)) {
+        mediaUrls.push(img);
+      }
+    }
+  }
+
   return {
     id,
     media_type: type,
     permalink: typeof row.url === "string" ? row.url : undefined,
     thumbnail_url: displayUrl,
     media_url: videoUrl ?? displayUrl,
+    media_urls: mediaUrls.length > 1 ? mediaUrls : undefined,
     timestamp: typeof row.timestamp === "string" ? row.timestamp : undefined,
     caption: typeof row.caption === "string" ? row.caption : undefined,
   };
+}
+
+const STORY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** Solo mantiene historias publicadas dentro de las últimas 24 horas (descarta posts/destacados viejos). */
+export function isActiveStoryWithin24h(timestamp?: string, nowMs: number = Date.now()): boolean {
+  if (!timestamp) return false;
+  const parsed = new Date(timestamp).getTime();
+  if (Number.isNaN(parsed)) return false;
+  const ageMs = nowMs - parsed;
+  return ageMs >= -60 * 60 * 1000 && ageMs <= STORY_MAX_AGE_MS;
 }
 
 export function mapApifyStoryRow(row: ApifyRow): ApifyInstagramStoryItem | null {
@@ -151,7 +186,8 @@ export async function fetchInstagramOrganicViaApify(
       });
       stories = storyRows
         .map(mapApifyStoryRow)
-        .filter((item): item is ApifyInstagramStoryItem => item !== null);
+        .filter((item): item is ApifyInstagramStoryItem => item !== null)
+        .filter((item) => isActiveStoryWithin24h(item.timestamp));
 
       const storyErr = storyRows.find(isApifyErrorRow);
       if (stories.length === 0) {
@@ -160,7 +196,7 @@ export async function fetchInstagramOrganicViaApify(
             ? "No hay historias visibles ahora (caducan en 24 h o requieren sesión)."
             : storyErr?.errorDescription
               ? String(storyErr.errorDescription)
-              : "Sin historias activas en este momento.";
+              : "Sin historias activas en las últimas 24 h.";
       }
     } catch (e) {
       storiesNote =
@@ -244,7 +280,9 @@ export async function fetchInstagramOrganicBatchViaApify(
         const key = rowUsername(row);
         if (!key) continue;
         const mapped = mapApifyStoryRow(row);
-        if (mapped) storiesByUser.set(key, [...(storiesByUser.get(key) ?? []), mapped]);
+        if (mapped && isActiveStoryWithin24h(mapped.timestamp)) {
+          storiesByUser.set(key, [...(storiesByUser.get(key) ?? []), mapped]);
+        }
       }
     } catch (e) {
       storyErrorFallback =

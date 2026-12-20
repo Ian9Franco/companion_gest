@@ -1,9 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
-import { Loader2, RefreshCw, ShoppingBag, TrendingUp } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ChevronDown, Loader2, RefreshCw, ShoppingBag, TrendingUp } from "lucide-react";
 import { EdgeLightButton, edgeLightProps } from "@/components/ui/EdgeLight";
+import { SlidingGroup } from "@/components/ui/SlidingGroup";
+import { SpendAreaLineChart } from "@/components/ui/SpendAreaLineChart";
+import { useSmoothWheelScroll } from "@/lib/motion/useSmoothWheelScroll";
 import { MOTION_EASING } from "@/lib/motion/presets";
 import type { Client } from "@/lib/types";
 
@@ -84,7 +87,11 @@ export function ClientDossierWebTab({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [range, setRange] = useState<RangeKey>("30d");
+  const [chartMode, setChartMode] = useState<"area" | "line">("area");
+  const [ordersOpen, setOrdersOpen] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const ordersScrollRef = useRef<HTMLDivElement>(null);
+  useSmoothWheelScroll(ordersScrollRef, { disabled: !ordersOpen });
 
   const fetchMetrics = useCallback(
     async (refresh: boolean) => {
@@ -387,46 +394,53 @@ export function ClientDossierWebTab({
               ))}
             </div>
 
-            {/* Sparkline de ventas diarias + Top productos */}
+            {/* Gráfico de Área / Línea de ventas diarias + Top productos */}
             {chartSeries.length > 0 ? (
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)]/40 p-4 lg:col-span-2">
-                  <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <p className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
                       <TrendingUp className="size-3.5 text-[#22C55E]" aria-hidden />
                       Ventas diarias
                     </p>
-                    <span className="text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
-                      {chartSeries.length} día{chartSeries.length === 1 ? "" : "s"} con ventas
-                    </span>
-                  </div>
-                  <div className="flex h-28 items-end gap-1.5">
-                    {chartSeries.map((day, idx) => {
-                      const pct = Math.max(8, Math.round((day.grossSales / maxDaySales) * 100));
-                      return (
-                        <div
-                          key={day.day}
-                          className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
-                          title={`${formatShortDay(day.day)} · ${formatCurrency(day.grossSales, day.currency)} (${day.ordersCount} ${day.ordersCount === 1 ? "orden" : "órdenes"})`}
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
+                        {chartSeries.length} día{chartSeries.length === 1 ? "" : "s"} con ventas
+                      </span>
+                      <SlidingGroup
+                        role="group"
+                        aria-label="Tipo de gráfico"
+                        className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 text-[10px] font-bold"
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={chartMode === "area"}
+                          onClick={() => setChartMode("area")}
+                          className="ui-option rounded-md px-2 py-0.5 cursor-pointer"
                         >
-                          <motion.div
-                            initial={{ scaleY: 0 }}
-                            animate={{ scaleY: 1 }}
-                            transition={{
-                              duration: 0.35,
-                              delay: idx * 0.02,
-                              ease: MOTION_EASING.editorial,
-                            }}
-                            style={{ height: `${pct}%`, transformOrigin: "bottom" }}
-                            className="w-full max-w-8 rounded-t-lg bg-gradient-to-t from-[#22C55E]/70 to-[#4ADE80] transition-opacity group-hover:opacity-85"
-                          />
-                          <span className="w-full truncate text-center font-mono text-[9px] tabular-nums text-[var(--text-muted)]">
-                            {formatShortDay(day.day)}
-                          </span>
-                        </div>
-                      );
-                    })}
+                          Área
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={chartMode === "line"}
+                          onClick={() => setChartMode("line")}
+                          className="ui-option rounded-md px-2 py-0.5 cursor-pointer"
+                        >
+                          Línea
+                        </button>
+                      </SlidingGroup>
+                    </div>
                   </div>
+                  <SpendAreaLineChart
+                    mode={chartMode}
+                    accent="#22C55E"
+                    formatValue={(n) => formatCurrency(n, chartSeries[0]?.currency ?? "ARS")}
+                    points={chartSeries.map((day) => ({
+                      date: day.day,
+                      value: day.grossSales,
+                      subtitle: `${day.ordersCount} ${day.ordersCount === 1 ? "orden" : "órdenes"}`,
+                    }))}
+                  />
                 </div>
 
                 <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)]/40 p-4">
@@ -456,51 +470,86 @@ export function ClientDossierWebTab({
               </div>
             ) : null}
 
-            {/* Tabla de órdenes */}
+            {/* Tabla de órdenes (colapsable + scroll suave con encabezado fijo) */}
             {filteredOrders.length === 0 ? (
               <p className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/40 p-4 text-center text-xs text-[var(--text-muted)]">
                 Sin órdenes pagadas en este período.
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-[var(--border-subtle)]">
-                <table className="w-full min-w-[36rem] text-left text-xs">
-                  <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)]/60 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                    <tr>
-                      <th className="px-3 py-2.5 font-bold">Orden</th>
-                      <th className="px-3 py-2.5 font-bold">Fecha (ART)</th>
-                      <th className="px-3 py-2.5 font-bold">Productos</th>
-                      <th className="px-3 py-2.5 text-right font-bold">Subtotal</th>
-                      <th className="px-3 py-2.5 text-right font-bold">Envío</th>
-                      <th className="px-3 py-2.5 text-right font-bold">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-subtle)]">
-                    {filteredOrders.map((order) => (
-                      <tr key={order.externalOrderId} className="hover:bg-[var(--ui-hover)]">
-                        <td className="px-3 py-2.5 font-mono font-bold text-[var(--text-primary)]">
-                          {order.orderNumber}
-                        </td>
-                        <td className="px-3 py-2.5 text-[var(--text-secondary)]">
-                          {order.createdAtArt}
-                        </td>
-                        <td className="max-w-[16rem] truncate px-3 py-2.5 text-[var(--text-secondary)]">
-                          {order.lineItems.length > 0
-                            ? order.lineItems.map((i) => `${i.quantity}× ${i.name}`).join(", ")
-                            : "—"}
-                        </td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">
-                          {formatCurrency(order.subtotal, order.currency)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right tabular-nums text-[var(--text-muted)]">
-                          {formatCurrency(order.shipping, order.currency)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-bold tabular-nums text-[var(--text-primary)]">
-                          {formatCurrency(order.total, order.currency)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/50">
+                <button
+                  type="button"
+                  aria-expanded={ordersOpen}
+                  onClick={() => setOrdersOpen((v) => !v)}
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 bg-[var(--bg-canvas-alt)]/60 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--ui-hover)]"
+                >
+                  <span className="inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Órdenes pagadas
+                    <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[var(--text-primary)]">
+                      {filteredOrders.length}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`size-4 text-[var(--text-muted)] transition-transform duration-200 ${ordersOpen ? "rotate-180" : ""}`}
+                  />
+                </button>
+
+                <AnimatePresence initial={false}>
+                  {ordersOpen && (
+                    <motion.div
+                      key="orders-collapse"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.24, ease: MOTION_EASING.editorial }}
+                      className="overflow-hidden border-t border-[var(--border-subtle)]"
+                    >
+                      <div
+                        ref={ordersScrollRef}
+                        className="max-h-[360px] overflow-x-auto overflow-y-auto"
+                      >
+                        <table className="w-full min-w-[36rem] text-left text-xs">
+                          <thead className="sticky top-0 z-10 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[10px] uppercase tracking-wider text-[var(--text-muted)] backdrop-blur-md">
+                            <tr>
+                              <th className="px-3 py-2.5 font-bold">Orden</th>
+                              <th className="px-3 py-2.5 font-bold">Fecha (ART)</th>
+                              <th className="px-3 py-2.5 font-bold">Productos</th>
+                              <th className="px-3 py-2.5 text-right font-bold">Subtotal</th>
+                              <th className="px-3 py-2.5 text-right font-bold">Envío</th>
+                              <th className="px-3 py-2.5 text-right font-bold">Total</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--border-subtle)]">
+                            {filteredOrders.map((order) => (
+                              <tr key={order.externalOrderId} className="hover:bg-[var(--ui-hover)]">
+                                <td className="px-3 py-2.5 font-mono font-bold text-[var(--text-primary)]">
+                                  {order.orderNumber}
+                                </td>
+                                <td className="px-3 py-2.5 text-[var(--text-secondary)]">
+                                  {order.createdAtArt}
+                                </td>
+                                <td className="max-w-[16rem] truncate px-3 py-2.5 text-[var(--text-secondary)]">
+                                  {order.lineItems.length > 0
+                                    ? order.lineItems.map((i) => `${i.quantity}× ${i.name}`).join(", ")
+                                    : "—"}
+                                </td>
+                                <td className="px-3 py-2.5 text-right tabular-nums">
+                                  {formatCurrency(order.subtotal, order.currency)}
+                                </td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-[var(--text-muted)]">
+                                  {formatCurrency(order.shipping, order.currency)}
+                                </td>
+                                <td className="px-3 py-2.5 text-right font-bold tabular-nums text-[var(--text-primary)]">
+                                  {formatCurrency(order.total, order.currency)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             )}
           </>

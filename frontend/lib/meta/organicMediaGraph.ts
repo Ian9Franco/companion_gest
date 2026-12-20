@@ -12,6 +12,8 @@ export type OrganicMediaItem = {
   permalink?: string;
   thumbnail_url?: string;
   media_url?: string;
+  /** URLs ordenadas de las diapositivas cuando la publicación es un carrusel. */
+  media_urls?: string[];
   timestamp?: string;
   caption?: string;
 };

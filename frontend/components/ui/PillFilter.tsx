@@ -10,6 +10,7 @@ interface PillFilterProps {
   iconBg: string;
   icon: React.ReactNode;
   onClick: () => void;
+  className?: string;
 }
 
 /**
@@ -21,6 +22,7 @@ export function PillFilter({
   iconBg,
   icon,
   onClick,
+  className = "",
 }: PillFilterProps) {
   return (
     <motion.button
@@ -33,7 +35,7 @@ export function PillFilter({
         active
           ? "ui-accent border-[var(--ui-accent)] shadow-xs"
           : "bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-[var(--ui-accent-border)]"
-      }`}
+      } ${className}`}
     >
       <motion.span
         animate={{

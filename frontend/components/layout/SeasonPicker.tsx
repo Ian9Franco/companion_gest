@@ -1,11 +1,28 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Pause, Play, CalendarClock, Check, CircleOff, PartyPopper, Snowflake } from "lucide-react";
+import {
+  Pause,
+  Play,
+  CalendarClock,
+  Check,
+  CircleOff,
+  CloudRain,
+  Flower2,
+  Leaf,
+  PartyPopper,
+  Snowflake,
+  Sun,
+} from "lucide-react";
+import { useBuenosAiresWeather } from "@/lib/seasonal";
 import { setSeasonPreference, useSeasonalEvent, useSeasonPreference, type SeasonPreference } from "@/lib/seasonalEvents";
 
 const options = [
-  { id: "auto", label: "Automático", note: "Según la fecha local", Icon: CalendarClock },
+  { id: "auto", label: "Automático", note: "Estación actual de Argentina", Icon: CalendarClock },
+  { id: "summer", label: "Verano", note: "Rayos de sol, olas y arena", Icon: Sun },
+  { id: "autumn", label: "Otoño", note: "Hojas en caída suave", Icon: Leaf },
+  { id: "winter", label: "Invierno", note: "Nieve y cristales", Icon: Snowflake },
+  { id: "spring", label: "Primavera", note: "Pétalos de jacarandá", Icon: Flower2 },
   { id: "doomsday-christmas", label: "Navidad + Doomsday", note: "Nieve y gravedad invertida", Icon: Snowflake },
   { id: "new-year", label: "Año Nuevo", note: "Confeti y fuegos artificiales", Icon: PartyPopper },
   { id: "off", label: "Desactivado", note: "Sin efectos de temporada", Icon: CircleOff },
@@ -14,6 +31,7 @@ const options = [
 export function SeasonPicker({ paused, onPause, sidebar = false }: { sidebar?: boolean; paused: boolean; onPause: (value: boolean) => void }) {
   const season = useSeasonalEvent();
   const preference = useSeasonPreference();
+  const weather = useBuenosAiresWeather();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const container = useRef<HTMLDivElement>(null);
@@ -99,6 +117,15 @@ export function SeasonPicker({ paused, onPause, sidebar = false }: { sidebar?: b
           <p className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
             Animaciones de temporada
           </p>
+          {weather.raining && (
+            <div className="mx-1.5 mb-1 flex items-center gap-2 rounded-xl border border-sky-500/25 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+              <CloudRain className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                Lluvia activa en Buenos Aires
+                {weather.tempC != null ? ` · ${weather.tempC}°C` : ""}
+              </span>
+            </div>
+          )}
           {season && (
             <button type="button" onClick={() => { onPause(!paused); setOpen(false); trigger.current?.focus(); }}
               className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-xs font-bold hover:bg-[var(--ui-hover)]">

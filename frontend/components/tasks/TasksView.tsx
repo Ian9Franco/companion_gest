@@ -43,8 +43,12 @@ const FINALIZED_MONTHS = [
 const TASK_MODES = [
   { id: "board", label: "Tablero" },
   { id: "list", label: "Lista" },
+] as const;
+const TASK_SORTS = [
+  { id: "recent", label: "Más nuevas" },
   { id: "client", label: "Por cliente" },
 ] as const;
+type TaskSort = (typeof TASK_SORTS)[number]["id"];
 const MOBILE_QUERY = "(max-width: 1023px)";
 
 function subscribeToViewport(change: () => void) {
@@ -99,9 +103,17 @@ export function TasksView() {
     selectedFlavorId,
   } = useAppStore();
   const [unreadFirst, setUnreadFirst] = useState(false);
+  const [sortBy, setSortBy] = useState<TaskSort>("recent");
   const [preferredMode, setPreferredMode] = useState<TasksMode>();
   const mobile = useSyncExternalStore(subscribeToViewport, readMobile, readServerMobile);
-  const mode = preferredMode ?? (mobile ? "list" : "board");
+  const mode: "board" | "list" =
+    preferredMode === "list"
+      ? "list"
+      : preferredMode === "board"
+        ? "board"
+        : mobile
+          ? "list"
+          : "board";
   const [assigneeScope, setAssigneeScope] = useState<TaskAssigneeScope>("team");
   const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
   const viewSnapshot = useMemo(
@@ -115,7 +127,12 @@ export function TasksView() {
   );
   usePersistView(selectedFlavorId, "tasks", viewSnapshot, (saved) => {
     if (typeof saved.tasks?.unreadFirst === "boolean") setUnreadFirst(saved.tasks.unreadFirst);
-    setPreferredMode(TASK_MODES.find(({ id }) => id === saved.tasks?.mode)?.id);
+    if (saved.tasks?.mode === "client") {
+      setSortBy("client");
+      setPreferredMode("board");
+    } else {
+      setPreferredMode(TASK_MODES.find(({ id }) => id === saved.tasks?.mode)?.id);
+    }
     const scope = saved.tasks?.assigneeScope ?? (saved.tasks?.onlyMyTasks === true ? "mine" : "team");
     setAssigneeScope(scope);
     setSelectedClientIds(restoreTasksClientIds(saved.tasks));
@@ -185,7 +202,7 @@ export function TasksView() {
   }, [activeClientIdSet]);
 
   useEffect(() => {
-    if (mode !== "client" || !clientDropdownOpen) return;
+    if (sortBy !== "client" || !clientDropdownOpen) return;
     const onPointerDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (clientDropdownRef.current?.contains(target)) return;
@@ -204,7 +221,7 @@ export function TasksView() {
   }, [mode, clientDropdownOpen]);
 
   useEffect(() => {
-    if (mode !== "client") {
+    if (sortBy !== "client") {
       setClientDropdownOpen(false);
       setClientSearch("");
     }
@@ -273,7 +290,7 @@ export function TasksView() {
             ? isTaskUnassigned(task.assigneeIds)
             : Boolean(currentUserId && task.assigneeIds.includes(currentUserId));
       const matchClient =
-        mode === "client"
+        sortBy === "client"
           ? selectedClientIdSet.size === 0 || selectedClientIdSet.has(task.clientId)
           : activeClientFilter === "all" || task.clientId === activeClientFilter;
       return (typeFilter === "all" || itemKind === typeFilter)
@@ -287,14 +304,27 @@ export function TasksView() {
         && (!onlyToday || isTaskForDate(task, date, localDateKey))
         && (!q || task.title.toLowerCase().includes(q));
     });
-    const sorted = [...base].sort(compareTasksByPriorityAndDate);
+    const clientNameById = new Map(clients.map((client) => [client.id, client.name]));
+    const compareBySort = (a: TaskItem, b: TaskItem) => {
+      if (sortBy === "client") {
+        const nameA = clientNameById.get(a.clientId) ?? "Tareas internas";
+        const nameB = clientNameById.get(b.clientId) ?? "Tareas internas";
+        const cmp = nameA.localeCompare(nameB, "es");
+        if (cmp !== 0) return cmp;
+      }
+      const dateA = a.createdAt || a.dueDate || "";
+      const dateB = b.createdAt || b.dueDate || "";
+      if (dateA !== dateB) return dateB.localeCompare(dateA);
+      return compareTasksByPriorityAndDate(a, b);
+    };
+    const sorted = [...base].sort(compareBySort);
     if (!unreadFirst || !currentUserId) return sorted;
     const unread = (task: TaskItem) => Number(!(taskReads[task.id] ?? []).includes(currentUserId));
     return sorted.sort((a, b) => {
       const diff = unread(b) - unread(a);
-      return diff !== 0 ? diff : compareTasksByPriorityAndDate(a, b);
+      return diff !== 0 ? diff : compareBySort(a, b);
     });
-  }, [tasks, mode, activeClientFilter, selectedClientIdSet, assigneeScope, onlyToday, currentUserId, searchQuery,
+  }, [tasks, clients, sortBy, activeClientFilter, selectedClientIdSet, assigneeScope, onlyToday, currentUserId, searchQuery,
     archivedClientIds, unreadFirst, taskReads, typeFilter, priorityFilter, pendingOnly, localDateKey, requestedTask]);
 
   const { columns, finalized } = useMemo(() => {
@@ -489,16 +519,28 @@ export function TasksView() {
               </span>
             )}
           </div>
-          <SlidingGroup role="group" aria-label="Vista de tareas"
-            className="grid w-full grid-cols-3 rounded-xl border border-[#E6E2D8] bg-white p-1 sm:inline-grid sm:w-auto">
-            {TASK_MODES.map((option) => (
-              <button key={option.id} type="button" aria-pressed={mode === option.id}
-                onClick={() => changeFilter(() => setPreferredMode(option.id))}
-                className="ui-option min-h-8 rounded-lg px-2.5 text-xs font-bold cursor-pointer">
-                {option.label}
-              </button>
-            ))}
-          </SlidingGroup>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <SlidingGroup role="group" aria-label="Orden de tareas"
+              className="grid flex-1 grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1 sm:inline-grid sm:flex-none sm:w-auto">
+              {TASK_SORTS.map((option) => (
+                <button key={option.id} type="button" aria-pressed={sortBy === option.id}
+                  onClick={() => changeFilter(() => setSortBy(option.id))}
+                  className="ui-option min-h-8 rounded-lg px-2.5 text-xs font-bold cursor-pointer">
+                  {option.label}
+                </button>
+              ))}
+            </SlidingGroup>
+            <SlidingGroup role="group" aria-label="Vista de tareas"
+              className="grid flex-1 grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1 sm:inline-grid sm:flex-none sm:w-auto">
+              {TASK_MODES.map((option) => (
+                <button key={option.id} type="button" aria-pressed={mode === option.id}
+                  onClick={() => changeFilter(() => setPreferredMode(option.id))}
+                  className="ui-option min-h-8 rounded-lg px-2.5 text-xs font-bold cursor-pointer">
+                  {option.label}
+                </button>
+              ))}
+            </SlidingGroup>
+          </div>
         </div>
         <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5 lg:gap-2">
           <SlidingGroup className="inline-flex min-h-10 items-center rounded-xl border border-[#E6E2D8] bg-white p-1" aria-label="Fecha">
@@ -620,7 +662,7 @@ export function TasksView() {
             </button>
           </SlidingGroup>
 
-          {mode === "client" && (
+          {sortBy === "client" && (
             <div ref={clientDropdownRef} className="relative min-w-0 w-full sm:w-auto">
               <button
                 ref={clientPickerTriggerRef}
@@ -764,9 +806,9 @@ export function TasksView() {
         </select>
       )}
 
-      {mode !== "board" && liveTasks.length > 0 && (
-        <TaskList key={`${mode}:${assigneeScope}:${onlyToday}:${typeFilter}:${priorityFilter}:${selectedClientIds.join(",")}:${activeClientFilter}:${searchQuery}:${unreadFirst}`}
-          tasks={liveTasks} groupByClient={mode === "client"} clientById={clientById} memberById={memberById}
+      {mode === "list" && liveTasks.length > 0 && (
+        <TaskList key={`${mode}:${sortBy}:${assigneeScope}:${onlyToday}:${typeFilter}:${priorityFilter}:${selectedClientIds.join(",")}:${activeClientFilter}:${searchQuery}:${unreadFirst}`}
+          tasks={liveTasks} groupByClient={sortBy === "client"} clientById={clientById} memberById={memberById}
           currentUserId={currentUserId} taskReads={taskReads} openTaskId={openTaskId} requestedTask={requestedTask}
           requestedComment={requestedComment} taskEditors={taskEditors} onToggleOpen={onToggleOpen} onStatus={onStatus} onToggleSubtask={onToggleSubtask} />
       )}

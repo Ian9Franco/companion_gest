@@ -8,8 +8,9 @@ import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight, Check, Clock, Eye, MessageSquare } from "lucide-react";
+import { Check, ChevronDown, Clock, Eye, MessageSquare, Plus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -18,8 +19,10 @@ import {
   TaskItem,
   TaskStatus,
   TeamMember,
+  normalizeTaskPriority,
 } from "@/lib/types";
 import { EXPAND_PANEL_VARIANTS, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { useSmoothWheelScroll } from "@/lib/motion/useSmoothWheelScroll";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { ShareTaskToTeamChat } from "@/components/team/ShareTaskToTeamChat";
@@ -42,6 +45,156 @@ export const STATUS_COLUMNS: TaskStatus[] = [
 const ESTIMATE_PX = 168;
 const OVERSCAN = 4;
 const INITIAL_WINDOW = 10;
+
+/**
+ * Selector de estado estilizado y adaptado al theme (reemplaza al <select> nativo
+ * cuyas <option> perdían contraste en modo noche).
+ */
+function TaskStatusSelect({
+  taskTitle,
+  value,
+  onChange,
+  compact = false,
+}: {
+  taskTitle: string;
+  value: TaskStatus;
+  onChange: (next: TaskStatus, triggerEl: HTMLElement) => void;
+  compact?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number; openUp: boolean } | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const meta = TASK_STATUS_META[value];
+
+  const updatePos = useCallback(() => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const estHeight = 290;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < estHeight && rect.top > estHeight;
+    setMenuPos({
+      top: openUp ? rect.top - 6 : rect.bottom + 6,
+      right: Math.max(8, window.innerWidth - rect.right),
+      openUp,
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    updatePos();
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        !(menuRef.current && menuRef.current.contains(target))
+      ) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    const onScrollOrResize = () => updatePos();
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onScrollOrResize);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onScrollOrResize, true);
+      window.removeEventListener("resize", onScrollOrResize);
+    };
+  }, [open, updatePos]);
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`Estado de ${taskTitle}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        style={{ backgroundColor: meta.bg, color: meta.fg }}
+        className={`keep-light inline-flex items-center gap-1 rounded-full border border-black/10 font-extrabold cursor-pointer transition-opacity hover:opacity-90 ${
+          compact ? "px-2.5 py-0.5 text-[10px]" : "px-2.5 py-1 text-[10px]"
+        }`}
+      >
+        <span className="truncate max-w-[108px]">{meta.label}</span>
+        <ChevronDown className={`size-3 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {open && menuPos && (
+              <motion.div
+                ref={menuRef}
+                role="listbox"
+                aria-label={`Cambiar estado de ${taskTitle}`}
+                initial={{ opacity: 0, y: menuPos.openUp ? 4 : -4, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: menuPos.openUp ? 4 : -4, scale: 0.97 }}
+                transition={{ duration: 0.14, ease: "easeOut" }}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  position: "fixed",
+                  top: menuPos.top,
+                  right: menuPos.right,
+                  transform: menuPos.openUp ? "translateY(-100%)" : undefined,
+                }}
+                className="z-[130] w-44 overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-primary)] shadow-[0_20px_50px_-12px_rgba(0,0,0,0.45)]"
+              >
+                {[...STATUS_COLUMNS, "finalizada" as TaskStatus].map((status) => {
+                  const sMeta = TASK_STATUS_META[status];
+                  const active = status === value;
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => {
+                        setOpen(false);
+                        if (triggerRef.current) onChange(status, triggerRef.current);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[11px] font-bold cursor-pointer transition-colors ${
+                        active
+                          ? "bg-[var(--ui-accent-soft,var(--bg-muted))] text-[var(--text-primary)]"
+                          : "text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <span
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: sMeta.dot }}
+                        />
+                        <span className="truncate">{sMeta.label}</span>
+                      </span>
+                      {active && (
+                        <Check className="size-3 shrink-0 text-[var(--ui-accent-ink,var(--text-primary))]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
+        )}
+    </div>
+  );
+}
 
 interface TaskComment {
   id: string;
@@ -254,32 +407,18 @@ function useColumnWindow(itemCount: number, idKey: string, scrollToId: string, d
     return () => window.cancelAnimationFrame(frameId);
   }, [idKey, recompute, scrollToId, windowed.total]);
 
+  useSmoothWheelScroll(scrollerRef, { disabled }, sectionRef);
+
   useEffect(() => {
-    const section = sectionRef.current;
     const list = scrollerRef.current;
-    if (!section || !list || disabled) return;
+    if (!list || disabled) return;
 
     const onScroll = schedule;
-    const onWheel = (event: WheelEvent) => {
-      if (event.deltaY === 0) return;
-      const max = list.scrollHeight - list.clientHeight;
-      const dy = wheelDelta(event, list.clientHeight);
-      if (max <= 0) {
-        event.preventDefault();
-        return;
-      }
-      const next = Math.min(max, Math.max(0, list.scrollTop + dy));
-      event.preventDefault();
-      if (next !== list.scrollTop) list.scrollTop = next;
-    };
-
     list.addEventListener("scroll", onScroll, { passive: true });
-    section.addEventListener("wheel", onWheel, { passive: false });
     const observer = new ResizeObserver(schedule);
     observer.observe(list);
     return () => {
       list.removeEventListener("scroll", onScroll);
-      section.removeEventListener("wheel", onWheel);
       observer.disconnect();
       if (frame.current !== null) window.cancelAnimationFrame(frame.current);
       frame.current = null;
@@ -322,7 +461,7 @@ function MeasuredRow({
   }, [index, onHeight]);
 
   return (
-    <div ref={ref} className="pb-2.5">
+    <div ref={ref} className="pt-2.5 pb-2.5">
       {children}
     </div>
   );
@@ -339,6 +478,7 @@ export const TaskCard = React.memo(function TaskCard({
   editor,
   enterIndex,
   compact = false,
+  variant = "note",
   onToggleOpen,
   onStatus,
   onToggleSubtask,
@@ -353,11 +493,40 @@ export const TaskCard = React.memo(function TaskCard({
   editor?: PresencePeer | null;
   enterIndex: number | null;
   compact?: boolean;
+  variant?: "note" | "row";
   onToggleOpen: (taskId: string) => void;
   onStatus: (taskId: string, status: TaskStatus) => void;
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
 }) {
   const { members, updateTaskFields } = useAppStore();
+  const priority = normalizeTaskPriority(task.priority);
+  const paperTheme =
+    priority === "alta"
+      ? {
+          bg: "#FFE3DC",
+          border: "#E8B5AA",
+          fold: "#F4B9AC",
+          foldStroke: "#D99A8D",
+          pinHead: "#DC2626",
+          pinRing: "#991B1B",
+        }
+      : priority === "media"
+        ? {
+            bg: "#FEF2B6",
+            border: "#E2CF76",
+            fold: "#EAD574",
+            foldStroke: "#CDB654",
+            pinHead: "#1C1917",
+            pinRing: "#44403C",
+          }
+        : {
+            bg: "#E2F4E3",
+            border: "#B7D7B9",
+            fold: "#BEE2C1",
+            foldStroke: "#97C59B",
+            pinHead: "#15803D",
+            pinRing: "#166534",
+          };
   const palette = client ? CLIENT_PALETTES[client.palette] : CLIENT_PALETTES.amber;
   const doneSubs = task.subtasks.filter((subtask) => subtask.done).length;
   const rawPct =
@@ -381,25 +550,234 @@ export const TaskCard = React.memo(function TaskCard({
         ? task.dueDate.slice(5)
         : null;
 
+  if (variant === "row") {
+    return (
+      <motion.div
+        id={`task-${task.id}`}
+        data-open={open}
+        {...edgeLightProps({
+          style: {
+            "--text-primary": "var(--text-primary)",
+          } as React.CSSProperties,
+        })}
+        initial={enterIndex != null ? { opacity: 0.65, y: 3 } : false}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.18, ease: MOTION_EASING.editorial }}
+        className={`ui-edge-light ui-selectable-surface group/row relative min-w-0 rounded-2xl border bg-[var(--bg-surface)] transition-colors motion-safe:hover:-translate-y-0.5 ${
+          open
+            ? "border-[var(--border-strong)] shadow-md"
+            : "border-[var(--border-subtle)] shadow-xs"
+        }`}
+      >
+        <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={open}
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest("button, select, option, input, a")) return;
+            onToggleOpen(task.id);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              if ((e.target as HTMLElement).closest("button, select, input, a")) return;
+              e.preventDefault();
+              onToggleOpen(task.id);
+            }
+          }}
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 cursor-pointer"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            {unread && (
+              <span
+                title="Sin leer"
+                className="size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: "var(--ui-accent-ink, #141413)" }}
+              />
+            )}
+            <span
+              className="keep-light hidden sm:inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold"
+              style={{
+                backgroundColor: client ? palette.bg : paperTheme.bg,
+                color: client ? palette.textOnPastel : "#1C1917",
+              }}
+            >
+              <span
+                className="size-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: palette.accent }}
+              />
+              <span className="max-w-[130px] truncate">{client?.name ?? "Interna"}</span>
+            </span>
+            <h3 className="min-w-0 flex-1 truncate text-[13.5px] font-bold text-[var(--text-primary)] tracking-tight">
+              {task.title}
+            </h3>
+            {timeLabel && (
+              <span className="hidden md:inline-flex shrink-0 items-center gap-1 font-mono text-[10.5px] text-[var(--text-muted)]">
+                <Clock className="w-2.5 h-2.5" /> {timeLabel}
+              </span>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <TaskPriorityBadge priority={task.priority} taskId={task.id} editable />
+            <div className="hidden lg:flex items-center gap-1.5 w-20">
+              <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--bg-muted)]">
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: `${pct}%`, backgroundColor: palette.accent }}
+                />
+              </div>
+              <span className="text-[10px] font-mono font-bold text-[var(--text-muted)] tabular-nums">
+                {pct}%
+              </span>
+            </div>
+            <AvatarStack members={taskMembers} max={2} size="xs" />
+            {(!hasPublication(task) || task.status === "finalizada") && (
+              <TaskStatusSelect
+                compact
+                taskTitle={task.title}
+                value={task.status}
+                onChange={(status, el) => {
+                  onStatus(task.id, status);
+                  sparkleOnCompletion(el, status);
+                }}
+              />
+            )}
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={open ? "Contraer tarea" : "Expandir tarea"}
+              onClick={() => onToggleOpen(task.id)}
+              className={`grid size-7 shrink-0 place-items-center rounded-full border transition-colors cursor-pointer ${
+                open
+                  ? "bg-[var(--ui-action-bg,#141413)] text-[var(--ui-action-text,#ffffff)] border-transparent"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+              }`}
+            >
+              <motion.span
+                animate={{ rotate: open ? 45 : 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="inline-flex"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </motion.span>
+            </button>
+          </div>
+        </div>
+
+        <AnimatePresence initial={false}>
+          {open && (
+            <motion.div
+              key="row-detail"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="border-t border-[var(--border-subtle)] px-4 pb-3.5 pt-3 space-y-2.5">
+                {task.description && (
+                  <p className="text-xs leading-relaxed text-[var(--text-secondary)] whitespace-pre-wrap">
+                    {task.description}
+                  </p>
+                )}
+                {task.subtasks.length > 0 && (
+                  <div className="space-y-1">
+                    {task.subtasks.map((subtask) => (
+                      <button
+                        key={subtask.id}
+                        type="button"
+                        onClick={() => onToggleSubtask(task.id, subtask.id)}
+                        className="flex w-full items-center gap-2 text-left text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        <span
+                          className={`flex size-3.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                            subtask.done
+                              ? "bg-[var(--text-primary)] border-[var(--text-primary)] text-[var(--bg-surface)]"
+                              : "border-[var(--border-strong)]"
+                          }`}
+                        >
+                          {subtask.done && <Check className="size-2.5 stroke-[3]" />}
+                        </span>
+                        <span className={subtask.done ? "line-through opacity-55" : ""}>
+                          {subtask.title}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <DriveLinks
+                  key={task.id}
+                  value={task.driveRefs}
+                  onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
+                />
+                <ShareTaskToTeamChat task={task} />
+                <TaskThread taskId={task.id} highlightComment={highlightComment} />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+    );
+  }
+
   return (
     <motion.div
       id={`task-${task.id}`}
       data-open={open}
-      {...edgeLightProps()}
-      initial={enterIndex != null ? { opacity: 0.65, y: 3 } : false}
+      initial={enterIndex != null ? { opacity: 0.65, y: 4 } : false}
       animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -1.5 }}
+      whileHover={open ? undefined : { y: -2 }}
       transition={
         enterIndex != null
           ? { duration: 0.22, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
           : { duration: 0.2, ease: MOTION_EASING.editorial }
       }
-      className={`group/card relative ui-panel ui-edge-light ui-selectable-surface task-detail-card min-w-0 rounded-[24px] [--task-detail-radius:24px] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition-colors ${
-        compact ? "p-3.5 space-y-2" : "p-4 space-y-3"
-      }`}
+      onPointerMove={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        e.currentTarget.style.setProperty("--gl-x", `${e.clientX - rect.left}px`);
+        e.currentTarget.style.setProperty("--gl-y", `${e.clientY - rect.top}px`);
+      }}
+      style={{ perspective: "1200px" }}
+      className="group/card relative min-w-0"
     >
+      <motion.div
+        animate={{ rotateY: open ? 180 : 0 }}
+        transition={{ type: "spring", stiffness: 210, damping: 24, mass: 0.9 }}
+        style={{ transformStyle: "preserve-3d" }}
+        className="relative grid w-full min-w-0"
+      >
+        {/* CARA FRONTAL — Liquid Glass (clic en cualquier lado no-botón para girar) */}
+        <div
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='option'], [role='listbox']")) return;
+            onToggleOpen(task.id);
+          }}
+          style={{
+            backfaceVisibility: "hidden",
+            WebkitBackfaceVisibility: "hidden",
+            gridArea: "1 / 1",
+          }}
+          className={`relative min-w-0 cursor-pointer overflow-hidden rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 backdrop-blur-xl shadow-[0_14px_34px_-16px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-colors group-hover/card:border-[var(--border-strong)] ${
+            open ? "pointer-events-none" : ""
+          } ${compact ? "p-3.5 space-y-2" : "p-4 space-y-3"}`}
+        >
+          {/* Reflejo especular reactivo al cursor */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover/card:opacity-100"
+            style={{
+              background:
+                "radial-gradient(240px circle at var(--gl-x, 50%) var(--gl-y, 20%), rgba(255,255,255,0.22), transparent 62%)",
+            }}
+          />
+          {/* Halo líquido sutil con color del cliente / prioridad */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute -right-10 -top-10 size-28 rounded-full opacity-25 blur-2xl transition-opacity duration-300 group-hover/card:opacity-40"
+            style={{ backgroundColor: palette.accent }}
+          />
       {/* Top header: Client + badges + rotating ImpactRail arrow button */}
-      <div className="flex items-start justify-between gap-2">
+      <div className="relative z-10 flex items-start justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
           {unread && (
             <span
@@ -409,7 +787,7 @@ export const TaskCard = React.memo(function TaskCard({
             />
           )}
           <span
-            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold truncate"
+            className="keep-light inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold truncate"
             style={{
               backgroundColor: client ? palette.bg : "var(--ui-accent-soft)",
               color: client ? palette.textOnPastel : "var(--ui-accent-ink)",
@@ -433,27 +811,6 @@ export const TaskCard = React.memo(function TaskCard({
             </span>
           )}
         </div>
-
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-label={open ? "Ocultar detalles" : "Abrir detalles y comentarios"}
-          title={open ? "Ocultar detalles" : "Abrir detalles y comentarios"}
-          onClick={() => onToggleOpen(task.id)}
-          className={`grid size-8 shrink-0 place-items-center rounded-full border transition-colors cursor-pointer ${
-            open
-              ? "bg-[var(--text-primary)] text-[var(--bg-surface)] border-[var(--text-primary)]"
-              : "bg-[var(--bg-muted)]/60 text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)]"
-          }`}
-        >
-          <motion.span
-            animate={{ rotate: open ? 90 : 0 }}
-            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-            className="inline-flex"
-          >
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </motion.span>
-        </button>
       </div>
 
       {/* Time/Category metadata + Title */}
@@ -515,30 +872,21 @@ export const TaskCard = React.memo(function TaskCard({
       </div>
 
       {/* Sculpted bottom pill bar: Avatars + Take + Status pill */}
-      <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
+      <div className="relative z-10 pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
           <AvatarStack members={taskMembers} max={3} size="xs" />
           <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} size="compact" />
         </div>
-        <div className="flex items-center gap-1.5 shrink-0 max-w-[62%]">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           {(!hasPublication(task) || task.status === "finalizada") && (
-            <select
+            <TaskStatusSelect
+              taskTitle={task.title}
               value={task.status}
-              aria-label={`Estado de ${task.title}`}
-              onChange={(event) => {
-                const status = event.target.value as TaskStatus;
+              onChange={(status, el) => {
                 onStatus(task.id, status);
-                sparkleOnCompletion(event.currentTarget, status);
+                sparkleOnCompletion(el, status);
               }}
-              style={{ backgroundColor: statusMeta.bg, color: statusMeta.fg }}
-              className="keep-light rounded-full border border-black/5 px-2.5 py-1 text-[10px] font-extrabold focus:outline-none cursor-pointer truncate"
-            >
-              {[...STATUS_COLUMNS, "finalizada" as TaskStatus].map((status) => (
-                <option key={status} value={status} className="bg-white text-[#141413]">
-                  {TASK_STATUS_META[status].label}
-                </option>
-              ))}
-            </select>
+            />
           )}
           <button
             type="button"
@@ -559,7 +907,7 @@ export const TaskCard = React.memo(function TaskCard({
       </div>
 
       {hasPublication(task) && task.status !== "finalizada" && (
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="relative z-10 grid grid-cols-2 gap-1.5">
           <StageSelect
             stage="production"
             task={task}
@@ -574,32 +922,65 @@ export const TaskCard = React.memo(function TaskCard({
           />
         </div>
       )}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            key={`thread-${task.id}`}
-            variants={EXPAND_PANEL_VARIANTS}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            className="space-y-2"
-          >
-            {readIds.length > 0 && (
-              <p className="text-[10px] text-[#9A968E]">
-                Visto por:{" "}
-                {readIds
-                  .map((uid) => members.find((member) => member.id === uid)?.name)
-                  .filter(Boolean)
-                  .join(", ")}
+        </div>
+
+        {/* CARA TRASERA — Detalles y comentarios (Liquid Glass Flip, clic en área libre para volver) */}
+        <div
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='option'], [role='listbox']")) return;
+            onToggleOpen(task.id);
+          }}
+          style={{
+            transform: "rotateY(180deg)",
+            backfaceVisibility: "hidden",
+            WebkitBackfaceVisibility: "hidden",
+            gridArea: "1 / 1",
+          }}
+          className={`relative flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-[22px] border border-[var(--border-strong)] bg-[var(--bg-surface)]/85 backdrop-blur-xl shadow-[0_18px_38px_-16px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.28)] ${
+            open ? "" : "pointer-events-none"
+          } ${compact ? "p-3.5" : "p-4"}`}
+        >
+          <span
+            aria-hidden
+            className="pointer-events-none absolute -left-10 -bottom-10 size-28 rounded-full opacity-20 blur-2xl"
+            style={{ backgroundColor: palette.accent }}
+          />
+          <div className="relative z-10 mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
+            <div className="min-w-0">
+              <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                Detalles & hilo
               </p>
-            )}
-            <StatusAttribution task={task} members={members} creator />
-            <DriveLinks key={task.id} value={task.driveRefs} onChange={(driveRefs) => updateTaskFields(task.id,{driveRefs})} />
-            <ShareTaskToTeamChat task={task} />
-            <TaskThread taskId={task.id} highlightComment={highlightComment} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+              <p className="truncate text-xs font-extrabold text-[var(--text-primary)]">
+                {task.title}
+              </p>
+            </div>
+            <span className="shrink-0 text-[9.5px] font-semibold text-[var(--text-muted)]">
+              Clic para volver
+            </span>
+          </div>
+          {open && (
+            <div className="relative z-10 max-h-[280px] space-y-2 overflow-y-auto pr-1">
+              {readIds.length > 0 && (
+                <p className="text-[10px] text-[var(--text-muted)]">
+                  Visto por:{" "}
+                  {readIds
+                    .map((uid) => members.find((member) => member.id === uid)?.name)
+                    .filter(Boolean)
+                    .join(", ")}
+                </p>
+              )}
+              <StatusAttribution task={task} members={members} creator />
+              <DriveLinks
+                key={task.id}
+                value={task.driveRefs}
+                onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
+              />
+              <ShareTaskToTeamChat task={task} />
+              <TaskThread taskId={task.id} highlightComment={highlightComment} />
+            </div>
+          )}
+        </div>
+      </motion.div>
     </motion.div>
   );
 });
@@ -665,7 +1046,7 @@ export function TaskColumn({
       className={`flex w-full shrink-0 flex-col overflow-hidden rounded-[22px] border border-[#E6E2D8] bg-[#F2EFE9]/75 ${
         naturalScroll
           ? ""
-          : "h-full min-h-0 snap-start lg:w-[272px] 2xl:w-auto 2xl:min-w-[232px] 2xl:flex-1"
+          : "h-full min-h-0 snap-start lg:w-[300px] xl:w-[320px] 2xl:w-[336px]"
       }`}
     >
       <header className="shrink-0 flex items-center justify-between gap-2 px-3 pt-3 pb-2.5">

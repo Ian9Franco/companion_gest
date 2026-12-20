@@ -570,11 +570,24 @@ export default function TeamDrive({
           ? b.updated_at.localeCompare(a.updated_at)
           : a.name.localeCompare(b.name, "es", { numeric: true })),
     );
+  const [isOpen, setIsOpen] = useState(true);
+  const closingTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closingTimerRef.current !== null) window.clearTimeout(closingTimerRef.current);
+    };
+  }, []);
+
   function dismiss() {
-    if (busy) return;
+    if (busy || !isOpen) return;
     if (sharing) setSharing(undefined);
     else if (events) setEvents(undefined);
-    else close();
+    else {
+      // Permite que FluidDrawer reproduzca la animación de salida antes de desmontar.
+      setIsOpen(false);
+      closingTimerRef.current = window.setTimeout(() => close(), 290);
+    }
   }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -630,7 +643,7 @@ export default function TeamDrive({
   return (
     <>
     <FluidDrawer
-      open
+      open={isOpen}
       onClose={dismiss}
       ariaLabel="Archivos"
       closeAriaLabel="Cerrar Drive"

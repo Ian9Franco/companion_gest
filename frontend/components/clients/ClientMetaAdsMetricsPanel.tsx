@@ -1,12 +1,25 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
-import { BarChart3, Loader2, Megaphone } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  BarChart3,
+  Coins,
+  Eye,
+  Loader2,
+  Megaphone,
+  MousePointerClick,
+  Percent,
+  Target,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
+import { SlidingGroup } from "@/components/ui/SlidingGroup";
+import { SpendAreaLineChart } from "@/components/ui/SpendAreaLineChart";
 
 type MetricRow = {
   metric_date: string;
@@ -42,6 +55,7 @@ interface ClientMetaAdsMetricsPanelProps {
 
 export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPanelProps) {
   const [windowDays, setWindowDays] = useState<7 | 30>(7);
+  const [chartMode, setChartMode] = useState<"area" | "line">("area");
   const [rows, setRows] = useState<MetricRow[]>([]);
   const [hasLinks, setHasLinks] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
@@ -223,114 +237,162 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
     );
   }
 
+  const kpis = [
+    { label: "Gasto", value: formatMoney(totals.spend, totals.currency), accent: "#3B82F6", Icon: Wallet },
+    { label: "Impresiones", value: formatNum(totals.impressions), accent: "#6366F1", Icon: Eye },
+    { label: "Alcance", value: formatNum(totals.reach), accent: "#8B5CF6", Icon: Users },
+    { label: "Clics", value: formatNum(totals.clicks), accent: "#0EA5E9", Icon: MousePointerClick },
+    { label: "CTR", value: `${avgCtr.toFixed(2)}%`, accent: "#F59E0B", Icon: Percent },
+    { label: "CPC", value: formatMoney(avgCpc, totals.currency), accent: "#EC4899", Icon: Coins },
+    { label: "Resultados", value: formatNum(totals.results), accent: "#22C55E", Icon: Target },
+  ];
+
   return (
     <div className="rounded-[24px] ui-panel p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
-          <BarChart3 className="w-3.5 h-3.5 text-[#3B82F6]" />
-          Meta Ads — últimos {windowDays} días
-        </h2>
-        <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 text-[11px] font-bold">
-          <button
-            type="button"
-            onClick={() => setWindowDays(7)}
-            className={`px-3 py-1 rounded-lg cursor-pointer transition-colors ${windowDays === 7 ? "bg-[var(--bg-surface)] shadow-sm text-[var(--text-primary)]" : "text-[var(--text-secondary)]"}`}
-          >
-            7d
-          </button>
-          <button
-            type="button"
-            onClick={() => setWindowDays(30)}
-            className={`px-3 py-1 rounded-lg cursor-pointer transition-colors ${windowDays === 30 ? "bg-[var(--bg-surface)] shadow-sm text-[var(--text-primary)]" : "text-[var(--text-secondary)]"}`}
-          >
-            30d
-          </button>
+        <div className="space-y-0.5">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+            <BarChart3 className="w-3.5 h-3.5 text-[#3B82F6]" />
+            Meta Ads — últimos {windowDays} días
+          </h2>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Resumen consolidado de inversión y rendimiento diario
+          </p>
         </div>
+        <SlidingGroup
+          role="group"
+          aria-label="Rango de días"
+          className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-1 text-[11px] font-bold"
+        >
+          {([7, 30] as const).map((days) => (
+            <button
+              key={days}
+              type="button"
+              aria-pressed={windowDays === days}
+              onClick={() => setWindowDays(days)}
+              className="ui-option rounded-lg px-3 py-1 cursor-pointer"
+            >
+              {days}d
+            </button>
+          ))}
+        </SlidingGroup>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
-        {[
-          { label: "Gasto", value: formatMoney(totals.spend, totals.currency), dot: "#3B82F6" },
-          { label: "Impresiones", value: formatNum(totals.impressions) },
-          { label: "Alcance", value: formatNum(totals.reach) },
-          { label: "Clics", value: formatNum(totals.clicks) },
-          { label: "CTR", value: `${avgCtr.toFixed(2)}%` },
-          { label: "CPC", value: formatMoney(avgCpc, totals.currency) },
-          { label: "Resultados", value: formatNum(totals.results), dot: "#22C55E" },
-        ].map((kpi, idx) => (
-          <motion.div
-            key={kpi.label}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.22, delay: idx * 0.02, ease: [0.22, 1, 0.36, 1] }}
-            {...edgeLightProps()}
-            className="ui-edge-light ui-selectable-surface group relative overflow-hidden rounded-2xl bg-[var(--bg-canvas-alt)]/55 border border-[var(--border-subtle)] px-3.5 py-3 flex flex-col justify-between motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5"
-          >
-            <div className="flex items-center justify-between gap-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                {kpi.label}
-              </p>
-              {kpi.dot && (
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={`kpis-${clientId}-${windowDays}`}
+          initial="hidden"
+          animate="visible"
+          exit="exit"
+          variants={{
+            hidden: { opacity: 0, y: 8, scale: 0.99 },
+            visible: {
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1], staggerChildren: 0.025 },
+            },
+            exit: {
+              opacity: 0,
+              y: -5,
+              scale: 0.99,
+              transition: { duration: 0.18, ease: "easeOut" },
+            },
+          }}
+          className="space-y-4"
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
+            {kpis.map(({ label, value, accent, Icon }) => (
+              <motion.div
+                key={label}
+                variants={{
+                  hidden: { opacity: 0, y: 6, scale: 0.97 },
+                  visible: {
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                    transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
+                  },
+                }}
+                {...edgeLightProps()}
+                className="ui-edge-light ui-selectable-surface group relative overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 backdrop-blur-md px-3.5 py-3 flex flex-col justify-between shadow-xs motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5"
+              >
                 <span
-                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                  style={{
-                    backgroundColor: kpi.dot,
-                    boxShadow: `0 0 8px ${kpi.dot}`,
-                  }}
+                  aria-hidden
+                  className="pointer-events-none absolute -right-5 -top-5 size-16 rounded-full opacity-20 blur-xl transition-opacity duration-300 group-hover:opacity-40"
+                  style={{ backgroundColor: accent }}
                 />
-              )}
-            </div>
-            <p className="text-base font-extrabold text-[var(--text-primary)] mt-1.5 tabular-nums truncate">
-              {kpi.value}
-            </p>
-          </motion.div>
-        ))}
-      </div>
-
-      {rows.length === 0 ? (
-        <p className="text-xs text-[var(--text-muted)] text-center py-4">
-          Sin filas de métricas en este período. Un admin puede ejecutar un backfill desde el panel
-          de vínculos.
-        </p>
-      ) : (
-        <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            <span>Tendencia diaria (gasto)</span>
-            <span className="font-mono">Máx: {formatMoney(maxSpend, totals.currency)}</span>
-          </div>
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/35 p-3">
-            <div className="flex items-end gap-1.5 h-32 sm:h-36 overflow-x-auto">
-              {rows.map((r) => {
-                const pct = Math.max(6, Math.round((r.spend / maxSpend) * 100));
-                return (
-                  <div
-                    key={r.metric_date}
-                    className="h-full flex flex-col items-center justify-end gap-1 min-w-[30px] flex-1 max-w-[56px] group"
-                    title={`${r.metric_date}: ${formatMoney(r.spend, r.currency)} · ${formatNum(r.impressions)} imp · ${formatNum(r.clicks)} clics`}
+                <div className="relative z-10 flex items-center justify-between gap-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    {label}
+                  </p>
+                  <span
+                    className="grid size-6 shrink-0 place-items-center rounded-lg transition-transform duration-300 ease-out group-hover:scale-110 group-hover:-rotate-6"
+                    style={{ backgroundColor: `${accent}1F`, color: accent }}
                   >
-                    {windowDays === 7 && (
-                      <span className="text-[9px] font-mono font-bold text-[var(--text-secondary)] tabular-nums truncate max-w-full">
-                        {formatMoney(r.spend, r.currency)}
-                      </span>
-                    )}
-                    <div className="w-full flex-1 flex items-end">
-                      <motion.div
-                        initial={{ height: 0 }}
-                        animate={{ height: `${pct}%` }}
-                        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                        className="w-full rounded-t-lg bg-[#3B82F6]/80 group-hover:bg-[#3B82F6] transition-colors"
-                      />
-                    </div>
-                    <span className="text-[9px] font-mono text-[var(--text-muted)] shrink-0">
-                      {r.metric_date.slice(5)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+                    <Icon className="size-3.5" />
+                  </span>
+                </div>
+                <p className="relative z-10 text-base font-extrabold text-[var(--text-primary)] mt-2 tabular-nums truncate tracking-tight">
+                  {value}
+                </p>
+              </motion.div>
+            ))}
           </div>
-        </div>
-      )}
+
+          {rows.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)] text-center py-4">
+              Sin filas de métricas en este período. Un admin puede ejecutar un backfill desde el panel
+              de vínculos.
+            </p>
+          ) : (
+            <div className="space-y-2.5 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                <span>Tendencia diaria (gasto)</span>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                    Máx {formatMoney(maxSpend, totals.currency)}
+                  </span>
+                  <SlidingGroup
+                    role="group"
+                    aria-label="Tipo de gráfico"
+                    className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 text-[10px] font-bold normal-case"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={chartMode === "area"}
+                      onClick={() => setChartMode("area")}
+                      className="ui-option rounded-md px-2 py-0.5 cursor-pointer"
+                    >
+                      Área
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={chartMode === "line"}
+                      onClick={() => setChartMode("line")}
+                      className="ui-option rounded-md px-2 py-0.5 cursor-pointer"
+                    >
+                      Línea
+                    </button>
+                  </SlidingGroup>
+                </div>
+              </div>
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 backdrop-blur-md p-4">
+                <SpendAreaLineChart
+                  mode={chartMode}
+                  accent="#3B82F6"
+                  formatValue={(n) => formatMoney(n, totals.currency)}
+                  points={rows.map((r) => ({
+                    date: r.metric_date,
+                    value: r.spend,
+                    subtitle: `${formatNum(r.impressions)} imp · ${formatNum(r.clicks)} clics`,
+                  }))}
+                />
+              </div>
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }
