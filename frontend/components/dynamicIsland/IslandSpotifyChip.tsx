@@ -22,12 +22,20 @@ function NowPlayingPill({
   onClick: () => void;
   focusRing: string;
   reducedMotion: boolean;
-  artSize: "sm" | "md";
+  artSize: "sm" | "md" | "inline";
   className?: string;
 }) {
   const playing = Boolean(spotify.media.playing);
   const hasArt = Boolean(spotify.media.albumArt);
-  const artWidth = artSize === "md" ? "w-10" : "w-7";
+  const artWidth =
+    artSize === "inline" ? "w-9" : artSize === "md" ? "w-10" : "w-7";
+  const sizeClasses =
+    artSize === "inline"
+      ? "h-9 min-w-[5.5rem] max-w-[7rem]"
+      : artSize === "md"
+        ? "h-10 min-w-[3.75rem] max-w-[4.75rem]"
+        : "h-7 min-w-[3.35rem] max-w-[4.25rem]";
+  const waveformVariant = artSize === "inline" ? "prominent" : "compact";
 
   return (
     <motion.button
@@ -40,11 +48,7 @@ function NowPlayingPill({
       whileHover={reducedMotion ? undefined : { scale: 1.04 }}
       whileTap={reducedMotion ? undefined : { scale: 0.96 }}
       transition={MOTION_SPRINGS.gentle}
-      className={`keep-light inline-flex shrink-0 cursor-pointer items-stretch overflow-hidden rounded-full bg-[#0a0a0a]/92 p-0 touch-manipulation ring-1 ring-inset ring-white/12 ${focusRing} ${
-        artSize === "md"
-          ? "h-10 min-w-[3.75rem] max-w-[4.75rem]"
-          : "h-7 min-w-[3.35rem] max-w-[4.25rem]"
-      } ${className}`}
+      className={`keep-light inline-flex shrink-0 cursor-pointer items-stretch overflow-hidden rounded-full bg-[#0a0a0a]/92 p-0 touch-manipulation ring-1 ring-inset ring-white/12 ${focusRing} ${sizeClasses} ${className}`}
     >
       {hasArt ? (
         <motion.img
@@ -61,9 +65,17 @@ function NowPlayingPill({
           <Music2 className="size-3 text-white/75" strokeWidth={2.4} />
         </span>
       )}
-      <span className="flex min-w-0 flex-1 items-center justify-end pr-1">
+      <span
+        className={`flex min-w-0 flex-1 items-center justify-center ${
+          artSize === "inline" ? "px-2" : "justify-end pr-1"
+        }`}
+      >
         {playing ? (
-          <IslandAudioWaveform playing variant="compact" className="text-white/55" />
+          <IslandAudioWaveform
+            playing
+            variant={waveformVariant}
+            className="text-white/55"
+          />
         ) : (
           <Pause className="size-3 shrink-0 text-white/45" strokeWidth={2.8} />
         )}
@@ -82,10 +94,11 @@ export function IslandSpotifyChip({
   spotify: SpotifyApi;
   onClick: () => void;
   focusRing: string;
-  variant?: "compact" | "prominent";
+  variant?: "compact" | "prominent" | "inline";
   reducedMotion: boolean;
 }) {
   const prominent = variant === "prominent";
+  const inline = variant === "inline";
   const sessionActive = spotify.engaged && Boolean(spotify.media.title || spotify.media.playing);
 
   if (sessionActive) {
@@ -95,7 +108,7 @@ export function IslandSpotifyChip({
         onClick={onClick}
         focusRing={focusRing}
         reducedMotion={reducedMotion}
-        artSize={prominent ? "md" : "sm"}
+        artSize={inline ? "inline" : prominent ? "md" : "sm"}
       />
     );
   }

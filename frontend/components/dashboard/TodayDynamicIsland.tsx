@@ -77,7 +77,8 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
   const spotifyPlaying = Boolean(spotify?.engaged && spotify.media.playing);
   /** Split solo en píldora compacta (altura 44px); agenda expandida usa satélite en la fila. */
   const spotifyCompactSplit = Boolean(spotifyPlaying && expandedMode === null);
-  const hideInlineSpotify = Boolean(spotifyPlaying && expandedMode !== "spotify");
+  /** Ocultar chip inline solo cuando el satélite separado (split) muestra la reproducción. */
+  const hideInlineSpotify = Boolean(spotifyCompactSplit);
   const glowVariant: IslandGlowVariant = metaRunning
     ? "meta"
     : metaDone
@@ -157,9 +158,6 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
                   contentVariants={contentVariants}
                   timeReady={isClient}
                   hideInlineSpotify={hideInlineSpotify}
-                  showAgendaSpotifySatellite={Boolean(
-                    spotifyPlaying && expandedMode === "agenda" && spotify,
-                  )}
                 />
                 <AnimatePresence initial={false}>
                   {expandedMode === "agenda" ? (
