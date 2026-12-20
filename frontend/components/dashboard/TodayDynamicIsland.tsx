@@ -75,7 +75,9 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
   const ui = useMemo(() => buildIslandUi(resolvedTheme), [resolvedTheme]);
 
   const spotifyPlaying = Boolean(spotify?.engaged && spotify.media.playing);
-  const spotifySplit = Boolean(spotifyPlaying && !isExpanded);
+  /** Split solo en píldora compacta (altura 44px); agenda expandida usa satélite en la fila. */
+  const spotifyCompactSplit = Boolean(spotifyPlaying && expandedMode === null);
+  const hideInlineSpotify = Boolean(spotifyPlaying && expandedMode !== "spotify");
   const glowVariant: IslandGlowVariant = metaRunning
     ? "meta"
     : metaDone
@@ -133,9 +135,9 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
         onShellPointerLeave={handleShellPointerLeave}
         onLongPress={toggleMenu}
         onBackdropClose={collapseIsland}
-        spotifySplit={spotifySplit}
+        spotifySplit={spotifyCompactSplit}
         satellite={
-          spotify && spotifySplit ? (
+          spotify && spotifyCompactSplit ? (
             <IslandSpotifySatellite
               spotify={spotify}
               onClick={toggleSpotify}
@@ -154,7 +156,10 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
                   state={state}
                   contentVariants={contentVariants}
                   timeReady={isClient}
-                  hideInlineSpotify={spotifySplit}
+                  hideInlineSpotify={hideInlineSpotify}
+                  showAgendaSpotifySatellite={Boolean(
+                    spotifyPlaying && expandedMode === "agenda" && spotify,
+                  )}
                 />
                 <AnimatePresence initial={false}>
                   {expandedMode === "agenda" ? (

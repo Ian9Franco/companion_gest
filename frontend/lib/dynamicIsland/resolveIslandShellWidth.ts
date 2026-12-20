@@ -13,6 +13,7 @@ import {
   SPOTIFY_WIDTH_PX,
   SPOTIFY_SATELLITE_WIDTH_PX,
   ISLAND_SPLIT_GAP_PX,
+  SPOTIFY_SPLIT_MAIN_EXTRA_SHRINK_PX,
 } from "./islandConstants";
 
 export function resolveIslandShellWidth(input: {
@@ -45,7 +46,13 @@ export function resolveIslandShellWidth(input: {
         base = idle ? COMPACT_IDLE_WIDTH_PX : COMPACT_WIDTH_PX;
       }
       if (input.spotifySplit) {
-        return Math.max(260, base - SPOTIFY_SATELLITE_WIDTH_PX - ISLAND_SPLIT_GAP_PX);
+        return Math.max(
+          220,
+          base -
+            SPOTIFY_SATELLITE_WIDTH_PX -
+            ISLAND_SPLIT_GAP_PX -
+            SPOTIFY_SPLIT_MAIN_EXTRA_SHRINK_PX,
+        );
       }
       return base;
     }

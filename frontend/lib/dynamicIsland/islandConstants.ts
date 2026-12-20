@@ -22,6 +22,8 @@ export const COMPACT_HEIGHT_PX = 44;
 /** Satélite Spotify separado (compacto split, estilo iOS). */
 export const SPOTIFY_SATELLITE_WIDTH_PX = 56;
 export const ISLAND_SPLIT_GAP_PX = 10;
+/** Achica más la píldora principal cuando el satélite Spotify está visible. */
+export const SPOTIFY_SPLIT_MAIN_EXTRA_SHRINK_PX = 44;
 
 export const COMPACT_WIDTH_PX = 368;
 export const COMPACT_IDLE_WIDTH_PX = 352;

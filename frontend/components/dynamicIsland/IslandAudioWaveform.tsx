@@ -15,8 +15,9 @@ export function IslandAudioWaveform({
   playing = true,
 }: Props) {
   const barCount = variant === "prominent" ? 5 : 4;
-  const heights = variant === "prominent" ? [0, 0.08, 0.16, 0.24, 0.12] : [0, 0.1, 0.22, 0.14];
+  const delays = variant === "prominent" ? [0, 0.08, 0.16, 0.24, 0.12] : [0, 0.1, 0.22, 0.14];
   const barW = variant === "prominent" ? "w-[3px]" : "w-[2.5px]";
+  const barPx = variant === "prominent" ? 16 : 12;
   const containerH = variant === "prominent" ? "h-4" : "h-3";
 
   return (
@@ -24,26 +25,26 @@ export function IslandAudioWaveform({
       className={`inline-flex items-end justify-end gap-[2px] ${containerH} ${className}`}
       aria-hidden
     >
-      {heights.slice(0, barCount).map((delay, i) => (
+      {delays.slice(0, barCount).map((delay, i) => (
         <motion.span
           key={i}
-          className={`${barW} rounded-full bg-current`}
+          className={`${barW} block rounded-full bg-current`}
+          style={{ height: barPx, transformOrigin: "bottom" }}
           animate={
             playing
-              ? { height: ["28%", "100%", "42%", "88%", "36%", "72%"] }
-              : { height: i % 2 === 0 ? "32%" : "52%" }
+              ? { scaleY: [0.32, 1, 0.42, 0.92, 0.36, 0.78] }
+              : { scaleY: i % 2 === 0 ? 0.38 : 0.55 }
           }
           transition={
             playing
               ? {
-                  duration: 0.85 + i * 0.05,
+                  duration: 0.82 + i * 0.06,
                   repeat: Infinity,
                   ease: "easeInOut",
                   delay,
                 }
               : { duration: 0.2 }
           }
-          style={{ display: "inline-block", height: playing ? "40%" : undefined }}
         />
       ))}
     </span>
