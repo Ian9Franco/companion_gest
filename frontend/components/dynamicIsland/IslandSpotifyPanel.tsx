@@ -1,8 +1,9 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { CalendarDays, LogOut, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { CalendarDays, LogOut, Music2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { SpotifyLogo } from "@/components/dashboard/SpotifyLogo";
+import { IslandSpotifyJam } from "./IslandSpotifyJam";
 import { SPOTIFY_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { ISLAND_LAYOUT } from "@/lib/dynamicIsland/islandLayoutIds";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
@@ -21,12 +22,12 @@ type Props = {
 
 export function IslandSpotifyPanel({ ui, state, contentVariants }: Props) {
   const { muted, ghost, focusRing, tone } = ui;
-  const { spotify, collapseIsland, setMode, reducedMotion } = state;
+  const { spotify, collapseIsland, setMode, reducedMotion, currentUser, selectedFlavorId } = state;
   if (!spotify) return null;
 
   const { progressMs, durationMs, percent } = useSpotifyPlaybackProgress(spotify.media);
   const panelTitle = spotify.media.title?.trim() || "En reproducción";
-  const panelSubtitle = spotify.media.artist?.trim() || "Spotify";
+  const panelSubtitle = spotify.media.artist?.trim() || "Reproducción";
 
   return (
     <IslandExpandedPanel
@@ -79,8 +80,8 @@ export function IslandSpotifyPanel({ ui, state, contentVariants }: Props) {
                     className="size-[4.25rem] shrink-0 rounded-lg object-cover shadow-lg"
                   />
                 ) : (
-                  <div className="grid size-[4.25rem] shrink-0 place-items-center rounded-lg bg-[#1DB954]/20">
-                    <SpotifyLogo size={40} className="text-[#1DB954]" />
+                  <div className="grid size-[4.25rem] shrink-0 place-items-center rounded-lg bg-white/10">
+                    <Music2 className="size-9 text-white/80" strokeWidth={1.6} />
                   </div>
                 )}
                 <div className="min-w-0 flex-1 pt-0.5">
@@ -154,6 +155,14 @@ export function IslandSpotifyPanel({ ui, state, contentVariants }: Props) {
               </div>
             </div>
           </div>
+
+          <IslandSpotifyJam
+            ui={ui}
+            flavorId={selectedFlavorId}
+            currentUser={currentUser}
+            media={spotify.media}
+            engaged={spotify.engaged}
+          />
 
           {spotify.media.notice && (
             <p

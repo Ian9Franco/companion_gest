@@ -24,6 +24,7 @@ export interface SpotifyPlayback {
   premiumError?: boolean;
   progressMs?: number;
   durationMs?: number;
+  trackUrl?: string;
 }
 
 function base64UrlEncode(bytes: Uint8Array): string {
@@ -185,6 +186,7 @@ export async function fetchSpotifyPlayback(
     item?: {
       name?: string;
       duration_ms?: number;
+      external_urls?: { spotify?: string };
       artists?: { name: string }[];
       album?: { images?: { url: string }[] };
     };
@@ -200,6 +202,7 @@ export async function fetchSpotifyPlayback(
     progressMs: typeof data.progress_ms === "number" ? data.progress_ms : undefined,
     durationMs:
       typeof data.item?.duration_ms === "number" ? data.item.duration_ms : undefined,
+    trackUrl: data.item?.external_urls?.spotify,
   };
 }
 
