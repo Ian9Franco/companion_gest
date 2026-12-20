@@ -24,7 +24,7 @@ import { isPlannerPublication, TASK_ASSIGNEE_QUERY } from "@/lib/taskAssignees";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
-import { PinterestLogo } from "@/components/ui/PinterestLogo";
+import { RotatingResourcesIcon } from "./RotatingResourcesIcon";
 import type { Season } from "@/lib/seasonalEvents";
 import { HolidayHat, NewYearSky, SidebarSeason } from "./SidebarSeason";
 import { SeasonPicker } from "./SeasonPicker";
@@ -37,8 +37,7 @@ const NAV_ITEMS = [
   { href: "/planner", label: "Planificador", Icon: CalendarDays },
   { href: "/clients", label: "Clientes", Icon: Users },
   { href: "/tasks", label: "Tareas", Icon: CheckSquare },
-  { href: "/resources", label: "Recursos", Icon: FolderOpen },
-  { href: "/resources?pinterest=open", label: "Pinterest", Icon: PinterestLogo },
+  { href: "/resources", label: "Recursos", Icon: RotatingResourcesIcon },
   { href: "/team", label: "Equipo", Icon: MessageSquareHeart },
 ];
 
