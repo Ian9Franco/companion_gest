@@ -27,7 +27,7 @@ function NowPlayingPill({
 }) {
   const playing = Boolean(spotify.media.playing);
   const hasArt = Boolean(spotify.media.albumArt);
-  const artClass = artSize === "md" ? "size-8 rounded-lg" : "size-5 rounded-[4px]";
+  const artWidth = artSize === "md" ? "w-10" : "w-7";
 
   return (
     <motion.button
@@ -40,10 +40,10 @@ function NowPlayingPill({
       whileHover={reducedMotion ? undefined : { scale: 1.04 }}
       whileTap={reducedMotion ? undefined : { scale: 0.96 }}
       transition={MOTION_SPRINGS.gentle}
-      className={`keep-light inline-flex shrink-0 cursor-pointer items-center justify-between gap-1.5 rounded-full bg-[#0a0a0a]/92 touch-manipulation ring-1 ring-inset ring-white/12 ${focusRing} ${
+      className={`keep-light inline-flex shrink-0 cursor-pointer items-stretch overflow-hidden rounded-full bg-[#0a0a0a]/92 p-0 touch-manipulation ring-1 ring-inset ring-white/12 ${focusRing} ${
         artSize === "md"
-          ? "h-10 min-w-[3.75rem] max-w-[4.75rem] px-1.5"
-          : "h-7 min-w-[3.35rem] max-w-[4.25rem] px-1 py-0.5"
+          ? "h-10 min-w-[3.75rem] max-w-[4.75rem]"
+          : "h-7 min-w-[3.35rem] max-w-[4.25rem]"
       } ${className}`}
     >
       {hasArt ? (
@@ -52,24 +52,22 @@ function NowPlayingPill({
           transition={MOTION_SPRINGS.islandShell}
           src={spotify.media.albumArt}
           alt=""
-          className={`${artClass} shrink-0 object-cover`}
+          className={`h-full ${artWidth} shrink-0 object-cover`}
         />
       ) : (
         <span
-          className={`grid shrink-0 place-items-center rounded-[4px] bg-white/10 ${artClass}`}
+          className={`grid h-full ${artWidth} shrink-0 place-items-center bg-white/10`}
         >
           <Music2 className="size-3 text-white/75" strokeWidth={2.4} />
         </span>
       )}
-      {playing ? (
-        <IslandAudioWaveform
-          playing
-          variant="compact"
-          className="mr-0.5 text-white/55"
-        />
-      ) : (
-        <Pause className="mr-0.5 size-3 shrink-0 text-white/45" strokeWidth={2.8} />
-      )}
+      <span className="flex min-w-0 flex-1 items-center justify-end pr-1">
+        {playing ? (
+          <IslandAudioWaveform playing variant="compact" className="text-white/55" />
+        ) : (
+          <Pause className="size-3 shrink-0 text-white/45" strokeWidth={2.8} />
+        )}
+      </span>
     </motion.button>
   );
 }
