@@ -19,6 +19,7 @@ import { IslandQuickTaskPanel } from "@/components/dynamicIsland/IslandQuickTask
 import { IslandSearchPanel } from "@/components/dynamicIsland/IslandSearchPanel";
 import { IslandShell } from "@/components/dynamicIsland/IslandShell";
 import { IslandSpotifyPanel } from "@/components/dynamicIsland/IslandSpotifyPanel";
+import { IslandSpotifySatellite } from "@/components/dynamicIsland/IslandSpotifySatellite";
 import { buildIslandUi } from "@/components/dynamicIsland/islandUiClasses";
 import type { IslandGlowVariant } from "@/lib/dynamicIsland/islandGlass";
 
@@ -65,6 +66,7 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
     incomingNotification,
     notificationActivityActive,
     spotify,
+    toggleSpotify,
   } = state;
 
   const hasCompactContent =
@@ -73,6 +75,7 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
   const ui = useMemo(() => buildIslandUi(resolvedTheme), [resolvedTheme]);
 
   const spotifyPlaying = Boolean(spotify?.engaged && spotify.media.playing);
+  const spotifySplit = Boolean(spotifyPlaying && !isExpanded);
   const glowVariant: IslandGlowVariant = metaRunning
     ? "meta"
     : metaDone
@@ -130,6 +133,17 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
         onShellPointerLeave={handleShellPointerLeave}
         onLongPress={toggleMenu}
         onBackdropClose={collapseIsland}
+        spotifySplit={spotifySplit}
+        satellite={
+          spotify && spotifySplit ? (
+            <IslandSpotifySatellite
+              spotify={spotify}
+              onClick={toggleSpotify}
+              ui={ui}
+              reducedMotion={Boolean(reducedMotion)}
+            />
+          ) : null
+        }
       >
         <LayoutGroup id="companion-dynamic-island">
           <AnimatePresence initial={false} mode="sync">
@@ -140,6 +154,7 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
                   state={state}
                   contentVariants={contentVariants}
                   timeReady={isClient}
+                  hideInlineSpotify={spotifySplit}
                 />
                 <AnimatePresence initial={false}>
                   {expandedMode === "agenda" ? (

@@ -11,6 +11,8 @@ import {
   NOTIFICATION_COMPACT_WIDTH_PX,
   SEARCH_WIDTH_PX,
   SPOTIFY_WIDTH_PX,
+  SPOTIFY_SATELLITE_WIDTH_PX,
+  ISLAND_SPLIT_GAP_PX,
 } from "./islandConstants";
 
 export function resolveIslandShellWidth(input: {
@@ -19,6 +21,7 @@ export function resolveIslandShellWidth(input: {
   hasNotificationActivity?: boolean;
   desktop?: boolean;
   hasCompactContent?: boolean;
+  spotifySplit?: boolean;
 }): number {
   switch (input.expandedMode) {
     case "agenda":
@@ -35,10 +38,16 @@ export function resolveIslandShellWidth(input: {
       if (input.hasNotificationActivity) return NOTIFICATION_COMPACT_WIDTH_PX;
       if (input.hoverWidened) return HOVER_WIDTH_PX;
       const idle = input.hasCompactContent === false;
+      let base: number;
       if (input.desktop) {
-        return idle ? DESKTOP_COMPACT_IDLE_WIDTH_PX : DESKTOP_COMPACT_WIDTH_PX;
+        base = idle ? DESKTOP_COMPACT_IDLE_WIDTH_PX : DESKTOP_COMPACT_WIDTH_PX;
+      } else {
+        base = idle ? COMPACT_IDLE_WIDTH_PX : COMPACT_WIDTH_PX;
       }
-      return idle ? COMPACT_IDLE_WIDTH_PX : COMPACT_WIDTH_PX;
+      if (input.spotifySplit) {
+        return Math.max(260, base - SPOTIFY_SATELLITE_WIDTH_PX - ISLAND_SPLIT_GAP_PX);
+      }
+      return base;
     }
   }
 }

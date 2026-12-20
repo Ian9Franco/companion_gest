@@ -47,6 +47,8 @@ type Props = {
   onShellPointerLeave: (pointerType: string) => void;
   onLongPress?: () => void;
   onBackdropClose: () => void;
+  spotifySplit?: boolean;
+  satellite?: ReactNode;
   children: ReactNode;
 };
 
@@ -75,6 +77,8 @@ export function IslandShell({
   onShellPointerLeave,
   onLongPress,
   onBackdropClose,
+  spotifySplit = false,
+  satellite = null,
   children,
 }: Props) {
   const mobile = useIslandMobileViewport();
@@ -89,13 +93,22 @@ export function IslandShell({
   });
 
   const shellTransition = getFluidShellTransition(reducedMotion);
+  const splitLayout = spotifySplit && !isExpanded;
   const shellWidth = resolveIslandShellWidth({
     expandedMode,
     hoverWidened: false,
     hasNotificationActivity,
     desktop: !mobile,
     hasCompactContent,
+    spotifySplit: splitLayout,
   });
+  const [spotifyMorph, setSpotifyMorph] = useState(false);
+  useEffect(() => {
+    if (expandedMode !== "spotify") return;
+    setSpotifyMorph(true);
+    const id = window.setTimeout(() => setSpotifyMorph(false), 520);
+    return () => window.clearTimeout(id);
+  }, [expandedMode]);
   const dragY = useMotionValue(0);
   const dragScale = useTransform(dragY, [0, 120], [1, 0.972]);
   const glowClass = islandAmbientGlowClass(tone, glowVariant);
@@ -132,11 +145,16 @@ export function IslandShell({
 
   const expandedMorph = isExpanded;
 
+  const shellTransitionActive =
+    expandedMode === "spotify" && !reducedMotion ? MOTION_SPRINGS.islandSquish : shellTransition;
+
   return (
     <div
       ref={islandRef}
       data-dynamic-island-anchor
-      className="relative z-20 mx-auto h-11 w-full max-w-xl min-w-0 shrink-0"
+      className={`relative z-20 mx-auto w-full max-w-xl min-w-0 shrink-0 ${
+        splitLayout ? "flex h-11 items-start justify-center gap-2.5" : "h-11"
+      }`}
     >
       <AnimatePresence>
         {isExpanded && showExpandBackdrop ? (
@@ -149,11 +167,17 @@ export function IslandShell({
       </AnimatePresence>
       <motion.div
         layoutRoot
+        layout={splitLayout ? "position" : false}
         initial={false}
         style={{
-          x: "-50%",
+          x: splitLayout ? 0 : "-50%",
           y: dragY,
-          scale: isExpanded && !reducedMotion ? dragScale : 1,
+          scale:
+            spotifyMorph && !reducedMotion
+              ? 1
+              : isExpanded && !reducedMotion
+                ? dragScale
+                : 1,
           boxShadow: pillShadow,
         }}
         drag={isExpanded && !reducedMotion ? "y" : false}
@@ -218,16 +242,22 @@ export function IslandShell({
             ? Math.max(COMPACT_HEIGHT_PX, expandedContentHeight)
             : COMPACT_HEIGHT_PX,
           ...islandShellCornerRadii(expandedMorph),
+          ...(spotifyMorph && !reducedMotion
+            ? { scale: [1, 1.034, 0.976, 1] }
+            : {}),
         }}
         transition={{
-          width: shellTransition,
-          height: shellTransition,
-          borderTopLeftRadius: shellTransition,
-          borderTopRightRadius: shellTransition,
-          borderBottomLeftRadius: shellTransition,
-          borderBottomRightRadius: shellTransition,
+          width: shellTransitionActive,
+          height: shellTransitionActive,
+          borderTopLeftRadius: shellTransitionActive,
+          borderTopRightRadius: shellTransitionActive,
+          borderBottomLeftRadius: shellTransitionActive,
+          borderBottomRightRadius: shellTransitionActive,
+          scale: spotifyMorph ? MOTION_SPRINGS.islandSquish : undefined,
         }}
-        className={`absolute left-1/2 top-0 flex w-full max-w-[calc(100vw-1.25rem)] flex-col overflow-hidden origin-top will-change-[height,width] sm:max-w-[92%] lg:max-w-full ${
+        className={`${
+          splitLayout ? "relative" : "absolute left-1/2 top-0"
+        } flex w-full max-w-[calc(100vw-1.25rem)] flex-col overflow-hidden origin-top will-change-[height,width] sm:max-w-[92%] lg:max-w-full ${
           isExpanded ? "z-[95]" : "z-20"
         }`}
       >
@@ -268,6 +298,23 @@ export function IslandShell({
           {children}
         </div>
       </motion.div>
+      <AnimatePresence>
+        {splitLayout && satellite ? (
+          <motion.div
+            key="spotify-satellite-wrap"
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.88, x: 8 }}
+            animate={{ opacity: 1, scale: 1, x: 0 }}
+            exit={
+              reducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.9, x: -10, filter: "blur(2px)" }
+            }
+            transition={MOTION_SPRINGS.islandSquish}
+          >
+            {satellite}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

@@ -35,6 +35,8 @@ export const MOTION_SPRINGS = {
   islandPress: { type: "spring" as const, stiffness: 520, damping: 38, mass: 0.75 },
   /** Snap al soltar drag vertical */
   islandDragSnap: { type: "spring" as const, stiffness: 400, damping: 34, mass: 0.9 },
+  /** Fusión split → expandido (ligero squish al unir satélite Spotify). */
+  islandSquish: { type: "spring" as const, stiffness: 480, damping: 26, mass: 0.82 },
   /** Rebote sutil para feedback positivo (completar tarea, soltar cápsula) */
   tactile: { type: "spring" as const, stiffness: 360, damping: 22, mass: 0.9 },
 };

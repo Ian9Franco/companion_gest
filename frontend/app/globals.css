@@ -1134,6 +1134,16 @@ select {
   -webkit-backdrop-filter: blur(24px) saturate(1.4);
 }
 
+/* Satélite Spotify (split compacto): un poco más denso que la píldora principal. */
+.dynamic-island-spotify-satellite {
+  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 90%, var(--text-sidebar) 10%);
+  --island-glass-border: color-mix(in srgb, var(--text-sidebar) 22%, transparent);
+  background: var(--island-glass-bg);
+  border: 1px solid var(--island-glass-border);
+  backdrop-filter: blur(22px) saturate(1.45);
+  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+}
+
 [data-theme="night"] .dynamic-island-shell-glass,
 [data-theme="afternoon"] .dynamic-island-shell-glass {
   box-shadow:

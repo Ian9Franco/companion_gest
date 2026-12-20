@@ -26,9 +26,16 @@ type Props = {
     typeof import("@/lib/dynamicIsland/islandContentVariants").islandContentVariants
   >;
   timeReady: boolean;
+  hideInlineSpotify?: boolean;
 };
 
-export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) {
+export function IslandCompact({
+  ui,
+  state,
+  contentVariants,
+  timeReady,
+  hideInlineSpotify = false,
+}: Props) {
   const router = useRouter();
   const {
     textPrimary,
@@ -203,7 +210,7 @@ export function IslandCompact({ ui, state, contentVariants, timeReady }: Props) 
         </motion.button>
       )}
       <IslandWeatherIcon className={textPrimary} />
-      {spotify ? (
+      {spotify && !hideInlineSpotify ? (
         <>
           <span aria-hidden className={`h-5 w-px shrink-0 ${progressTrack}`} />
           <span data-island-direct-trigger className="inline-flex shrink-0">
