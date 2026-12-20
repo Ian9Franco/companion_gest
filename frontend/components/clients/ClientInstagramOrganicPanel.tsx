@@ -177,7 +177,14 @@ export function ClientInstagramOrganicPanel({ client }: ClientInstagramOrganicPa
     void loadCache();
   }, [client.id, loadCache, profile]);
 
-  const posts = useMemo(() => data?.posts ?? [], [data?.posts]);
+  const posts = useMemo(() => {
+    const list = data?.posts ?? [];
+    return [...list].sort((a, b) => {
+      const ta = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+      const tb = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+      return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
+    });
+  }, [data?.posts]);
   const stories = useMemo(() => {
     const nowMs = Date.now();
     const maxAgeMs = 24 * 60 * 60 * 1000;

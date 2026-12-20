@@ -14,6 +14,8 @@ import { asDossier } from "@/lib/supabase/workspace";
 
 type Ctx = { params: Promise<{ clientId: string }> };
 
+const STORIES_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+
 /**
  * Endpoint manual bajo demanda: busca historias activas de hoy (24 h) usando
  * InstaGapi (`/api/v1/user/stories/by/username`).
@@ -74,6 +76,35 @@ export async function POST(_request: NextRequest, ctx: Ctx) {
         },
         { status: 429 },
       );
+    }
+
+    // Cooldown de 12 h por cliente para proteger el cupo mensual de 30 requests.
+    const { data: recentRun } = await db
+      .from("instagram_extraction_runs")
+      .select("created_at")
+      .eq("client_id", clientId)
+      .eq("provider", "instagapi")
+      .eq("status", "success")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (recentRun?.created_at) {
+      const elapsedMs = Date.now() - new Date(String(recentRun.created_at)).getTime();
+      if (Number.isFinite(elapsedMs) && elapsedMs < STORIES_COOLDOWN_MS) {
+        const remainingMin = Math.ceil((STORIES_COOLDOWN_MS - elapsedMs) / 60000);
+        const h = Math.floor(remainingMin / 60);
+        const m = remainingMin % 60;
+        const waitLabel = h > 0 ? `${h} h ${m} min` : `${m} min`;
+        return NextResponse.json(
+          {
+            ok: false,
+            cooldown: true,
+            error: `Historias ya consultadas recientemente para este cliente. Próxima consulta en ${waitLabel}.`,
+          },
+          { status: 429 },
+        );
+      }
     }
 
     const startedAt = Date.now();

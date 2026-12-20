@@ -332,7 +332,7 @@ export function ResourcesView() {
         variants={LIST_CONTAINER_VARIANTS}
         initial="hidden"
         animate="visible"
-        className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 p-2 -m-2"
+        className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5 p-1 -m-1"
       >
         {FOLDERS.map((folder) => {
           const items = resources.filter((r) => r.kind === folder.id);
@@ -341,7 +341,7 @@ export function ResourcesView() {
             <motion.div
               key={folder.id}
               variants={LIST_ITEM_VARIANTS}
-              className={`rounded-[24px] transition-shadow ${
+              className={`min-w-0 rounded-[24px] transition-shadow ${
                 active ? "ring-2 ring-[var(--ui-accent,var(--text-primary))] shadow-[var(--ui-shadow-hover)]" : ""
               }`}
             >

@@ -150,6 +150,16 @@ export function mapApifyStoryRow(row: ApifyRow): ApifyInstagramStoryItem | null 
   };
 }
 
+function sortPostsNewestFirst<T extends { timestamp?: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const ta = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+    const tb = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+    const safeA = Number.isNaN(ta) ? 0 : ta;
+    const safeB = Number.isNaN(tb) ? 0 : tb;
+    return safeB - safeA;
+  });
+}
+
 export async function fetchInstagramOrganicViaApify(
   profileUrl: string,
   options: { postsLimit?: number; includeStories?: boolean } = {},
@@ -164,9 +174,11 @@ export async function fetchInstagramOrganicViaApify(
     resultsLimit: postsLimit,
   });
 
-  const posts = postRows
-    .map(mapApifyPostRow)
-    .filter((item): item is OrganicMediaItem => item !== null);
+  const posts = sortPostsNewestFirst(
+    postRows
+      .map(mapApifyPostRow)
+      .filter((item): item is OrganicMediaItem => item !== null),
+  );
 
   if (posts.length === 0) {
     const err = postRows.find(isApifyErrorRow);
@@ -292,7 +304,7 @@ export async function fetchInstagramOrganicBatchViaApify(
 
   for (const p of profiles) {
     const key = p.username.trim().toLowerCase().replace(/^@/, "");
-    const posts = (postsByUser.get(key) ?? []).slice(0, postsLimit);
+    const posts = sortPostsNewestFirst(postsByUser.get(key) ?? []).slice(0, postsLimit);
     const stories = storiesByUser.get(key) ?? [];
     const hints = errorsByUser.get(key) ?? [];
     map.set(key, {

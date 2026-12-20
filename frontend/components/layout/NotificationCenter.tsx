@@ -185,7 +185,7 @@ export function NotificationCenter() {
             </button>
           </div>
         </div>
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pt-3.5 [-webkit-overflow-scrolling:touch]">
+        <div className="flex min-h-0 flex-1 flex-col space-y-3 overflow-hidden pt-3.5">
 
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-1">
             <button
@@ -297,18 +297,18 @@ export function NotificationCenter() {
 
           <motion.div
             layout
-            className="rounded-2xl border border-[#E6E2D8] bg-[#FAF8F3]/80 p-2.5 space-y-2"
+            className="shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 p-3 space-y-1.5"
           >
-            <motion.p layout="position" className="text-[11px] font-extrabold text-[#141413] px-0.5">
+            <motion.p layout="position" className="text-[11px] font-extrabold text-[var(--text-primary)] px-0.5">
               Meta Ads (hoy)
             </motion.p>
             {metaQuickViewLoading && metaQuickView.length === 0 ? (
-              <p className="flex items-center gap-2 text-[11px] text-[#9A968E] px-1 py-1">
+              <p className="flex items-center gap-2 text-[11px] text-[var(--text-muted)] px-1 py-1">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 Cargando cambios de Meta...
               </p>
             ) : metaQuickView.length === 0 ? (
-              <p className="text-[11px] text-[#9A968E] px-1 py-0.5">Sin cambios de Meta hoy.</p>
+              <p className="text-[11px] text-[var(--text-muted)] px-1 py-0.5">Sin cambios de Meta hoy.</p>
             ) : (
               <ul className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
                 {metaQuickView.map((row) => {
@@ -354,7 +354,7 @@ export function NotificationCenter() {
             )}
           </motion.div>
 
-          <motion.div layout className="space-y-2 max-h-72 overflow-y-auto pr-1">
+          <motion.div layout className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 pb-2">
             <AnimatePresence mode="popLayout">
               {visibleNotifs.length === 0 ? (
                 <motion.p

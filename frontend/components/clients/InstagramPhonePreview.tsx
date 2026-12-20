@@ -348,8 +348,58 @@ export function GlobalInstagramPhonePreview() {
 
   useEffect(() => () => stopPhysics(), [stopPhysics]);
 
+  const onCordPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    stopPhysics();
+    isDraggingRef.current = true;
+    setDragging(true);
+
+    const startPointerX = e.clientX;
+    const startAnchorX = anchorXMotion.get();
+    let lastX = startAnchorX;
+    let lastT = performance.now();
+    let vx = 0;
+
+    const onMove = (ev: PointerEvent) => {
+      const minA = BADGE_WIDTH / 2 + 12;
+      const maxA = window.innerWidth - BADGE_WIDTH / 2 - 12;
+      const nextA = Math.max(minA, Math.min(maxA, startAnchorX + (ev.clientX - startPointerX)));
+      const now = performance.now();
+      const dt = Math.max(0.008, (now - lastT) / 1000);
+      vx = (nextA - lastX) / dt;
+      lastX = nextA;
+      lastT = now;
+
+      setAnchorX(nextA);
+      anchorXMotion.set(nextA);
+
+      if (!reducedMotion) {
+        const sway = Math.max(-18, Math.min(18, -vx * 0.015));
+        angleRef.current = sway;
+        rotate.set(sway);
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      isDraggingRef.current = false;
+      setDragging(false);
+      // Queda agarrada en la nueva posición del header, solo con un balanceo sutil.
+      velRef.current = { vx: Math.max(-600, Math.min(600, vx * 0.2)), vy: 0 };
+      angleVelRef.current = Math.max(-120, Math.min(120, -vx * 0.12));
+      runSpringSimulation();
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+
   const onBadgePointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    if ((e.target as HTMLElement).closest("button, a, video")) return;
+    if ((e.target as HTMLElement).closest("button, a, video, [data-lanyard-anchor='true']")) return;
     e.preventDefault();
     stopPhysics();
     isDraggingRef.current = true;
@@ -536,9 +586,14 @@ export function GlobalInstagramPhonePreview() {
               dragging ? "cursor-grabbing select-none" : "cursor-grab"
             }`}
           >
-            {/* Ojal / argolla superior donde se atan los cordones */}
-            <div className="relative flex h-9 shrink-0 items-center justify-center pt-1.5">
-              <div className="relative flex size-[18px] items-center justify-center rounded-full border-[3px] border-[var(--text-primary)] bg-[var(--bg-canvas)] shadow-[inset_0_2px_3px_rgba(0,0,0,0.4)]">
+            {/* Ojal / argolla superior — arrastralo para mover el anclaje por todo el header */}
+            <div
+              data-lanyard-anchor="true"
+              onPointerDown={onCordPointerDown}
+              title="Arrastrá el cordón para moverla a lo largo del header"
+              className="relative flex h-10 shrink-0 cursor-ew-resize items-center justify-center pt-1.5 select-none"
+            >
+              <div className="relative flex size-[20px] items-center justify-center rounded-full border-[3px] border-[var(--text-primary)] bg-[var(--bg-canvas)] shadow-[inset_0_2px_3px_rgba(0,0,0,0.4)] transition-transform hover:scale-110">
                 <span className="size-1.5 rounded-full bg-black/55" aria-hidden />
               </div>
               {/* Nudo del cordón sobre el ojal */}
