@@ -4,7 +4,6 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   Bell,
-  Bookmark,
   CalendarClock,
   CalendarDays,
   CircleCheck,
@@ -41,6 +40,7 @@ import {
 import { IslandAnimatedNumber } from "./IslandAnimatedNumber";
 import { IslandExpandedPanel } from "./IslandExpandedPanel";
 import { IslandSpotifyChip } from "./IslandSpotifyChip";
+import { PinterestLogo } from "@/components/ui/PinterestLogo";
 import type { IslandUi } from "./islandUiClasses";
 
 const SEASON_ORDER: SeasonPreference[] = ["auto", "doomsday-christmas", "new-year", "off"];
@@ -291,7 +291,7 @@ export function IslandMenuPanel({
             className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left transition-colors touch-manipulation ${menuTile} ${focusRing}`}
           >
             <span className="flex min-w-0 items-center gap-2.5">
-              <Bookmark className="size-4 shrink-0 text-[#E60023]" aria-hidden />
+              <PinterestLogo className="size-4 shrink-0 text-[#E60023]" />
               <span className="min-w-0">
                 <span className={`block truncate text-xs font-extrabold ${textPrimary}`}>
                   Pinterest

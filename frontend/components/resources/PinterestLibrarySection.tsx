@@ -16,6 +16,8 @@ import {
   X,
 } from "lucide-react";
 
+import { PinterestLogo } from "@/components/ui/PinterestLogo";
+
 type PinterestConnectionItem = {
   id: string;
   userId: string;
@@ -87,9 +89,10 @@ const STATUS_MESSAGES: Record<string, { kind: "ok" | "error"; text: string }> = 
  * - Todas las llamadas autenticadas a Pinterest ocurren exclusivamente en backend.
  */
 export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string | null }) {
-  const [configured, setConfigured] = useState(true);
+  const [configured, setConfigured] = useState(false);
   const [manualTokenAvailable, setManualTokenAvailable] = useState(false);
-  const [hasEncryptionKey, setHasEncryptionKey] = useState(true);
+  const [hasEncryptionKey, setHasEncryptionKey] = useState(false);
+  const [statusLoaded, setStatusLoaded] = useState(false);
   const [missingEnv, setMissingEnv] = useState<string[]>([]);
   const [connections, setConnections] = useState<PinterestConnectionItem[]>([]);
   const [myConnection, setMyConnection] = useState<PinterestConnectionItem | null>(null);
@@ -141,10 +144,11 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
       if (connRes.ok && connJson.ok) {
         setConfigured(Boolean(connJson.configured));
         setManualTokenAvailable(Boolean(connJson.manualTokenAvailable));
-        setHasEncryptionKey(connJson.hasEncryptionKey !== false);
+        setHasEncryptionKey(Boolean(connJson.hasEncryptionKey));
         setMissingEnv(connJson.missingEnv ?? []);
         setConnections(connJson.connections ?? []);
         setMyConnection(connJson.myConnection ?? null);
+        setStatusLoaded(true);
       }
 
       const libJson = (await libRes.json()) as {
@@ -342,6 +346,11 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
                 Desconectar
               </button>
             </>
+          ) : !statusLoaded ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-muted)]">
+              <Loader2 className="size-3.5 animate-spin" />
+              Cargando...
+            </span>
           ) : !configured && hasEncryptionKey ? (
             <>
               {manualTokenAvailable && (
@@ -361,7 +370,7 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
                 disabled={connectingManual}
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#E60023] px-3.5 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
-                <KeyRound className="size-3.5" />
+                <PinterestLogo className="size-3.5" />
                 {tokenFormOpen ? "Cerrar" : "Conectar con token"}
               </button>
             </>
@@ -378,7 +387,7 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
                   : "bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-muted)] cursor-not-allowed"
               }`}
             >
-              <Link2 className="size-3.5" />
+              <PinterestLogo className="size-3.5" />
               Conectar Pinterest
             </a>
           )}
@@ -424,7 +433,7 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
         </form>
       )}
 
-      {!configured && !hasEncryptionKey && (
+      {statusLoaded && !configured && !hasEncryptionKey && (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-[var(--text-primary)] flex items-start gap-2">
           <AlertCircle className="size-4 shrink-0 text-amber-500 mt-0.5" />
           <div>

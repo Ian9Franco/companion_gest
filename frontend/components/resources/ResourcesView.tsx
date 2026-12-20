@@ -4,7 +4,8 @@ import { SlidingGroup } from "@/components/ui/SlidingGroup";
 
 import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, Bookmark, Cloud, ExternalLink, Film, Folder, Pin, Play, Plus, Settings2, Trash2, X } from "lucide-react";
+import { BookOpen, Cloud, ExternalLink, Film, Folder, Pin, Play, Plus, Settings2, Trash2, X } from "lucide-react";
+import { PinterestLogo } from "@/components/ui/PinterestLogo";
 import { GlassFolderCard } from "@/components/ui/GlassFolderCard";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
@@ -210,7 +211,7 @@ export function ResourcesView() {
             title="Biblioteca compartida de Pinterest"
             className={`min-h-9 px-2.5 sm:px-3.5 ${pinterestOpen ? "ring-2 ring-[#E60023]/40" : ""}`}
           >
-            <Bookmark className="size-3.5 text-[#E60023]" aria-hidden />
+            <PinterestLogo className="size-3.5 text-[#E60023]" />
             <span className="hidden sm:inline">Pinterest</span>
           </EdgeLightButton>
           <EdgeLightButton
@@ -364,7 +365,7 @@ export function ResourcesView() {
         variants={LIST_CONTAINER_VARIANTS}
         initial="hidden"
         animate="visible"
-        className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5 p-1 -m-1"
+        className="grid w-full max-w-full min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-3.5 px-0.5 py-1"
       >
         {FOLDERS.map((folder) => {
           const items = resources.filter((r) => r.kind === folder.id);
@@ -373,8 +374,8 @@ export function ResourcesView() {
             <motion.div
               key={folder.id}
               variants={LIST_ITEM_VARIANTS}
-              className={`min-w-0 rounded-[24px] transition-shadow ${
-                active ? "ring-2 ring-[var(--ui-accent,var(--text-primary))] shadow-[var(--ui-shadow-hover)]" : ""
+              className={`min-w-0 max-w-full rounded-[22px] transition-shadow ${
+                active ? "ring-2 ring-inset ring-[var(--ui-accent,var(--text-primary))] shadow-[var(--ui-shadow-hover)]" : ""
               }`}
             >
               <GlassFolderCard
