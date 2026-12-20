@@ -178,7 +178,7 @@ export function TaskInspectorPanel({
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -6 }}
           transition={{ duration: 0.18 }}
-          className="pastel-surface w-full rounded-[24px] p-5 border border-black/5 flex flex-col justify-between min-h-[280px] xl:min-h-0 h-full"
+          className="pastel-surface w-full min-w-0 max-w-full rounded-[24px] p-4 sm:p-5 border border-black/5 flex flex-col justify-between min-h-[280px] xl:min-h-0 h-full overflow-hidden"
           style={{
             backgroundColor: selectedPalette.bg,
             color: selectedPalette.textOnPastel,
@@ -315,8 +315,8 @@ export function TaskInspectorPanel({
             )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-black/10 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+          <div className="mt-4 pt-3 border-t border-black/10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between min-w-0">
+            <div className="flex min-w-0 items-center gap-2 overflow-hidden">
               <AvatarStack
                 members={members.filter((m) =>
                   selectedTask.assigneeIds.includes(m.id)
@@ -338,7 +338,7 @@ export function TaskInspectorPanel({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:justify-end">
               <button
                 type="button"
                 onClick={(event) => {
@@ -346,7 +346,7 @@ export function TaskInspectorPanel({
                   updateTaskStatus(selectedTask.id, status);
                   sparkleOnCompletion(event.currentTarget, status);
                 }}
-                className={`keep-light inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold border transition-colors cursor-pointer ${
+                className={`keep-light inline-flex items-center gap-1 rounded-full px-2.5 sm:px-3 py-1.5 text-[10px] sm:text-[11px] font-bold border transition-colors cursor-pointer ${
                   selectedTask.status === "completada"
                     ? "bg-[#DCFCE7] border-[#86EFAC] text-[#14532D]"
                     : "bg-white/90 border-black/10 text-[#141413] hover:bg-white"
@@ -364,17 +364,18 @@ export function TaskInspectorPanel({
                   selectedTask.id
                 )}`}
                 title="Abrir y editar esta tarea en el Planificador"
-                className="keep-light inline-flex items-center gap-1 rounded-full bg-white/90 hover:bg-white border border-black/10 text-[#141413] px-3 py-1.5 text-[11px] font-bold transition-colors"
+                className="keep-light inline-flex items-center gap-1 rounded-full bg-white/90 hover:bg-white border border-black/10 text-[#141413] px-2.5 sm:px-3 py-1.5 text-[10px] sm:text-[11px] font-bold transition-colors"
               >
                 <CalendarDays className="w-3 h-3" />
                 <span>Planificador</span>
               </Link>
               <Link
                 href="/team"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] text-white px-3 py-1.5 text-[11px] font-semibold hover:bg-[#2A2A28] transition-colors"
+                className="inline-flex items-center gap-1 rounded-full bg-[#141413] text-white px-2.5 sm:px-3 py-1.5 text-[10px] sm:text-[11px] font-semibold hover:bg-[#2A2A28] transition-colors whitespace-nowrap"
               >
-                <MessageSquare className="w-3 h-3" />
-                <span>Hilo equipo</span>
+                <MessageSquare className="w-3 h-3 shrink-0" />
+                <span className="sm:hidden">Hilo</span>
+                <span className="hidden sm:inline">Hilo equipo</span>
               </Link>
             </div>
           </div>
