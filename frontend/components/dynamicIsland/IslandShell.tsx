@@ -25,6 +25,7 @@ import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileView
 import { getFluidShellTransition, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { IslandExpandBackdrop } from "./IslandExpandBackdrop";
 import { IslandGlassLayers } from "./IslandGlassLayers";
+import { IslandWeatherCanvas } from "./IslandWeatherCanvas";
 
 type Props = {
   islandRef: React.RefObject<HTMLDivElement | null>;
@@ -255,6 +256,10 @@ export function IslandShell({
           tone={tone}
           reducedMotion={reducedMotion}
           pressActive={pressActive}
+        />
+        <IslandWeatherCanvas
+          lightSurface={tone === "night"}
+          reducedMotion={reducedMotion}
         />
         <div
           ref={contentMeasureRef}
