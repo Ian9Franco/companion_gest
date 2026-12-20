@@ -1,6 +1,6 @@
 "use client";
 import { StageSelect } from "@/components/tasks/StageSelect";
-import { channelPatch, publicationOf } from "@/lib/taskWorkflow";
+import { channelPatch, isPlannerEntryComplete, publicationOf } from "@/lib/taskWorkflow";
 
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 
@@ -567,6 +567,7 @@ export function ClientAgendaPlanner({
                     const canDelete = canDeleteTask(task, currentUser);
                     const isDraft = task.status === "borrador";
                     const isInternalNote = task.tags?.includes("nota_interna");
+                    const entryComplete = isPlannerEntryComplete(task);
 
                     const isSelected = task.id === selectedId;
 
@@ -607,7 +608,9 @@ export function ClientAgendaPlanner({
                               patchPlannerTaskDraft(task.id, { title: e.target.value })
                             }
                             placeholder="Instructivo / fix interno..."
-                            className="min-w-[140px] flex-1 bg-transparent text-xs font-bold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:bg-[var(--bg-surface)] rounded-md px-2 py-1 transition-colors"
+                            className={`min-w-[140px] flex-1 bg-transparent text-xs font-bold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:bg-[var(--bg-surface)] rounded-md px-2 py-1 transition-colors ${
+                              entryComplete ? "line-through opacity-60" : ""
+                            }`}
                           />
 
                           <select
@@ -777,7 +780,7 @@ export function ClientAgendaPlanner({
                               task.title?.trim()
                                 ? "text-[var(--text-primary)]"
                                 : "text-[var(--text-muted)] italic"
-                            }`}
+                            } ${entryComplete ? "line-through opacity-60" : ""}`}
                           >
                             {task.title?.trim() || "Sin título (clic para editar)"}
                           </span>

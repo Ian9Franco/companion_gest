@@ -1,5 +1,5 @@
 "use client";
-import { publishing, publicationOf } from "@/lib/taskWorkflow";
+import { isPlannerEntryComplete, publishing, publicationOf } from "@/lib/taskWorkflow";
 
 import React, { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
@@ -332,9 +332,13 @@ export function MonthGrid({
                               : palette.accent,
                         }}
                       />
-                      <span className="truncate min-w-0 flex-1">
+                      <span
+                        className={`truncate min-w-0 flex-1 ${
+                          isPlannerEntryComplete(task) ? "line-through opacity-60" : ""
+                        }`}
+                      >
                         {task.startTime ? `${task.startTime} ` : ""}
-                        {isInternalNote ? task.title : task.title}
+                        {task.title}
                       </span>
                       {!isInternalNote && (
                         <span
