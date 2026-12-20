@@ -123,14 +123,24 @@ type ActiveBadge = {
   payload: OpenPhonePreviewPayload;
 };
 
+function getBadgeWidth(): number {
+  if (typeof window === "undefined") return BADGE_WIDTH;
+  return Math.min(BADGE_WIDTH, Math.max(256, window.innerWidth - 24));
+}
+
 function defaultAnchorForSlot(slot: BadgeSlot): number {
   if (typeof window === "undefined") return slot === "left" ? 200 : 1100;
-  const minAnchor = BADGE_WIDTH / 2 + 16;
-  const maxAnchor = window.innerWidth - BADGE_WIDTH / 2 - 16;
-  if (slot === "left") {
-    return Math.min(maxAnchor, Math.max(minAnchor, BADGE_WIDTH / 2 + SIDE_MARGIN));
+  // En mobile (< 640px) siempre centrada para aprovechar todo el ancho.
+  if (window.innerWidth < 640) {
+    return window.innerWidth / 2;
   }
-  return Math.max(minAnchor, Math.min(maxAnchor, window.innerWidth - BADGE_WIDTH / 2 - SIDE_MARGIN));
+  const bw = getBadgeWidth();
+  const minAnchor = bw / 2 + 16;
+  const maxAnchor = window.innerWidth - bw / 2 - 16;
+  if (slot === "left") {
+    return Math.min(maxAnchor, Math.max(minAnchor, bw / 2 + SIDE_MARGIN));
+  }
+  return Math.max(minAnchor, Math.min(maxAnchor, window.innerWidth - bw / 2 - SIDE_MARGIN));
 }
 
 function HangingBadgeCard({
@@ -154,6 +164,7 @@ function HangingBadgeCard({
 
   const initialAnchor = defaultAnchorForSlot(badge.slot);
   const [anchorX, setAnchorX] = useState(initialAnchor);
+  const [badgeWidth, setBadgeWidth] = useState(() => getBadgeWidth());
 
   const rafRef = useRef<number | null>(null);
   const isDraggingRef = useRef(false);
@@ -304,13 +315,19 @@ function HangingBadgeCard({
     rafRef.current = window.requestAnimationFrame(step);
   }, [eyeletOffsetX, eyeletOffsetY, reducedMotion, rotate, stopPhysics]);
 
-  // Caída inicial al montarse
+  // Caída inicial al montarse (más suave en mobile)
   useEffect(() => {
     if (reducedMotion) return;
-    posRef.current = { x: badge.slot === "left" ? -26 : 26, y: -320 };
-    velRef.current = { vx: badge.slot === "left" ? 120 : -120, vy: 620 };
-    angleRef.current = badge.slot === "left" ? 10 : -10;
-    angleVelRef.current = badge.slot === "left" ? -24 : 24;
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+    const swingX = isMobile ? 10 : 26;
+    const dropY = isMobile ? -190 : -320;
+    const initVelX = isMobile ? 48 : 120;
+    const initVelY = isMobile ? 440 : 620;
+    const initAngle = isMobile ? 5 : 10;
+    posRef.current = { x: badge.slot === "left" ? -swingX : swingX, y: dropY };
+    velRef.current = { vx: badge.slot === "left" ? initVelX : -initVelX, vy: initVelY };
+    angleRef.current = badge.slot === "left" ? initAngle : -initAngle;
+    angleVelRef.current = badge.slot === "left" ? -16 : 16;
     eyeletOffsetX.set(posRef.current.x);
     eyeletOffsetY.set(posRef.current.y);
     rotate.set(angleRef.current);
@@ -322,8 +339,16 @@ function HangingBadgeCard({
   // Re-anclar suavemente si se redimensiona la ventana
   useEffect(() => {
     const onResize = () => {
-      const minA = BADGE_WIDTH / 2 + 12;
-      const maxA = window.innerWidth - BADGE_WIDTH / 2 - 12;
+      const nextWidth = getBadgeWidth();
+      setBadgeWidth(nextWidth);
+      if (window.innerWidth < 640) {
+        const centered = window.innerWidth / 2;
+        setAnchorX(centered);
+        anchorXMotion.set(centered);
+        return;
+      }
+      const minA = nextWidth / 2 + 12;
+      const maxA = window.innerWidth - nextWidth / 2 - 12;
       const clamped = Math.max(minA, Math.min(maxA, anchorXMotion.get()));
       setAnchorX(clamped);
       anchorXMotion.set(clamped);
@@ -543,7 +568,7 @@ function HangingBadgeCard({
           x: badgeX,
           y: badgeY,
           rotate,
-          width: BADGE_WIDTH,
+          width: badgeWidth,
           transformOrigin: `50% ${EYELET_OFFSET_Y}px`,
         }}
         initial={reducedMotion ? { opacity: 0 } : { opacity: 0 }}
@@ -555,7 +580,7 @@ function HangingBadgeCard({
         }
         role="dialog"
         aria-label={`Vista previa de @${payload.username}`}
-        className={`pointer-events-auto fixed left-0 top-0 flex max-h-[calc(100dvh-100px)] flex-col rounded-[22px] bg-[var(--bg-surface,#F4F1EA)] text-[var(--text-primary,#171614)] shadow-[0_28px_60px_-14px_rgba(0,0,0,0.52),0_4px_12px_rgba(0,0,0,0.16)] ring-1 ring-[var(--border-subtle)] will-change-transform ${
+        className={`pointer-events-auto fixed left-0 top-0 flex max-w-[calc(100vw-24px)] max-h-[calc(100dvh-76px)] overflow-y-auto flex-col rounded-[22px] bg-[var(--bg-surface,#F4F1EA)] text-[var(--text-primary,#171614)] shadow-[0_28px_60px_-14px_rgba(0,0,0,0.52),0_4px_12px_rgba(0,0,0,0.16)] ring-1 ring-[var(--border-subtle)] will-change-transform touch-none sm:touch-auto ${
           dragging ? "cursor-grabbing select-none" : "cursor-grab"
         }`}
       >
@@ -807,6 +832,11 @@ export function GlobalInstagramPhonePreview() {
       const badgeId = detail.username.toLowerCase();
 
       setBadges((prev) => {
+        const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+        if (isMobile) {
+          return [{ id: badgeId, slot: "right", payload: detail }];
+        }
+
         const existing = prev.find((b) => b.id === badgeId);
         if (existing) {
           return prev.map((b) => (b.id === badgeId ? { ...b, payload: detail } : b));

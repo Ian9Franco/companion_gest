@@ -110,7 +110,6 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
   const [competitors, setCompetitors] = useState<CompetitorItem[]>([]);
   const [usage, setUsage] = useState<ProviderUsageItem[]>([]);
   const [maxCompetitors, setMaxCompetitors] = useState(3);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const [addingOpen, setAddingOpen] = useState(false);
   const [newHandle, setNewHandle] = useState("");
@@ -136,10 +135,6 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
       setCompetitors(list);
       setUsage(json.usage ?? []);
       if (json.maxCompetitors) setMaxCompetitors(json.maxCompetitors);
-      setSelectedId((prev) => {
-        if (prev && list.some((c) => c.id === prev)) return prev;
-        return list[0]?.id ?? null;
-      });
     } catch {
       setFeedback({ kind: "error", text: "Error cargando el caché de competencia." });
     } finally {
@@ -150,11 +145,6 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
   useEffect(() => {
     void loadCache();
   }, [loadCache]);
-
-  const selected = useMemo(
-    () => competitors.find((c) => c.id === selectedId) ?? competitors[0] ?? null,
-    [competitors, selectedId],
-  );
 
   const brightDataUsage = useMemo(
     () => usage.find((u) => u.provider === "bright_data") ?? null,
@@ -197,7 +187,6 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
       setNewHandle("");
       setAddingOpen(false);
       await loadCache();
-      setSelectedId(json.competitor.id);
       setFeedback({ kind: "ok", text: `@${json.competitor.username} agregado. Tocá Sincronizar para traer posts.` });
     } catch {
       setFeedback({ kind: "error", text: "Error de red al agregar competidor." });
@@ -392,121 +381,92 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
           Todavía no hay competidores cargados. Podés sumar hasta {maxCompetitors} perfiles públicos para seguir sus últimos posts y reels desde caché.
         </p>
       ) : (
-        <div className="space-y-3">
-          {/* Selector de competidores (solo 1 expandido para mantener orden) */}
-          <div className="flex flex-wrap gap-1.5">
-            {competitors.map((comp) => {
-              const isSelected = selected?.id === comp.id;
-              return (
-                <div
-                  key={comp.id}
-                  className={`inline-flex items-center gap-1 rounded-full pl-3 pr-1.5 py-1 text-xs font-bold border transition-colors ${
-                    isSelected
-                      ? "bg-[var(--accent-primary)] text-white border-[var(--accent-primary)]"
-                      : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
+        <div
+          className={`grid gap-3 ${
+            competitors.length === 1
+              ? "grid-cols-1"
+              : competitors.length === 2
+                ? "grid-cols-1 lg:grid-cols-2"
+                : "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
+          }`}
+        >
+          {competitors.map((comp) => (
+            <div
+              key={comp.id}
+              className="rounded-2xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] p-3 flex flex-col gap-2.5 min-w-0"
+            >
+              {/* Header compacto por competidor */}
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                  <a
+                    href={comp.profileUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs font-bold text-[var(--text-primary)] hover:underline inline-flex items-center gap-1 truncate max-w-[160px]"
+                  >
+                    @{comp.username}
+                    <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
+                  </a>
+                  {comp.lastProvider && (
+                    <span className="rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--text-muted)]">
+                      {PROVIDER_LABELS[comp.lastProvider] ?? comp.lastProvider}
+                    </span>
+                  )}
+                  {comp.lastSyncedAt && (
+                    <span className="text-[10px] text-[var(--text-muted)] truncate">
+                      {formatFetchedAt(comp.lastSyncedAt)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setSelectedId(comp.id)}
-                    className="inline-flex items-center gap-1.5 cursor-pointer"
+                    onClick={() => void handleSync(comp)}
+                    disabled={syncingId !== null}
+                    title={`Sincronizar @${comp.username}`}
+                    aria-label={`Sincronizar @${comp.username}`}
+                    className="inline-flex items-center justify-center size-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]/50 disabled:opacity-50 cursor-pointer"
                   >
-                    <span>@{comp.username}</span>
-                    {comp.posts.length > 0 && (
-                      <span className={`text-[10px] ${isSelected ? "opacity-80" : "text-[var(--text-muted)]"}`}>
-                        {comp.posts.length}
-                      </span>
+                    {syncingId === comp.id ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3 h-3" />
                     )}
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleDelete(comp)}
                     disabled={deletingId === comp.id}
-                    title={`Eliminar @${comp.username}`}
-                    aria-label={`Eliminar @${comp.username}`}
-                    className={`grid size-4 place-items-center rounded-full cursor-pointer transition-colors disabled:opacity-50 ${
-                      isSelected
-                        ? "hover:bg-white/25 text-white/85 hover:text-white"
-                        : "hover:bg-rose-500/15 text-[var(--text-muted)] hover:text-rose-500"
-                    }`}
+                    title={`Quitar @${comp.username}`}
+                    aria-label={`Quitar @${comp.username}`}
+                    className="inline-flex items-center justify-center size-7 rounded-lg hover:bg-rose-500/10 text-[var(--text-muted)] hover:text-rose-500 disabled:opacity-50 cursor-pointer"
                   >
-                    <X className="w-2.5 h-2.5" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Barra del competidor seleccionado */}
-          {selected && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-3.5 py-2.5">
-                <div className="min-w-0 flex flex-wrap items-center gap-2">
-                  <a
-                    href={selected.profileUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs font-bold text-[var(--text-primary)] hover:underline inline-flex items-center gap-1"
-                  >
-                    @{selected.username}
-                    <ExternalLink className="w-3 h-3 opacity-60" />
-                  </a>
-                  {selected.lastProvider && (
-                    <span className="rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)]">
-                      {PROVIDER_LABELS[selected.lastProvider] ?? selected.lastProvider}
-                    </span>
-                  )}
-                  {selected.lastSyncedAt ? (
-                    <span className="text-[11px] text-[var(--text-muted)]">
-                      {formatFetchedAt(selected.lastSyncedAt)}
-                    </span>
-                  ) : (
-                    <span className="text-[11px] text-[var(--text-muted)]">Sin sincronizar</span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => void handleSync(selected)}
-                    disabled={syncingId !== null}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-bold text-[var(--text-primary)] hover:border-[var(--accent-primary)]/50 disabled:opacity-50 cursor-pointer"
-                  >
-                    {syncingId === selected.id ? (
+                    {deletingId === comp.id ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
                     ) : (
-                      <RefreshCw className="w-3 h-3" />
-                    )}
-                    Sincronizar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete(selected)}
-                    disabled={deletingId === selected.id}
-                    title={`Quitar @${selected.username}`}
-                    className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-muted)] hover:text-rose-500 disabled:opacity-50 cursor-pointer"
-                  >
-                    {deletingId === selected.id ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3 h-3" />
                     )}
                   </button>
                 </div>
               </div>
 
-              {selected.lastError && selected.posts.length === 0 && (
-                <p className="text-[11px] text-rose-500 px-1">{selected.lastError}</p>
+              {comp.lastError && comp.posts.length === 0 && (
+                <p className="text-[10px] text-rose-500 line-clamp-2">{comp.lastError}</p>
               )}
 
-              {/* Grilla compacta 4 columnas (reutiliza modal celular existente) */}
-              {selected.posts.length === 0 ? (
-                <p className="text-xs text-[var(--text-muted)] px-1">
-                  Sin publicaciones cacheadas todavía. Tocá <strong>Sincronizar</strong> para traer los últimos 4 posts/reels.
+              {/* Mini grilla orgánica sin bloques de texto extra abajo */}
+              {comp.posts.length === 0 ? (
+                <p className="text-[11px] text-[var(--text-muted)] py-3">
+                  Sin posts cacheados. Tocá el botón de sincronizar.
                 </p>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {selected.posts.map((post, idx) => {
+                <div
+                  className={`grid gap-1.5 ${
+                    competitors.length === 1 ? "grid-cols-4" : "grid-cols-4"
+                  }`}
+                >
+                  {comp.posts.map((post, idx) => {
                     const isReel = isVideoMediaUrl({
                       media_url: post.mediaUrl,
                       media_type: post.mediaType,
@@ -516,62 +476,56 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
                       <button
                         key={post.id}
                         type="button"
-                        onClick={() => openPostPreview(selected, idx)}
-                        className="group text-left rounded-2xl overflow-hidden bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)]/50 transition-colors flex flex-col cursor-pointer"
+                        onClick={() => openPostPreview(comp, idx)}
+                        title={post.caption ? truncateCaption(post.caption, 100) : `@${comp.username}`}
+                        className="group relative aspect-square w-full rounded-xl overflow-hidden bg-black/10 border border-[var(--border-subtle)] hover:border-[var(--accent-primary)]/60 transition-colors cursor-pointer"
                       >
-                        <div className="relative aspect-square w-full bg-black/5 overflow-hidden">
-                          {imgSrc ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={imgSrc}
-                              alt={post.caption ? truncateCaption(post.caption, 40) : `Post de @${selected.username}`}
-                              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-[10px] font-bold text-[var(--text-muted)]">
-                              Sin vista previa
-                            </div>
-                          )}
-                          <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-0.5 rounded-full bg-black/65 backdrop-blur-sm px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
-                            {isReel && <Play className="w-2.5 h-2.5 fill-current" />}
-                            {isReel ? "Reel" : "Post"}
-                          </span>
-                        </div>
-                        <div className="p-2 space-y-1 flex-1 flex flex-col justify-between">
-                          <p className="text-[11px] text-[var(--text-primary)] line-clamp-2 leading-snug">
-                            {post.caption ? truncateCaption(post.caption) : "Sin descripción"}
-                          </p>
-                          {(post.likesCount != null || post.commentsCount != null || post.viewsCount != null) && (
-                            <div className="flex flex-wrap items-center gap-2 text-[10px] text-[var(--text-muted)] pt-0.5">
-                              {post.likesCount != null && (
-                                <span className="inline-flex items-center gap-0.5">
-                                  <Heart className="w-2.5 h-2.5" />
-                                  {formatCompactCount(post.likesCount)}
-                                </span>
-                              )}
-                              {post.commentsCount != null && (
-                                <span className="inline-flex items-center gap-0.5">
-                                  <MessageCircle className="w-2.5 h-2.5" />
-                                  {formatCompactCount(post.commentsCount)}
-                                </span>
-                              )}
-                              {post.viewsCount != null && (
-                                <span className="inline-flex items-center gap-0.5">
-                                  <Eye className="w-2.5 h-2.5" />
-                                  {formatCompactCount(post.viewsCount)}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
+                        {imgSrc ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={imgSrc}
+                            alt={post.caption ? truncateCaption(post.caption, 40) : `Post de @${comp.username}`}
+                            className="w-full h-full object-cover group-hover:scale-[1.05] transition-transform duration-300"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[9px] font-bold text-[var(--text-muted)]">
+                            —
+                          </div>
+                        )}
+                        <span className="absolute top-1 right-1 inline-flex items-center gap-0.5 rounded-full bg-black/65 backdrop-blur-sm px-1 py-0.5 text-[8px] font-bold uppercase text-white leading-none">
+                          {isReel && <Play className="w-2 h-2 fill-current" />}
+                          {isReel ? "Reel" : post.mediaUrls && post.mediaUrls.length > 1 ? `${post.mediaUrls.length}` : "Post"}
+                        </span>
+                        {(post.likesCount != null || post.commentsCount != null || post.viewsCount != null) && (
+                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-1.5 pt-4 pb-1 flex items-center gap-1.5 text-[9px] text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                            {post.likesCount != null && (
+                              <span className="inline-flex items-center gap-0.5">
+                                <Heart className="w-2.5 h-2.5" />
+                                {formatCompactCount(post.likesCount)}
+                              </span>
+                            )}
+                            {post.commentsCount != null && (
+                              <span className="inline-flex items-center gap-0.5">
+                                <MessageCircle className="w-2.5 h-2.5" />
+                                {formatCompactCount(post.commentsCount)}
+                              </span>
+                            )}
+                            {post.viewsCount != null && (
+                              <span className="inline-flex items-center gap-0.5">
+                                <Eye className="w-2.5 h-2.5" />
+                                {formatCompactCount(post.viewsCount)}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </button>
                     );
                   })}
                 </div>
               )}
             </div>
-          )}
+          ))}
         </div>
       )}
     </section>

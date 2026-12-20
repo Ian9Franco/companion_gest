@@ -2,9 +2,9 @@
 
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 
-import React, { lazy, Suspense, useMemo, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, Cloud, ExternalLink, Film, Folder, Pin, Play, Plus, Settings2, Trash2, X } from "lucide-react";
+import { BookOpen, Bookmark, Cloud, ExternalLink, Film, Folder, Pin, Play, Plus, Settings2, Trash2, X } from "lucide-react";
 import { GlassFolderCard } from "@/components/ui/GlassFolderCard";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
@@ -20,6 +20,7 @@ import { ResourceChip } from "@/components/ui/ResourceChip";
 import { EdgeLightButton, edgeLightProps } from "@/components/ui/EdgeLight";
 import { warmDriveOverview } from "@/lib/drive/clientCache";
 import { ResourceDetailDrawer } from "./ResourceDetailDrawer";
+import { PinterestLibrarySection } from "./PinterestLibrarySection";
 import { RevealStack } from "@/components/motion/RevealStack";
 
 const TeamDrive = lazy(() => import("@/components/team/TeamDrive"));
@@ -83,6 +84,21 @@ export function ResourcesView() {
   });
   const [showAdd, setShowAdd] = useState(false);
   const [driveOpen, setDriveOpen] = useState(false);
+  const [pinterestOpen, setPinterestOpen] = useState(false);
+  const [pinterestStatus, setPinterestStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("pinterest");
+    if (status) {
+      setPinterestStatus(status);
+      setPinterestOpen(true);
+      params.delete("pinterest");
+      const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}${window.location.hash}`;
+      window.history.replaceState({}, "", next);
+    }
+  }, []);
   const [entryType, setEntryType] = useState<"link" | "sop">("link");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -189,6 +205,17 @@ export function ResourcesView() {
           <EdgeLightButton
             type="button"
             variant="surface"
+            aria-pressed={pinterestOpen}
+            onClick={() => setPinterestOpen((v) => !v)}
+            title="Biblioteca compartida de Pinterest"
+            className={`min-h-9 px-2.5 sm:px-3.5 ${pinterestOpen ? "ring-2 ring-[#E60023]/40" : ""}`}
+          >
+            <Bookmark className="size-3.5 text-[#E60023]" aria-hidden />
+            <span className="hidden sm:inline">Pinterest</span>
+          </EdgeLightButton>
+          <EdgeLightButton
+            type="button"
+            variant="surface"
             onPointerEnter={() => {
               if (selectedFlavorId) void warmDriveOverview(selectedFlavorId).catch(() => {});
             }}
@@ -210,6 +237,11 @@ export function ResourcesView() {
           </motion.button>
         </div>
       </div>
+
+      {/* Vista opcional de Biblioteca visual compartida de Pinterest */}
+      {pinterestOpen && (
+        <PinterestLibrarySection oauthStatus={pinterestStatus} />
+      )}
 
       {/* Filtros por categoría de Knowledge Base + alta/baja de categorías */}
       <div className="space-y-2">
