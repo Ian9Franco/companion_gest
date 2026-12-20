@@ -37,7 +37,7 @@ export function IslandSpotifySatellite({
       whileTap={reducedMotion ? undefined : { scale: 0.94 }}
       transition={MOTION_SPRINGS.islandSquish}
       style={{ boxShadow: ui.pillShadow }}
-      className={`dynamic-island-spotify-satellite relative z-20 flex h-11 w-14 shrink-0 cursor-pointer items-stretch overflow-hidden rounded-[22px] p-0 touch-manipulation ${ui.focusRing}`}
+      className={`dynamic-island-spotify-satellite relative z-20 flex h-11 w-[4.25rem] shrink-0 cursor-pointer items-stretch overflow-hidden rounded-[22px] p-0 touch-manipulation ${ui.focusRing}`}
     >
       {hasArt ? (
         <motion.img
@@ -45,14 +45,14 @@ export function IslandSpotifySatellite({
           transition={MOTION_SPRINGS.islandSquish}
           src={spotify.media.albumArt}
           alt=""
-          className="relative z-[1] h-full w-9 shrink-0 object-cover"
+          className="relative z-[1] h-full w-10 shrink-0 object-cover"
         />
       ) : (
-        <span className="grid h-full w-9 shrink-0 place-items-center bg-[color-mix(in_srgb,var(--text-sidebar)_12%,transparent)]">
+        <span className="grid h-full w-10 shrink-0 place-items-center bg-[color-mix(in_srgb,var(--text-sidebar)_12%,transparent)]">
           <Music2 className="size-3.5 text-[var(--text-sidebar)]" strokeWidth={2.4} />
         </span>
       )}
-      <span className="relative flex min-w-0 flex-1 items-center justify-end pr-1.5">
+      <span className="relative flex min-w-0 flex-1 items-center justify-center pr-2 pl-0.5">
         {playing ? (
           <IslandAudioWaveform
             playing
