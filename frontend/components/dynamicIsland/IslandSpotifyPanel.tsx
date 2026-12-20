@@ -141,15 +141,13 @@ export function IslandSpotifyPanel({ ui, state, contentVariants }: Props) {
             </button>
           </div>
 
-          <div className={`rounded-2xl p-3 ${inset}`}>
-            <IslandSpotifyJam
-              ui={ui}
-              flavorId={selectedFlavorId}
-              currentUser={currentUser}
-              media={spotify.media}
-              engaged={spotify.engaged}
-            />
-          </div>
+          <IslandSpotifyJam
+            ui={ui}
+            flavorId={selectedFlavorId}
+            currentUser={currentUser}
+            media={spotify.media}
+            engaged={spotify.engaged}
+          />
 
           <div className="flex items-center justify-between gap-2">
             <button
