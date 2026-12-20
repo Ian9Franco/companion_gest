@@ -573,7 +573,7 @@ export function UpcomingInspector({
         {/* Contadores de producción (Publicaciones / Diseños / Videos) */}
         {activeFlavor.features.productionCounters && !(view.tags ?? []).includes("nota_interna") && (
           <div>
-            <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+            <label className="block text-[11px] font-bold uppercase text-[var(--text-muted)] mb-1.5">
               Cantidades (PUB / DIS / VID)
             </label>
             <div className="grid grid-cols-3 gap-2">
@@ -586,7 +586,7 @@ export function UpcomingInspector({
               ).map(({ key, label }) => (
                 <label
                   key={key}
-                  className="flex items-center justify-between rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5 text-[10px] font-bold text-[#5C5A55]"
+                  className="flex items-center justify-between rounded-xl bg-[var(--bg-surface)] border-2 border-[var(--border-subtle)] px-3 py-2 text-[11px] font-extrabold text-[var(--text-secondary)]"
                 >
                   <span>{label}</span>
                   <input
@@ -599,7 +599,7 @@ export function UpcomingInspector({
                         [key]: Math.max(0, Number(e.target.value) || 0),
                       })
                     }
-                    className="w-9 bg-transparent text-right font-mono text-xs font-extrabold text-[var(--text-primary)] focus:outline-none"
+                    className="w-10 bg-transparent text-right font-mono text-sm font-extrabold text-[var(--text-primary)] focus:outline-none"
                   />
                 </label>
               ))}
@@ -609,10 +609,10 @@ export function UpcomingInspector({
 
         {/* Plataformas */}
         <div className="space-y-2">
-          <label className="block text-[10px] font-bold uppercase text-[#9A968E]">
+          <label className="block text-[11px] font-bold uppercase text-[var(--text-muted)]">
             Dónde se sube
           </label>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {PUBLISH_PLATFORMS.map((pl) => {
               const active = view.platforms.includes(pl.id);
               return (
@@ -622,10 +622,10 @@ export function UpcomingInspector({
                   whileTap={{ scale: 0.92 }}
                   transition={MOTION_SPRINGS.snappy}
                   onClick={() => togglePlatform(pl.id)}
-                  className={`rounded-lg px-2 py-1 text-[10px] font-bold border transition-colors cursor-pointer ${
+                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold border-2 transition-colors cursor-pointer ${
                     active
-                      ? "bg-[#141413] text-white border-[#141413]"
-                      : "bg-[var(--bg-canvas)] text-[#5C5A55] border-[#E6E2D8]"
+                      ? "bg-[var(--text-primary)] text-[var(--bg-surface)] border-[var(--text-primary)]"
+                      : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]"
                   }`}
                 >
                   {pl.id}
@@ -636,7 +636,7 @@ export function UpcomingInspector({
 
           {view.platforms.length > 0 && (
             <div className="space-y-1 pt-0.5">
-              <p className="text-[10px] font-semibold text-[#9A968E]">
+              <p className="text-[10.5px] font-semibold text-[var(--text-muted)]">
                 Estado por red (clic para cambiar):
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -661,7 +661,7 @@ export function UpcomingInspector({
                         borderColor: meta.border,
                       }}
                       title={`${plId}: ${meta.label} — clic para pasar a ${PLATFORM_STATUS_META[nextStatus].label}`}
-                      className="keep-light rounded-lg border px-2 py-0.5 text-[10px] font-extrabold cursor-pointer transition-transform active:scale-95"
+                      className="keep-light rounded-lg border-2 px-2.5 py-1 text-[11px] font-extrabold cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform active:scale-95"
                     >
                       {plId} · {meta.label}
                     </button>

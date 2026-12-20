@@ -56,16 +56,24 @@ export function publicationOf(task: TaskItem): PublicationState {
   return inferred === "pendiente" && task.status === "planificada" ? "planificada" : inferred;
 }
 
-/** Entrada del planificador (publicación o nota interna) terminada — tachado en agenda. */
+export function isPlannerProductionTerminal(status: TaskStatus): boolean {
+  return status === "completada" || status === "descartada";
+}
+
+export function isPlannerPublicationTerminal(pub: PublicationState): boolean {
+  return pub === "publicada" || pub === "cancelada";
+}
+
+/** Tachado en agenda: producción Y publicación cerradas (finalizada o cancelada). */
 export function isPlannerEntryComplete(task: TaskItem): boolean {
   if (task.itemType === "task") return false;
   if (task.tags?.includes("nota_interna")) {
-    return task.status === "completada" || task.status === "descartada";
+    return isPlannerProductionTerminal(task.status);
   }
-  if (task.status === "descartada") return true;
-  const pub = publicationOf(task);
-  if (pub === "publicada" || pub === "cancelada") return true;
-  return task.status === "completada";
+  return (
+    isPlannerProductionTerminal(task.status) &&
+    isPlannerPublicationTerminal(publicationOf(task))
+  );
 }
 
 export function publicationPatch(task: TaskItem, state: PublicationState): Partial<TaskItem> {
