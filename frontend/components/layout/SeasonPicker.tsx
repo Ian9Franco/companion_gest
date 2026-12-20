@@ -15,6 +15,7 @@ import {
   Sun,
 } from "lucide-react";
 import { useBuenosAiresWeather } from "@/lib/seasonal";
+import { getDebugRainLevel, setDebugRainLevel, type DebugRainLevel } from "@/lib/seasonal/useBuenosAiresWeather";
 import { setSeasonPreference, useSeasonalEvent, useSeasonPreference, type SeasonPreference } from "@/lib/seasonalEvents";
 
 const options = [
@@ -32,6 +33,7 @@ export function SeasonPicker({ paused, onPause, sidebar = false }: { sidebar?: b
   const season = useSeasonalEvent();
   const preference = useSeasonPreference();
   const weather = useBuenosAiresWeather();
+  const [debugRain, setDebugRain] = useState<DebugRainLevel>(() => getDebugRainLevel());
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const container = useRef<HTMLDivElement>(null);
@@ -126,6 +128,38 @@ export function SeasonPicker({ paused, onPause, sidebar = false }: { sidebar?: b
               </span>
             </div>
           )}
+          <div className="mx-1.5 mb-1.5 rounded-xl border border-dashed border-[var(--border-subtle)] p-2 space-y-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Clima en sidebar
+            </p>
+            <div className="grid grid-cols-5 gap-1">
+              {(
+                [
+                  [null, "Real"],
+                  ["cloudy", "Nubl."],
+                  [1, "Llov."],
+                  [2, "Lluvia"],
+                  [3, "Torm."],
+                ] as const
+              ).map(([lvl, label]) => (
+                <button
+                  key={String(lvl)}
+                  type="button"
+                  onClick={() => {
+                    setDebugRainLevel(lvl);
+                    setDebugRain(lvl);
+                  }}
+                  className={`rounded-lg px-1 py-1 text-[9.5px] font-bold cursor-pointer border transition-colors ${
+                    debugRain === lvl
+                      ? "bg-[var(--text-primary)] text-[var(--bg-canvas)] border-transparent"
+                      : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--ui-hover)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           {season && (
             <button type="button" onClick={() => { onPause(!paused); setOpen(false); trigger.current?.focus(); }}
               className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-xs font-bold hover:bg-[var(--ui-hover)]">

@@ -5,6 +5,7 @@ import {
   createParticleSeeds,
   drawAutumnLeaves,
   drawBuenosAiresRain,
+  drawCloudyOverlay,
   drawNewYearConfetti,
   drawSpringPetals,
   drawSummerSunMotes,
@@ -138,7 +139,12 @@ export function SidebarSeason({ season, paused }: { season: Season; paused: bool
           break;
       }
 
-      // 2. Capa combinada de lluvia si OpenWeather detecta lluvia en Buenos Aires.
+      // 2. Capa atmosférica si está nublado o cubierto.
+      if (weather.cloudy) {
+        drawCloudyOverlay(drawCtx);
+      }
+
+      // 3. Capa combinada de lluvia si OpenWeather detecta lluvia en Buenos Aires.
       if (weather.raining && weather.intensity > 0) {
         drawBuenosAiresRain(drawCtx, weather.intensity as 1 | 2 | 3);
       }
@@ -200,7 +206,7 @@ export function SidebarSeason({ season, paused }: { season: Season; paused: bool
       reduce.removeEventListener("change", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [paused, season, weather.intensity, weather.raining]);
+  }, [paused, season, weather.cloudy, weather.intensity, weather.raining]);
 
   return (
     <canvas

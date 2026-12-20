@@ -378,6 +378,70 @@ export function drawBuenosAiresRain(
       ctx.stroke();
     }
   }
+
+  // Truenos / relámpagos ocasionales cuando es tormenta (intensity === 3).
+  if (intensity === 3 && !params.reducedOrPaused) {
+    const cycle = time % 7.8;
+    const flash =
+      cycle < 0.14
+        ? 1 - cycle / 0.14
+        : cycle > 0.2 && cycle < 0.34
+          ? (1 - (cycle - 0.2) / 0.14) * 0.65
+          : 0;
+
+    if (flash > 0.01) {
+      ctx.globalAlpha = flash * (palette.lightSurface ? 0.18 : 0.22);
+      ctx.fillStyle = palette.lightSurface ? "#475569" : "#F8FAFC";
+      ctx.fillRect(0, 0, width, height);
+
+      // Rayo sutil zigzag cerca del borde superior
+      const boltX = width * (0.25 + ((Math.floor(time / 7.8) * 37) % 50) / 100);
+      ctx.globalAlpha = flash * (palette.lightSurface ? 0.55 : 0.85);
+      ctx.strokeStyle = palette.lightSurface ? "#0F172A" : "#FEF08A";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(boltX, 0);
+      ctx.lineTo(boltX - 8, height * 0.12);
+      ctx.lineTo(boltX + 4, height * 0.19);
+      ctx.lineTo(boltX - 10, height * 0.34);
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * Capa atmosférica suave para días nublados o cubiertos en Buenos Aires.
+ * Dibuja bandas de nubes lentas y translúcidas sin tapar la navegación.
+ */
+export function drawCloudyOverlay(params: DrawContext) {
+  const { ctx, width, height, time, palette } = params;
+  const cloudColor = palette.lightSurface ? "#475569" : "#E2E8F0";
+
+  const clouds = [
+    { y: height * 0.09, speed: 6.5, scale: 1.0, alpha: palette.lightSurface ? 0.09 : 0.11, offset: 0.1 },
+    { y: height * 0.28, speed: 4.8, scale: 1.25, alpha: palette.lightSurface ? 0.07 : 0.09, offset: 0.55 },
+    { y: height * 0.58, speed: 5.5, scale: 1.1, alpha: palette.lightSurface ? 0.06 : 0.08, offset: 0.8 },
+    { y: height * 0.82, speed: 3.9, scale: 1.3, alpha: palette.lightSurface ? 0.07 : 0.08, offset: 0.35 },
+  ];
+
+  ctx.save();
+  ctx.fillStyle = cloudColor;
+
+  for (const c of clouds) {
+    const span = width + 140;
+    const cx = (((c.offset * span + time * c.speed) % span) - 70);
+    const r = 24 * c.scale;
+    ctx.globalAlpha = c.alpha;
+    ctx.beginPath();
+    ctx.ellipse(cx, c.y, r * 1.9, r * 0.58, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx - r * 0.75, c.y + 3, r * 1.1, r * 0.45, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + r * 0.8, c.y + 4, r * 1.2, r * 0.46, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   ctx.restore();
   ctx.globalAlpha = 1;
 }

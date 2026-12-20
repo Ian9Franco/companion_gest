@@ -33,6 +33,8 @@ export interface ParticleSeed {
 export interface BuenosAiresWeather {
   /** Indica si hay lluvia, llovizna o tormenta según códigos OpenWeather (2xx/3xx/5xx). */
   raining: boolean;
+  /** Indica si el cielo está nublado/cubierto o con neblina (códigos 7xx / 801-804). */
+  cloudy?: boolean;
   /** Intensidad visual derivada del código OpenWeather (0 = seco, 1 = ligera, 2 = moderada, 3 = fuerte). */
   intensity: 0 | 1 | 2 | 3;
   /** Etiqueta legible opcional (ej. "Rain", "Drizzle", "Clear"). */
