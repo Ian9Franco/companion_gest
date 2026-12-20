@@ -26,6 +26,7 @@ export type Workflow = {
 export function hasPublication(task: TaskItem) {
   return task.itemType !== "task" && !task.tags?.includes("nota_interna");
 }
+
 export function productionLabel(status: TaskStatus) {
   if (status === "a_planificar" || status === "planificada") return "Por hacer";
   if (status === "completada") return "Finalizado";
@@ -53,6 +54,18 @@ export function publicationOf(task: TaskItem): PublicationState {
   if (task.publicationStatus) return task.publicationStatus;
   const inferred = summarize(task);
   return inferred === "pendiente" && task.status === "planificada" ? "planificada" : inferred;
+}
+
+/** Entrada del planificador (publicación o nota interna) terminada — tachado en agenda. */
+export function isPlannerEntryComplete(task: TaskItem): boolean {
+  if (task.itemType === "task") return false;
+  if (task.tags?.includes("nota_interna")) {
+    return task.status === "completada" || task.status === "descartada";
+  }
+  if (task.status === "descartada") return true;
+  const pub = publicationOf(task);
+  if (pub === "publicada" || pub === "cancelada") return true;
+  return task.status === "completada";
 }
 
 export function publicationPatch(task: TaskItem, state: PublicationState): Partial<TaskItem> {

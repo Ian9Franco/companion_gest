@@ -1,6 +1,6 @@
 "use client";
 import { StageSelect, StatusAttribution } from "@/components/tasks/StageSelect";
-import { channelPatch, hasPublication } from "@/lib/taskWorkflow";
+import { channelPatch, hasPublication, isPlannerEntryComplete } from "@/lib/taskWorkflow";
 
 import { DriveLinks } from "@/components/team/DriveLinks";
 
@@ -235,6 +235,7 @@ export function UpcomingInspector({
   }
 
   const view = draftTask ?? task;
+  const entryComplete = isPlannerEntryComplete(view);
 
   const client = clients.find((c) => c.id === view.clientId);
   const palette = client
@@ -460,7 +461,9 @@ export function UpcomingInspector({
             type="text"
             value={view.title}
             onChange={(e) => patchDraft({ title: e.target.value })}
-            className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-3 py-2 text-xs font-bold focus:outline-none focus:border-[#141413]"
+            className={`w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-3 py-2 text-xs font-bold focus:outline-none focus:border-[#141413] ${
+              entryComplete ? "line-through opacity-60" : ""
+            }`}
           />
         </div>
 

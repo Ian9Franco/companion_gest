@@ -1,3 +1,4 @@
+import { normalizeContentTypeForDb } from "@/lib/contentTypeDb";
 import { decodeWorkflow, encodeWorkflow } from "@/lib/taskWorkflow";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { ProfileIconId } from "@/components/ui/ProfileIcon";
@@ -408,7 +409,7 @@ function taskPayload(flavorId: string, task: TaskItem, actorId?: string) {
     subtasks: task.subtasks,
     tags: task.tags,
     has_meeting: Boolean(task.hasMeeting),
-    content_type: task.contentType || "Diseño",
+    content_type: normalizeContentTypeForDb(task.contentType),
     platforms: task.platforms,
     platform_statuses: encodeWorkflow(task),
     pub_count: Math.max(0, Math.round(Number(task.pubCount) || 0)),

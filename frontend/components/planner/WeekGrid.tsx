@@ -1,5 +1,10 @@
 "use client";
-import { productionLabel, publicationOf, publishing } from "@/lib/taskWorkflow";
+import {
+  isPlannerEntryComplete,
+  productionLabel,
+  publicationOf,
+  publishing,
+} from "@/lib/taskWorkflow";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
@@ -442,7 +447,7 @@ export function WeekGrid({
                       {/* Título contenido sin desbordar */}
                       <p
                         className={`relative z-10 text-[11.5px] font-extrabold leading-snug line-clamp-2 break-words [overflow-wrap:anywhere] ${
-                          task.status === "descartada" ? "line-through" : ""
+                          isPlannerEntryComplete(task) ? "line-through opacity-60" : ""
                         }`}
                       >
                         {task.title}
