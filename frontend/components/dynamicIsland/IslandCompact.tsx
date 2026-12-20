@@ -8,7 +8,6 @@ import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { preloadSectionJs } from "@/lib/sectionPreload";
 import { IslandQuickActions } from "./IslandQuickActions";
 import { IslandSpotifyChip } from "./IslandSpotifyChip";
-import { IslandSpotifySatellite } from "./IslandSpotifySatellite";
 import { IslandWeatherIcon } from "./IslandWeatherIcon";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import {
@@ -28,7 +27,6 @@ type Props = {
   >;
   timeReady: boolean;
   hideInlineSpotify?: boolean;
-  showAgendaSpotifySatellite?: boolean;
 };
 
 export function IslandCompact({
@@ -37,7 +35,6 @@ export function IslandCompact({
   contentVariants,
   timeReady,
   hideInlineSpotify = false,
-  showAgendaSpotifySatellite = false,
 }: Props) {
   const router = useRouter();
   const {
@@ -213,17 +210,7 @@ export function IslandCompact({
         </motion.button>
       )}
       <IslandWeatherIcon className={textPrimary} />
-      {showAgendaSpotifySatellite && spotify ? (
-        <span data-island-direct-trigger className="inline-flex shrink-0">
-          <IslandSpotifySatellite
-            spotify={spotify}
-            onClick={toggleSpotify}
-            ui={ui}
-            reducedMotion={Boolean(reducedMotion)}
-          />
-        </span>
-      ) : null}
-      {spotify && !hideInlineSpotify && !Boolean(spotify.media.playing) ? (
+      {spotify && !hideInlineSpotify ? (
         <>
           <span aria-hidden className={`h-5 w-px shrink-0 ${progressTrack}`} />
           <span data-island-direct-trigger className="inline-flex shrink-0">
@@ -231,7 +218,7 @@ export function IslandCompact({
               spotify={spotify}
               onClick={toggleSpotify}
               focusRing={focusRing}
-              variant="compact"
+              variant={spotify.media.playing ? "inline" : "compact"}
               reducedMotion={Boolean(reducedMotion)}
             />
           </span>
