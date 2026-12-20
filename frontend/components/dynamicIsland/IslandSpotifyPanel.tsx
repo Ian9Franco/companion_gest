@@ -2,13 +2,15 @@
 
 import { motion } from "framer-motion";
 import { CalendarDays, LogOut, Pause, Play, SkipBack, SkipForward } from "lucide-react";
-import { MusicEqualizer } from "@/components/dashboard/MusicEqualizer";
 import { SpotifyLogo } from "@/components/dashboard/SpotifyLogo";
 import { SPOTIFY_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { ISLAND_LAYOUT } from "@/lib/dynamicIsland/islandLayoutIds";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import { formatPlaybackTime } from "@/lib/spotify/formatPlaybackTime";
+import { useSpotifyPlaybackProgress } from "@/lib/spotify/useSpotifyPlaybackProgress";
 import { IslandExpandedPanel } from "./IslandExpandedPanel";
+import { IslandAudioWaveform } from "./IslandAudioWaveform";
 import type { IslandUi } from "./islandUiClasses";
 
 type Props = {
@@ -18,18 +20,22 @@ type Props = {
 };
 
 export function IslandSpotifyPanel({ ui, state, contentVariants }: Props) {
-  const { textPrimary, muted, ghost, playBtn, focusRing, tone } = ui;
+  const { muted, ghost, focusRing, tone } = ui;
   const { spotify, collapseIsland, setMode, reducedMotion } = state;
   if (!spotify) return null;
+
+  const { progressMs, durationMs, percent } = useSpotifyPlaybackProgress(spotify.media);
+  const panelTitle = spotify.media.title?.trim() || "En reproducción";
+  const panelSubtitle = spotify.media.artist?.trim() || "Spotify";
 
   return (
     <IslandExpandedPanel
       id={SPOTIFY_PANEL_ID}
       panelKey="expanded-spotify"
-      ariaLabel="Spotify"
+      ariaLabel="Reproductor"
       ui={ui}
-      title="Spotify"
-      subtitle={spotify.media.artist ?? "Conectá tu cuenta"}
+      title={panelTitle}
+      subtitle={panelSubtitle}
       onCollapse={collapseIsland}
       reducedMotion={Boolean(reducedMotion)}
       contentVariants={contentVariants}
@@ -47,29 +53,108 @@ export function IslandSpotifyPanel({ ui, state, contentVariants }: Props) {
       }
     >
       {spotify.engaged ? (
-        <>
-          <div className="flex gap-3.5 items-center">
+        <div className="keep-light space-y-3">
+          <div className="relative overflow-hidden rounded-[1.35rem] bg-[#121212] p-4 ring-1 ring-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.35)]">
             {spotify.media.albumArt ? (
-              <motion.img
-                layoutId={ISLAND_LAYOUT.spotifyArt}
-                transition={MOTION_SPRINGS.islandShell}
-                src={spotify.media.albumArt}
-                alt=""
-                className="size-[4.75rem] rounded-2xl object-cover shrink-0 shadow-lg"
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-0 opacity-35"
+                style={{
+                  backgroundImage: `url(${spotify.media.albumArt})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                  filter: "blur(28px) saturate(1.2)",
+                  transform: "scale(1.15)",
+                }}
               />
-            ) : (
-              <SpotifyLogo size={48} className="text-[#1DB954] shrink-0" />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className={`text-sm font-extrabold truncate ${textPrimary}`}>
-                {spotify.media.title ?? "Spotify"}
-              </p>
-              <p className={`text-xs truncate ${muted}`}>{spotify.media.artist ?? "—"}</p>
-              {spotify.media.playing && (
-                <MusicEqualizer className="text-[#1DB954] mt-2" />
-              )}
+            ) : null}
+            <div className="relative space-y-3.5">
+              <div className="flex items-start gap-3">
+                {spotify.media.albumArt ? (
+                  <motion.img
+                    layoutId={ISLAND_LAYOUT.spotifyArt}
+                    transition={MOTION_SPRINGS.islandShell}
+                    src={spotify.media.albumArt}
+                    alt=""
+                    className="size-[4.25rem] shrink-0 rounded-lg object-cover shadow-lg"
+                  />
+                ) : (
+                  <div className="grid size-[4.25rem] shrink-0 place-items-center rounded-lg bg-[#1DB954]/20">
+                    <SpotifyLogo size={40} className="text-[#1DB954]" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <p className="text-[15px] font-semibold leading-snug text-white truncate">
+                    {spotify.media.title ?? "Spotify"}
+                  </p>
+                  <p className="text-[13px] text-white/55 truncate">
+                    {spotify.media.artist ?? "—"}
+                  </p>
+                </div>
+                {spotify.media.playing ? (
+                  <IslandAudioWaveform
+                    playing
+                    variant="prominent"
+                    className="shrink-0 text-[#FF2D55]/85"
+                  />
+                ) : null}
+              </div>
+
+              {durationMs > 0 ? (
+                <div>
+                  <div
+                    className="h-1 w-full overflow-hidden rounded-full bg-white/18"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={durationMs}
+                    aria-valuenow={progressMs}
+                    aria-label="Progreso de la pista"
+                  >
+                    <div
+                      className="h-full rounded-full bg-white transition-[width] duration-1000 ease-linear"
+                      style={{ width: `${percent}%` }}
+                    />
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] font-medium tabular-nums text-white/45">
+                    <span>{formatPlaybackTime(progressMs)}</span>
+                    <span>-{formatPlaybackTime(Math.max(0, durationMs - progressMs))}</span>
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="flex items-center justify-center gap-5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => void spotify.sendAction("prev")}
+                  aria-label="Pista anterior"
+                  className={`grid size-10 place-items-center rounded-full text-white/90 hover:bg-white/10 cursor-pointer ${focusRing}`}
+                >
+                  <SkipBack className="size-[1.15rem]" fill="currentColor" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void spotify.sendAction("playpause")}
+                  aria-label={spotify.media.playing ? "Pausar" : "Reproducir"}
+                  className={`grid size-[3.25rem] place-items-center rounded-full bg-white text-black cursor-pointer shadow-md ${focusRing}`}
+                >
+                  {spotify.media.playing ? (
+                    <Pause className="size-6" fill="currentColor" />
+                  ) : (
+                    <Play className="size-6 translate-x-0.5" fill="currentColor" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void spotify.sendAction("next")}
+                  aria-label="Pista siguiente"
+                  className={`grid size-10 place-items-center rounded-full text-white/90 hover:bg-white/10 cursor-pointer ${focusRing}`}
+                >
+                  <SkipForward className="size-[1.15rem]" fill="currentColor" />
+                </button>
+              </div>
             </div>
           </div>
+
           {spotify.media.notice && (
             <p
               className={`text-[10px] ${tone === "night" ? "text-amber-800" : "text-amber-200"}`}
@@ -77,36 +162,6 @@ export function IslandSpotifyPanel({ ui, state, contentVariants }: Props) {
               {spotify.media.notice}
             </p>
           )}
-          <div className="flex items-center justify-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => void spotify.sendAction("prev")}
-              aria-label="Pista anterior"
-              className={`grid size-10 place-items-center rounded-full ${ghost} cursor-pointer ${focusRing}`}
-            >
-              <SkipBack className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => void spotify.sendAction("playpause")}
-              aria-label={spotify.media.playing ? "Pausar" : "Reproducir"}
-              className={`grid size-12 place-items-center rounded-full ${playBtn} cursor-pointer ${focusRing}`}
-            >
-              {spotify.media.playing ? (
-                <Pause className="w-5 h-5" />
-              ) : (
-                <Play className="w-5 h-5" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => void spotify.sendAction("next")}
-              aria-label="Pista siguiente"
-              className={`grid size-10 place-items-center rounded-full ${ghost} cursor-pointer ${focusRing}`}
-            >
-              <SkipForward className="w-4 h-4" />
-            </button>
-          </div>
           {spotify.media.connectedSpotify && (
             <button
               type="button"
@@ -117,10 +172,10 @@ export function IslandSpotifyPanel({ ui, state, contentVariants }: Props) {
               className={`w-full flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-[11px] font-bold ${ghost} cursor-pointer ${focusRing}`}
             >
               <LogOut className="w-3.5 h-3.5" />
-              Desconectar
+              Desconectar Spotify
             </button>
           )}
-        </>
+        </div>
       ) : spotify.spotifyClientId ? (
         <>
           <p className={`text-xs leading-relaxed ${muted}`}>
