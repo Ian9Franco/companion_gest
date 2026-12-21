@@ -29,6 +29,7 @@ import { fetchMetaStructureChangesForToday } from "@/lib/meta/metaStructureChang
 import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
 import { CollapsibleGrid } from "@/components/ui/CollapsibleGrid";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
+import { TiltHoverCard } from "@/components/ui/TiltHoverCard";
 
 const MAX_ITEMS_PER_CLIENT = 5;
 
@@ -95,8 +96,15 @@ export function DashboardMetaChangesCard({
     const onSynced = () => {
       void load(true);
     };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load(true);
+    };
     window.addEventListener(META_SYNCED_EVENT, onSynced);
-    return () => window.removeEventListener(META_SYNCED_EVENT, onSynced);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener(META_SYNCED_EVENT, onSynced);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [load]);
 
   const clientMap = useMemo(
@@ -182,7 +190,7 @@ export function DashboardMetaChangesCard({
       </div>
 
       <p className="text-[11px] text-[var(--text-muted)] -mt-1">
-        Diferencia diaria de KPIs por cliente, respecto del día anterior. Los cambios de estructura quedan abajo.
+        Cada número es el total de un solo día, comparado con el día anterior. No es el acumulado de 7 días.
       </p>
 
       <CollapsibleGrid open={open} innerClassName="transition-opacity duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]">
@@ -204,7 +212,7 @@ export function DashboardMetaChangesCard({
                   >
                     {scopeLabel}
                     <span className="ml-1.5 font-semibold text-[var(--text-muted)]">
-                      {kpiSummary.currentDate} vs {kpiSummary.previousDate}
+                      {formatDayLabel(kpiSummary.currentDate)} vs {formatDayLabel(kpiSummary.previousDate)}
                     </span>
                   </motion.p>
                   <KpiDeltaGrid deltas={kpiSummary.deltas} currency={kpiSummary.currency} />
@@ -399,6 +407,16 @@ export function DashboardMetaChangesCard({
   );
 }
 
+function formatDayLabel(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  if (!year || !month || !day) return iso;
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("es-AR", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
+
 function formatKpiValue(key: DailyKpiDelta["key"], value: number, currency: string): string {
   if (key === "spend") {
     return new Intl.NumberFormat("es-AR", {
@@ -446,7 +464,8 @@ function KpiDeltaGrid({
                 transition: { duration: 0.28, ease: MOTION_EASING.editorial },
               },
             }}
-            whileHover={reducedMotion ? undefined : { y: -2 }}
+          >
+          <TiltHoverCard
             className={`dashboard-kpi-tile rounded-xl border px-2.5 py-2 ${
               up ? "dashboard-kpi-tile--up" : down ? "dashboard-kpi-tile--down" : ""
             }`}
@@ -461,6 +480,9 @@ function KpiDeltaGrid({
             >
               {formatKpiValue(item.key, item.current, currency)}
             </motion.p>
+            <p className="text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
+              Día anterior: {formatKpiValue(item.key, item.previous, currency)}
+            </p>
             <motion.p
               initial={reducedMotion ? false : { opacity: 0, y: 3 }}
               animate={{ opacity: 1, y: 0 }}
@@ -472,6 +494,7 @@ function KpiDeltaGrid({
               {sign}
               {formatKpiValue(item.key, item.delta, currency)} vs día ant.
             </motion.p>
+          </TiltHoverCard>
           </motion.div>
         );
       })}

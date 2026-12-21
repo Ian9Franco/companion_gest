@@ -382,10 +382,11 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
         const summary = outcome?.ok
           ? `Manual: ${clientName} ok`
           : `Manual: ${clientName} ${outcome?.cooldown ? "cooldown" : "con errores"}`;
-        await releaseLock(summary);
         dispatch({ type: "finish" });
+        invalidateMetaCache(clientId);
         runningRef.current = false;
         void refreshLinkedCount();
+        await releaseLock(summary);
       }
       if (outcome?.cooldown) {
         throw new Error(
@@ -424,11 +425,11 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
         const summary = stoppedForRateLimit
           ? `Frenado por límite de Meta tras ${completed}/${accounts.length} cuentas`
           : `Manual: ${okCount}/${accounts.length} ok`;
-        await releaseLock(summary);
         dispatch({ type: "finish" });
         invalidateMetaCache();
         runningRef.current = false;
         void refreshLinkedCount();
+        await releaseLock(summary);
       }
     },
     [acquireLock, refreshLinkedCount, releaseLock, runSingle],
