@@ -54,7 +54,7 @@ export function isVideoMediaUrl(item: { media_url?: string; media_type?: string 
   return type === "video" || type === "reel" || type === "reels";
 }
 
-const BADGE_WIDTH = 312;
+const BADGE_WIDTH = 328;
 const EYELET_OFFSET_Y = 22;
 const REST_CORD_LENGTH = 72;
 const ANCHOR_SPREAD_X = 24;
@@ -65,13 +65,12 @@ function formatBadgeDate(iso?: string): string {
   if (!iso) return "HOY";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "IG";
-  return d
-    .toLocaleDateString("es-AR", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    })
+  const day = String(d.getDate()).padStart(2, "0");
+  const month = d
+    .toLocaleDateString("es-AR", { month: "short" })
+    .replace(".", "")
     .toUpperCase();
+  return `${day} ${month} ${d.getFullYear()}`;
 }
 
 function formatBadgeTime(iso?: string): string {
@@ -100,7 +99,7 @@ function publicationTicketNumber(id: string): string {
   return digits.length > 0 ? digits : trimmed.toUpperCase();
 }
 
-/** Línea de perforación con “corte” semicircular a los lados (estilo pase / Config). */
+/** Perforación con recorte real en los bordes (la silueta de la tarjeta queda mordida). */
 function TicketPerforation() {
   return (
     <div className="ig-ticket-perforation relative mx-0 w-full shrink-0" aria-hidden>
@@ -119,7 +118,7 @@ function TicketBarcode({ seed }: { seed: string }) {
   });
 
   return (
-    <div className="flex h-6 items-stretch" aria-hidden>
+    <div className="flex h-6 max-w-full items-stretch overflow-hidden" aria-hidden>
       {bars.map((bar, i) => (
         <span
           key={i}
@@ -141,7 +140,7 @@ type ActiveBadge = {
 
 function getBadgeWidth(): number {
   if (typeof window === "undefined") return BADGE_WIDTH;
-  return Math.min(BADGE_WIDTH, Math.max(256, window.innerWidth - 24));
+  return Math.min(BADGE_WIDTH, Math.max(240, window.innerWidth - 24));
 }
 
 function defaultAnchorForSlot(slot: BadgeSlot): number {
@@ -181,6 +180,7 @@ function HangingBadgeCard({
   const initialAnchor = defaultAnchorForSlot(badge.slot);
   const [anchorX, setAnchorX] = useState(initialAnchor);
   const [badgeWidth, setBadgeWidth] = useState(() => getBadgeWidth());
+  const badgeWidthMotion = useMotionValue(badgeWidth);
 
   const rafRef = useRef<number | null>(null);
   const isDraggingRef = useRef(false);
@@ -204,8 +204,8 @@ function HangingBadgeCard({
   const anchorXMotion = useMotionValue(initialAnchor);
 
   const badgeX = useTransform(
-    [eyeletOffsetX, anchorXMotion],
-    ([ox, ax]) => (ax as number) + (ox as number) - BADGE_WIDTH / 2,
+    [eyeletOffsetX, anchorXMotion, badgeWidthMotion],
+    ([ox, ax, width]) => (ax as number) + (ox as number) - (width as number) / 2,
   );
   const badgeY = useTransform(eyeletOffsetY, (oy) => oy - EYELET_OFFSET_Y);
 
@@ -357,6 +357,7 @@ function HangingBadgeCard({
     const onResize = () => {
       const nextWidth = getBadgeWidth();
       setBadgeWidth(nextWidth);
+      badgeWidthMotion.set(nextWidth);
       if (window.innerWidth < 640) {
         const centered = window.innerWidth / 2;
         setAnchorX(centered);
@@ -371,7 +372,7 @@ function HangingBadgeCard({
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, [anchorXMotion]);
+  }, [anchorXMotion, badgeWidthMotion]);
 
   const onCordPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     e.preventDefault();
@@ -388,8 +389,9 @@ function HangingBadgeCard({
     let vx = 0;
 
     const onMove = (ev: PointerEvent) => {
-      const minA = BADGE_WIDTH / 2 + 12;
-      const maxA = window.innerWidth - BADGE_WIDTH / 2 - 12;
+      const half = badgeWidthMotion.get() / 2;
+      const minA = half + 12;
+      const maxA = window.innerWidth - half - 12;
       const nextA = Math.max(minA, Math.min(maxA, startAnchorX + (ev.clientX - startPointerX)));
       const now = performance.now();
       const dt = Math.max(0.008, (now - lastT) / 1000);
@@ -596,10 +598,11 @@ function HangingBadgeCard({
         }
         role="dialog"
         aria-label={`Vista previa de @${payload.username}`}
-        className={`ig-ticket-badge pointer-events-auto fixed left-0 top-0 flex max-w-[calc(100vw-24px)] max-h-[calc(100dvh-76px)] overflow-x-visible overflow-y-auto flex-col rounded-[20px] bg-[#FAFAF9] text-[var(--text-primary,#171614)] shadow-[0_28px_60px_-14px_rgba(0,0,0,0.52),0_4px_12px_rgba(0,0,0,0.16)] border border-[var(--text-primary)]/14 will-change-transform touch-none sm:touch-auto ${
+        className={`ig-ticket-badge pointer-events-auto fixed left-0 top-0 flex w-full max-w-[calc(100vw-24px)] max-h-[calc(100dvh-76px)] overflow-x-hidden overflow-y-auto flex-col text-[var(--text-primary,#171614)] will-change-transform touch-none sm:touch-auto ${
           dragging ? "cursor-grabbing select-none" : "cursor-grab"
         }`}
       >
+        <div className="ig-ticket-head min-w-0">
         {/* Ojal superior arrastrable para deslizar por todo el header */}
         <div
           data-lanyard-anchor="true"
@@ -617,8 +620,8 @@ function HangingBadgeCard({
         </div>
 
         {/* Cabecera */}
-        <div className="px-4 pb-2.5 pt-1">
-          <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 px-3.5 pb-2.5 pt-1">
+          <div className="flex min-w-0 items-start justify-between gap-2">
             <div className="min-w-0 space-y-1.5">
               <p className="truncate font-sans text-[16px] font-extrabold leading-tight tracking-tight text-[var(--text-primary)]">
                 @{payload.username}
@@ -666,18 +669,20 @@ function HangingBadgeCard({
             </div>
           </div>
         </div>
+        </div>
 
         <TicketPerforation />
 
+        <div className="ig-ticket-body min-w-0">
         {/* Meta fila (estilo credencial Config) */}
-        <div className="grid grid-cols-3 divide-x divide-[var(--text-primary)]/12 px-3 py-2.5 text-[8.5px] font-mono uppercase leading-snug tracking-wide text-[var(--text-secondary)]">
-          <div className="px-2">
+        <div className="grid min-w-0 grid-cols-3 divide-x divide-[var(--text-primary)]/12 px-2 py-2.5 text-[8.5px] font-mono uppercase leading-snug tracking-wide text-[var(--text-secondary)]">
+          <div className="min-w-0 px-1.5">
             <p className="mb-0.5 font-bold text-[var(--text-muted)]">CANAL</p>
-            <p className="text-[10px] font-extrabold text-[var(--text-primary)]">
+            <p className="truncate text-[10px] font-extrabold text-[var(--text-primary)]">
               {active.kind === "story" ? "STORY 24H" : "FEED"}
             </p>
           </div>
-          <div className="px-2">
+          <div className="min-w-0 px-1.5">
             <p className="mb-0.5 font-bold text-[var(--text-muted)]">FECHA</p>
             <p className="text-[10px] font-extrabold leading-tight text-[var(--text-primary)]">
               {formatBadgeDate(active.timestamp)}
@@ -691,7 +696,7 @@ function HangingBadgeCard({
               ) : null}
             </p>
           </div>
-          <div className="px-2">
+          <div className="min-w-0 px-1.5">
             <p className="mb-0.5 font-bold text-[var(--text-muted)]">PIEZA</p>
             <p className="text-[10px] font-extrabold tabular-nums text-[var(--text-primary)]">
               {payload.activeIndex + 1}/{payload.items.length}
@@ -701,25 +706,25 @@ function HangingBadgeCard({
 
         <div className="mx-3 border-t border-[var(--text-primary)]/10" />
 
-        <div className="grid grid-cols-[1fr_1.15fr_1fr] gap-0 px-3 py-2 text-[8.5px] font-mono uppercase tracking-wide">
-          <div className="border-r border-[var(--text-primary)]/12 px-2">
+        <div className="grid min-w-0 grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)_minmax(0,0.95fr)] gap-0 px-2 py-2 text-[8.5px] font-mono uppercase tracking-wide">
+          <div className="min-w-0 border-r border-[var(--text-primary)]/12 px-1.5">
             <p className="font-bold text-[var(--text-muted)]">TIPO</p>
-            <p className="mt-0.5 text-[10px] font-extrabold text-[var(--text-primary)]">
+            <p className="mt-0.5 truncate text-[10px] font-extrabold text-[var(--text-primary)]">
               {shortMediaLabel(active)}
             </p>
           </div>
-          <div className="border-r border-[var(--text-primary)]/12 px-2 min-w-0">
+          <div className="min-w-0 border-r border-[var(--text-primary)]/12 px-1.5">
             <p className="font-bold text-[var(--text-muted)]">ID PUBLICACIÓN</p>
             <p
-              className="mt-0.5 truncate text-[10px] font-extrabold tabular-nums text-[var(--text-primary)]"
+              className="mt-0.5 break-all text-[10px] font-extrabold tabular-nums leading-tight text-[var(--text-primary)]"
               title={active.id}
             >
               {publicationTicketNumber(active.id)}
             </p>
           </div>
-          <div className="px-2">
+          <div className="min-w-0 px-1.5">
             <p className="font-bold text-[var(--text-muted)]">FORMATO</p>
-            <p className="mt-0.5 text-[10px] font-extrabold text-[var(--text-primary)]">
+            <p className="mt-0.5 truncate text-[10px] font-extrabold text-[var(--text-primary)]">
               {active.kind === "story" ? "24H" : "PUBLICACIÓN"}
             </p>
           </div>
@@ -843,16 +848,17 @@ function HangingBadgeCard({
             </p>
           ) : null}
         </div>
+        </div>
 
         <TicketPerforation />
 
         {/* Talón inferior (barcode + ID publicación) */}
-        <div className="ig-ticket-stub mt-auto px-4 pb-4 pt-2">
-          <div className="flex items-end justify-between gap-3">
-            <div className="min-w-0 space-y-1">
+        <div className="ig-ticket-stub mt-auto min-w-0 px-3.5 pb-3 pt-2">
+          <div className="flex min-w-0 items-end justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-1 overflow-hidden">
               <TicketBarcode seed={active.id} />
               <p
-                className="font-mono text-[9px] font-semibold tracking-[0.08em] text-[var(--text-primary)] tabular-nums"
+                className="break-all font-mono text-[9px] font-semibold tracking-[0.06em] text-[var(--text-primary)] tabular-nums"
                 title={`ID de publicación: ${active.id}`}
               >
                 {publicationTicketNumber(active.id)}
