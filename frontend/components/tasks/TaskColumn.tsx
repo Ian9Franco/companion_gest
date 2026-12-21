@@ -23,7 +23,6 @@ import {
   normalizeTaskPriority,
 } from "@/lib/types";
 import { EXPAND_PANEL_VARIANTS, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
-import { useSmoothWheelScroll } from "@/lib/motion/useSmoothWheelScroll";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { ShareTaskToTeamChat } from "@/components/team/ShareTaskToTeamChat";
@@ -327,12 +326,6 @@ function TaskThread({
   );
 }
 
-function wheelDelta(event: WheelEvent, viewport: number) {
-  if (event.deltaMode === 1) return event.deltaY * 16;
-  if (event.deltaMode === 2) return event.deltaY * viewport;
-  return event.deltaY;
-}
-
 function useColumnWindow(itemCount: number, idKey: string, scrollToId: string, disabled = false) {
   const sectionRef = useRef<HTMLElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -408,8 +401,6 @@ function useColumnWindow(itemCount: number, idKey: string, scrollToId: string, d
     return () => window.cancelAnimationFrame(frameId);
   }, [idKey, recompute, scrollToId, windowed.total]);
 
-  useSmoothWheelScroll(scrollerRef, { disabled }, sectionRef);
-
   useEffect(() => {
     const list = scrollerRef.current;
     if (!list || disabled) return;
@@ -429,9 +420,24 @@ function useColumnWindow(itemCount: number, idKey: string, scrollToId: string, d
   const onHeight = useCallback(
     (index: number, height: number) => {
       if (height <= 0) return;
-      const prev = heightsRef.current[index];
-      if (prev != null && Math.abs(prev - height) <= 1) return;
-      heightsRef.current[index] = height;
+      const heights = heightsRef.current;
+      const prev = heights[index] ?? ESTIMATE_PX;
+      if (Math.abs(prev - height) <= 1) return;
+      const delta = height - prev;
+      const el = scrollerRef.current;
+      if (el && delta !== 0) {
+        let offsetBefore = 0;
+        for (let i = 0; i < index; i++) {
+          offsetBefore += heights[i] || ESTIMATE_PX;
+        }
+        const scrollTop = el.scrollTop;
+        const itemTop = offsetBefore;
+        const itemBottom = offsetBefore + prev;
+        if (itemBottom <= scrollTop || itemTop < scrollTop + 12) {
+          el.scrollTop = scrollTop + delta;
+        }
+      }
+      heights[index] = height;
       schedule();
     },
     [schedule]
@@ -544,6 +550,33 @@ export const TaskCard = React.memo(function TaskCard({
               : 20;
   const pct = Math.round(Math.max(0, Math.min(100, rawPct)));
   const statusMeta = TASK_STATUS_META[task.status];
+  const frontRef = useRef<HTMLDivElement>(null);
+  const [flipHeight, setFlipHeight] = useState<number | null>(null);
+  const publicationStages = hasPublication(task) && task.status !== "finalizada";
+
+  useLayoutEffect(() => {
+    const el = frontRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (open) return;
+      const next = Math.ceil(el.getBoundingClientRect().height);
+      if (next > 0) setFlipHeight(next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [
+    open,
+    compact,
+    publicationStages,
+    task.id,
+    task.title,
+    task.subtasks.length,
+    task.status,
+    task.assigneeIds.length,
+  ]);
+
   const timeLabel =
     task.startTime && task.endTime
       ? `${task.startTime} – ${task.endTime}`
@@ -732,7 +765,6 @@ export const TaskCard = React.memo(function TaskCard({
       data-open={open}
       initial={enterIndex != null ? { opacity: 0.65, y: 4 } : false}
       animate={{ opacity: 1, y: 0 }}
-      whileHover={open ? undefined : { y: -2 }}
       transition={
         enterIndex != null
           ? { duration: 0.22, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
@@ -744,16 +776,21 @@ export const TaskCard = React.memo(function TaskCard({
         e.currentTarget.style.setProperty("--gl-y", `${e.clientY - rect.top}px`);
       }}
       style={{ perspective: "1200px" }}
-      className="group/card relative min-w-0"
+      className="group/card relative min-w-0 motion-safe:hover:-translate-y-0.5"
     >
       <motion.div
         animate={{ rotateY: open ? 180 : 0 }}
         transition={{ type: "spring", stiffness: 210, damping: 24, mass: 0.9 }}
-        style={{ transformStyle: "preserve-3d" }}
+        style={{
+          transformStyle: "preserve-3d",
+          height: flipHeight ?? undefined,
+          minHeight: flipHeight ?? ESTIMATE_PX - 20,
+        }}
         className="relative grid w-full min-w-0"
       >
         {/* CARA FRONTAL — Liquid Glass (clic en cualquier lado no-botón para girar) */}
         <div
+          ref={frontRef}
           onClick={(e) => {
             if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='option'], [role='listbox']")) return;
             onToggleOpen(task.id);
@@ -763,7 +800,7 @@ export const TaskCard = React.memo(function TaskCard({
             WebkitBackfaceVisibility: "hidden",
             gridArea: "1 / 1",
           }}
-          className={`relative min-w-0 cursor-pointer overflow-hidden rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 backdrop-blur-xl shadow-[0_14px_34px_-16px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-colors group-hover/card:border-[var(--border-strong)] ${
+          className={`relative flex h-full min-h-0 min-w-0 cursor-pointer flex-col overflow-hidden rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 backdrop-blur-xl shadow-[0_14px_34px_-16px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-colors group-hover/card:border-[var(--border-strong)] ${
             open ? "pointer-events-none" : ""
           } ${compact ? "p-3.5 space-y-2" : "p-4 space-y-3"}`}
         >
@@ -912,7 +949,7 @@ export const TaskCard = React.memo(function TaskCard({
         </div>
       </div>
 
-      {hasPublication(task) && task.status !== "finalizada" && (
+      {publicationStages && (
         <div className="relative z-10 grid grid-cols-2 gap-1.5">
           <StageSelect
             stage="production"
@@ -942,7 +979,7 @@ export const TaskCard = React.memo(function TaskCard({
             WebkitBackfaceVisibility: "hidden",
             gridArea: "1 / 1",
           }}
-          className={`relative flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-[22px] border border-[var(--border-strong)] bg-[var(--bg-surface)]/85 backdrop-blur-xl shadow-[0_18px_38px_-16px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.28)] ${
+          className={`relative flex h-full min-h-0 min-w-0 cursor-pointer flex-col overflow-hidden rounded-[22px] border border-[var(--border-strong)] bg-[var(--bg-surface)]/85 backdrop-blur-xl shadow-[0_18px_38px_-16px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.28)] ${
             open ? "" : "pointer-events-none"
           } ${compact ? "p-3.5" : "p-4"}`}
         >
@@ -964,32 +1001,39 @@ export const TaskCard = React.memo(function TaskCard({
               Clic para volver
             </span>
           </div>
-          {open && (
-            <div className="relative z-10 max-h-[280px] space-y-2 overflow-y-auto pr-1">
-              {readIds.length > 0 && (
-                <p className="text-[10px] text-[var(--text-muted)]">
-                  Visto por:{" "}
-                  {readIds
-                    .map((uid) => members.find((member) => member.id === uid)?.name)
-                    .filter(Boolean)
-                    .join(", ")}
-                </p>
-              )}
-              <StatusAttribution task={task} members={members} creator />
-              <DriveLinks
-                key={`drive-${task.id}`}
-                value={task.driveRefs}
-                onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
-              />
-              <PinterestPinLinks
-                key={`pin-${task.id}`}
-                value={task.driveRefs}
-                onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
-              />
-              <ShareTaskToTeamChat task={task} />
-              <TaskThread taskId={task.id} highlightComment={highlightComment} />
-            </div>
-          )}
+          <div
+            className={`relative z-10 min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-1 ${
+              open ? "" : "pointer-events-none"
+            }`}
+            aria-hidden={!open}
+          >
+            {open ? (
+              <div className="space-y-2">
+                {readIds.length > 0 && (
+                  <p className="text-[10px] text-[var(--text-muted)]">
+                    Visto por:{" "}
+                    {readIds
+                      .map((uid) => members.find((member) => member.id === uid)?.name)
+                      .filter(Boolean)
+                      .join(", ")}
+                  </p>
+                )}
+                <StatusAttribution task={task} members={members} creator />
+                <DriveLinks
+                  key={`drive-${task.id}`}
+                  value={task.driveRefs}
+                  onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
+                />
+                <PinterestPinLinks
+                  key={`pin-${task.id}`}
+                  value={task.driveRefs}
+                  onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
+                />
+                <ShareTaskToTeamChat task={task} />
+                <TaskThread taskId={task.id} highlightComment={highlightComment} />
+              </div>
+            ) : null}
+          </div>
         </div>
       </motion.div>
     </motion.div>
@@ -1083,7 +1127,7 @@ export function TaskColumn({
         className={
           naturalScroll
             ? "px-3 pt-2 pb-3 overflow-x-hidden"
-            : "min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 pt-2 pb-3"
+            : "task-column-scroller min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 pt-2 pb-3"
         }
         aria-label={meta.label}
       >

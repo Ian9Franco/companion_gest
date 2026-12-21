@@ -3,7 +3,6 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import type { Client, TaskItem, TaskStatus, TeamMember } from "@/lib/types";
 import { TaskCard } from "./TaskColumn";
-import { useSmoothWheelScroll } from "@/lib/motion/useSmoothWheelScroll";
 import type { PresencePeer } from "@/lib/supabase/useWorkspacePresence";
 
 const PAGE_SIZE = 20;
@@ -29,7 +28,6 @@ export function TaskList({
   const [limit, setLimit] = useState(PAGE_SIZE);
   const list = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
-  useSmoothWheelScroll(list);
   const hasMore = tasks.length > limit;
   const groups = useMemo(() => {
     const named = new Map<string, TaskItem[]>();
@@ -74,7 +72,7 @@ export function TaskList({
   let left = limit;
   return (
     <div ref={list} tabIndex={0} aria-label={groupByClient ? "Tareas por cliente" : "Lista de tareas"}
-      className="min-w-0 space-y-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain lg:pr-1">
+      className="task-column-scroller min-w-0 space-y-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain lg:pr-1">
       {groups.map((group) => {
         if (left <= 0) return null;
         const visible = group.items.slice(0, left);

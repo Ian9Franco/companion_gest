@@ -405,6 +405,11 @@ html.keyboard-open .mobile-bottom-nav-dock {
   -webkit-tap-highlight-color: transparent;
 }
 
+.task-column-scroller {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
 .message-flash,
 .task-flash,
 .target-flash {
