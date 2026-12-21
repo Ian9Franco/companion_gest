@@ -56,6 +56,7 @@ Este documento describe la arquitectura actual del frontend en `frontend/` (Next
 - Carpetas por categoría (`Herramientas`, `Documentación`, `Foros`, `Reportes` + categorías personalizadas), filtro entre **Links rápidos** y **Guías / SOPs internos**, fijado superior y drawer lateral con editor y comentarios en vivo.
 
 ### 2.7 Equipo, Chat, Drive y Accesos (`/team`, `TeamView.tsx`)
+- **Arquitectura del chat (Slack-style, no WhatsApp):** interfaz en Vercel (PWA + `sw.js`); persistencia y Realtime en Supabase (Postgres + Storage + Web Push). Mensajes en `team_messages`, lecturas en `channel_reads`, notas desde chat en `client_saved_messages`; media en bucket privado `chat-media-private`. Entrega inmediata por WebSocket (`team:<flavor_id>`, `dm:<channel_id>`) sin recargar; presencia `online` / `meeting` en la misma conexión. Especificación completa: [CHAT-INTEGRADO.md](./CHAT-INTEGRADO.md).
 - **Chat en tiempo real:** canal general, chats por cliente (con `ChatParticipantsPicker`) y DMs, burbujas diferenciadas (`ChatMessageCard`, `ChatMessageBody`), citas, `@menciones` (`MentionComposer`), tarjetas de tareas compartidas (`SharedTaskCard`), recibos de lectura y botón de **Google Meet** con push + email.
 - **Adjuntos (`ChatAttachmentPickers.tsx`):** emojis, Giphy (`/api/giphy`) e imágenes comprimidas a WebP hacia `chat-media-private`.
 - **Google Drive (`TeamDrive.tsx`, `DriveLinks.tsx`):** conexión OAuth, Google Picker, espacios de equipo y privados.

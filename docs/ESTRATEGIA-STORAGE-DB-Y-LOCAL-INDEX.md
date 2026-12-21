@@ -14,7 +14,7 @@ Datos relacionales, livianos y sincronizados entre el equipo mediante RLS, Realt
 | **Clientes** (`clients`, `client_assignments`, `client_access_requests`, `client_notes`, `client_monthly_archives`, tablas normalizadas de dossier) | Directorio, acceso granular completo o parcial, dossier 360°, solapas personalizadas, notas guardadas del chat y cierres mensuales. |
 | **Tareas y planificador** (`tasks`, `task_assignees`, `task_subtasks`, `task_comments`, `task_reads`, `task_drive_refs`) | Entregables, prioridades (`alta`, `media`, `baja`), estados (7 columnas), conteos `PUB / DIS / VID`, comentarios, lecturas y referencias internas a Drive. |
 | **Recursos** (`resources`, `resource_comments`) | URLs, guías SOP internas, categorías y comentarios (nunca binarios pesados). |
-| **Chat y notificaciones** (`chat_channels`, `chat_channel_participants`, `team_messages`, `channel_reads`, `notifications`, `push_subscriptions`) | Canales generales, chats de cliente, DMs, mensajes, recibos de lectura y suscripciones Web Push. |
+| **Chat y notificaciones** (`chat_channels`, `chat_channel_participants`, `team_messages`, `channel_reads`, `client_saved_messages`, `notifications`, `push_subscriptions`, `push_dispatches`) | Canales generales, chats de cliente, DMs, mensajes, recibos de lectura, notas guardadas desde el chat y Web Push deduplicado. Ver [CHAT-INTEGRADO.md](./CHAT-INTEGRADO.md). |
 | **Google Drive** (`drive_accounts`, `drive_spaces`, `drive_items`, `drive_upload_sessions`, `drive_audit_logs`) | Tokens cifrados con **AES-256-GCM**, metadatos de espacios de equipo/privados, índice propio y auditoría (últimos 100 movimientos por espacio). |
 
 ---
