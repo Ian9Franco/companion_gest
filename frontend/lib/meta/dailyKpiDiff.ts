@@ -31,7 +31,20 @@ export type ClientDailyKpiDiff = {
   current: DailyKpiValues;
   previous: DailyKpiValues;
   deltas: DailyKpiDelta[];
+  /** True si no hay fila del día anterior: no se inventa un cero. */
+  previousMissing: boolean;
 };
+
+export function newestKpiDate(diffs: ClientDailyKpiDiff[]): string | null {
+  return diffs.reduce<string | null>(
+    (latest, diff) => (!latest || diff.currentDate > latest ? diff.currentDate : latest),
+    null,
+  );
+}
+
+export function diffsOnDate(diffs: ClientDailyKpiDiff[], date: string): ClientDailyKpiDiff[] {
+  return diffs.filter((diff) => diff.currentDate === date);
+}
 
 const KPI_LABEL: Record<DailyKpiKey, string> = {
   purchases: "Ventas",
@@ -122,7 +135,7 @@ export async function fetchClientDailyKpiDiffs(options: {
   const supabase = getSupabaseClient();
   if (!supabase) return [];
 
-  const since = getArtDateString(-4);
+  const since = getArtDateString(-14);
   let query = supabase
     .from("client_ad_metrics_daily")
     .select(
@@ -164,6 +177,7 @@ export async function fetchClientDailyKpiDiffs(options: {
     const currentBucket = dates.get(currentDate);
     if (!currentBucket) continue;
     const previousBucket = dates.get(previousDate);
+    const previousMissing = !previousBucket;
     const previous = previousBucket?.values ?? emptyValues();
     diffs.push({
       clientId,
@@ -172,6 +186,7 @@ export async function fetchClientDailyKpiDiffs(options: {
       currency: currentBucket.currency,
       current: currentBucket.values,
       previous,
+      previousMissing,
       deltas: buildDailyKpiDeltas(currentBucket.values, previous),
     });
   }

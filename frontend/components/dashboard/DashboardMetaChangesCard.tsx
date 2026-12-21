@@ -18,7 +18,9 @@ import {
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
 import {
   buildDailyKpiDeltas,
+  diffsOnDate,
   fetchClientDailyKpiDiffs,
+  newestKpiDate,
   sumDailyKpiValues,
   type ClientDailyKpiDiff,
   type DailyKpiDelta,
@@ -129,13 +131,19 @@ export function DashboardMetaChangesCard({
   const hasSummary = rows.length > 0;
   const kpiSummary = useMemo(() => {
     if (kpiDiffs.length === 0) return null;
-    const current = sumDailyKpiValues(kpiDiffs.map((item) => item.current));
-    const previous = sumDailyKpiValues(kpiDiffs.map((item) => item.previous));
+    const currentDate = newestKpiDate(kpiDiffs);
+    if (!currentDate) return null;
+    const aligned = diffsOnDate(kpiDiffs, currentDate).filter((item) => !item.previousMissing);
+    const source = aligned.length > 0 ? aligned : diffsOnDate(kpiDiffs, currentDate);
+    const current = sumDailyKpiValues(source.map((item) => item.current));
+    const previous = sumDailyKpiValues(source.map((item) => item.previous));
     return {
-      currentDate: kpiDiffs[0].currentDate,
-      previousDate: kpiDiffs[0].previousDate,
-      currency: kpiDiffs[0].currency,
+      currentDate,
+      previousDate: source[0]?.previousDate ?? kpiDiffs[0].previousDate,
+      currency: source[0]?.currency ?? kpiDiffs[0].currency,
       deltas: buildDailyKpiDeltas(current, previous),
+      alignedCount: source.length,
+      staleCount: kpiDiffs.length - diffsOnDate(kpiDiffs, currentDate).length,
     };
   }, [kpiDiffs]);
 
@@ -215,7 +223,18 @@ export function DashboardMetaChangesCard({
                       {formatDayLabel(kpiSummary.currentDate)} vs {formatDayLabel(kpiSummary.previousDate)}
                     </span>
                   </motion.p>
-                  <KpiDeltaGrid deltas={kpiSummary.deltas} currency={kpiSummary.currency} />
+                  {clientFilter === "all" && kpiSummary.staleCount > 0 ? (
+                    <p className="text-[10px] text-[var(--text-muted)]">
+                      El total suma solo clientes con datos del {formatDayLabel(kpiSummary.currentDate)}.
+                      {" "}
+                      {kpiSummary.staleCount} {kpiSummary.staleCount === 1 ? "cliente tiene" : "clientes tienen"} una actualización más vieja y quedan abajo con su propia fecha.
+                    </p>
+                  ) : null}
+                  <KpiDeltaGrid
+                    deltas={kpiSummary.deltas}
+                    currency={kpiSummary.currency}
+                    previousMissing={kpiDiffs.length === 1 && kpiDiffs[0].previousMissing}
+                  />
                   {clientFilter === "all" && kpiDiffs.length > 1 ? (
                     <ClientKpiTable diffs={kpiDiffs} clientMap={clientMap} />
                   ) : null}
@@ -394,6 +413,7 @@ function ClientKpiTable({
         <thead className="sticky top-0 bg-[var(--bg-surface)] text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
           <tr>
             <th className="px-2.5 py-1.5 font-bold">Cliente</th>
+            <th className="px-2 py-1.5 font-bold">Día</th>
             <th className="px-2 py-1.5 font-bold">Ventas</th>
             <th className="px-2 py-1.5 font-bold">Mensajes</th>
             <th className="px-2 py-1.5 font-bold">Tráfico</th>
@@ -421,6 +441,9 @@ function ClientKpiTable({
                     ) : null}
                   </div>
                 </td>
+                <td className="px-2 py-1.5 text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
+                  {formatDayLabel(diff.currentDate)}
+                </td>
                 {(["purchases", "messages", "clicks", "spend"] as const).map((key) => {
                   const item = byKey[key];
                   return (
@@ -428,8 +451,8 @@ function ClientKpiTable({
                       <div className="text-xs font-extrabold text-[var(--text-primary)]">
                         {formatKpiValue(key, item.current, diff.currency)}
                       </div>
-                      <div className={`text-[10px] font-bold ${deltaClass(item.delta)}`}>
-                        {formatSigned(key, item.delta, diff.currency)}
+                      <div className={`text-[10px] font-bold ${diff.previousMissing ? "text-[var(--text-muted)]" : deltaClass(item.delta)}`}>
+                        {diff.previousMissing ? "sin día ant." : formatSigned(key, item.delta, diff.currency)}
                       </div>
                     </td>
                   );
@@ -468,10 +491,12 @@ function KpiDeltaGrid({
   deltas,
   currency,
   compact = false,
+  previousMissing = false,
 }: {
   deltas: DailyKpiDelta[];
   currency: string;
   compact?: boolean;
+  previousMissing?: boolean;
 }) {
   const reducedMotion = useReducedMotion();
   return (
@@ -517,7 +542,7 @@ function KpiDeltaGrid({
               {formatKpiValue(item.key, item.current, currency)}
             </motion.p>
             <p className="text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
-              Día anterior: {formatKpiValue(item.key, item.previous, currency)}
+              {previousMissing ? "Sin dato del día anterior" : `Día anterior: ${formatKpiValue(item.key, item.previous, currency)}`}
             </p>
             <motion.p
               initial={reducedMotion ? false : { opacity: 0, y: 3 }}
@@ -527,8 +552,7 @@ function KpiDeltaGrid({
                 up ? "dashboard-kpi-delta--up" : down ? "dashboard-kpi-delta--down" : "text-[var(--text-muted)]"
               }`}
             >
-              {sign}
-              {formatKpiValue(item.key, item.delta, currency)} vs día ant.
+              {previousMissing ? "Sin comparación" : `${sign}${formatKpiValue(item.key, item.delta, currency)} vs día ant.`}
             </motion.p>
           </TiltHoverCard>
           </motion.div>
