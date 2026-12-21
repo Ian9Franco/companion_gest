@@ -15,6 +15,13 @@ import {
   type MetaStructureChangeRow,
 } from "@/lib/meta/changeFormat";
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
+import {
+  buildDailyKpiDeltas,
+  fetchClientDailyKpiDiffs,
+  sumDailyKpiValues,
+  type ClientDailyKpiDiff,
+  type DailyKpiDelta,
+} from "@/lib/meta/dailyKpiDiff";
 import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
 import { getMetaChangeEventIso, groupMetaChangesByClientSorted } from "@/lib/meta/structureChangeSort";
 import { fetchMetaStructureChangesForToday } from "@/lib/meta/metaStructureChangesQuery";
@@ -36,8 +43,10 @@ export function DashboardMetaChangesCard({
   selectedFlavorId,
 }: DashboardMetaChangesCardProps) {
   const [rows, setRows] = useState<MetaStructureChangeRow[]>([]);
+  const [kpiDiffs, setKpiDiffs] = useState<ClientDailyKpiDiff[]>([]);
   const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
+  const [changesOpen, setChangesOpen] = useState(false);
 
   const load = useCallback(
     async (forceRefresh = false) => {
@@ -47,6 +56,11 @@ export function DashboardMetaChangesCard({
         const cached = readMetaCache<MetaStructureChangeRow[]>(cacheKey);
         if (cached) {
           setRows(cached);
+          const diffs = await fetchClientDailyKpiDiffs({
+            clientFilter,
+            flavorId: selectedFlavorId,
+          });
+          setKpiDiffs(diffs);
           setLoading(false);
           return;
         }
@@ -58,11 +72,15 @@ export function DashboardMetaChangesCard({
       }
       setLoading(true);
       try {
-        const nextRows = await fetchMetaStructureChangesForToday({
-          clientFilter,
-          limit: 200,
-        });
+        const [nextRows, nextDiffs] = await Promise.all([
+          fetchMetaStructureChangesForToday({
+            clientFilter,
+            limit: 200,
+          }),
+          fetchClientDailyKpiDiffs({ clientFilter, flavorId: selectedFlavorId }),
+        ]);
         setRows(nextRows);
+        setKpiDiffs(nextDiffs);
         writeMetaCache(cacheKey, nextRows);
       } finally {
         setLoading(false);
@@ -100,6 +118,17 @@ export function DashboardMetaChangesCard({
   const groupedByClient = useMemo(() => groupMetaChangesByClientSorted(rows), [rows]);
 
   const hasSummary = rows.length > 0;
+  const kpiSummary = useMemo(() => {
+    if (kpiDiffs.length === 0) return null;
+    const current = sumDailyKpiValues(kpiDiffs.map((item) => item.current));
+    const previous = sumDailyKpiValues(kpiDiffs.map((item) => item.previous));
+    return {
+      currentDate: kpiDiffs[0].currentDate,
+      previousDate: kpiDiffs[0].previousDate,
+      currency: kpiDiffs[0].currency,
+      deltas: buildDailyKpiDeltas(current, previous),
+    };
+  }, [kpiDiffs]);
 
   return (
     <section className="rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
@@ -117,7 +146,7 @@ export function DashboardMetaChangesCard({
           >
             <ChevronDown className="w-4 h-4" />
           </motion.span>
-          <span className="truncate">Cambios en Meta Ads (hoy)</span>
+          <span className="truncate">Meta: día vs anterior</span>
         </button>
 
         {hasSummary && (
@@ -142,7 +171,7 @@ export function DashboardMetaChangesCard({
       </div>
 
       <p className="text-[11px] text-[var(--text-muted)] -mt-1">
-        Movimientos detectados en las pasadas de hoy, agrupados por cliente.
+        Diferencia diaria de KPIs por cliente, respecto del día anterior. Los cambios de estructura quedan abajo.
       </p>
 
       <CollapsibleGrid open={open} innerClassName="transition-opacity duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]">
@@ -150,9 +179,66 @@ export function DashboardMetaChangesCard({
           {loading ? (
             <div className="flex items-center gap-2 py-2 text-xs text-[var(--text-muted)]">
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              Consultando cambios de hoy en Meta Ads...
+              Consultando KPIs diarios de Meta...
             </div>
-          ) : groupedByClient.length === 0 ? (
+          ) : (
+            <>
+              {kpiSummary ? (
+                <div className="space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    {clientFilter === "all" ? "Todos los clientes" : "Cliente"} · {kpiSummary.currentDate} vs {kpiSummary.previousDate}
+                  </p>
+                  <KpiDeltaGrid deltas={kpiSummary.deltas} currency={kpiSummary.currency} />
+                  {clientFilter === "all" && kpiDiffs.length > 1 ? (
+                    <div className="space-y-2 pt-1">
+                      {kpiDiffs.map((diff) => {
+                        const client = clientMap.get(diff.clientId);
+                        return (
+                          <div
+                            key={diff.clientId}
+                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/25 px-2.5 py-2 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-[var(--text-primary)] truncate">
+                                {client?.name ?? "Cliente"}
+                              </span>
+                              {client ? (
+                                <Link
+                                  href={`/clients/${client.id}?tab=marketing`}
+                                  className="link-accent-alt inline-flex items-center gap-0.5 text-[10px] font-bold shrink-0"
+                                >
+                                  Dossier <ArrowUpRight className="w-3 h-3" />
+                                </Link>
+                              ) : null}
+                            </div>
+                            <KpiDeltaGrid deltas={diff.deltas} currency={diff.currency} compact />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                  <p className="text-[10px] text-[var(--text-muted)]">
+                    Seguidores se suman cuando exista un historial diario de Instagram.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-muted)]/30 px-3 py-3 text-xs text-[var(--text-muted)]">
+                  Todavía no hay métricas diarias de Meta para comparar.
+                </div>
+              )}
+
+              <button
+                type="button"
+                aria-expanded={changesOpen}
+                onClick={() => setChangesOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-secondary)] cursor-pointer"
+              >
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${changesOpen ? "" : "-rotate-90"}`} />
+                Cambios de estructura hoy ({rows.length})
+              </button>
+
+              {changesOpen ? (
+                groupedByClient.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-muted)]/30 px-3 py-3 text-xs text-[var(--text-muted)]">
               Sin cambios registrados hoy en Meta Ads.
             </div>
@@ -272,9 +358,64 @@ export function DashboardMetaChangesCard({
                 );
               })}
             </motion.div>
+                )
+              ) : null}
+            </>
           )}
         </div>
       </CollapsibleGrid>
     </section>
+  );
+}
+
+function formatKpiValue(key: DailyKpiDelta["key"], value: number, currency: string): string {
+  if (key === "spend") {
+    return new Intl.NumberFormat("es-AR", {
+      style: "currency",
+      currency: currency || "ARS",
+      maximumFractionDigits: 0,
+    }).format(value);
+  }
+  return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(value);
+}
+
+function KpiDeltaGrid({
+  deltas,
+  currency,
+  compact = false,
+}: {
+  deltas: DailyKpiDelta[];
+  currency: string;
+  compact?: boolean;
+}) {
+  return (
+    <div className={`grid gap-1.5 ${compact ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"}`}>
+      {deltas.map((item) => {
+        const up = item.delta > 0;
+        const down = item.delta < 0;
+        const sign = up ? "+" : "";
+        return (
+          <div
+            key={item.key}
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5"
+          >
+            <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              {item.label}
+            </p>
+            <p className="text-sm font-extrabold tabular-nums text-[var(--text-primary)]">
+              {formatKpiValue(item.key, item.current, currency)}
+            </p>
+            <p
+              className={`text-[10px] font-bold tabular-nums ${
+                up ? "text-emerald-700" : down ? "text-rose-600" : "text-[var(--text-muted)]"
+              }`}
+            >
+              {sign}
+              {formatKpiValue(item.key, item.delta, currency)} vs día ant.
+            </p>
+          </div>
+        );
+      })}
+    </div>
   );
 }
