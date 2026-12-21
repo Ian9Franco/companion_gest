@@ -182,7 +182,7 @@ export function ListboxSelect<T extends string | number>({
               left: menuPos.left,
               minWidth: menuPos.minWidth,
               transform: menuPos.openUp ? "translateY(-100%)" : undefined,
-              zIndex: 140,
+              zIndex: 260,
             }}
             className="pointer-events-auto"
             onClick={(e) => e.stopPropagation()}
@@ -229,7 +229,7 @@ export function ListboxSelect<T extends string | number>({
     ) : null;
 
   return (
-    <div ref={rootRef} className={`relative ${open ? "z-[2]" : ""} ${className}`}>
+    <div ref={rootRef} className={`relative ${open ? "z-[40]" : "z-[1]"} ${className}`}>
       <button
         ref={triggerRef}
         type="button"

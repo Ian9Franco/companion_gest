@@ -81,20 +81,22 @@ const WEEKDAY_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
 /** Ranuras fijas de redes en agenda (misma columna aunque la entrada no use esa red). */
 const AGENDA_PLATFORM_SLOT_IDS: PublishPlatform[] = ["IG", "IH", "FB", "TT", "LI", "YT", "EM", "X"];
-const AGENDA_PLATFORM_SLOT_WIDTH = "1.5rem";
+const AGENDA_PLATFORM_SLOT_WIDTH = "1.3125rem";
+
+const AGENDA_NETWORKS_COL = "14.25rem";
 
 const AGENDA_ENTRY_ROW_GRID = {
   withClient_withCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_13rem_4.25rem_minmax(4rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
+    `md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_${AGENDA_NETWORKS_COL}_4.5rem_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center`,
   withClient_noCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_13rem_minmax(4rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
+    `md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_${AGENDA_NETWORKS_COL}_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center`,
   noClient_withCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_13rem_4.25rem_minmax(4rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
+    `md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_${AGENDA_NETWORKS_COL}_4.5rem_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center`,
   noClient_noCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_13rem_minmax(4rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
+    `md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_${AGENDA_NETWORKS_COL}_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center`,
 } as const;
 
-const AGENDA_ROW_MD = "md:min-w-[66rem] md:max-w-full overflow-visible";
+const AGENDA_ROW_MD = "md:min-w-[68rem] md:max-w-full overflow-visible";
 
 function agendaEntryRowGridClass(showClientCol: boolean, showCounters: boolean): string {
   if (showClientCol) {
@@ -115,7 +117,7 @@ function AgendaPlatformSlots({
   onCycle: (task: TaskItem, platform: PublishPlatform) => void;
 }) {
   return (
-    <div className="agenda-networks hidden md:flex w-[13rem] shrink-0 items-center gap-1 justify-start">
+    <div className="agenda-networks hidden md:flex w-[14.25rem] max-w-[14.25rem] shrink-0 items-center gap-0.5 justify-start box-border overflow-hidden">
       {AGENDA_PLATFORM_SLOT_IDS.map((id) => {
         const active =
           Boolean(task.platformStatuses?.[id]) || task.platforms.includes(id);
@@ -125,6 +127,7 @@ function AgendaPlatformSlots({
               key={id}
               className="shrink-0"
               style={{ width: AGENDA_PLATFORM_SLOT_WIDTH, height: "1.2rem" }}
+              className="box-border shrink-0"
               aria-hidden
             />
           );
@@ -146,7 +149,7 @@ function AgendaPlatformSlots({
               borderColor: meta.border,
               width: AGENDA_PLATFORM_SLOT_WIDTH,
             }}
-            className="keep-light shrink-0 rounded-md border-2 py-1 text-[10.5px] font-extrabold leading-none cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform active:scale-95"
+            className="keep-light box-border shrink-0 rounded-md border-2 py-0.5 text-[10px] font-extrabold leading-none cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-transform active:scale-95"
           >
             {id}
           </button>
@@ -158,7 +161,7 @@ function AgendaPlatformSlots({
 
 function AgendaPlatformSlotHeaders() {
   return (
-    <div className="hidden md:flex w-[13rem] shrink-0 items-center gap-1 justify-start text-[10px] font-extrabold text-[var(--text-secondary)]">
+    <div className="hidden md:flex w-[14.25rem] max-w-[14.25rem] shrink-0 items-center gap-0.5 justify-start text-[10px] font-extrabold text-[var(--text-secondary)]">
       {AGENDA_PLATFORM_SLOT_IDS.map((id) => (
         <span
           key={id}
@@ -754,7 +757,7 @@ export function ClientAgendaPlanner({
                         }
                         className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex flex-wrap items-center gap-2.5 max-md:gap-2 border max-w-full transition-colors cursor-pointer task-detail-card ${agendaRowGrid} ${AGENDA_ROW_MD} ${
                           isSelected
-                            ? "ui-edge-light ring-1 ring-[var(--accent-primary)]/40"
+                            ? "ring-1 ring-[var(--accent-primary)]/40 z-[1]"
                             : "hover:border-[var(--border-strong)]"
                         } ${
                           allCountsZero
@@ -897,7 +900,7 @@ export function ClientAgendaPlanner({
                           {showAgendaCounters && (
                             <span
                               title={`Publicaciones: ${displayProductionCount(task.pubCount)} · Diseños: ${displayProductionCount(task.disCount)} · Videos: ${displayProductionCount(task.vidCount)} (editor a la derecha)`}
-                              className={`hidden md:inline-flex w-[4.25rem] shrink-0 justify-center items-center gap-0.5 rounded-md px-1 py-1 font-mono text-[10px] font-extrabold border-2 ${
+                              className={`hidden md:inline-flex w-[4.5rem] shrink-0 justify-center items-center gap-0.5 rounded-md px-1 py-1 font-mono text-[10px] font-extrabold border-2 relative z-[1] ${
                                 allCountsZero
                                   ? "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300"
                                   : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
@@ -913,10 +916,22 @@ export function ClientAgendaPlanner({
                             {task.contentType}
                           </span>
 
-                          <StageSelect compact task={task} members={members} stage="production"
-                            patch={patch => patchPlannerTaskDraft(task.id,patch)} />
-                          <StageSelect compact task={task} members={members} stage="publication"
-                            patch={patch => patchPlannerTaskDraft(task.id,patch)} />
+                          <StageSelect
+                            compact
+                            compactCellClass="agenda-stage-cell agenda-stage-cell--production"
+                            task={task}
+                            members={members}
+                            stage="production"
+                            patch={(patch) => patchPlannerTaskDraft(task.id, patch)}
+                          />
+                          <StageSelect
+                            compact
+                            compactCellClass="agenda-stage-cell agenda-stage-cell--publication"
+                            task={task}
+                            members={members}
+                            stage="publication"
+                            patch={(patch) => patchPlannerTaskDraft(task.id, patch)}
+                          />
 
                           <span
                             title={assignee ? `Responsable: ${assignee.name}` : "Sin responsable"}

@@ -19,6 +19,7 @@ type Props = {
   members: TeamMember[];
   patch: (changes: Partial<TaskItem>) => void;
   compact?: boolean;
+  compactCellClass?: string;
 };
 function label(change: StageChange | undefined, members: TeamMember[]) {
   if (!change) return "Sin cambios registrados";
@@ -35,6 +36,7 @@ export function StageSelect({
   patch,
   members,
   compact,
+  compactCellClass,
   stage,
 }: Props & { stage: "production" | "publication" }) {
   const production = stage === "production";
@@ -63,7 +65,7 @@ export function StageSelect({
       }));
       return (
         <div
-          className="min-w-0 max-md:flex-1 md:min-w-[8.5rem] md:w-[8.5rem] shrink-0 overflow-visible"
+          className={`min-w-0 max-md:flex-1 md:min-w-[8.5rem] md:w-[8.5rem] shrink-0 overflow-visible ${compactCellClass ?? ""}`}
           title={title}
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
@@ -97,7 +99,7 @@ export function StageSelect({
 
     return (
       <div
-        className="min-w-0 max-md:flex-1 md:min-w-[8.5rem] md:w-[8.5rem] shrink-0 overflow-visible"
+        className={`min-w-0 max-md:flex-1 md:min-w-[8.5rem] md:w-[8.5rem] shrink-0 overflow-visible ${compactCellClass ?? ""}`}
         title={title}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}

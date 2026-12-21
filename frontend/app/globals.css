@@ -1429,11 +1429,17 @@ html[data-island-expanded="1"] .responsive-topbar {
   overflow: hidden;
 }
 
+.ui-edge-light > * {
+  position: relative;
+  z-index: 1;
+}
+
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .ui-edge-light::after {
     content: "";
     position: absolute;
     inset: 0;
+    z-index: 0;
     border-radius: inherit;
     padding: 1px;
     background: radial-gradient(72px circle at var(--edge-x, 50%) var(--edge-y, 50%),
@@ -1801,6 +1807,21 @@ html[data-theme-reveal]::view-transition-new(root) {
 
 .planner-stage-select {
   text-overflow: clip;
+}
+
+.agenda-entry .agenda-networks {
+  overflow: hidden;
+  min-width: 0;
+}
+
+.agenda-stage-cell--production {
+  position: relative;
+  z-index: 2;
+}
+
+.agenda-stage-cell--publication {
+  position: relative;
+  z-index: 3;
 }
 
 /* El inspector y los presets pueden reducir el ancho de Agenda en escritorio. */
