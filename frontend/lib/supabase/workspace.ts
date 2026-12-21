@@ -433,7 +433,8 @@ function logError(action: string, error: { message?: string } | null) {
 export async function ensureOwnProfile(
   supabase: SupabaseClient,
   user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> },
-  flavorId: string
+  flavorId: string,
+  options?: { create?: boolean }
 ): Promise<boolean> {
   const { data, error } = await supabase
     .from("profiles")
@@ -446,6 +447,7 @@ export async function ensureOwnProfile(
   }
   const meta = user.user_metadata ?? {};
   if (!data) {
+    if (options?.create === false) return false;
     const { error: insertError } = await supabase.from("profiles").insert({
       id: user.id,
       flavor_id: flavorId,
@@ -888,12 +890,14 @@ const MESSAGE_COLUMNS =
 export async function fetchChannelPage(
   supabase: SupabaseClient,
   channelId: string,
-  options?: { before?: string; after?: string; limit?: number }
+  options?: { before?: string; after?: string; limit?: number; flavorId?: string }
 ): Promise<TeamMessage[]> {
+  if (!options?.flavorId) return [];
   const limit = options?.limit ?? 50;
   let query = supabase
     .from("team_messages")
     .select(MESSAGE_COLUMNS)
+    .eq("flavor_id", options.flavorId)
     .eq("channel_id", channelId)
     .order("created_at", { ascending: Boolean(options?.after) })
     .limit(limit);

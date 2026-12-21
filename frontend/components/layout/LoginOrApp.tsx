@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useAppStore } from "@/lib/store";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { LoginGate } from "@/components/auth/LoginGate";
 import { SectionSkeleton } from "@/components/layout/SectionSkeleton";
 import {
@@ -11,8 +12,15 @@ import {
 
 /** Si no hay sesión, login; si hay, deja pasar el árbol (layout servidor + slot de página). */
 export function LoginOrApp({ children }: { children: React.ReactNode }) {
-  const { currentUser, currentUserId, hydrated, authReady, accountApprovalGate } =
-    useAppStore();
+  const {
+    currentUser,
+    currentUserId,
+    hydrated,
+    authReady,
+    accountApprovalGate,
+    allowedFlavorIds,
+    selectedFlavorId,
+  } = useAppStore();
 
   if (!hydrated || !authReady) {
     return (
@@ -27,7 +35,10 @@ export function LoginOrApp({ children }: { children: React.ReactNode }) {
   if (accountApprovalGate === "pending") return <AccountPendingScreen />;
   if (accountApprovalGate === "rejected") return <AccountRejectedScreen />;
 
-  const sessionReady = Boolean(currentUser || currentUserId);
+  const memberOfSelectedFlavor =
+    !isSupabaseConfigured() ||
+    Boolean(selectedFlavorId && allowedFlavorIds.includes(selectedFlavorId));
+  const sessionReady = Boolean(currentUser || currentUserId) && memberOfSelectedFlavor;
   if (!sessionReady) return <LoginGate />;
   return <>{children}</>;
 }

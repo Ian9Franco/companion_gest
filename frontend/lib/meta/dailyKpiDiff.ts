@@ -23,15 +23,20 @@ export type DailyKpiDelta = {
   delta: number;
 };
 
+export type KpiComparePeriod = "day" | "week" | "month";
+
 export type ClientDailyKpiDiff = {
   clientId: string;
   currentDate: string;
   previousDate: string;
+  /** Rango visible: un día, 7 días o el mes. */
+  currentLabel?: string;
+  previousLabel?: string;
   currency: string;
   current: DailyKpiValues;
   previous: DailyKpiValues;
   deltas: DailyKpiDelta[];
-  /** True si no hay fila del día anterior: no se inventa un cero. */
+  /** True si no hay fila del período anterior: no se inventa un cero. */
   previousMissing: boolean;
 };
 
@@ -123,19 +128,165 @@ function shiftIsoDate(iso: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+function formatDayLabel(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  if (!year || !month || !day) return iso;
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("es-AR", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
+
+function formatRangeLabel(start: string, end: string): string {
+  if (start === end) return formatDayLabel(end);
+  const [startYear, startMonth, startDay] = start.split("-").map(Number);
+  const [endYear, endMonth, endDay] = end.split("-").map(Number);
+  if (startYear === endYear && startMonth === endMonth) {
+    const month = formatDayLabel(end).split(" ").slice(1).join(" ");
+    return `${startDay}–${endDay} ${month}`;
+  }
+  return `${formatDayLabel(start)} – ${formatDayLabel(end)}`;
+}
+
+function formatMonthLabel(monthKey: string): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  if (!year || !month) return monthKey;
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("es-AR", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function monthKey(iso: string): string {
+  return iso.slice(0, 7);
+}
+
+function shiftMonth(key: string, delta: number): string {
+  const [year, month] = key.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1 + delta, 1));
+  return date.toISOString().slice(0, 7);
+}
+
+function monthEnd(key: string): string {
+  const [year, month] = key.split("-").map(Number);
+  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+}
+
+type DateBucket = { values: DailyKpiValues; currency: string };
+
+function sumBetween(
+  dates: Map<string, DateBucket>,
+  start: string,
+  end: string,
+): { values: DailyKpiValues; currency: string; days: number } {
+  const values = emptyValues();
+  let currency = "ARS";
+  let days = 0;
+  for (const [date, bucket] of dates) {
+    if (date < start || date > end) continue;
+    days += 1;
+    currency = bucket.currency || currency;
+    for (const key of KPI_ORDER) values[key] += bucket.values[key];
+  }
+  return { values, currency, days };
+}
+
+export function buildClientPeriodDiffs(
+  rows: MetricRow[],
+  period: KpiComparePeriod,
+): ClientDailyKpiDiff[] {
+  const byClient = new Map<string, Map<string, DateBucket>>();
+  for (const raw of rows) {
+    const dates = byClient.get(raw.client_id) ?? new Map();
+    const bucket = dates.get(raw.metric_date) ?? {
+      values: emptyValues(),
+      currency: raw.currency || "ARS",
+    };
+    addRow(bucket.values, raw);
+    dates.set(raw.metric_date, bucket);
+    byClient.set(raw.client_id, dates);
+  }
+
+  const diffs: ClientDailyKpiDiff[] = [];
+  for (const [clientId, dates] of byClient) {
+    const ordered = [...dates.keys()].sort();
+    const latest = ordered[ordered.length - 1];
+    if (!latest) continue;
+    const latestBucket = dates.get(latest);
+    if (!latestBucket) continue;
+
+    let currentStart = latest;
+    let currentEnd = latest;
+    let previousStart = shiftIsoDate(latest, -1);
+    let previousEnd = previousStart;
+    let alignDate = latest;
+
+    if (period === "week") {
+      currentEnd = latest;
+      currentStart = shiftIsoDate(latest, -6);
+      previousEnd = shiftIsoDate(latest, -7);
+      previousStart = shiftIsoDate(latest, -13);
+    } else if (period === "month") {
+      const currentMonth = monthKey(latest);
+      const previousMonth = shiftMonth(currentMonth, -1);
+      currentStart = `${currentMonth}-01`;
+      currentEnd = monthEnd(currentMonth);
+      previousStart = `${previousMonth}-01`;
+      previousEnd = monthEnd(previousMonth);
+      alignDate = currentStart;
+    }
+
+    const currentSum =
+      period === "day"
+        ? { values: latestBucket.values, currency: latestBucket.currency, days: 1 }
+        : sumBetween(dates, currentStart, currentEnd);
+    const previousSum = sumBetween(dates, previousStart, previousEnd);
+    const previousMissing = previousSum.days === 0;
+    const previous = previousMissing ? emptyValues() : previousSum.values;
+
+    diffs.push({
+      clientId,
+      currentDate: alignDate,
+      previousDate: period === "day" ? previousEnd : previousStart,
+      currentLabel:
+        period === "month" ? formatMonthLabel(monthKey(latest)) : formatRangeLabel(currentStart, currentEnd),
+      previousLabel:
+        period === "month"
+          ? formatMonthLabel(shiftMonth(monthKey(latest), -1))
+          : formatRangeLabel(previousStart, previousEnd),
+      currency: currentSum.currency,
+      current: currentSum.values,
+      previous,
+      previousMissing,
+      deltas: buildDailyKpiDeltas(currentSum.values, previous),
+    });
+  }
+
+  return diffs.sort((a, b) => {
+    const aMove = Math.abs(a.current.purchases - a.previous.purchases) + Math.abs(a.current.spend - a.previous.spend);
+    const bMove = Math.abs(b.current.purchases - b.previous.purchases) + Math.abs(b.current.spend - b.previous.spend);
+    return bMove - aMove;
+  });
+}
+
 /**
- * Compara el día más reciente con métricas contra el día anterior.
- * Si el cliente ya tiene datos de hoy, el dashboard usa hoy vs ayer.
+ * Compara métricas diarias del dossier.
+ * Día: último día contra el anterior. Semana: 7 días contra los 7 previos.
+ * Mes: mes de la última fila contra el mes anterior.
  */
 export async function fetchClientDailyKpiDiffs(options: {
   clientFilter?: string;
   flavorId?: string | null;
+  period?: KpiComparePeriod;
 }): Promise<ClientDailyKpiDiff[]> {
   if (!isSupabaseConfigured()) return [];
   const supabase = getSupabaseClient();
   if (!supabase) return [];
 
-  const since = getArtDateString(-14);
+  const period = options.period ?? "day";
+  const since = getArtDateString(period === "month" ? -80 : -21);
   let query = supabase
     .from("client_ad_metrics_daily")
     .select(
@@ -156,44 +307,5 @@ export async function fetchClientDailyKpiDiffs(options: {
     return [];
   }
 
-  const byClient = new Map<string, Map<string, { values: DailyKpiValues; currency: string }>>();
-  for (const raw of (data ?? []) as MetricRow[]) {
-    const dates = byClient.get(raw.client_id) ?? new Map();
-    const bucket = dates.get(raw.metric_date) ?? {
-      values: emptyValues(),
-      currency: raw.currency || "ARS",
-    };
-    addRow(bucket.values, raw);
-    dates.set(raw.metric_date, bucket);
-    byClient.set(raw.client_id, dates);
-  }
-
-  const diffs: ClientDailyKpiDiff[] = [];
-  for (const [clientId, dates] of byClient) {
-    const ordered = [...dates.keys()].sort();
-    const currentDate = ordered[ordered.length - 1];
-    if (!currentDate) continue;
-    const previousDate = shiftIsoDate(currentDate, -1);
-    const currentBucket = dates.get(currentDate);
-    if (!currentBucket) continue;
-    const previousBucket = dates.get(previousDate);
-    const previousMissing = !previousBucket;
-    const previous = previousBucket?.values ?? emptyValues();
-    diffs.push({
-      clientId,
-      currentDate,
-      previousDate,
-      currency: currentBucket.currency,
-      current: currentBucket.values,
-      previous,
-      previousMissing,
-      deltas: buildDailyKpiDeltas(currentBucket.values, previous),
-    });
-  }
-
-  return diffs.sort((a, b) => {
-    const aMove = Math.abs(a.current.purchases - a.previous.purchases) + Math.abs(a.current.spend - a.previous.spend);
-    const bMove = Math.abs(b.current.purchases - b.previous.purchases) + Math.abs(b.current.spend - b.previous.spend);
-    return bMove - aMove;
-  });
+  return buildClientPeriodDiffs((data ?? []) as MetricRow[], period);
 }

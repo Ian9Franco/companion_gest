@@ -415,7 +415,7 @@ export function DashboardView() {
             </div>
           </div>
 
-          <div className="flex w-full sm:w-auto items-center gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
           <button
             type="button"
             aria-expanded={customizeOpen}
@@ -425,12 +425,12 @@ export function DashboardView() {
             <SlidersHorizontal className="w-3.5 h-3.5" />
             Personalizar
           </button>
-          <SlidingGroup className="inline-flex w-full sm:w-auto max-w-full shrink-0 items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)]">
+          <SlidingGroup className="inline-flex min-w-0 w-full sm:w-auto max-w-full overflow-x-auto items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)] [-webkit-overflow-scrolling:touch]">
             <button
               type="button"
               onClick={() => { setMemberFilter("all"); setOnlyMyTasks(false); }}
               aria-pressed={!onlyMyTasks}
-              className="ui-option inline-flex min-h-8 flex-1 sm:flex-none items-center justify-center gap-1 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
+              className="ui-option inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
             >
               <span className="relative z-10">Todo el equipo ({activeTasks.length})</span>
             </button>
@@ -438,7 +438,7 @@ export function DashboardView() {
               type="button"
               onClick={() => { setMemberFilter("all"); setOnlyMyTasks(true); }}
               aria-pressed={onlyMyTasks}
-              className="ui-option inline-flex min-h-8 flex-1 sm:flex-none items-center justify-center gap-1 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
+              className="ui-option inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-bold cursor-pointer"
             >
               <UserCheck className="w-3 h-3 relative z-10" />
               <span className="relative z-10">
@@ -536,7 +536,7 @@ export function DashboardView() {
             })}
           </div>
 
-          <div className="flex min-w-0 w-full shrink-0 items-center justify-end gap-2 sm:w-auto sm:gap-3">
+          <div className="flex min-w-0 w-full max-w-full items-center justify-end gap-2 overflow-hidden sm:w-auto sm:gap-3">
           {visibleClients.length > 4 && (
             <div ref={clientMenuRef} className="relative shrink-0">
               <button
@@ -649,7 +649,7 @@ export function DashboardView() {
           )}
 
           {!onlyMyTasks && (
-            <div className="dashboard-team flex h-9 min-w-0 shrink-0 items-center gap-2 border-l border-[var(--border-subtle)] pl-2 sm:pl-3">
+            <div className="dashboard-team flex h-9 min-w-0 flex-1 items-center gap-2 overflow-hidden border-l border-[var(--border-subtle)] pl-2 sm:pl-3">
               <span className="hidden lg:inline text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] shrink-0">
                 Equipo hoy
               </span>
