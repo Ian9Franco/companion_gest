@@ -410,6 +410,43 @@ html.keyboard-open .mobile-bottom-nav-dock {
   overscroll-behavior-y: contain;
 }
 
+.task-card-flip-stage {
+  perspective: 1200px;
+}
+
+.task-card-flip-inner {
+  transform-style: preserve-3d;
+}
+
+.task-card-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.task-card-face--front {
+  transform: rotateY(0deg) translateZ(1px);
+}
+
+.task-card-face--back {
+  transform: rotateY(180deg) translateZ(1px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .task-card-flip-inner {
+    transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+.task-card-flip-inner[data-flipped="true"] {
+  transform: rotateY(180deg);
+}
+
+.task-card-back-expanded {
+  transform-style: preserve-3d;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
 .message-flash,
 .task-flash,
 .target-flash {

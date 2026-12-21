@@ -419,25 +419,24 @@ function useColumnWindow(itemCount: number, idKey: string, scrollToId: string, d
 
   const onHeight = useCallback(
     (index: number, height: number) => {
-      if (height <= 0) return;
+      const stableHeight = Math.min(Math.max(Math.round(height), 0), 3200);
+      if (stableHeight <= 0) return;
       const heights = heightsRef.current;
       const prev = heights[index] ?? ESTIMATE_PX;
-      if (Math.abs(prev - height) <= 1) return;
-      const delta = height - prev;
+      if (Math.abs(prev - stableHeight) <= 1) return;
+      const delta = stableHeight - prev;
       const el = scrollerRef.current;
       if (el && delta !== 0) {
         let offsetBefore = 0;
         for (let i = 0; i < index; i++) {
           offsetBefore += heights[i] || ESTIMATE_PX;
         }
-        const scrollTop = el.scrollTop;
-        const itemTop = offsetBefore;
         const itemBottom = offsetBefore + prev;
-        if (itemBottom <= scrollTop || itemTop < scrollTop + 12) {
-          el.scrollTop = scrollTop + delta;
+        if (itemBottom <= el.scrollTop) {
+          el.scrollTop += delta;
         }
       }
-      heights[index] = height;
+      heights[index] = stableHeight;
       schedule();
     },
     [schedule]
@@ -460,7 +459,7 @@ function MeasuredRow({
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const publish = () => onHeight(index, Math.round(node.getBoundingClientRect().height));
+    const publish = () => onHeight(index, node.offsetHeight);
     publish();
     const observer = new ResizeObserver(publish);
     observer.observe(node);
@@ -551,23 +550,39 @@ export const TaskCard = React.memo(function TaskCard({
   const pct = Math.round(Math.max(0, Math.min(100, rawPct)));
   const statusMeta = TASK_STATUS_META[task.status];
   const frontRef = useRef<HTMLDivElement>(null);
-  const [flipHeight, setFlipHeight] = useState<number | null>(null);
+  const [shellHeight, setShellHeight] = useState<number | null>(null);
   const publicationStages = hasPublication(task) && task.status !== "finalizada";
+
+  const measureKey = [
+    compact,
+    publicationStages,
+    task.title,
+    task.subtasks.length,
+    task.status,
+    task.assigneeIds.length,
+  ].join("|");
+  const measureKeyRef = useRef(measureKey);
+
+  useEffect(() => {
+    setShellHeight(null);
+  }, [task.id]);
+
+  useEffect(() => {
+    if (measureKeyRef.current === measureKey) return;
+    measureKeyRef.current = measureKey;
+    if (!open) setShellHeight(null);
+  }, [measureKey, open]);
 
   useLayoutEffect(() => {
     const el = frontRef.current;
     if (!el) return;
-    const measure = () => {
-      if (open) return;
-      const next = Math.ceil(el.getBoundingClientRect().height);
-      if (next > 0) setFlipHeight((prev) => (prev === next ? prev : next));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
+    if (open && shellHeight != null) return;
+    const next = el.offsetHeight;
+    if (next <= 0 || next >= 960) return;
+    setShellHeight((prev) => (prev === next ? prev : next));
   }, [
     open,
+    shellHeight,
     compact,
     publicationStages,
     task.id,
@@ -577,9 +592,12 @@ export const TaskCard = React.memo(function TaskCard({
     task.assigneeIds.length,
   ]);
 
-  const flipReady = flipHeight != null;
-  const faceRadius =
-    "overflow-hidden rounded-[22px] border backdrop-blur-xl";
+  const flipReady = shellHeight != null;
+  const faceClip = "overflow-hidden rounded-[22px] backdrop-blur-xl";
+  const edgeFront =
+    "shadow-[0_0_0_1px_var(--border-subtle),0_14px_34px_-16px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.28)]";
+  const edgeBack =
+    "shadow-[0_18px_38px_-16px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.22)]";
 
   const timeLabel =
     task.startTime && task.endTime
@@ -763,73 +781,136 @@ export const TaskCard = React.memo(function TaskCard({
     );
   }
 
+  const backDetails = (
+    <>
+      {readIds.length > 0 && (
+        <p className="text-[10px] text-[var(--text-muted)]">
+          Visto por:{" "}
+          {readIds
+            .map((uid) => members.find((member) => member.id === uid)?.name)
+            .filter(Boolean)
+            .join(", ")}
+        </p>
+      )}
+      <StatusAttribution task={task} members={members} creator />
+      <DriveLinks
+        key={`drive-${task.id}`}
+        value={task.driveRefs}
+        onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
+      />
+      <PinterestPinLinks
+        key={`pin-${task.id}`}
+        value={task.driveRefs}
+        onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
+      />
+      <ShareTaskToTeamChat task={task} />
+      <TaskThread taskId={task.id} highlightComment={highlightComment} />
+    </>
+  );
+
   return (
-    <div id={`task-${task.id}`} data-open={open} className="group/card relative min-w-0">
-      <motion.div
-        initial={enterIndex != null ? { opacity: 0.65 } : false}
-        animate={{ opacity: 1 }}
-        transition={
-          enterIndex != null
-            ? { duration: 0.22, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
-            : { duration: 0.2, ease: MOTION_EASING.editorial }
-        }
-      >
-        <div
-          className="relative w-full min-w-0 overflow-hidden rounded-[22px]"
-          style={{
-            perspective: flipReady ? "1200px" : undefined,
-            height: flipReady ? flipHeight : undefined,
-          }}
-        >
+    <div
+      id={`task-${task.id}`}
+      data-open={open}
+      data-task-card-shell=""
+      style={
+        flipReady
+          ? open
+            ? { minHeight: shellHeight }
+            : { height: shellHeight }
+          : undefined
+      }
+      className="group/card relative min-w-0 rounded-[22px]"
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        {open ? (
           <motion.div
-            className="relative w-full min-w-0"
-            style={{
-              transformStyle: flipReady ? "preserve-3d" : undefined,
-              height: flipReady ? flipHeight : undefined,
-            }}
-            animate={flipReady ? { rotateY: open ? 180 : 0 } : false}
-            transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+            key="task-back"
+            initial={{ opacity: 0, rotateY: 58, scale: 0.985 }}
+            animate={{ opacity: 1, rotateY: 0, scale: 1 }}
+            exit={{ opacity: 0, rotateY: -58, scale: 0.985 }}
+            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+            style={{ transformPerspective: 1200, transformStyle: "preserve-3d" }}
+            className="task-card-back-expanded rounded-[22px] shadow-[0_0_0_1px_var(--border-strong)]"
           >
-            {/* CARA FRONTAL — Liquid Glass (clic en cualquier lado no-botón para girar) */}
             <div
-              ref={frontRef}
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='option'], [role='listbox']")) return;
                 onToggleOpen(task.id);
+              }}
+              className={`relative flex min-w-0 cursor-pointer flex-col ${faceClip} bg-[var(--bg-surface)]/85 ${edgeBack} ${
+                compact ? "p-3.5" : "p-4"
+              }`}
+            >
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-[22px]"
+              >
+                <span
+                  className="absolute -left-10 -bottom-10 size-28 rounded-full opacity-20 blur-2xl"
+                  style={{ backgroundColor: palette.accent }}
+                />
+              </span>
+              <div className="relative z-10 mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
+                <div className="min-w-0">
+                  <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                    Detalles & hilo
+                  </p>
+                  <p className="truncate text-xs font-extrabold text-[var(--text-primary)]">
+                    {task.title}
+                  </p>
+                </div>
+                <span className="shrink-0 text-[9.5px] font-semibold text-[var(--text-muted)]">
+                  Clic para volver
+                </span>
+              </div>
+              <div className="relative z-10 space-y-2">{backDetails}</div>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="task-front"
+            initial={enterIndex != null ? { opacity: 0.65 } : false}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, rotateY: -58, scale: 0.985 }}
+            transition={
+              enterIndex != null
+                ? { duration: 0.22, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
+                : { duration: 0.35, ease: [0.22, 1, 0.36, 1] }
+            }
+            style={{ transformPerspective: 1200, transformStyle: "preserve-3d" }}
+          >
+            <div
+              className={`task-card-flip-stage w-full ${flipReady ? "" : ""}`}
+              style={flipReady ? { height: shellHeight } : undefined}
+            >
+              <div className="task-card-flip-inner w-full" data-flipped="false">
+                {/* CARA FRONTAL — Liquid Glass (clic en cualquier lado no-botón para girar) */}
+                <div
+                  ref={frontRef}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='option'], [role='listbox']")) return;
+                onToggleOpen(task.id);
+              }}
+              onPointerEnter={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                e.currentTarget.style.setProperty("--gl-x", `${e.clientX - rect.left}px`);
+                e.currentTarget.style.setProperty("--gl-y", `${e.clientY - rect.top}px`);
               }}
               onPointerMove={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 e.currentTarget.style.setProperty("--gl-x", `${e.clientX - rect.left}px`);
                 e.currentTarget.style.setProperty("--gl-y", `${e.clientY - rect.top}px`);
               }}
-              style={
-                flipReady
-                  ? {
-                      position: "absolute",
-                      inset: 0,
-                      backfaceVisibility: "hidden",
-                      WebkitBackfaceVisibility: "hidden",
-                      transform: "translateZ(1px)",
-                    }
-                  : undefined
-              }
-              className={`relative flex min-w-0 cursor-pointer flex-col ${faceRadius} border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 shadow-[0_14px_34px_-16px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-colors group-hover/card:border-[var(--border-strong)] ${
-                flipReady && open ? "pointer-events-none" : ""
+              style={flipReady ? { height: shellHeight } : undefined}
+              className={`task-card-face task-card-face--front relative flex min-w-0 cursor-pointer flex-col ${faceClip} bg-[var(--bg-surface)]/75 ${edgeFront} transition-[box-shadow] duration-300 group-hover/card:shadow-[0_0_0_1px_var(--border-strong),0_14px_34px_-16px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] ${
+                flipReady ? "h-full" : ""
               } ${compact ? "p-3.5 space-y-2" : "p-4 space-y-3"}`}
             >
-          {/* Reflejo especular reactivo al cursor */}
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover/card:opacity-100"
-            style={{
-              background:
-                "radial-gradient(240px circle at var(--gl-x, 50%) var(--gl-y, 20%), rgba(255,255,255,0.22), transparent 62%)",
-            }}
-          />
           {/* Halo líquido sutil con color del cliente / prioridad */}
           <span
             aria-hidden
-            className="pointer-events-none absolute -right-10 -top-10 size-28 rounded-full opacity-25 blur-2xl transition-opacity duration-300 group-hover/card:opacity-40"
+            className="pointer-events-none absolute -right-10 -top-10 z-0 size-28 rounded-full opacity-25 blur-2xl transition-opacity duration-300 group-hover/card:opacity-40"
             style={{ backgroundColor: palette.accent }}
           />
       {/* Top header: Client + badges + rotating ImpactRail arrow button */}
@@ -927,125 +1008,75 @@ export const TaskCard = React.memo(function TaskCard({
         </span>
       </div>
 
-      {/* Sculpted bottom pill bar: Avatars + Take + Status pill */}
-      <div className="relative z-10 pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <AvatarStack members={taskMembers} max={3} size="xs" />
-          <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} size="compact" />
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          {(!hasPublication(task) || task.status === "finalizada") && (
-            <TaskStatusSelect
-              taskTitle={task.title}
-              value={task.status}
-              onChange={(status, el) => {
-                onStatus(task.id, status);
-                sparkleOnCompletion(el, status);
-              }}
-            />
-          )}
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => onToggleOpen(task.id)}
-            title={open ? "Ocultar hilo" : "Comentar / Ver detalles"}
-            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-muted)]/55 hover:border-[var(--border-strong)] px-2 py-1 text-[10px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
-          >
-            <MessageSquare className="w-3 h-3" />
-            {readIds.length > 0 && (
-              <span className="inline-flex items-center gap-0.5 tabular-nums">
-                <Eye className="w-2.5 h-2.5 opacity-70" />
-                {readIds.length}
-              </span>
+      <div className={`relative z-10 space-y-2 ${flipReady ? "mt-auto" : ""}`}>
+        {/* Sculpted bottom pill bar: Avatars + Take + Status pill */}
+        <div className="relative flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-[var(--border-subtle)]/55 pt-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <AvatarStack members={taskMembers} max={3} size="xs" />
+            <TakeTaskButton taskId={task.id} assigneeIds={task.assigneeIds} size="compact" />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            {(!hasPublication(task) || task.status === "finalizada") && (
+              <TaskStatusSelect
+                taskTitle={task.title}
+                value={task.status}
+                onChange={(status, el) => {
+                  onStatus(task.id, status);
+                  sparkleOnCompletion(el, status);
+                }}
+              />
             )}
-          </button>
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => onToggleOpen(task.id)}
+              title={open ? "Ocultar hilo" : "Comentar / Ver detalles"}
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-muted)]/55 hover:border-[var(--border-strong)] px-2 py-1 text-[10px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+            >
+              <MessageSquare className="w-3 h-3" />
+              {readIds.length > 0 && (
+                <span className="inline-flex items-center gap-0.5 tabular-nums">
+                  <Eye className="w-2.5 h-2.5 opacity-70" />
+                  {readIds.length}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
+
+        {publicationStages && (
+          <div className="grid grid-cols-2 gap-1.5">
+            <StageSelect
+              stage="production"
+              task={task}
+              members={members}
+              patch={(patch) => updateTaskFields(task.id, patch)}
+            />
+            <StageSelect
+              stage="publication"
+              task={task}
+              members={members}
+              patch={(patch) => updateTaskFields(task.id, patch)}
+            />
+          </div>
+        )}
       </div>
 
-      {publicationStages && (
-        <div className="relative z-10 grid grid-cols-2 gap-1.5">
-          <StageSelect
-            stage="production"
-            task={task}
-            members={members}
-            patch={(patch) => updateTaskFields(task.id, patch)}
-          />
-          <StageSelect
-            stage="publication"
-            task={task}
-            members={members}
-            patch={(patch) => updateTaskFields(task.id, patch)}
-          />
-        </div>
-      )}
-            </div>
-
-            {flipReady ? (
-              <div
-                onClick={(e) => {
-                  if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='option'], [role='listbox']")) return;
-                  onToggleOpen(task.id);
-                }}
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  transform: "rotateY(180deg) translateZ(1px)",
-                  backfaceVisibility: "hidden",
-                  WebkitBackfaceVisibility: "hidden",
-                }}
-                className={`flex min-h-0 min-w-0 cursor-pointer flex-col ${faceRadius} border-[var(--border-strong)] bg-[var(--bg-surface)]/85 shadow-[0_18px_38px_-16px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.28)] ${
-                  open ? "" : "pointer-events-none"
-                } ${compact ? "p-3.5" : "p-4"}`}
-              >
+          {/* Reflejo especular: capa superior para que llegue al borde inferior */}
           <span
             aria-hidden
-            className="pointer-events-none absolute -left-10 -bottom-10 size-28 rounded-full opacity-20 blur-2xl"
-            style={{ backgroundColor: palette.accent }}
+            className="pointer-events-none absolute inset-0 z-20 rounded-[22px] opacity-0 mix-blend-soft-light transition-opacity duration-300 group-hover/card:opacity-100"
+            style={{
+              background:
+                "radial-gradient(260px circle at var(--gl-x, 50%) var(--gl-y, 50%), rgba(255,255,255,0.28), transparent 65%)",
+            }}
           />
-          <div className="relative z-10 mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
-            <div className="min-w-0">
-              <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
-                Detalles & hilo
-              </p>
-              <p className="truncate text-xs font-extrabold text-[var(--text-primary)]">
-                {task.title}
-              </p>
-            </div>
-            <span className="shrink-0 text-[9.5px] font-semibold text-[var(--text-muted)]">
-              Clic para volver
-            </span>
-          </div>
-                {open ? (
-                  <div className="relative z-10 min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-y-contain pr-1">
-                    {readIds.length > 0 && (
-                      <p className="text-[10px] text-[var(--text-muted)]">
-                        Visto por:{" "}
-                        {readIds
-                          .map((uid) => members.find((member) => member.id === uid)?.name)
-                          .filter(Boolean)
-                          .join(", ")}
-                      </p>
-                    )}
-                    <StatusAttribution task={task} members={members} creator />
-                    <DriveLinks
-                      key={`drive-${task.id}`}
-                      value={task.driveRefs}
-                      onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
-                    />
-                    <PinterestPinLinks
-                      key={`pin-${task.id}`}
-                      value={task.driveRefs}
-                      onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
-                    />
-                    <ShareTaskToTeamChat task={task} />
-                    <TaskThread taskId={task.id} highlightComment={highlightComment} />
-                  </div>
-                ) : null}
               </div>
-            ) : null}
+            </div>
+          </div>
           </motion.div>
-        </div>
-      </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 });
