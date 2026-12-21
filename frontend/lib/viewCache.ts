@@ -17,6 +17,8 @@ export interface PlannerViewState {
   day: number;
   taskId?: string;
   onlyUnassigned?: boolean;
+  /** Panel derecho del planificador (editor) visible en vista agenda */
+  inspectorOpen?: boolean;
 }
 
 export type TasksMode = "board" | "list" | "client";
