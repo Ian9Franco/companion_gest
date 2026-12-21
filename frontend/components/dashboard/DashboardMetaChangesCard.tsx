@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
+import { MOTION_EASING } from "@/lib/motion/presets";
 import { ArrowUpRight, ChevronDown, Loader2, User } from "lucide-react";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { CLIENT_PALETTES, type Client } from "@/lib/types";
@@ -130,6 +131,16 @@ export function DashboardMetaChangesCard({
     };
   }, [kpiDiffs]);
 
+  const scopeLabel = useMemo(() => {
+    if (clientFilter !== "all") {
+      return clientMap.get(clientFilter)?.name ?? "Cliente";
+    }
+    if (kpiDiffs.length === 1) {
+      return clientMap.get(kpiDiffs[0].clientId)?.name ?? "Cliente";
+    }
+    return "Todos los clientes";
+  }, [clientFilter, clientMap, kpiDiffs]);
+
   return (
     <section className="rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -185,17 +196,37 @@ export function DashboardMetaChangesCard({
             <>
               {kpiSummary ? (
                 <div className="space-y-2">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    {clientFilter === "all" ? "Todos los clientes" : "Cliente"} · {kpiSummary.currentDate} vs {kpiSummary.previousDate}
-                  </p>
+                  <motion.p
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.22, ease: MOTION_EASING.editorial }}
+                    className="text-[11px] font-bold text-[var(--text-primary)]"
+                  >
+                    {scopeLabel}
+                    <span className="ml-1.5 font-semibold text-[var(--text-muted)]">
+                      {kpiSummary.currentDate} vs {kpiSummary.previousDate}
+                    </span>
+                  </motion.p>
                   <KpiDeltaGrid deltas={kpiSummary.deltas} currency={kpiSummary.currency} />
                   {clientFilter === "all" && kpiDiffs.length > 1 ? (
-                    <div className="space-y-2 pt-1">
+                    <motion.div
+                      initial="hidden"
+                      animate="visible"
+                      variants={{
+                        hidden: {},
+                        visible: { transition: { staggerChildren: 0.05 } },
+                      }}
+                      className="space-y-2 pt-1"
+                    >
                       {kpiDiffs.map((diff) => {
                         const client = clientMap.get(diff.clientId);
                         return (
-                          <div
+                          <motion.div
                             key={diff.clientId}
+                            variants={{
+                              hidden: { opacity: 0, y: 8 },
+                              visible: { opacity: 1, y: 0, transition: { duration: 0.24, ease: MOTION_EASING.editorial } },
+                            }}
                             className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/25 px-2.5 py-2 space-y-1.5"
                           >
                             <div className="flex items-center justify-between gap-2">
@@ -212,10 +243,10 @@ export function DashboardMetaChangesCard({
                               ) : null}
                             </div>
                             <KpiDeltaGrid deltas={diff.deltas} currency={diff.currency} compact />
-                          </div>
+                          </motion.div>
                         );
                       })}
-                    </div>
+                    </motion.div>
                   ) : null}
                   <p className="text-[10px] text-[var(--text-muted)]">
                     Seguidores se suman cuando exista un historial diario de Instagram.
@@ -388,34 +419,60 @@ function KpiDeltaGrid({
   currency: string;
   compact?: boolean;
 }) {
+  const reducedMotion = useReducedMotion();
   return (
-    <div className={`grid gap-1.5 ${compact ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"}`}>
+    <motion.div
+      initial="hidden"
+      animate="visible"
+      variants={{
+        hidden: {},
+        visible: { transition: { staggerChildren: reducedMotion ? 0 : 0.045 } },
+      }}
+      className={`grid gap-1.5 ${compact ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"}`}
+    >
       {deltas.map((item) => {
         const up = item.delta > 0;
         const down = item.delta < 0;
         const sign = up ? "+" : "";
         return (
-          <div
+          <motion.div
             key={item.key}
+            variants={{
+              hidden: reducedMotion ? { opacity: 1 } : { opacity: 0, y: 8, scale: 0.98 },
+              visible: {
+                opacity: 1,
+                y: 0,
+                scale: 1,
+                transition: { duration: 0.28, ease: MOTION_EASING.editorial },
+              },
+            }}
+            whileHover={reducedMotion ? undefined : { y: -2 }}
             className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5"
           >
             <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
               {item.label}
             </p>
-            <p className="text-sm font-extrabold tabular-nums text-[var(--text-primary)]">
+            <motion.p
+              initial={reducedMotion ? false : { opacity: 0.4 }}
+              animate={{ opacity: 1 }}
+              className="text-sm font-extrabold tabular-nums text-[var(--text-primary)]"
+            >
               {formatKpiValue(item.key, item.current, currency)}
-            </p>
-            <p
+            </motion.p>
+            <motion.p
+              initial={reducedMotion ? false : { opacity: 0, y: 3 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24, delay: 0.08, ease: MOTION_EASING.editorial }}
               className={`text-[10px] font-bold tabular-nums ${
                 up ? "text-emerald-700" : down ? "text-rose-600" : "text-[var(--text-muted)]"
               }`}
             >
               {sign}
               {formatKpiValue(item.key, item.delta, currency)} vs día ant.
-            </p>
-          </div>
+            </motion.p>
+          </motion.div>
         );
       })}
-    </div>
+    </motion.div>
   );
 }
