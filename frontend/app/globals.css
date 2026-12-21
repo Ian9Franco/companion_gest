@@ -1766,78 +1766,79 @@ html[data-theme-reveal]::view-transition-new(root) {
   @keyframes scope-arrive { from { opacity: .55; translate: 0 4px; } }
 }
 
-/* Credencial colgante IG — perforación y borde dentado (estilo ticket / pase). */
+/* Credencial colgante IG — recorte real en la perforación (estilo ticket / pase). */
+.ig-ticket-badge {
+  --ig-ticket-bg: #fafaf9;
+  --ig-ticket-cut: 10px;
+  background: transparent;
+  filter:
+    drop-shadow(0 18px 22px rgba(0, 0, 0, 0.28))
+    drop-shadow(0 2px 5px rgba(0, 0, 0, 0.14));
+}
+
+.ig-ticket-head,
+.ig-ticket-body {
+  background: var(--ig-ticket-bg);
+}
+
+.ig-ticket-head {
+  border-radius: 20px 20px 0 0;
+}
+
 .ig-ticket-perforation {
-  height: 14px;
+  height: 20px;
   flex-shrink: 0;
+  background-color: transparent;
+  background-image:
+    radial-gradient(
+      circle var(--ig-ticket-cut) at 0 50%,
+      transparent calc(var(--ig-ticket-cut) - 0.4px),
+      var(--ig-ticket-bg) var(--ig-ticket-cut)
+    ),
+    radial-gradient(
+      circle var(--ig-ticket-cut) at 100% 50%,
+      transparent calc(var(--ig-ticket-cut) - 0.4px),
+      var(--ig-ticket-bg) var(--ig-ticket-cut)
+    );
+  background-size: 51% 100%, 51% 100%;
+  background-position: left center, right center;
+  background-repeat: no-repeat;
 }
 
 .ig-ticket-perforation__line {
   position: absolute;
-  left: 14px;
-  right: 14px;
+  left: calc(var(--ig-ticket-cut) + 8px);
+  right: calc(var(--ig-ticket-cut) + 8px);
   top: 50%;
-  border-top: 1px dashed color-mix(in srgb, var(--text-primary) 38%, transparent);
+  border-top: 1px dashed color-mix(in srgb, var(--text-primary) 42%, transparent);
   transform: translateY(-50%);
-}
-
-.ig-ticket-perforation::before,
-.ig-ticket-perforation::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--bg-canvas, #ebe8e1);
-  transform: translateY(-50%);
-  z-index: 2;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--text-primary) 12%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 6%, transparent);
-}
-
-.ig-ticket-perforation::before {
-  left: -6px;
-}
-
-.ig-ticket-perforation::after {
-  right: -6px;
 }
 
 .ig-ticket-stub {
-  background: color-mix(in srgb, var(--text-primary) 3%, #fafaf9);
+  background: color-mix(in srgb, var(--text-primary) 3%, var(--ig-ticket-bg));
 }
 
 .ig-ticket-scallop {
-  height: 7px;
+  height: 8px;
   margin-top: -1px;
-  background-color: #fafaf9;
+  background-color: color-mix(in srgb, var(--text-primary) 3%, var(--ig-ticket-bg));
   mask-image: radial-gradient(circle at 7px 0, transparent 6px, black 6.5px);
-  mask-size: 14px 7px;
+  mask-size: 14px 8px;
   mask-repeat: repeat-x;
   mask-position: center bottom;
   -webkit-mask-image: radial-gradient(circle at 7px 0, transparent 6px, black 6.5px);
-  -webkit-mask-size: 14px 7px;
+  -webkit-mask-size: 14px 8px;
   -webkit-mask-repeat: repeat-x;
   -webkit-mask-position: center bottom;
 }
 
-[data-theme="night"] .ig-ticket-perforation::before,
-[data-theme="night"] .ig-ticket-perforation::after {
-  background: var(--bg-canvas, #121110);
-}
-
 [data-theme="night"] .ig-ticket-badge {
-  background: var(--bg-surface, #1a1917);
+  --ig-ticket-bg: var(--bg-surface, #1a1917);
 }
 
-[data-theme="night"] .ig-ticket-stub {
-  background: color-mix(in srgb, var(--text-primary) 6%, var(--bg-surface));
-}
-
+[data-theme="night"] .ig-ticket-stub,
 [data-theme="night"] .ig-ticket-scallop {
-  background-color: var(--bg-surface, #1a1917);
+  background-color: color-mix(in srgb, var(--text-primary) 6%, var(--ig-ticket-bg));
 }
 
 /* Estados visuales de filas del planificador (solo UI; el informe PDF no usa estas clases). */
