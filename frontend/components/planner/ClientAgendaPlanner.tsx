@@ -109,27 +109,39 @@ function agendaEntryRowGridClass(showClientCol: boolean, showCounters: boolean):
     : AGENDA_ENTRY_ROW_GRID.noClient_noCounters;
 }
 
+function platformSlotActive(task: TaskItem, id: PublishPlatform): boolean {
+  return Boolean(task.platformStatuses?.[id]) || task.platforms.includes(id);
+}
+
 function AgendaPlatformSlots({
   task,
   onCycle,
+  className = "agenda-networks hidden md:flex w-[14.25rem] max-w-[14.25rem] shrink-0 items-center gap-0.5 justify-start box-border overflow-hidden",
 }: {
   task: TaskItem;
   onCycle: (task: TaskItem, platform: PublishPlatform) => void;
+  className?: string;
 }) {
   return (
-    <div className="agenda-networks hidden md:flex w-[14.25rem] max-w-[14.25rem] shrink-0 items-center gap-0.5 justify-start box-border overflow-hidden">
+    <div className={className}>
       {AGENDA_PLATFORM_SLOT_IDS.map((id) => {
-        const active =
-          Boolean(task.platformStatuses?.[id]) || task.platforms.includes(id);
+        const active = platformSlotActive(task, id);
+        const label = PUBLISH_PLATFORMS.find((p) => p.id === id)?.label ?? id;
         if (!active) {
           return (
-            <span
+            <button
               key={id}
-              className="shrink-0"
-              style={{ width: AGENDA_PLATFORM_SLOT_WIDTH, height: "1.2rem" }}
-              className="box-border shrink-0"
-              aria-hidden
-            />
+              type="button"
+              title={`${label}: sin usar (clic para marcar A realizar)`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCycle(task, id);
+              }}
+              style={{ width: AGENDA_PLATFORM_SLOT_WIDTH }}
+              className="box-border shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)]/80 py-0.5 text-[10px] font-extrabold leading-none text-[var(--text-muted)] opacity-45 hover:opacity-80 hover:border-[var(--border-strong)] cursor-pointer transition-[opacity,border-color]"
+            >
+              {id}
+            </button>
           );
         }
         const st: PlatformPublishStatus = task.platformStatuses?.[id] ?? "pendiente";
@@ -138,7 +150,7 @@ function AgendaPlatformSlots({
           <button
             key={id}
             type="button"
-            title={`${PUBLISH_PLATFORMS.find((p) => p.id === id)?.label ?? id}: ${meta.label} (clic para rotar)`}
+            title={`${label}: ${meta.label} (clic para rotar; tras Publicado vuelve a sin usar)`}
             onClick={(e) => {
               e.stopPropagation();
               onCycle(task, id);
@@ -295,7 +307,17 @@ export function ClientAgendaPlanner({
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
   const cyclePlatformStatus = (task: TaskItem, platform: PublishPlatform) => {
-    patchPlannerTaskDraft(task.id, channelPatch(task,platform));
+    const active = platformSlotActive(task, platform);
+    if (!active) {
+      patchPlannerTaskDraft(task.id, channelPatch(task, platform));
+      return;
+    }
+    const st = task.platformStatuses?.[platform] ?? "pendiente";
+    if (st === "publicado") {
+      patchPlannerTaskDraft(task.id, channelPatch(task, platform, true));
+      return;
+    }
+    patchPlannerTaskDraft(task.id, channelPatch(task, platform));
   };
 
   const clientDossier = clients.find((c) => c.id === clientId)?.dossier;
@@ -340,9 +362,9 @@ export function ClientAgendaPlanner({
       status: "borrador",
       priority: "media",
       category: activeFlavor.services[0] ?? "Gestión de Redes",
-      contentType: "Flyer",
-      platforms: ["IG"],
-      platformStatuses: { IG: "pendiente" },
+      contentType: "Otro",
+      platforms: [],
+      platformStatuses: {},
       pubCount: 0,
       disCount: 0,
       vidCount: 0,
@@ -722,12 +744,7 @@ export function ClientAgendaPlanner({
                     }
 
                     const allCountsZero = allProductionCountsEmpty(task);
-
-                    const activePlatforms = PUBLISH_PLATFORMS.filter(
-                      (pl) =>
-                        Boolean(task.platformStatuses?.[pl.id]) ||
-                        task.platforms.includes(pl.id)
-                    );
+                    const rowTone = plannerEntryRowTone(task);
                     const assignee =
                       members.find((m) => m.id === task.assigneeIds?.[0]) ?? creator;
                     const hasAnyNotes = Boolean(
@@ -760,13 +777,15 @@ export function ClientAgendaPlanner({
                             ? "ring-1 ring-[var(--accent-primary)]/40 z-[1]"
                             : "hover:border-[var(--border-strong)]"
                         } ${
-                          allCountsZero
-                            ? isDraft
-                              ? "border-dashed border-[#EF4444]/65 bg-[#EF4444]/10"
-                              : "border-[#EF4444]/55 bg-[#EF4444]/10"
-                            : isDraft
-                              ? "border-dashed border-[#0EA5E9] bg-[var(--ui-accent-soft)]"
-                              : rowToneClass || "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                          rowTone === "success" || rowTone === "cancelled"
+                            ? rowToneClass
+                            : allCountsZero
+                              ? isDraft
+                                ? "border-dashed border-[#EF4444]/65 bg-[#EF4444]/10"
+                                : "border-[#EF4444]/55 bg-[#EF4444]/10"
+                              : isDraft
+                                ? "border-dashed border-[#0EA5E9] bg-[var(--ui-accent-soft)]"
+                                : rowToneClass || "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
                         }`}
                       >
                         {/* Drag handle */}
@@ -824,8 +843,12 @@ export function ClientAgendaPlanner({
                           ) : (
                             <button
                               type="button"
-                              title="Clic para editar el título"
+                              title="Clic para seleccionar · Doble clic para editar el título"
                               onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectTask(task.id);
+                              }}
+                              onDoubleClick={(e) => {
                                 e.stopPropagation();
                                 onSelectTask(task.id);
                                 setEditingTitleId(task.id);
@@ -983,35 +1006,11 @@ export function ClientAgendaPlanner({
                           </div>
                         </div>
 
-                        {/* Redes en móvil (solo activas) */}
-                        {activePlatforms.length > 0 && (
-                          <div className="agenda-mobile-networks flex md:hidden items-center gap-0.5 max-md:basis-full">
-                            {activePlatforms.map((pl) => {
-                              const st: PlatformPublishStatus =
-                                task.platformStatuses?.[pl.id] ?? "pendiente";
-                              const meta = PLATFORM_STATUS_META[st];
-                              return (
-                                <button
-                                  key={pl.id}
-                                  type="button"
-                                  title={`${pl.label}: ${meta.label} (clic para rotar)`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    cyclePlatformStatus(task, pl.id);
-                                  }}
-                                  style={{
-                                    backgroundColor: meta.bg,
-                                    color: meta.fg,
-                                    borderColor: meta.border,
-                                  }}
-                                  className="keep-light rounded px-1.5 py-0.5 text-[9.5px] font-extrabold border cursor-pointer"
-                                >
-                                  {pl.id}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
+                        <AgendaPlatformSlots
+                          task={task}
+                          onCycle={cyclePlatformStatus}
+                          className="agenda-mobile-networks flex md:hidden flex-wrap items-center gap-0.5 max-md:basis-full max-md:max-w-full"
+                        />
                       </div>
                     );
                   })}

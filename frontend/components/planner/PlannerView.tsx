@@ -839,7 +839,7 @@ function PlannerViewInner() {
           >
             {mode === "agenda" && (
               <div className={PLANNER_SPLIT}>
-                <div className={PLANNER_MAIN_COL(!showClientPresetsSidebar)}>
+                <div className={PLANNER_MAIN_COL(false)}>
                   <ClientAgendaPlanner
                     clientId={
                       isAllClients ? "" : (selectedClient?.id ?? selectedClientId)
@@ -855,20 +855,20 @@ function PlannerViewInner() {
                     taskEditors={taskEditors}
                   />
                 </div>
-                {showClientPresetsSidebar && selectedClient && (
-                  <div className={`${PLANNER_SIDE_COL} gap-3`}>
+                <div className={`${PLANNER_SIDE_COL} gap-3`}>
+                  {showClientPresetsSidebar && selectedClient ? (
                     <ClientPublicationPresetsPanel
                       clientId={selectedClient.id}
                       month={month}
                       year={year}
                     />
-                    <UpcomingInspector
-                      task={selectedTask}
-                      flavorId={selectedFlavorId}
-                      lockedBy={selectedTask ? (taskEditors[selectedTask.id] ?? null) : null}
-                    />
-                  </div>
-                )}
+                  ) : null}
+                  <UpcomingInspector
+                    task={selectedTask}
+                    flavorId={selectedFlavorId}
+                    lockedBy={selectedTask ? (taskEditors[selectedTask.id] ?? null) : null}
+                  />
+                </div>
               </div>
             )}
 
