@@ -190,7 +190,7 @@ export function DashboardMetaChangesCard({
       </div>
 
       <p className="text-[11px] text-[var(--text-muted)] -mt-1">
-        Cada número es el total de un solo día, comparado con el día anterior. No es el acumulado de 7 días.
+        Cada número es el total de un solo día. Si el cliente ya tiene datos de hoy, se compara hoy contra ayer. No es el acumulado de 7 días.
       </p>
 
       <CollapsibleGrid open={open} innerClassName="transition-opacity duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]">

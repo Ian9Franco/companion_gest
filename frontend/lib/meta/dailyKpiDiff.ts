@@ -111,8 +111,8 @@ function shiftIsoDate(iso: string, days: number): string {
 }
 
 /**
- * Compara el último día con métricas contra el día anterior.
- * La sync es diaria: si hoy todavía no cerró, usa ayer vs anteayer.
+ * Compara el día más reciente con métricas contra el día anterior.
+ * Si el cliente ya tiene datos de hoy, el dashboard usa hoy vs ayer.
  */
 export async function fetchClientDailyKpiDiffs(options: {
   clientFilter?: string;
@@ -155,13 +155,11 @@ export async function fetchClientDailyKpiDiffs(options: {
     byClient.set(raw.client_id, dates);
   }
 
-  const today = getArtDateString(0);
   const diffs: ClientDailyKpiDiff[] = [];
   for (const [clientId, dates] of byClient) {
     const ordered = [...dates.keys()].sort();
-    const latest = ordered[ordered.length - 1];
-    if (!latest) continue;
-    const currentDate = latest === today && ordered.length > 1 ? ordered[ordered.length - 2] : latest;
+    const currentDate = ordered[ordered.length - 1];
+    if (!currentDate) continue;
     const previousDate = shiftIsoDate(currentDate, -1);
     const currentBucket = dates.get(currentDate);
     if (!currentBucket) continue;
