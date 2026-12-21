@@ -10,6 +10,7 @@ import {
   CircleMinus,
   CircleOff,
   ClipboardPlus,
+  Compass,
   History,
   LogOut,
   Moon,
@@ -42,6 +43,7 @@ import { IslandExpandedPanel } from "./IslandExpandedPanel";
 import { IslandMetaTools } from "./IslandMetaTools";
 import { IslandSpotifyChip } from "./IslandSpotifyChip";
 import { PinterestLogo } from "@/components/ui/PinterestLogo";
+import { startCompanionTour } from "@/lib/tour/tourSteps";
 import type { IslandUi } from "./islandUiClasses";
 
 const SEASON_ORDER: SeasonPreference[] = ["auto", "doomsday-christmas", "new-year", "off"];
@@ -285,7 +287,7 @@ export function IslandMenuPanel({
           </span>
         </motion.button>
 
-        <motion.div variants={LIST_ITEM_VARIANTS} className="col-span-2">
+        <motion.div variants={LIST_ITEM_VARIANTS} className="col-span-2 grid grid-cols-2 gap-2">
           <Link
             href="/resources?pinterest=open"
             onClick={collapseIsland}
@@ -298,11 +300,32 @@ export function IslandMenuPanel({
                   Pinterest
                 </span>
                 <span className={`block truncate text-[10px] ${muted}`}>
-                  Biblioteca visual compartida
+                  Biblioteca visual
                 </span>
               </span>
             </span>
           </Link>
+
+          <button
+            type="button"
+            onClick={() => {
+              collapseIsland();
+              window.setTimeout(() => startCompanionTour(), 160);
+            }}
+            className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left transition-colors touch-manipulation ${menuTile} ${focusRing}`}
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <Compass className="size-4 shrink-0 opacity-85" aria-hidden />
+              <span className="min-w-0">
+                <span className={`block truncate text-xs font-extrabold ${textPrimary}`}>
+                  Tour guiado
+                </span>
+                <span className={`block truncate text-[10px] ${muted}`}>
+                  Ver toda la app
+                </span>
+              </span>
+            </span>
+          </button>
         </motion.div>
 
         <motion.button

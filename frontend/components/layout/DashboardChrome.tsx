@@ -12,6 +12,7 @@ import { NewItemModal } from "./NewItemModal";
 import { FloatingMediaPlayer } from "./FloatingMediaPlayer";
 import { GlobalInstagramPhonePreview } from "@/components/clients/InstagramPhonePreview";
 import { GlobalDrivePreviewWindows } from "@/components/team/GlobalDrivePreviewWindows";
+import { CompanionTourProvider } from "@/components/tour/CompanionTourProvider";
 import { RouteBody } from "./RouteBody";
 import { SectionPreloadEffect } from "./SectionPreloadEffect";
 import { MobileScrollChromeProvider } from "./MobileScrollChromeContext";
@@ -197,6 +198,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
       <FloatingMediaPlayer />
       <GlobalInstagramPhonePreview />
       <GlobalDrivePreviewWindows />
+      <CompanionTourProvider>{null}</CompanionTourProvider>
     </MobileScrollChromeProvider>
   );
 }

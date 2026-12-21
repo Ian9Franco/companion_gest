@@ -7,6 +7,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import {
   CalendarDays,
   CheckSquare,
+  Compass,
   ShieldCheck,
   ClipboardList,
   Coins,
@@ -27,6 +28,7 @@ import { AvatarEditorModal } from "@/components/ui/AvatarEditorModal";
 import { CompanionLogo } from "@/components/ui/CompanionLogo";
 import { RotatingClientsIcon } from "./RotatingClientsIcon";
 import { RotatingResourcesIcon } from "./RotatingResourcesIcon";
+import { startCompanionTour } from "@/lib/tour/tourSteps";
 import type { Season } from "@/lib/seasonalEvents";
 import { HolidayHat, NewYearSky, SidebarSeason } from "./SidebarSeason";
 import { SeasonPicker } from "./SeasonPicker";
@@ -525,24 +527,46 @@ export function SidebarIsland({
                 >
                   {APP_VERSION}
                 </span>
-                <Link
-                  href="/privacy"
-                  title="Política de Privacidad"
-                  className="text-[9.5px] font-semibold opacity-75 hover:opacity-100 hover:underline truncate"
-                >
-                  Privacidad
-                </Link>
+                <div className="flex items-center gap-1.5 text-[9.5px] font-semibold opacity-75">
+                  <button
+                    type="button"
+                    onClick={() => startCompanionTour()}
+                    title="Iniciar tour guiado"
+                    className="cursor-pointer hover:opacity-100 hover:underline truncate"
+                  >
+                    Tour
+                  </button>
+                  <span aria-hidden>·</span>
+                  <Link
+                    href="/privacy"
+                    title="Política de Privacidad"
+                    className="hover:opacity-100 hover:underline truncate"
+                  >
+                    Privacidad
+                  </Link>
+                </div>
               </div>
             )}
             {!expanded && (
-              <Link
-                href="/privacy"
-                title="Política de Privacidad"
-                aria-label="Política de Privacidad"
-                className="w-7 h-7 rounded-lg grid place-items-center opacity-70 hover:opacity-100 transition-opacity shrink-0"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-              </Link>
+              <>
+                <button
+                  type="button"
+                  onClick={() => startCompanionTour()}
+                  title="Iniciar tour guiado"
+                  aria-label="Iniciar tour guiado"
+                  className="w-7 h-7 rounded-lg grid place-items-center opacity-70 hover:opacity-100 transition-opacity shrink-0 cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                </button>
+                <Link
+                  href="/privacy"
+                  title="Política de Privacidad"
+                  aria-label="Política de Privacidad"
+                  className="w-7 h-7 rounded-lg grid place-items-center opacity-70 hover:opacity-100 transition-opacity shrink-0"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                </Link>
+              </>
             )}
             {expanded && <SeasonPicker sidebar paused={effectsPaused} onPause={onPause} />}
             <a
