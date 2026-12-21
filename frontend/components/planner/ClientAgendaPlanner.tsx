@@ -85,16 +85,16 @@ const AGENDA_PLATFORM_SLOT_WIDTH = "1.5rem";
 
 const AGENDA_ENTRY_ROW_GRID = {
   withClient_withCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_13rem_4.25rem_minmax(4rem,5rem)_7.75rem_7.75rem_1.75rem_4rem] md:gap-x-1.5 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_13rem_4.25rem_minmax(4rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
   withClient_noCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_13rem_minmax(4rem,5rem)_7.75rem_7.75rem_1.75rem_4rem] md:gap-x-1.5 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_13rem_minmax(4rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
   noClient_withCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_13rem_4.25rem_minmax(4rem,5rem)_7.75rem_7.75rem_1.75rem_4rem] md:gap-x-1.5 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_13rem_4.25rem_minmax(4rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
   noClient_noCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_13rem_minmax(4rem,5rem)_7.75rem_7.75rem_1.75rem_4rem] md:gap-x-1.5 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_13rem_minmax(4rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
 } as const;
 
-const AGENDA_ROW_MD = "md:min-w-[62rem] md:max-w-full md:overflow-x-auto md:overflow-y-visible";
+const AGENDA_ROW_MD = "md:min-w-[66rem] md:max-w-full overflow-visible";
 
 function agendaEntryRowGridClass(showClientCol: boolean, showCounters: boolean): string {
   if (showClientCol) {
@@ -550,7 +550,7 @@ export function ClientAgendaPlanner({
                 setDraggedId(null);
                 setOverDay(null);
               }}
-              className={`px-3 py-1.5 grid grid-cols-[78px_minmax(0,1fr)_auto] md:grid-cols-[78px_minmax(0,1fr)_64px] items-start gap-x-2.5 gap-y-1.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_88px] transition-colors ${
+              className={`px-3 py-1.5 grid grid-cols-[78px_minmax(0,1fr)_auto] md:grid-cols-[78px_minmax(0,1fr)_64px] items-start gap-x-2.5 gap-y-1.5 transition-colors ${
                 isOver
                   ? "bg-[var(--ui-accent-hover)]"
                   : isToday
@@ -582,7 +582,7 @@ export function ClientAgendaPlanner({
               {visibleTasks.length === 0 ? (
                 <div className="pt-1 text-[11px] text-[var(--text-muted)]">—</div>
               ) : (
-                <div className="col-span-3 md:col-span-1 order-3 md:order-2 space-y-1 min-w-0">
+                <div className="col-span-3 md:col-span-1 order-3 md:order-2 space-y-1 min-w-0 md:overflow-x-auto md:overflow-y-visible">
                   {visibleTasks.map((task) => {
                     const statusMeta = TASK_STATUS_META[task.status];
                     const creator = members.find(
@@ -893,7 +893,7 @@ export function ClientAgendaPlanner({
 
                         <AgendaPlatformSlots task={task} onCycle={cyclePlatformStatus} />
 
-                        <div className="agenda-fields max-md:flex max-md:flex-wrap max-md:w-full max-md:items-center max-md:gap-1.5 md:contents">
+                        <div className="agenda-fields max-md:flex max-md:flex-wrap max-md:w-full max-md:items-center max-md:gap-1.5 md:contents md:overflow-visible">
                           {showAgendaCounters && (
                             <span
                               title={`Publicaciones: ${displayProductionCount(task.pubCount)} · Diseños: ${displayProductionCount(task.disCount)} · Videos: ${displayProductionCount(task.vidCount)} (editor a la derecha)`}

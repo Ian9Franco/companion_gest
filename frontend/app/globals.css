@@ -1818,8 +1818,11 @@ html[data-theme-reveal]::view-transition-new(root) {
     }
     .agenda-entry .agenda-fields > div,
     .agenda-entry .agenda-fields label {
-      flex: 1 1 7.75rem;
-      min-width: 7.75rem;
+      flex: 1 1 8.5rem;
+      min-width: 8.5rem;
+    }
+    .agenda-entry {
+      overflow: visible;
     }
     .agenda-entry .agenda-fields label > span {
       position: static;

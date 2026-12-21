@@ -63,7 +63,7 @@ export function StageSelect({
       }));
       return (
         <div
-          className="min-w-0 max-md:flex-1 md:min-w-[7.75rem] md:w-[7.75rem] shrink-0"
+          className="min-w-0 max-md:flex-1 md:min-w-[8.5rem] md:w-[8.5rem] shrink-0 overflow-visible"
           title={title}
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
@@ -97,7 +97,7 @@ export function StageSelect({
 
     return (
       <div
-        className="min-w-0 max-md:flex-1 md:min-w-[7.75rem] md:w-[7.75rem] shrink-0"
+        className="min-w-0 max-md:flex-1 md:min-w-[8.5rem] md:w-[8.5rem] shrink-0 overflow-visible"
         title={title}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
