@@ -190,7 +190,7 @@ export function DashboardMetaChangesCard({
       </div>
 
       <p className="text-[11px] text-[var(--text-muted)] -mt-1">
-        Cada número es el total de un solo día, comparado con el día anterior. No es el acumulado de 7 días.
+        Cada número es el total de un solo día. Si el cliente ya tiene datos de hoy, se compara hoy contra ayer. No es el acumulado de 7 días.
       </p>
 
       <CollapsibleGrid open={open} innerClassName="transition-opacity duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]">
@@ -446,7 +446,7 @@ function KpiDeltaGrid({
         hidden: {},
         visible: { transition: { staggerChildren: reducedMotion ? 0 : 0.045 } },
       }}
-      className={`grid gap-1.5 ${compact ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"}`}
+      className={`grid gap-1.5 px-1 py-1 ${compact ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"}`}
     >
       {deltas.map((item) => {
         const up = item.delta > 0;
