@@ -6,6 +6,7 @@
 
 - **Arquitectura UI y Módulos Funcionales**: [ARQUITECTURA-UI-Y-MODULOS.md](./ARQUITECTURA-UI-Y-MODULOS.md) — pantallas reales (`/`, `/planner`, `/clients`, `/tasks`, `/bitacora`, `/resources`, `/team`, `/commissions`), store global, Realtime, SWR y APIs.
 - **Flavors, Temas por Horario y Escalabilidad**: [FLAVORS-TEMAS-Y-ESCALABILIDAD.md](./FLAVORS-TEMAS-Y-ESCALABILIDAD.md) — sistema de marca blanca (`palo-alto`, `fanger`, `companion`), tipografía, 3 temas horarios, eventos estacionales y esquema de migraciones en Supabase.
+- **Flavor por cuenta y login neutro (roadmap)**: [FLAVOR-POR-CUENTA-LOGIN-NEUTRO.md](./FLAVOR-POR-CUENTA-LOGIN-NEUTRO.md) — una URL para todas las agencias, sin selector en login ni dominios extra; flavor desde Supabase y `?alta=` en registro.
 - **Estrategia de Almacenamiento (Supabase vs Local)**: [ESTRATEGIA-STORAGE-DB-Y-LOCAL-INDEX.md](./ESTRATEGIA-STORAGE-DB-Y-LOCAL-INDEX.md) — qué vive en Postgres, Supabase Storage (`chat-media-private`), Google Drive y `localStorage` / `localIndex.ts`.
 - **Chat integrado (Slack-style, Vercel + Supabase Realtime)**: [CHAT-INTEGRADO.md](./CHAT-INTEGRADO.md) — modelo tipo Slack (no WhatsApp), capas Vercel/Supabase, WebSocket, Web Push y límites de PWA.
 - **Estilo Artístico y Sistema Visual**: [ESTILO-ARTISTICO-Y-SISTEMA-VISUAL.md](./ESTILO-ARTISTICO-Y-SISTEMA-VISUAL.md) — dirección de arte, paleta editorial, isla oscura, motivos geométricos y Design Tokens.
