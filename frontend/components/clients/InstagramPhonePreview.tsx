@@ -61,6 +61,19 @@ const ANCHOR_SPREAD_X = 24;
 const SIDE_MARGIN = 40;
 const MAX_BADGES = 2;
 
+/** Curva del cordón: se tensa al estirar y cuelga cuando hay holgura. */
+function cordCurve(anchorX: number, eyeletX: number, eyeletY: number, tip: number): string {
+  const dx = eyeletX - anchorX;
+  const dist = Math.hypot(dx, Math.max(8, eyeletY));
+  const slack = Math.max(0, REST_CORD_LENGTH + 18 - dist);
+  const sag = 8 + slack * 0.42 + Math.min(22, dist * 0.06);
+  const c1x = anchorX + dx * 0.28;
+  const c1y = Math.max(2, sag);
+  const c2x = anchorX + dx * 0.72;
+  const c2y = eyeletY * 0.62 + sag * 0.15;
+  return `M ${anchorX} -4 C ${c1x} ${c1y} ${c2x} ${c2y} ${eyeletX + tip} ${eyeletY}`;
+}
+
 function formatBadgeDate(iso?: string): string {
   if (!iso) return "HOY";
   const d = new Date(iso);
@@ -218,25 +231,11 @@ function HangingBadgeCard({
   const eyeletAbsY = useTransform(eyeletOffsetY, (oy) => oy - 4);
   const cordLeftPath = useTransform(
     [leftAnchorX, eyeletAbsX, eyeletAbsY],
-    ([ax, ex, ey]) => {
-      const a = ax as number;
-      const x = ex as number;
-      const y = ey as number;
-      const cx = (a + x) / 2 - (x - a) * 0.08;
-      const cy = Math.max(0, y * 0.45);
-      return `M ${a} -4 Q ${cx} ${cy} ${x - 2} ${y}`;
-    },
+    ([ax, ex, ey]) => cordCurve(ax as number, ex as number, ey as number, -2),
   );
   const cordRightPath = useTransform(
     [rightAnchorX, eyeletAbsX, eyeletAbsY],
-    ([ax, ex, ey]) => {
-      const a = ax as number;
-      const x = ex as number;
-      const y = ey as number;
-      const cx = (a + x) / 2 + (a - x) * 0.08;
-      const cy = Math.max(0, y * 0.45);
-      return `M ${a} -4 Q ${cx} ${cy} ${x + 2} ${y}`;
-    },
+    ([ax, ex, ey]) => cordCurve(ax as number, ex as number, ey as number, 2),
   );
 
   const stopPhysics = useCallback(() => {
@@ -266,13 +265,13 @@ function HangingBadgeCard({
         return;
       }
 
-      const dt = Math.min(0.032, (now - lastTime) / 1000);
+      const dt = Math.min(0.024, (now - lastTime) / 1000);
       lastTime = now;
 
-      const stiffnessX = 24;
-      const stiffnessY = 44;
-      const dampingX = 4.0;
-      const dampingY = 5.4;
+      const stiffnessX = 46;
+      const stiffnessY = 78;
+      const dampingX = 7.4;
+      const dampingY = 10.5;
 
       const forceX = -stiffnessX * posRef.current.x - dampingX * velRef.current.vx;
       const forceY =
@@ -284,21 +283,17 @@ function HangingBadgeCard({
       posRef.current.x += velRef.current.vx * dt;
       posRef.current.y += velRef.current.vy * dt;
 
-      if (posRef.current.y < 14 && velRef.current.vy < 0) {
-        velRef.current.vy *= -0.35;
+      if (posRef.current.y < 16 && velRef.current.vy < 0) {
+        velRef.current.vy *= -0.28;
       }
 
+      const hang = Math.atan2(posRef.current.x, Math.max(48, posRef.current.y));
       const targetAngle = Math.max(
-        -34,
-        Math.min(
-          34,
-          -Math.atan2(posRef.current.x, Math.max(55, posRef.current.y)) *
-            (180 / Math.PI) *
-            0.72 +
-            velRef.current.vx * 0.018,
-        ),
+        -28,
+        Math.min(28, -hang * (180 / Math.PI) * 0.92 + velRef.current.vx * 0.012),
       );
-      const angleAccel = 75 * (targetAngle - angleRef.current) - 7.5 * angleVelRef.current;
+      const angleAccel =
+        118 * (targetAngle - angleRef.current) - 11.5 * angleVelRef.current;
       angleVelRef.current += angleAccel * dt;
       angleRef.current += angleVelRef.current * dt;
 
@@ -335,11 +330,11 @@ function HangingBadgeCard({
   useEffect(() => {
     if (reducedMotion) return;
     const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
-    const swingX = isMobile ? 10 : 26;
-    const dropY = isMobile ? -190 : -320;
-    const initVelX = isMobile ? 48 : 120;
-    const initVelY = isMobile ? 440 : 620;
-    const initAngle = isMobile ? 5 : 10;
+    const swingX = isMobile ? 8 : 18;
+    const dropY = isMobile ? -120 : -210;
+    const initVelX = isMobile ? 36 : 78;
+    const initVelY = isMobile ? 380 : 540;
+    const initAngle = isMobile ? 4 : 8;
     posRef.current = { x: badge.slot === "left" ? -swingX : swingX, y: dropY };
     velRef.current = { vx: badge.slot === "left" ? initVelX : -initVelX, vy: initVelY };
     angleRef.current = badge.slot === "left" ? initAngle : -initAngle;
@@ -395,7 +390,8 @@ function HangingBadgeCard({
       const nextA = Math.max(minA, Math.min(maxA, startAnchorX + (ev.clientX - startPointerX)));
       const now = performance.now();
       const dt = Math.max(0.008, (now - lastT) / 1000);
-      vx = (nextA - lastX) / dt;
+      const dx = nextA - lastX;
+      vx = dx / dt;
       lastX = nextA;
       lastT = now;
 
@@ -403,9 +399,13 @@ function HangingBadgeCard({
       anchorXMotion.set(nextA);
 
       if (!reducedMotion) {
-        const sway = Math.max(-18, Math.min(18, -vx * 0.015));
-        angleRef.current = sway;
-        rotate.set(sway);
+        // El colgante se atrasa respecto del ancla y el cordón se inclina con la velocidad.
+        posRef.current.x -= dx * 0.55;
+        posRef.current.x *= 0.86;
+        const sway = Math.max(-22, Math.min(22, -vx * 0.02 + posRef.current.x * 0.08));
+        angleRef.current += (sway - angleRef.current) * 0.35;
+        eyeletOffsetX.set(posRef.current.x);
+        rotate.set(angleRef.current);
       }
     };
 
@@ -415,8 +415,11 @@ function HangingBadgeCard({
       window.removeEventListener("pointercancel", onUp);
       isDraggingRef.current = false;
       setDragging(false);
-      velRef.current = { vx: Math.max(-600, Math.min(600, vx * 0.2)), vy: 0 };
-      angleVelRef.current = Math.max(-120, Math.min(120, -vx * 0.12));
+      velRef.current = {
+        vx: Math.max(-720, Math.min(720, vx * 0.28 - posRef.current.x * 6)),
+        vy: 0,
+      };
+      angleVelRef.current = Math.max(-160, Math.min(160, -vx * 0.16));
       runSpringSimulation();
     };
 
@@ -470,15 +473,15 @@ function HangingBadgeCard({
 
       if (!reducedMotion) {
         const pullAngle = Math.max(
-          -34,
+          -30,
           Math.min(
-            34,
-            -Math.atan2(clampedX, Math.max(55, clampedY)) * (180 / Math.PI) * 0.72 +
-              Math.max(-8, Math.min(8, vx * 0.01)),
+            30,
+            -Math.atan2(clampedX, Math.max(48, clampedY)) * (180 / Math.PI) * 0.95 +
+              Math.max(-10, Math.min(10, vx * 0.012)),
           ),
         );
-        angleRef.current = pullAngle;
-        rotate.set(pullAngle);
+        angleRef.current += (pullAngle - angleRef.current) * 0.42;
+        rotate.set(angleRef.current);
       }
     };
 
@@ -489,9 +492,10 @@ function HangingBadgeCard({
       isDraggingRef.current = false;
       setDragging(false);
       velRef.current = {
-        vx: Math.max(-1400, Math.min(1400, velRef.current.vx * 0.65)),
-        vy: Math.max(-1000, Math.min(1000, velRef.current.vy * 0.65)),
+        vx: Math.max(-1100, Math.min(1100, velRef.current.vx * 0.55)),
+        vy: Math.max(-860, Math.min(860, velRef.current.vy * 0.5)),
       };
+      angleVelRef.current = Math.max(-140, Math.min(140, -velRef.current.vx * 0.08));
       runSpringSimulation();
     };
 
@@ -706,20 +710,11 @@ function HangingBadgeCard({
 
         <div className="mx-3 border-t border-[var(--text-primary)]/10" />
 
-        <div className="grid min-w-0 grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)_minmax(0,0.95fr)] gap-0 px-2 py-2 text-[8.5px] font-mono uppercase tracking-wide">
+        <div className="grid min-w-0 grid-cols-2 gap-0 px-2 py-2 text-[8.5px] font-mono uppercase tracking-wide">
           <div className="min-w-0 border-r border-[var(--text-primary)]/12 px-1.5">
             <p className="font-bold text-[var(--text-muted)]">TIPO</p>
             <p className="mt-0.5 truncate text-[10px] font-extrabold text-[var(--text-primary)]">
               {shortMediaLabel(active)}
-            </p>
-          </div>
-          <div className="min-w-0 border-r border-[var(--text-primary)]/12 px-1.5">
-            <p className="font-bold text-[var(--text-muted)]">ID PUBLICACIÓN</p>
-            <p
-              className="mt-0.5 break-all text-[10px] font-extrabold tabular-nums leading-tight text-[var(--text-primary)]"
-              title={active.id}
-            >
-              {publicationTicketNumber(active.id)}
             </p>
           </div>
           <div className="min-w-0 px-1.5">
