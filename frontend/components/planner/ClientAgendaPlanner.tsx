@@ -83,17 +83,15 @@ const WEEKDAY_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const AGENDA_PLATFORM_SLOT_IDS: PublishPlatform[] = ["IG", "IH", "FB", "TT", "LI", "YT", "EM", "X"];
 const AGENDA_PLATFORM_SLOT_WIDTH = "1.3125rem";
 
-const AGENDA_NETWORKS_COL = "14.25rem";
-
 const AGENDA_ENTRY_ROW_GRID = {
   withClient_withCounters:
-    `md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_${AGENDA_NETWORKS_COL}_4.5rem_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center`,
+    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_14.25rem_4.5rem_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
   withClient_noCounters:
-    `md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_${AGENDA_NETWORKS_COL}_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center`,
+    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_14.25rem_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
   noClient_withCounters:
-    `md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_${AGENDA_NETWORKS_COL}_4.5rem_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center`,
+    "md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_14.25rem_4.5rem_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
   noClient_noCounters:
-    `md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_${AGENDA_NETWORKS_COL}_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center`,
+    "md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_14.25rem_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
 } as const;
 
 const AGENDA_ROW_MD = "md:min-w-[68rem] md:max-w-full overflow-visible";
@@ -452,7 +450,7 @@ export function ClientAgendaPlanner({
   const pickerPresets = presetPicker ? dayPresetsFor(presetPicker.day) : [];
 
   return (
-    <div className="flex min-w-0 flex-col gap-2.5" onDragOver={handleContainerDragOver}>
+    <div className="flex min-w-0 flex-col gap-2.5 lg:h-full lg:min-h-0" onDragOver={handleContainerDragOver}>
       <PublicationPresetPickerModal
         open={presetPicker != null}
         day={presetPicker?.day ?? 1}
@@ -513,13 +511,13 @@ export function ClientAgendaPlanner({
       <div
         id="planner-agenda-scroll"
         key={agendaFilter}
-        className="scope-results @container/agenda min-w-0 overflow-x-auto rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)]"
+        className="scope-results @container/agenda min-w-0 overflow-auto rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)] lg:min-h-0 lg:flex-1"
       >
         <div className="agenda-sheet md:min-w-[68rem]">
         {/* Renglón base fijo para identificar cada columna */}
-        <div className="agenda-columns hidden md:grid sticky top-0 z-10 grid-cols-[78px_minmax(0,1fr)_64px] items-center gap-x-2.5 px-3 py-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
-          <span className="shrink-0">Fecha</span>
-          <div className={`w-full min-w-[68rem] max-w-full px-[13px] ${agendaRowGrid} md:items-center`}>
+        <div className="agenda-columns hidden md:grid sticky top-0 z-20 grid-cols-[78px_minmax(0,1fr)_64px] items-center gap-x-2.5 px-3 py-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+          <span className="agenda-date-col sticky left-0 z-30 bg-[var(--bg-surface)]">Fecha</span>
+          <div className={`w-full px-[13px] ${agendaRowGrid} md:items-center`}>
             <span aria-hidden className="w-5" />
             {showClientCol && <span className="truncate">Cliente</span>}
             <span className="truncate">Contenido / Título</span>
@@ -586,7 +584,7 @@ export function ClientAgendaPlanner({
               }`}
             >
               {/* Col 1: Badge del día (inline a la izquierda; hoy usa accent del flavor sin pill redundante) */}
-              <div className="pt-0.5">
+              <div className="agenda-date-col sticky left-0 z-10 pt-0.5">
                 <span
                   title={isToday ? "Hoy" : undefined}
                   className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums w-[76px] justify-center shrink-0 ${
@@ -609,7 +607,7 @@ export function ClientAgendaPlanner({
               {visibleTasks.length === 0 ? (
                 <div className="pt-1 text-[11px] text-[var(--text-muted)]">—</div>
               ) : (
-                <div className="col-span-3 md:col-span-1 order-3 md:order-2 space-y-1 min-w-0 md:overflow-x-auto md:overflow-y-visible">
+                <div className="col-span-3 md:col-span-1 order-3 md:order-2 space-y-1 min-w-0">
                   {visibleTasks.map((task) => {
                     const statusMeta = TASK_STATUS_META[task.status];
                     const creator = members.find(
@@ -774,7 +772,7 @@ export function ClientAgendaPlanner({
                             ? "Atención: Publicaciones, Diseños y Videos están todos en 0"
                             : undefined
                         }
-                        className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-2 border w-full max-w-full transition-colors cursor-pointer task-detail-card ${agendaRowGrid} ${AGENDA_ROW_MD} ${
+                        className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex flex-wrap items-center gap-2.5 max-md:gap-2 border w-full transition-colors cursor-pointer task-detail-card ${agendaRowGrid} ${AGENDA_ROW_MD} ${
                           isSelected
                             ? "ring-1 ring-[var(--accent-primary)]/40 z-[1]"
                             : "hover:border-[var(--border-strong)]"

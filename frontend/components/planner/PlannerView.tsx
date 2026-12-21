@@ -888,7 +888,7 @@ function PlannerViewInner() {
             {mode === "agenda" && (
               <div className={PLANNER_SPLIT}>
                 <div className={PLANNER_MAIN_COL(!agendaInspectorOpen)}>
-                  <div className={PLANNER_SCROLL}>
+                  <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-full lg:overflow-hidden">
                     <ClientAgendaPlanner
                       clientId={
                         isAllClients ? "" : (selectedClient?.id ?? selectedClientId)

@@ -1898,10 +1898,10 @@ html[data-theme-reveal]::view-transition-new(root) {
   z-index: 3;
 }
 
-/* El inspector y los presets pueden reducir el ancho de Agenda en escritorio. */
-@container agenda (width < 66rem) {
+/* Compactar Agenda solo en anchos realmente angostos; con el editor abierto la tabla sigue en columnas. */
+@container agenda (width < 42rem) {
   @media (min-width: 48rem) {
-    .agenda-columns, .agenda-entry .agenda-networks { display: none; }
+    .agenda-columns { display: none; }
     .agenda-entry { display: flex; flex-wrap: wrap; gap: .4rem; }
     .agenda-entry .agenda-title { flex: 1 1 11rem; }
     .agenda-entry .agenda-fields {
@@ -1929,4 +1929,8 @@ html[data-theme-reveal]::view-transition-new(root) {
     }
     .agenda-entry .agenda-mobile-networks { display: flex; flex-wrap: wrap; }
   }
+}
+
+.agenda-date-col {
+  background: inherit;
 }
