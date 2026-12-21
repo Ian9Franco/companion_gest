@@ -560,7 +560,7 @@ export const TaskCard = React.memo(function TaskCard({
     const measure = () => {
       if (open) return;
       const next = Math.ceil(el.getBoundingClientRect().height);
-      if (next > 0) setFlipHeight(next);
+      if (next > 0) setFlipHeight((prev) => (prev === next ? prev : next));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -576,6 +576,10 @@ export const TaskCard = React.memo(function TaskCard({
     task.status,
     task.assigneeIds.length,
   ]);
+
+  const flipReady = flipHeight != null;
+  const faceRadius =
+    "overflow-hidden rounded-[22px] border backdrop-blur-xl";
 
   const timeLabel =
     task.startTime && task.endTime
@@ -760,50 +764,59 @@ export const TaskCard = React.memo(function TaskCard({
   }
 
   return (
-    <motion.div
-      id={`task-${task.id}`}
-      data-open={open}
-      initial={enterIndex != null ? { opacity: 0.65, y: 4 } : false}
-      animate={{ opacity: 1, y: 0 }}
-      transition={
-        enterIndex != null
-          ? { duration: 0.22, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
-          : { duration: 0.2, ease: MOTION_EASING.editorial }
-      }
-      onPointerMove={(e) => {
-        const rect = e.currentTarget.getBoundingClientRect();
-        e.currentTarget.style.setProperty("--gl-x", `${e.clientX - rect.left}px`);
-        e.currentTarget.style.setProperty("--gl-y", `${e.clientY - rect.top}px`);
-      }}
-      style={{ perspective: "1200px" }}
-      className="group/card relative min-w-0 motion-safe:hover:-translate-y-0.5"
-    >
+    <div id={`task-${task.id}`} data-open={open} className="group/card relative min-w-0">
       <motion.div
-        animate={{ rotateY: open ? 180 : 0 }}
-        transition={{ type: "spring", stiffness: 210, damping: 24, mass: 0.9 }}
-        style={{
-          transformStyle: "preserve-3d",
-          height: flipHeight ?? undefined,
-          minHeight: flipHeight ?? ESTIMATE_PX - 20,
-        }}
-        className="relative grid w-full min-w-0"
+        initial={enterIndex != null ? { opacity: 0.65 } : false}
+        animate={{ opacity: 1 }}
+        transition={
+          enterIndex != null
+            ? { duration: 0.22, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
+            : { duration: 0.2, ease: MOTION_EASING.editorial }
+        }
       >
-        {/* CARA FRONTAL — Liquid Glass (clic en cualquier lado no-botón para girar) */}
         <div
-          ref={frontRef}
-          onClick={(e) => {
-            if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='option'], [role='listbox']")) return;
-            onToggleOpen(task.id);
-          }}
+          className="relative w-full min-w-0 overflow-hidden rounded-[22px]"
           style={{
-            backfaceVisibility: "hidden",
-            WebkitBackfaceVisibility: "hidden",
-            gridArea: "1 / 1",
+            perspective: flipReady ? "1200px" : undefined,
+            height: flipReady ? flipHeight : undefined,
           }}
-          className={`relative flex h-full min-h-0 min-w-0 cursor-pointer flex-col overflow-hidden rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 backdrop-blur-xl shadow-[0_14px_34px_-16px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-colors group-hover/card:border-[var(--border-strong)] ${
-            open ? "pointer-events-none" : ""
-          } ${compact ? "p-3.5 space-y-2" : "p-4 space-y-3"}`}
         >
+          <motion.div
+            className="relative w-full min-w-0"
+            style={{
+              transformStyle: flipReady ? "preserve-3d" : undefined,
+              height: flipReady ? flipHeight : undefined,
+            }}
+            animate={flipReady ? { rotateY: open ? 180 : 0 } : false}
+            transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {/* CARA FRONTAL — Liquid Glass (clic en cualquier lado no-botón para girar) */}
+            <div
+              ref={frontRef}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='option'], [role='listbox']")) return;
+                onToggleOpen(task.id);
+              }}
+              onPointerMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                e.currentTarget.style.setProperty("--gl-x", `${e.clientX - rect.left}px`);
+                e.currentTarget.style.setProperty("--gl-y", `${e.clientY - rect.top}px`);
+              }}
+              style={
+                flipReady
+                  ? {
+                      position: "absolute",
+                      inset: 0,
+                      backfaceVisibility: "hidden",
+                      WebkitBackfaceVisibility: "hidden",
+                      transform: "translateZ(1px)",
+                    }
+                  : undefined
+              }
+              className={`relative flex min-w-0 cursor-pointer flex-col ${faceRadius} border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 shadow-[0_14px_34px_-16px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-colors group-hover/card:border-[var(--border-strong)] ${
+                flipReady && open ? "pointer-events-none" : ""
+              } ${compact ? "p-3.5 space-y-2" : "p-4 space-y-3"}`}
+            >
           {/* Reflejo especular reactivo al cursor */}
           <span
             aria-hidden
@@ -965,24 +978,25 @@ export const TaskCard = React.memo(function TaskCard({
           />
         </div>
       )}
-        </div>
+            </div>
 
-        {/* CARA TRASERA — Detalles y comentarios (Liquid Glass Flip, clic en área libre para volver) */}
-        <div
-          onClick={(e) => {
-            if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='option'], [role='listbox']")) return;
-            onToggleOpen(task.id);
-          }}
-          style={{
-            transform: "rotateY(180deg)",
-            backfaceVisibility: "hidden",
-            WebkitBackfaceVisibility: "hidden",
-            gridArea: "1 / 1",
-          }}
-          className={`relative flex h-full min-h-0 min-w-0 cursor-pointer flex-col overflow-hidden rounded-[22px] border border-[var(--border-strong)] bg-[var(--bg-surface)]/85 backdrop-blur-xl shadow-[0_18px_38px_-16px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.28)] ${
-            open ? "" : "pointer-events-none"
-          } ${compact ? "p-3.5" : "p-4"}`}
-        >
+            {flipReady ? (
+              <div
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='option'], [role='listbox']")) return;
+                  onToggleOpen(task.id);
+                }}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  transform: "rotateY(180deg) translateZ(1px)",
+                  backfaceVisibility: "hidden",
+                  WebkitBackfaceVisibility: "hidden",
+                }}
+                className={`flex min-h-0 min-w-0 cursor-pointer flex-col ${faceRadius} border-[var(--border-strong)] bg-[var(--bg-surface)]/85 shadow-[0_18px_38px_-16px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.28)] ${
+                  open ? "" : "pointer-events-none"
+                } ${compact ? "p-3.5" : "p-4"}`}
+              >
           <span
             aria-hidden
             className="pointer-events-none absolute -left-10 -bottom-10 size-28 rounded-full opacity-20 blur-2xl"
@@ -1001,42 +1015,38 @@ export const TaskCard = React.memo(function TaskCard({
               Clic para volver
             </span>
           </div>
-          <div
-            className={`relative z-10 min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-1 ${
-              open ? "" : "pointer-events-none"
-            }`}
-            aria-hidden={!open}
-          >
-            {open ? (
-              <div className="space-y-2">
-                {readIds.length > 0 && (
-                  <p className="text-[10px] text-[var(--text-muted)]">
-                    Visto por:{" "}
-                    {readIds
-                      .map((uid) => members.find((member) => member.id === uid)?.name)
-                      .filter(Boolean)
-                      .join(", ")}
-                  </p>
-                )}
-                <StatusAttribution task={task} members={members} creator />
-                <DriveLinks
-                  key={`drive-${task.id}`}
-                  value={task.driveRefs}
-                  onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
-                />
-                <PinterestPinLinks
-                  key={`pin-${task.id}`}
-                  value={task.driveRefs}
-                  onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
-                />
-                <ShareTaskToTeamChat task={task} />
-                <TaskThread taskId={task.id} highlightComment={highlightComment} />
+                {open ? (
+                  <div className="relative z-10 min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-y-contain pr-1">
+                    {readIds.length > 0 && (
+                      <p className="text-[10px] text-[var(--text-muted)]">
+                        Visto por:{" "}
+                        {readIds
+                          .map((uid) => members.find((member) => member.id === uid)?.name)
+                          .filter(Boolean)
+                          .join(", ")}
+                      </p>
+                    )}
+                    <StatusAttribution task={task} members={members} creator />
+                    <DriveLinks
+                      key={`drive-${task.id}`}
+                      value={task.driveRefs}
+                      onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
+                    />
+                    <PinterestPinLinks
+                      key={`pin-${task.id}`}
+                      value={task.driveRefs}
+                      onChange={(driveRefs) => updateTaskFields(task.id, { driveRefs })}
+                    />
+                    <ShareTaskToTeamChat task={task} />
+                    <TaskThread taskId={task.id} highlightComment={highlightComment} />
+                  </div>
+                ) : null}
               </div>
             ) : null}
-          </div>
+          </motion.div>
         </div>
       </motion.div>
-    </motion.div>
+    </div>
   );
 });
 
