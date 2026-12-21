@@ -17,6 +17,8 @@ import {
   ChevronLeft,
   ChevronRight,
   FileDown,
+  PanelRightClose,
+  PanelRightOpen,
   Search,
   Undo2,
   UserPlus,
@@ -70,11 +72,11 @@ const PLANNER_SPLIT =
 const PLANNER_SCROLL =
   "lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain lg:pr-0.5";
 const PLANNER_MAIN_COL = (fullWidth: boolean) =>
-  `flex flex-col lg:h-full lg:min-h-0 ${
+  `flex min-w-0 flex-col lg:h-full lg:min-h-0 ${
     fullWidth ? "lg:col-span-12" : "lg:col-span-8 xl:col-span-9"
   }`;
 const PLANNER_SIDE_COL =
-  "flex flex-col lg:col-span-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain xl:col-span-3";
+  "flex min-w-0 flex-col lg:col-span-4 lg:min-h-0 lg:max-h-full lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain xl:col-span-3";
 
 /**
  * Planificador dedicado POR CLIENTE con selector buscable escalable,
@@ -165,6 +167,7 @@ function PlannerViewInner() {
   const [selectedId, setSelectedId] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
   const [pickerDay, setPickerDay] = useState<number | null>(null);
+  const [agendaInspectorOpen, setAgendaInspectorOpen] = useState(true);
   const clearPieceSelection = React.useCallback(() => {
     setSelectedId("");
     setPickerDay(null);
@@ -191,8 +194,18 @@ function PlannerViewInner() {
       day: weekAnchor.day,
       taskId: selectedId || undefined,
       onlyUnassigned,
+      inspectorOpen: agendaInspectorOpen,
     }),
-    [selectedClientId, mode, year, month, weekAnchor.day, selectedId, onlyUnassigned]
+    [
+      selectedClientId,
+      mode,
+      year,
+      month,
+      weekAnchor.day,
+      selectedId,
+      onlyUnassigned,
+      agendaInspectorOpen,
+    ]
   );
 
   usePersistView(selectedFlavorId, "planner", plannerSnapshot, (saved) => {
@@ -245,6 +258,9 @@ function PlannerViewInner() {
       const day = Number.isFinite(cached.day) ? cached.day : realToday.day;
       setWeekAnchor({ year: cached.year, month: cached.month, day });
       setPickerDay(null);
+      if (typeof cached.inspectorOpen === "boolean") {
+        setAgendaInspectorOpen(cached.inspectorOpen);
+      }
       if (cached.year === realToday.year && cached.month === realToday.month) {
         setFocusTodayTick((n) => n + 1);
       }
@@ -258,6 +274,9 @@ function PlannerViewInner() {
     setFocusTodayTick((n) => n + 1);
     if (typeof cached?.onlyUnassigned === "boolean") {
       setOnlyUnassigned(cached.onlyUnassigned);
+    }
+    if (typeof cached?.inspectorOpen === "boolean") {
+      setAgendaInspectorOpen(cached.inspectorOpen);
     }
   }, qpTask ? qpTask + (linkedTask ? ":loaded" : ":waiting") : "");
 
@@ -802,6 +821,35 @@ function PlannerViewInner() {
             );
           })}
         </SlidingGroup>
+        {mode === "agenda" ? (
+          <button
+            type="button"
+            aria-pressed={agendaInspectorOpen}
+            aria-label={
+              agendaInspectorOpen
+                ? "Ocultar panel de edición"
+                : "Mostrar panel de edición"
+            }
+            title={
+              agendaInspectorOpen
+                ? "Ocultar panel de edición"
+                : "Mostrar panel de edición"
+            }
+            onClick={() => setAgendaInspectorOpen((open) => !open)}
+            className={`hidden lg:inline-flex items-center gap-1.5 rounded-xl border min-h-9 px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+              agendaInspectorOpen
+                ? "bg-white border-[#E6E2D8] text-[#141413] hover:border-[#141413]"
+                : "bg-[#141413] border-[#141413] text-white"
+            }`}
+          >
+            {agendaInspectorOpen ? (
+              <PanelRightClose className="size-3.5 shrink-0" />
+            ) : (
+              <PanelRightOpen className="size-3.5 shrink-0" />
+            )}
+            Editor
+          </button>
+        ) : null}
       </div>
       </div>
 
@@ -839,36 +887,42 @@ function PlannerViewInner() {
           >
             {mode === "agenda" && (
               <div className={PLANNER_SPLIT}>
-                <div className={PLANNER_MAIN_COL(false)}>
-                  <ClientAgendaPlanner
-                    clientId={
-                      isAllClients ? "" : (selectedClient?.id ?? selectedClientId)
-                    }
-                    month={month}
-                    year={year}
-                    today={today}
-                    focusTodayTick={focusTodayTick}
-                    linkedId={linkedTask?.id}
-                    plannerScope={plannerScope}
-                    selectedId={selectedId}
-                    onSelectTask={setSelectedId}
-                    taskEditors={taskEditors}
-                  />
-                </div>
-                <div className={`${PLANNER_SIDE_COL} gap-3`}>
-                  {showClientPresetsSidebar && selectedClient ? (
-                    <ClientPublicationPresetsPanel
-                      clientId={selectedClient.id}
+                <div className={PLANNER_MAIN_COL(!agendaInspectorOpen)}>
+                  <div className={PLANNER_SCROLL}>
+                    <ClientAgendaPlanner
+                      clientId={
+                        isAllClients ? "" : (selectedClient?.id ?? selectedClientId)
+                      }
                       month={month}
                       year={year}
+                      today={today}
+                      focusTodayTick={focusTodayTick}
+                      linkedId={linkedTask?.id}
+                      plannerScope={plannerScope}
+                      selectedId={selectedId}
+                      onSelectTask={setSelectedId}
+                      taskEditors={taskEditors}
                     />
-                  ) : null}
-                  <UpcomingInspector
-                    task={selectedTask}
-                    flavorId={selectedFlavorId}
-                    lockedBy={selectedTask ? (taskEditors[selectedTask.id] ?? null) : null}
-                  />
+                  </div>
                 </div>
+                {agendaInspectorOpen ? (
+                  <div className={`${PLANNER_SIDE_COL} gap-3`}>
+                    {showClientPresetsSidebar && selectedClient ? (
+                      <ClientPublicationPresetsPanel
+                        clientId={selectedClient.id}
+                        month={month}
+                        year={year}
+                      />
+                    ) : null}
+                    <UpcomingInspector
+                      task={selectedTask}
+                      flavorId={selectedFlavorId}
+                      lockedBy={
+                        selectedTask ? (taskEditors[selectedTask.id] ?? null) : null
+                      }
+                    />
+                  </div>
+                ) : null}
               </div>
             )}
 

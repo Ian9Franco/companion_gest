@@ -452,7 +452,7 @@ export function ClientAgendaPlanner({
   const pickerPresets = presetPicker ? dayPresetsFor(presetPicker.day) : [];
 
   return (
-    <div className="flex flex-col gap-2.5 lg:h-full lg:min-h-0" onDragOver={handleContainerDragOver}>
+    <div className="flex min-w-0 flex-col gap-2.5" onDragOver={handleContainerDragOver}>
       <PublicationPresetPickerModal
         open={presetPicker != null}
         day={presetPicker?.day ?? 1}
@@ -511,13 +511,15 @@ export function ClientAgendaPlanner({
 
       {/* Lista compacta de días (scroll en columna del planificador vía #planner-agenda-scroll del padre) */}
       <div
-        id="planner-agenda-scroll" key={agendaFilter}
-        className="scope-results @container/agenda rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-contain"
+        id="planner-agenda-scroll"
+        key={agendaFilter}
+        className="scope-results @container/agenda min-w-0 overflow-x-auto rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)]"
       >
+        <div className="agenda-sheet md:min-w-[68rem]">
         {/* Renglón base fijo para identificar cada columna */}
         <div className="agenda-columns hidden md:grid sticky top-0 z-10 grid-cols-[78px_minmax(0,1fr)_64px] items-center gap-x-2.5 px-3 py-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
-          <span>Fecha</span>
-          <div className={`min-w-0 px-[13px] ${agendaRowGrid}`}>
+          <span className="shrink-0">Fecha</span>
+          <div className={`w-full min-w-[68rem] max-w-full px-[13px] ${agendaRowGrid} md:items-center`}>
             <span aria-hidden className="w-5" />
             {showClientCol && <span className="truncate">Cliente</span>}
             <span className="truncate">Contenido / Título</span>
@@ -772,7 +774,7 @@ export function ClientAgendaPlanner({
                             ? "Atención: Publicaciones, Diseños y Videos están todos en 0"
                             : undefined
                         }
-                        className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex flex-wrap items-center gap-2.5 max-md:gap-2 border max-w-full transition-colors cursor-pointer task-detail-card ${agendaRowGrid} ${AGENDA_ROW_MD} ${
+                        className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-2 border w-full max-w-full transition-colors cursor-pointer task-detail-card ${agendaRowGrid} ${AGENDA_ROW_MD} ${
                           isSelected
                             ? "ring-1 ring-[var(--accent-primary)]/40 z-[1]"
                             : "hover:border-[var(--border-strong)]"
@@ -1045,6 +1047,7 @@ export function ClientAgendaPlanner({
             </motion.div>
           );
         })}
+        </div>
         </div>
       </div>
     </div>
