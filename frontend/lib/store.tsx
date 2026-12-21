@@ -870,6 +870,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!user) {
         setCurrentUserId(null);
         setAllowedFlavorIds([]);
+        setMessages([]);
         initialDone = true;
         return;
       }
@@ -877,9 +878,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const desiredFlavor =
         readCachedFlavor() ?? flavorIdRef.current ?? ENV_CONFIG.activeFlavor;
 
+      const denyUnauthenticatedFlavor = () => {
+        if (cancelled || token !== requestSeq || signingOut.current) return;
+        setCurrentUserId(null);
+        setAllowedFlavorIds([]);
+        setMembers([]);
+        setClients([]);
+        setTasks([]);
+        setResources([]);
+        setMessages([]);
+        setChatChannels([]);
+        setNotifications([]);
+        setAuditLog([]);
+        initialDone = true;
+      };
+
       if (mode === "full") {
-        if (!await ensureOwnProfile(supabase, user, desiredFlavor)) {
-          if (!cancelled && token === requestSeq) setCurrentUserId(null);
+        if (!await ensureOwnProfile(supabase, user, desiredFlavor, { create: false })) {
+          if (!cancelled && token === requestSeq) {
+            setCurrentUserId(null);
+            setMessages([]);
+            initialDone = true;
+          }
           return;
         }
         const approvalStatus = await fetchOwnApprovalStatus(supabase, user.id);
@@ -912,7 +932,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             .maybeSingle();
           if (profileError) console.warn("[Supabase profiles]", profileError.message);
           const authorizedFlavor = self?.active_flavor_id || self?.flavor_id;
-          if (!authorizedFlavor) return;
+          if (!authorizedFlavor) {
+            denyUnauthenticatedFlavor();
+            return;
+          }
           activeFlavorId = authorizedFlavor;
         }
 
@@ -923,7 +946,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           .eq("user_id", user.id);
         if (cancelled || token !== requestSeq || signingOut.current) return;
         const authorizedFlavors = (memberships ?? []).map((row) => String(row.flavor_id));
-        if (!authorizedFlavors.includes(activeFlavorId)) return;
+        if (!authorizedFlavors.includes(activeFlavorId)) {
+          denyUnauthenticatedFlavor();
+          return;
+        }
         setAllowedFlavorIds(authorizedFlavors);
         cacheIdentity.current = { userId: user.id, flavorId: activeFlavorId };
 
@@ -952,6 +978,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setPrioritizedClientIds([]);
           channelPages.current = {};
           latestByChannel.current = {};
+        }
+      }
+
+      if (mode === "refresh") {
+        const { data: stillMember } = await supabase
+          .from("user_flavors")
+          .select("flavor_id")
+          .eq("user_id", user.id)
+          .eq("flavor_id", flavorIdRef.current)
+          .maybeSingle();
+        if (cancelled || token !== requestSeq || signingOut.current) return;
+        if (!stillMember) {
+          denyUnauthenticatedFlavor();
+          return;
         }
       }
 
@@ -1694,7 +1734,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         .eq("status", "pending")
         .maybeSingle();
 
+      signingOut.current = true;
       await supabase.auth.signOut().catch(() => {});
+      signingOut.current = false;
+      setMessages([]);
+      setCurrentUserId(null);
 
       if (pendingReq) {
         return {
@@ -1788,7 +1832,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         notice: `Solicitud enviada para ingresar a ${agencyName}. El administrador recibirá un email para aprobarla.`,
       };
     } finally {
+      signingOut.current = true;
       await supabase.auth.signOut().catch(() => {});
+      signingOut.current = false;
+      setMessages([]);
+      setCurrentUserId(null);
     }
   };
 
@@ -2805,9 +2853,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const backfillChannel = async (channelId: string) => {
     const supabase = getSupabaseClient();
     if (!supabase || useMocks || !channelId) return;
+    if (isSupabaseConfigured() && !allowedFlavorIds.includes(flavorIdRef.current)) return;
     const after = latestByChannel.current[channelId];
     if (!after) return;
-    const rows = await fetchChannelPage(supabase, channelId, { after, limit: 50 });
+    const rows = await fetchChannelPage(supabase, channelId, {
+      after,
+      limit: 50,
+      flavorId: flavorIdRef.current,
+    });
     if (rows.length === 0) return;
     setMessages((prev) => {
       const ids = new Set(prev.map((item) => item.id));
@@ -2836,6 +2889,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const focusChannel = async (channelId: string) => {
+    if (isSupabaseConfigured() && !allowedFlavorIds.includes(flavorIdRef.current)) return;
     openChannelRef.current = channelId;
     markChannelRead(channelId);
     const matchingChannel = chatChannelsRef.current.find((c) => c.id === channelId);
@@ -2866,6 +2920,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const freshRows = await fetchChannelPage(supabase, channelId, {
             after: latestIso,
             limit: 50,
+            flavorId: flavorIdRef.current,
           });
           if (freshRows.length > 0) {
             setMessages((prev) => {
@@ -2875,7 +2930,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }
       } else {
-        const rows = await fetchChannelPage(supabase, channelId, { limit: 50 });
+        const rows = await fetchChannelPage(supabase, channelId, {
+          limit: 50,
+          flavorId: flavorIdRef.current,
+        });
         setMessages((prev) => {
           const pending = prev.filter(
             (message) =>
@@ -2933,7 +2991,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setMessages(messagesRef.current);
       return true;
     };
-    absorb(await fetchChannelPage(supabase, channelId, { limit: 50 }));
+    absorb(await fetchChannelPage(supabase, channelId, {
+      limit: 50,
+      flavorId: flavorIdRef.current,
+    }));
     if (messagesRef.current.some((message) => message.id === messageId)) return true;
     for (let page = 0; page < 20; page += 1) {
       if (messagesRef.current.some((message) => message.id === messageId)) return true;
@@ -2942,7 +3003,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         .map((message) => message.createdAt as string)
         .sort()[0];
       if (!oldest) return false;
-      const rows = await fetchChannelPage(supabase, channelId, { before: oldest, limit: 50 });
+      const rows = await fetchChannelPage(supabase, channelId, {
+        before: oldest,
+        limit: 50,
+        flavorId: flavorIdRef.current,
+      });
       if (rows.length === 0) return false;
       const known = new Set(messagesRef.current.map((message) => message.id));
       const fresh = rows.filter((row) => !known.has(row.id));
@@ -2983,7 +3048,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const page = channelPages.current[channelId];
     const supabase = getSupabaseClient();
     if (!supabase || useMocks || !page?.hasMore || !page.oldest) return;
-    const rows = await fetchChannelPage(supabase, channelId, { before: page.oldest, limit: 50 });
+    const rows = await fetchChannelPage(supabase, channelId, {
+      before: page.oldest,
+      limit: 50,
+      flavorId: flavorIdRef.current,
+    });
     channelPages.current[channelId] = {
       oldest: rows[0]?.createdAt ?? page.oldest,
       hasMore: rows.length === 50,

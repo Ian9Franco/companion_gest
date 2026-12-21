@@ -24,6 +24,7 @@ import {
   sumDailyKpiValues,
   type ClientDailyKpiDiff,
   type DailyKpiDelta,
+  type KpiComparePeriod,
 } from "@/lib/meta/dailyKpiDiff";
 import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
 import { getMetaChangeEventIso, groupMetaChangesByClientSorted } from "@/lib/meta/structureChangeSort";
@@ -34,6 +35,24 @@ import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { TiltHoverCard } from "@/components/ui/TiltHoverCard";
 
 const MAX_ITEMS_PER_CLIENT = 5;
+
+const PERIOD_OPTIONS: { id: KpiComparePeriod; label: string }[] = [
+  { id: "day", label: "Día" },
+  { id: "week", label: "Semana" },
+  { id: "month", label: "Mes" },
+];
+
+const PERIOD_TITLE: Record<KpiComparePeriod, string> = {
+  day: "día vs anterior",
+  week: "semana vs anterior",
+  month: "mes vs anterior",
+};
+
+const PERIOD_HINT: Record<KpiComparePeriod, string> = {
+  day: "Cada número es el total de un solo día del dossier, contra el día anterior. No es el acumulado de 7 días.",
+  week: "Cada número suma los últimos 7 días con datos del dossier, contra los 7 días previos.",
+  month: "Cada número suma el mes de la última actualización del dossier, contra el mes anterior.",
+};
 
 interface DashboardMetaChangesCardProps {
   clients: Client[];
@@ -51,18 +70,20 @@ export function DashboardMetaChangesCard({
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(true);
   const [changesOpen, setChangesOpen] = useState(false);
+  const [period, setPeriod] = useState<KpiComparePeriod>("day");
 
   const load = useCallback(
     async (forceRefresh = false) => {
       const todayStr = getArtDateString(0);
-      const cacheKey = `dashboard-changes:${selectedFlavorId ?? "default"}:${clientFilter}:${todayStr}`;
+      const cacheKey = `dashboard-changes:${selectedFlavorId ?? "default"}:${clientFilter}:${todayStr}:${period}`;
       if (!forceRefresh) {
         const cached = readMetaCache<MetaStructureChangeRow[]>(cacheKey);
         if (cached) {
           setRows(cached);
-          const diffs = await fetchClientDailyKpiDiffs({
+          const diffs = await           fetchClientDailyKpiDiffs({
             clientFilter,
             flavorId: selectedFlavorId,
+            period,
           });
           setKpiDiffs(diffs);
           setLoading(false);
@@ -81,7 +102,7 @@ export function DashboardMetaChangesCard({
             clientFilter,
             limit: 200,
           }),
-          fetchClientDailyKpiDiffs({ clientFilter, flavorId: selectedFlavorId }),
+          fetchClientDailyKpiDiffs({ clientFilter, flavorId: selectedFlavorId, period }),
         ]);
         setRows(nextRows);
         setKpiDiffs(nextDiffs);
@@ -90,7 +111,7 @@ export function DashboardMetaChangesCard({
         setLoading(false);
       }
     },
-    [clientFilter, selectedFlavorId],
+    [clientFilter, period, selectedFlavorId],
   );
 
   useEffect(() => {
@@ -140,6 +161,8 @@ export function DashboardMetaChangesCard({
     return {
       currentDate,
       previousDate: source[0]?.previousDate ?? kpiDiffs[0].previousDate,
+      currentLabel: source[0]?.currentLabel,
+      previousLabel: source[0]?.previousLabel,
       currency: source[0]?.currency ?? kpiDiffs[0].currency,
       deltas: buildDailyKpiDeltas(current, previous),
       alignedCount: source.length,
@@ -158,8 +181,8 @@ export function DashboardMetaChangesCard({
   }, [clientFilter, clientMap, kpiDiffs]);
 
   return (
-    <section className="rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section className="min-w-0 max-w-full rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           aria-expanded={open}
@@ -173,8 +196,25 @@ export function DashboardMetaChangesCard({
           >
             <ChevronDown className="w-4 h-4" />
           </motion.span>
-          <span className="truncate">Meta: día vs anterior</span>
+          <span className="truncate">Meta: {PERIOD_TITLE[period]}</span>
         </button>
+        <div className="inline-flex max-w-full overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 [-webkit-overflow-scrolling:touch]">
+          {PERIOD_OPTIONS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={period === option.id}
+              onClick={() => setPeriod(option.id)}
+              className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                period === option.id
+                  ? "bg-[var(--text-primary)] text-[var(--bg-surface)]"
+                  : "text-[var(--text-secondary)]"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
 
         {hasSummary && (
           <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
@@ -198,7 +238,7 @@ export function DashboardMetaChangesCard({
       </div>
 
       <p className="text-[11px] text-[var(--text-muted)] -mt-1">
-        Cada número es el total de un solo día. Si el cliente ya tiene datos de hoy, se compara hoy contra ayer. No es el acumulado de 7 días.
+        {PERIOD_HINT[period]}
       </p>
 
       <CollapsibleGrid open={open} innerClassName="transition-opacity duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]">
@@ -220,12 +260,12 @@ export function DashboardMetaChangesCard({
                   >
                     {scopeLabel}
                     <span className="ml-1.5 font-semibold text-[var(--text-muted)]">
-                      {formatDayLabel(kpiSummary.currentDate)} vs {formatDayLabel(kpiSummary.previousDate)}
+                      {kpiSummary.currentLabel ?? formatDayLabel(kpiSummary.currentDate)} vs {kpiSummary.previousLabel ?? formatDayLabel(kpiSummary.previousDate)}
                     </span>
                   </motion.p>
                   {clientFilter === "all" && kpiSummary.staleCount > 0 ? (
                     <p className="text-[10px] text-[var(--text-muted)]">
-                      El total suma solo clientes con datos del {formatDayLabel(kpiSummary.currentDate)}.
+                      El total suma solo clientes con datos del {kpiSummary.currentLabel ?? formatDayLabel(kpiSummary.currentDate)}.
                       {" "}
                       {kpiSummary.staleCount} {kpiSummary.staleCount === 1 ? "cliente tiene" : "clientes tienen"} una actualización más vieja y quedan abajo con su propia fecha.
                     </p>
@@ -408,8 +448,8 @@ function ClientKpiTable({
   clientMap: Map<string, Client>;
 }) {
   return (
-    <div className="max-h-72 overflow-auto rounded-xl border border-[var(--border-subtle)]">
-      <table className="w-full min-w-[36rem] border-collapse text-left">
+    <div className="max-h-72 max-w-full min-w-0 overflow-auto overscroll-x-contain rounded-xl border border-[var(--border-subtle)] [-webkit-overflow-scrolling:touch]">
+      <table className="w-max min-w-full border-collapse text-left">
         <thead className="sticky top-0 bg-[var(--bg-surface)] text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
           <tr>
             <th className="px-2.5 py-1.5 font-bold">Cliente</th>
@@ -441,8 +481,8 @@ function ClientKpiTable({
                     ) : null}
                   </div>
                 </td>
-                <td className="px-2 py-1.5 text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
-                  {formatDayLabel(diff.currentDate)}
+                <td className="px-2 py-1.5 text-[10px] font-semibold tabular-nums text-[var(--text-muted)] whitespace-nowrap">
+                  {diff.currentLabel ?? formatDayLabel(diff.currentDate)}
                 </td>
                 {(["purchases", "messages", "clicks", "spend"] as const).map((key) => {
                   const item = byKey[key];
@@ -452,7 +492,7 @@ function ClientKpiTable({
                         {formatKpiValue(key, item.current, diff.currency)}
                       </div>
                       <div className={`text-[10px] font-bold ${diff.previousMissing ? "text-[var(--text-muted)]" : deltaClass(item.delta)}`}>
-                        {diff.previousMissing ? "sin día ant." : formatSigned(key, item.delta, diff.currency)}
+                        {diff.previousMissing ? "sin ant." : formatSigned(key, item.delta, diff.currency)}
                       </div>
                     </td>
                   );
@@ -507,7 +547,7 @@ function KpiDeltaGrid({
         hidden: {},
         visible: { transition: { staggerChildren: reducedMotion ? 0 : 0.045 } },
       }}
-      className={`grid gap-1.5 px-1 py-1 ${compact ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"}`}
+      className={`grid min-w-0 max-w-full gap-1.5 py-1 ${compact ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"}`}
     >
       {deltas.map((item) => {
         const up = item.delta > 0;
@@ -542,7 +582,7 @@ function KpiDeltaGrid({
               {formatKpiValue(item.key, item.current, currency)}
             </motion.p>
             <p className="text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
-              {previousMissing ? "Sin dato del día anterior" : `Día anterior: ${formatKpiValue(item.key, item.previous, currency)}`}
+              {previousMissing ? "Sin dato del período anterior" : `Anterior: ${formatKpiValue(item.key, item.previous, currency)}`}
             </p>
             <motion.p
               initial={reducedMotion ? false : { opacity: 0, y: 3 }}
@@ -552,7 +592,7 @@ function KpiDeltaGrid({
                 up ? "dashboard-kpi-delta--up" : down ? "dashboard-kpi-delta--down" : "text-[var(--text-muted)]"
               }`}
             >
-              {previousMissing ? "Sin comparación" : `${sign}${formatKpiValue(item.key, item.delta, currency)} vs día ant.`}
+              {previousMissing ? "Sin comparación" : `${sign}${formatKpiValue(item.key, item.delta, currency)} vs ant.`}
             </motion.p>
           </TiltHoverCard>
           </motion.div>
