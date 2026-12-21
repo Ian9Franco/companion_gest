@@ -93,6 +93,22 @@ function shortMediaLabel(item: PhonePreviewMedia): string {
   return "POST";
 }
 
+/** ID legible en el talón del ticket (ID de media/publicación de Instagram). */
+function publicationTicketNumber(id: string): string {
+  const trimmed = id.trim();
+  const digits = trimmed.replace(/\D/g, "");
+  return digits.length > 0 ? digits : trimmed.toUpperCase();
+}
+
+/** Línea de perforación con “corte” semicircular a los lados (estilo pase / Config). */
+function TicketPerforation() {
+  return (
+    <div className="ig-ticket-perforation relative mx-0 w-full shrink-0" aria-hidden>
+      <span className="ig-ticket-perforation__line" />
+    </div>
+  );
+}
+
 /** Mini código de barras decorativo (estilo ticket/pase de evento). */
 function TicketBarcode({ seed }: { seed: string }) {
   const bars = Array.from({ length: 24 }, (_, i) => {
@@ -580,7 +596,7 @@ function HangingBadgeCard({
         }
         role="dialog"
         aria-label={`Vista previa de @${payload.username}`}
-        className={`pointer-events-auto fixed left-0 top-0 flex max-w-[calc(100vw-24px)] max-h-[calc(100dvh-76px)] overflow-y-auto flex-col rounded-[22px] bg-[var(--bg-surface,#F4F1EA)] text-[var(--text-primary,#171614)] shadow-[0_28px_60px_-14px_rgba(0,0,0,0.52),0_4px_12px_rgba(0,0,0,0.16)] ring-1 ring-[var(--border-subtle)] will-change-transform touch-none sm:touch-auto ${
+        className={`ig-ticket-badge pointer-events-auto fixed left-0 top-0 flex max-w-[calc(100vw-24px)] max-h-[calc(100dvh-76px)] overflow-x-visible overflow-y-auto flex-col rounded-[20px] bg-[#FAFAF9] text-[var(--text-primary,#171614)] shadow-[0_28px_60px_-14px_rgba(0,0,0,0.52),0_4px_12px_rgba(0,0,0,0.16)] border border-[var(--text-primary)]/14 will-change-transform touch-none sm:touch-auto ${
           dragging ? "cursor-grabbing select-none" : "cursor-grab"
         }`}
       >
@@ -601,20 +617,15 @@ function HangingBadgeCard({
         </div>
 
         {/* Cabecera */}
-        <div className="px-4 pb-3 pt-1">
+        <div className="px-4 pb-2.5 pt-1">
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 space-y-1">
-              <p className="truncate text-[17px] font-black leading-tight tracking-tight text-[var(--text-primary)]">
+            <div className="min-w-0 space-y-1.5">
+              <p className="truncate font-sans text-[16px] font-extrabold leading-tight tracking-tight text-[var(--text-primary)]">
                 @{payload.username}
               </p>
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center rounded-full border border-[var(--border-strong)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                  {shortMediaLabel(active)}
-                </span>
-                <span className="font-mono text-[10px] font-semibold text-[var(--text-muted)]">
-                  {payload.activeIndex + 1}/{payload.items.length}
-                </span>
-              </div>
+              <span className="inline-flex items-center rounded-md border border-[var(--text-primary)]/25 bg-[var(--bg-canvas)] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-[var(--text-primary)]">
+                {shortMediaLabel(active)}
+              </span>
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
@@ -656,21 +667,60 @@ function HangingBadgeCard({
           </div>
         </div>
 
-        <div className="relative h-px w-full border-t border-dashed border-[var(--border-strong)]" />
+        <TicketPerforation />
 
-        {/* Meta fila */}
-        <div className="grid grid-cols-2 divide-x divide-dashed divide-[var(--border-subtle)] px-4 py-2 text-[9.5px] font-mono uppercase leading-snug text-[var(--text-secondary)]">
-          <div className="pr-3">
-            <p className="font-bold text-[var(--text-muted)]">FEED</p>
-            <p className="font-semibold text-[var(--text-primary)]">
-              {active.kind === "story" ? "24H STORY" : "PUBLICACIÓN"}
+        {/* Meta fila (estilo credencial Config) */}
+        <div className="grid grid-cols-3 divide-x divide-[var(--text-primary)]/12 px-3 py-2.5 text-[8.5px] font-mono uppercase leading-snug tracking-wide text-[var(--text-secondary)]">
+          <div className="px-2">
+            <p className="mb-0.5 font-bold text-[var(--text-muted)]">CANAL</p>
+            <p className="text-[10px] font-extrabold text-[var(--text-primary)]">
+              {active.kind === "story" ? "STORY 24H" : "FEED"}
             </p>
           </div>
-          <div className="pl-3">
-            <p className="font-bold text-[var(--text-muted)]">FECHA</p>
-            <p className="font-semibold text-[var(--text-primary)]">
+          <div className="px-2">
+            <p className="mb-0.5 font-bold text-[var(--text-muted)]">FECHA</p>
+            <p className="text-[10px] font-extrabold leading-tight text-[var(--text-primary)]">
               {formatBadgeDate(active.timestamp)}
-              {formatBadgeTime(active.timestamp) ? ` · ${formatBadgeTime(active.timestamp)}` : ""}
+              {formatBadgeTime(active.timestamp) ? (
+                <>
+                  <br />
+                  <span className="font-semibold text-[var(--text-secondary)]">
+                    {formatBadgeTime(active.timestamp)}
+                  </span>
+                </>
+              ) : null}
+            </p>
+          </div>
+          <div className="px-2">
+            <p className="mb-0.5 font-bold text-[var(--text-muted)]">PIEZA</p>
+            <p className="text-[10px] font-extrabold tabular-nums text-[var(--text-primary)]">
+              {payload.activeIndex + 1}/{payload.items.length}
+            </p>
+          </div>
+        </div>
+
+        <div className="mx-3 border-t border-[var(--text-primary)]/10" />
+
+        <div className="grid grid-cols-[1fr_1.15fr_1fr] gap-0 px-3 py-2 text-[8.5px] font-mono uppercase tracking-wide">
+          <div className="border-r border-[var(--text-primary)]/12 px-2">
+            <p className="font-bold text-[var(--text-muted)]">TIPO</p>
+            <p className="mt-0.5 text-[10px] font-extrabold text-[var(--text-primary)]">
+              {shortMediaLabel(active)}
+            </p>
+          </div>
+          <div className="border-r border-[var(--text-primary)]/12 px-2 min-w-0">
+            <p className="font-bold text-[var(--text-muted)]">ID PUBLICACIÓN</p>
+            <p
+              className="mt-0.5 truncate text-[10px] font-extrabold tabular-nums text-[var(--text-primary)]"
+              title={active.id}
+            >
+              {publicationTicketNumber(active.id)}
+            </p>
+          </div>
+          <div className="px-2">
+            <p className="font-bold text-[var(--text-muted)]">FORMATO</p>
+            <p className="mt-0.5 text-[10px] font-extrabold text-[var(--text-primary)]">
+              {active.kind === "story" ? "24H" : "PUBLICACIÓN"}
             </p>
           </div>
         </div>
@@ -794,22 +844,33 @@ function HangingBadgeCard({
           ) : null}
         </div>
 
-        {/* Footer barcode */}
-        <div className="mt-auto border-t border-dashed border-[var(--border-strong)] px-4 pb-3.5 pt-2.5">
+        <TicketPerforation />
+
+        {/* Talón inferior (barcode + ID publicación) */}
+        <div className="ig-ticket-stub mt-auto px-4 pb-4 pt-2">
           <div className="flex items-end justify-between gap-3">
-            <div className="space-y-1">
-              <TicketBarcode seed={`${payload.username}-${active.id}`} />
-              <p className="font-mono text-[9px] tracking-[0.14em] text-[var(--text-muted)]">
-                {active.id.slice(-12).toUpperCase()}
+            <div className="min-w-0 space-y-1">
+              <TicketBarcode seed={active.id} />
+              <p
+                className="font-mono text-[9px] font-semibold tracking-[0.08em] text-[var(--text-primary)] tabular-nums"
+                title={`ID de publicación: ${active.id}`}
+              >
+                {publicationTicketNumber(active.id)}
               </p>
             </div>
-            <span className="text-right font-mono text-[8.5px] font-bold uppercase leading-tight tracking-wider text-[var(--text-muted)]">
-              COMPANION
-              <br />
-              PREVIEW
-            </span>
+            <div className="shrink-0 text-right">
+              <p className="font-mono text-[8px] font-bold uppercase leading-tight tracking-[0.2em] text-[var(--text-muted)]">
+                ESCANEAR
+              </p>
+              <p className="mt-1 font-mono text-[8.5px] font-bold uppercase leading-tight tracking-wider text-[var(--text-primary)]">
+                COMPANION
+                <br />
+                PREVIEW
+              </p>
+            </div>
           </div>
         </div>
+        <div className="ig-ticket-scallop shrink-0" aria-hidden />
       </motion.aside>
     </div>
   );
