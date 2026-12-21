@@ -1768,8 +1768,8 @@ html[data-theme-reveal]::view-transition-new(root) {
 
 /* Estados visuales de filas del planificador (solo UI; el informe PDF no usa estas clases). */
 .planner-entry-row-success {
-  background: color-mix(in srgb, #22c55e 13%, var(--bg-canvas));
-  border-color: color-mix(in srgb, #22c55e 40%, var(--border-subtle));
+  background: color-mix(in srgb, #22c55e 22%, var(--bg-canvas));
+  border-color: color-mix(in srgb, #16a34a 48%, var(--border-subtle));
 }
 
 .planner-entry-row-cancelled {
@@ -1778,8 +1778,8 @@ html[data-theme-reveal]::view-transition-new(root) {
 }
 
 [data-theme="night"] .planner-entry-row-success {
-  background: color-mix(in srgb, #22c55e 18%, var(--bg-canvas));
-  border-color: color-mix(in srgb, #4ade80 32%, var(--border-subtle));
+  background: color-mix(in srgb, #22c55e 26%, var(--bg-canvas));
+  border-color: color-mix(in srgb, #4ade80 42%, var(--border-subtle));
 }
 
 [data-theme="night"] .planner-entry-row-cancelled {
