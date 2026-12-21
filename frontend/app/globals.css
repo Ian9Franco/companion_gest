@@ -411,10 +411,11 @@ html.keyboard-open .mobile-bottom-nav-dock {
 }
 
 .task-card-flip-stage {
-  perspective: 1200px;
+  perspective: 1400px;
 }
 
 .task-card-flip-inner {
+  position: relative;
   transform-style: preserve-3d;
 }
 
@@ -428,17 +429,34 @@ html.keyboard-open .mobile-bottom-nav-dock {
 }
 
 .task-card-face--back {
+  position: absolute;
+  inset: 0;
   transform: rotateY(180deg) translateZ(1px);
+}
+
+.task-card-flip-inner[data-flipped="false"] .task-card-face--back,
+.task-card-flip-inner[data-flipped="true"] .task-card-face--front {
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .task-card-flip-inner {
-    transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.34s cubic-bezier(0.2, 0.85, 0.25, 1);
+  }
+
+  .task-card-flip-shell {
+    transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
 .task-card-flip-inner[data-flipped="true"] {
   transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-card-flip-inner {
+    transition: none;
+  }
 }
 
 .task-card-back-expanded {

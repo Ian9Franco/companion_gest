@@ -550,7 +550,9 @@ export const TaskCard = React.memo(function TaskCard({
   const pct = Math.round(Math.max(0, Math.min(100, rawPct)));
   const statusMeta = TASK_STATUS_META[task.status];
   const frontRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLDivElement>(null);
   const [shellHeight, setShellHeight] = useState<number | null>(null);
+  const [backHeight, setBackHeight] = useState<number | null>(null);
   const publicationStages = hasPublication(task) && task.status !== "finalizada";
 
   const measureKey = [
@@ -592,7 +594,17 @@ export const TaskCard = React.memo(function TaskCard({
     task.assigneeIds.length,
   ]);
 
+  useLayoutEffect(() => {
+    if (!open) return;
+    const el = backRef.current;
+    if (!el) return;
+    const next = el.scrollHeight;
+    if (next <= 0) return;
+    setBackHeight((prev) => (prev === next ? prev : next));
+  }, [open, task.id, task.title, task.subtasks.length, highlightComment, compact]);
+
   const flipReady = shellHeight != null;
+  const flipHeight = open ? (backHeight ?? shellHeight) : shellHeight;
   const faceClip = "overflow-hidden rounded-[22px] backdrop-blur-xl";
   const edgeFront =
     "shadow-[0_0_0_1px_var(--border-subtle),0_14px_34px_-16px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.28)]";
@@ -813,32 +825,25 @@ export const TaskCard = React.memo(function TaskCard({
       id={`task-${task.id}`}
       data-open={open}
       data-task-card-shell=""
-      style={
-        flipReady
-          ? open
-            ? { minHeight: shellHeight }
-            : { height: shellHeight }
-          : undefined
-      }
-      className="group/card relative min-w-0 rounded-[22px]"
+      style={flipReady && flipHeight != null ? { height: flipHeight } : undefined}
+      className="task-card-flip-shell group/card relative min-w-0 rounded-[22px]"
     >
-      <AnimatePresence mode="wait" initial={false}>
-        {open ? (
-          <motion.div
-            key="task-back"
-            initial={{ opacity: 0, rotateY: 58, scale: 0.985 }}
-            animate={{ opacity: 1, rotateY: 0, scale: 1 }}
-            exit={{ opacity: 0, rotateY: -58, scale: 0.985 }}
-            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            style={{ transformPerspective: 1200, transformStyle: "preserve-3d" }}
-            className="task-card-back-expanded rounded-[22px] shadow-[0_0_0_1px_var(--border-strong)]"
+      <div
+        className="task-card-flip-stage h-full w-full"
+        style={flipReady && flipHeight != null ? { height: flipHeight } : undefined}
+      >
+        <div className="task-card-flip-inner h-full w-full" data-flipped={open ? "true" : "false"}>
+          <div
+            className="task-card-face task-card-face--back rounded-[22px] shadow-[0_0_0_1px_var(--border-strong)]"
+            aria-hidden={!open}
           >
             <div
+              ref={backRef}
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='option'], [role='listbox']")) return;
                 onToggleOpen(task.id);
               }}
-              className={`relative flex min-w-0 cursor-pointer flex-col ${faceClip} bg-[var(--bg-surface)]/85 ${edgeBack} ${
+              className={`relative flex h-full min-w-0 cursor-pointer flex-col overflow-y-auto ${faceClip} bg-[var(--bg-surface)]/85 ${edgeBack} ${
                 compact ? "p-3.5" : "p-4"
               }`}
             >
@@ -866,28 +871,12 @@ export const TaskCard = React.memo(function TaskCard({
               </div>
               <div className="relative z-10 space-y-2">{backDetails}</div>
             </div>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="task-front"
-            initial={enterIndex != null ? { opacity: 0.65 } : false}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0, rotateY: -58, scale: 0.985 }}
-            transition={
-              enterIndex != null
-                ? { duration: 0.22, delay: Math.min(enterIndex, 4) * 0.018, ease: MOTION_EASING.editorial }
-                : { duration: 0.35, ease: [0.22, 1, 0.36, 1] }
-            }
-            style={{ transformPerspective: 1200, transformStyle: "preserve-3d" }}
-          >
-            <div
-              className={`task-card-flip-stage w-full ${flipReady ? "" : ""}`}
-              style={flipReady ? { height: shellHeight } : undefined}
-            >
-              <div className="task-card-flip-inner w-full" data-flipped="false">
+          </div>
+
                 {/* CARA FRONTAL — Liquid Glass (clic en cualquier lado no-botón para girar) */}
                 <div
                   ref={frontRef}
+                  aria-hidden={open}
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='option'], [role='listbox']")) return;
                 onToggleOpen(task.id);
@@ -903,7 +892,7 @@ export const TaskCard = React.memo(function TaskCard({
                 e.currentTarget.style.setProperty("--gl-y", `${e.clientY - rect.top}px`);
               }}
               style={flipReady ? { height: shellHeight } : undefined}
-              className={`task-card-face task-card-face--front relative flex min-w-0 cursor-pointer flex-col ${faceClip} bg-[var(--bg-surface)]/75 ${edgeFront} transition-[box-shadow] duration-300 group-hover/card:shadow-[0_0_0_1px_var(--border-strong),0_14px_34px_-16px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] ${
+              className={`task-card-face task-card-face--front relative flex min-w-0 cursor-pointer flex-col ${faceClip} bg-[var(--bg-surface)]/75 ${edgeFront} transition-[box-shadow] duration-200 group-hover/card:shadow-[0_0_0_1px_var(--border-strong),0_14px_34px_-16px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] ${
                 flipReady ? "h-full" : ""
               } ${compact ? "p-3.5 space-y-2" : "p-4 space-y-3"}`}
             >
@@ -1072,11 +1061,8 @@ export const TaskCard = React.memo(function TaskCard({
             }}
           />
               </div>
-            </div>
-          </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </div>
+      </div>
     </div>
   );
 });
