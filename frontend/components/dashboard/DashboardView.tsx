@@ -5,7 +5,7 @@ import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
-import { ArrowUpRight, Check, ChevronDown, Layers, Lightbulb, Search, UserCheck, UserPlus } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Layers, Lightbulb, Search, SlidersHorizontal, UserCheck, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import {
@@ -29,6 +29,13 @@ import { TeamMemberFacepile } from "./TeamMemberFacepile";
 import { ActiveTasksListPanel, TaskInspectorPanel } from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
 import { DashboardMetaChangesCard } from "./DashboardMetaChangesCard";
+import {
+  DASHBOARD_SECTIONS,
+  readDashboardLayout,
+  writeDashboardLayout,
+  type DashboardLayoutPrefs,
+  type DashboardSectionId,
+} from "@/lib/dashboardLayout";
 import { useSidebarSide } from "@/lib/sidebarDock";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
@@ -105,6 +112,10 @@ export function DashboardView() {
   const [poolOpen, setPoolOpen] = useState(false);
   const [statsMonth, setStatsMonth] = useState(11);
   const [statsYear, setStatsYear] = useState(2026);
+  const [layoutPrefs, setLayoutPrefs] = useState<DashboardLayoutPrefs>(() =>
+    readDashboardLayout(null, null),
+  );
+  const [customizeOpen, setCustomizeOpen] = useState(false);
 
   const archivedClientIds = useMemo(
     () => new Set(clients.filter((client) => client.archivedAt).map((client) => client.id)),
@@ -117,6 +128,18 @@ export function DashboardView() {
   const selectedClientFilter =
     activeClientFilter !== "all" && archivedClientIds.has(activeClientFilter) ? "all" : activeClientFilter;
   const clientFilter = selectedClientFilter;
+
+  useEffect(() => {
+    setLayoutPrefs(readDashboardLayout(selectedFlavorId, currentUser?.id ?? null));
+  }, [selectedFlavorId, currentUser?.id]);
+
+  const toggleSection = (id: DashboardSectionId) => {
+    setLayoutPrefs((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      writeDashboardLayout(selectedFlavorId, currentUser?.id ?? null, next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!clientMenuOpen) return;
@@ -392,6 +415,16 @@ export function DashboardView() {
             </div>
           </div>
 
+          <div className="flex w-full sm:w-auto items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={customizeOpen}
+            onClick={() => setCustomizeOpen((open) => !open)}
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-bold text-[var(--text-primary)] cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            Personalizar
+          </button>
           <SlidingGroup className="inline-flex w-full sm:w-auto max-w-full shrink-0 items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)]">
             <button
               type="button"
@@ -417,7 +450,36 @@ export function DashboardView() {
               </span>
             </button>
           </SlidingGroup>
+          </div>
         </motion.div>
+
+        {customizeOpen ? (
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2">
+            <p className="text-[11px] font-bold text-[var(--text-secondary)]">
+              Mostrar u ocultar bloques del dashboard. Se guarda en este navegador.
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {DASHBOARD_SECTIONS.map((section) => {
+                const on = layoutPrefs[section.id];
+                return (
+                  <button
+                    key={section.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggleSection(section.id)}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                      on
+                        ? "border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--bg-surface)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-muted)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {section.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
 
         {/* Fila 2: Píldoras de clientes (máx. 4 recientes) + dropdown "Ver todos" | EQUIPO HOY */}
         <motion.div
@@ -616,6 +678,7 @@ export function DashboardView() {
         </motion.div>
 
         {/* Bento Grid KPIs — transición tipo Shuffle Stack (variants propagan visible a BentoCard) */}
+        {layoutPrefs.stats ? (
         <AnimatePresence mode="wait" initial={false}>
           <motion.section
             key={`${onlyMyTasks}-${memberFilter}-${clientFilter}`}
@@ -711,8 +774,9 @@ export function DashboardView() {
           </BentoCard>
         </motion.section>
         </AnimatePresence>
+        ) : null}
 
-        {!onlyMyTasks && memberFilter === "all" && unassignedActiveCount > 0 && (
+        {layoutPrefs.pool && !onlyMyTasks && memberFilter === "all" && unassignedActiveCount > 0 && (
           <motion.section
             variants={BENTO_ITEM_VARIANTS}
             className="rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
@@ -806,7 +870,8 @@ export function DashboardView() {
           </motion.section>
         )}
 
-        {/* Cambios registrados hoy en Meta Ads */}
+        {/* KPIs diarios de Meta y cambios de estructura */}
+        {layoutPrefs.meta ? (
         <motion.div variants={BENTO_ITEM_VARIANTS}>
           <DashboardMetaChangesCard
             clients={visibleClients}
@@ -814,8 +879,10 @@ export function DashboardView() {
             selectedFlavorId={selectedFlavorId}
           />
         </motion.div>
+        ) : null}
 
         {/* Selector de mes + Analítica de producción mensual e Inspector de tarea */}
+        {layoutPrefs.production ? (
         <motion.div
           variants={BENTO_ITEM_VARIANTS}
           className="space-y-2.5"
@@ -881,9 +948,11 @@ export function DashboardView() {
             />
           </div>
         </motion.div>
+        ) : null}
       </motion.div>
 
       {/* Calendar Rail (se acomoda suavemente según de qué lado esté la Sidebar) */}
+      {layoutPrefs.rail ? (
       <motion.div
         layout
         transition={{ layout: { duration: 0.44, ease: [0.22, 1, 0.36, 1] } }}
@@ -892,6 +961,7 @@ export function DashboardView() {
       >
         <TodayRightRail tasks={filteredTasks} onSelectTask={setSelectedTaskId} />
       </motion.div>
+      ) : null}
       </motion.div>
     </div>
   );
