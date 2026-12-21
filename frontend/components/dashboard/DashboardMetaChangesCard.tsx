@@ -217,44 +217,7 @@ export function DashboardMetaChangesCard({
                   </motion.p>
                   <KpiDeltaGrid deltas={kpiSummary.deltas} currency={kpiSummary.currency} />
                   {clientFilter === "all" && kpiDiffs.length > 1 ? (
-                    <motion.div
-                      initial="hidden"
-                      animate="visible"
-                      variants={{
-                        hidden: {},
-                        visible: { transition: { staggerChildren: 0.05 } },
-                      }}
-                      className="space-y-2 pt-1"
-                    >
-                      {kpiDiffs.map((diff) => {
-                        const client = clientMap.get(diff.clientId);
-                        return (
-                          <motion.div
-                            key={diff.clientId}
-                            variants={{
-                              hidden: { opacity: 0, y: 8 },
-                              visible: { opacity: 1, y: 0, transition: { duration: 0.24, ease: MOTION_EASING.editorial } },
-                            }}
-                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/25 px-2.5 py-2 space-y-1.5"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-[var(--text-primary)] truncate">
-                                {client?.name ?? "Cliente"}
-                              </span>
-                              {client ? (
-                                <Link
-                                  href={`/clients/${client.id}?tab=marketing`}
-                                  className="link-accent-alt inline-flex items-center gap-0.5 text-[10px] font-bold shrink-0"
-                                >
-                                  Dossier <ArrowUpRight className="w-3 h-3" />
-                                </Link>
-                              ) : null}
-                            </div>
-                            <KpiDeltaGrid deltas={diff.deltas} currency={diff.currency} compact />
-                          </motion.div>
-                        );
-                      })}
-                    </motion.div>
+                    <ClientKpiTable diffs={kpiDiffs} clientMap={clientMap} />
                   ) : null}
                   <p className="text-[10px] text-[var(--text-muted)]">
                     Seguidores se suman cuando exista un historial diario de Instagram.
@@ -404,6 +367,79 @@ export function DashboardMetaChangesCard({
         </div>
       </CollapsibleGrid>
     </section>
+  );
+}
+
+function deltaClass(delta: number): string {
+  if (delta > 0) return "dashboard-kpi-delta--up";
+  if (delta < 0) return "dashboard-kpi-delta--down";
+  return "text-[var(--text-muted)]";
+}
+
+function formatSigned(key: DailyKpiDelta["key"], delta: number, currency: string): string {
+  const sign = delta > 0 ? "+" : "";
+  return `${sign}${formatKpiValue(key, delta, currency)}`;
+}
+
+function ClientKpiTable({
+  diffs,
+  clientMap,
+}: {
+  diffs: ClientDailyKpiDiff[];
+  clientMap: Map<string, Client>;
+}) {
+  return (
+    <div className="max-h-72 overflow-auto rounded-xl border border-[var(--border-subtle)]">
+      <table className="w-full min-w-[36rem] border-collapse text-left">
+        <thead className="sticky top-0 bg-[var(--bg-surface)] text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+          <tr>
+            <th className="px-2.5 py-1.5 font-bold">Cliente</th>
+            <th className="px-2 py-1.5 font-bold">Ventas</th>
+            <th className="px-2 py-1.5 font-bold">Mensajes</th>
+            <th className="px-2 py-1.5 font-bold">Tráfico</th>
+            <th className="px-2 py-1.5 font-bold">Gasto</th>
+          </tr>
+        </thead>
+        <tbody>
+          {diffs.map((diff) => {
+            const client = clientMap.get(diff.clientId);
+            const byKey = Object.fromEntries(diff.deltas.map((item) => [item.key, item]));
+            return (
+              <tr key={diff.clientId} className="border-t border-[var(--border-subtle)]">
+                <td className="px-2.5 py-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-bold text-[var(--text-primary)]">
+                      {client?.name ?? "Cliente"}
+                    </span>
+                    {client ? (
+                      <Link
+                        href={`/clients/${client.id}?tab=marketing`}
+                        className="link-accent-alt shrink-0 text-[10px] font-bold"
+                      >
+                        Dossier
+                      </Link>
+                    ) : null}
+                  </div>
+                </td>
+                {(["purchases", "messages", "clicks", "spend"] as const).map((key) => {
+                  const item = byKey[key];
+                  return (
+                    <td key={key} className="px-2 py-1.5 tabular-nums">
+                      <div className="text-xs font-extrabold text-[var(--text-primary)]">
+                        {formatKpiValue(key, item.current, diff.currency)}
+                      </div>
+                      <div className={`text-[10px] font-bold ${deltaClass(item.delta)}`}>
+                        {formatSigned(key, item.delta, diff.currency)}
+                      </div>
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
