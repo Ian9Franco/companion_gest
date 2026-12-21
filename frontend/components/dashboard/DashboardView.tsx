@@ -453,19 +453,31 @@ export function DashboardView() {
           </div>
         </motion.div>
 
+        <AnimatePresence initial={false}>
         {customizeOpen ? (
+          <motion.div
+            initial={{ opacity: 0, y: -6, height: 0 }}
+            animate={{ opacity: 1, y: 0, height: "auto" }}
+            exit={{ opacity: 0, y: -4, height: 0 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2">
             <p className="text-[11px] font-bold text-[var(--text-secondary)]">
               Mostrar u ocultar bloques del dashboard. Se guarda en este navegador.
             </p>
             <div className="flex flex-wrap gap-1.5">
-              {DASHBOARD_SECTIONS.map((section) => {
+              {DASHBOARD_SECTIONS.map((section, index) => {
                 const on = layoutPrefs[section.id];
                 return (
-                  <button
+                  <motion.button
                     key={section.id}
                     type="button"
                     aria-pressed={on}
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.18, delay: index * 0.03 }}
+                    whileTap={{ scale: 0.97 }}
                     onClick={() => toggleSection(section.id)}
                     className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
                       on
@@ -474,12 +486,14 @@ export function DashboardView() {
                     }`}
                   >
                     {section.label}
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
           </div>
+          </motion.div>
         ) : null}
+        </AnimatePresence>
 
         {/* Fila 2: Píldoras de clientes (máx. 4 recientes) + dropdown "Ver todos" | EQUIPO HOY */}
         <motion.div
