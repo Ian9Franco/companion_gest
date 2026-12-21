@@ -447,7 +447,9 @@ function KpiDeltaGrid({
               },
             }}
             whileHover={reducedMotion ? undefined : { y: -2 }}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5"
+            className={`dashboard-kpi-tile rounded-xl border px-2.5 py-2 ${
+              up ? "dashboard-kpi-tile--up" : down ? "dashboard-kpi-tile--down" : ""
+            }`}
           >
             <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
               {item.label}
@@ -455,7 +457,7 @@ function KpiDeltaGrid({
             <motion.p
               initial={reducedMotion ? false : { opacity: 0.4 }}
               animate={{ opacity: 1 }}
-              className="text-sm font-extrabold tabular-nums text-[var(--text-primary)]"
+              className="text-[15px] font-extrabold tabular-nums text-[var(--text-primary)]"
             >
               {formatKpiValue(item.key, item.current, currency)}
             </motion.p>
@@ -463,8 +465,8 @@ function KpiDeltaGrid({
               initial={reducedMotion ? false : { opacity: 0, y: 3 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.24, delay: 0.08, ease: MOTION_EASING.editorial }}
-              className={`text-[10px] font-bold tabular-nums ${
-                up ? "text-emerald-700" : down ? "text-rose-600" : "text-[var(--text-muted)]"
+              className={`dashboard-kpi-delta text-[10px] font-bold tabular-nums ${
+                up ? "dashboard-kpi-delta--up" : down ? "dashboard-kpi-delta--down" : "text-[var(--text-muted)]"
               }`}
             >
               {sign}
