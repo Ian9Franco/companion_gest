@@ -18,7 +18,7 @@ export function CollapsibleGrid({ open, children, className = "", innerClassName
       } ${className}`}
       aria-hidden={!open}
     >
-      <div className={`min-h-0 overflow-hidden ${innerClassName}`}>{children}</div>
+      <div className={`min-h-0 ${open ? "overflow-visible" : "overflow-hidden"} ${innerClassName}`}>{children}</div>
     </div>
   );
 }

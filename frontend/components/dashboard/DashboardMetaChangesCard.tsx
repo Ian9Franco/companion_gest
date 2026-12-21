@@ -446,7 +446,7 @@ function KpiDeltaGrid({
         hidden: {},
         visible: { transition: { staggerChildren: reducedMotion ? 0 : 0.045 } },
       }}
-      className={`grid gap-1.5 ${compact ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"}`}
+      className={`grid gap-1.5 px-1 py-1 ${compact ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"}`}
     >
       {deltas.map((item) => {
         const up = item.delta > 0;

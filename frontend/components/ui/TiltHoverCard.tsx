@@ -44,7 +44,7 @@ export function TiltHoverCard({ children, className = "" }: TiltHoverCardProps) 
               transformStyle: "preserve-3d",
             }
       }
-      whileHover={reducedMotion ? undefined : { y: -3, scale: 1.015 }}
+      whileHover={reducedMotion ? undefined : { y: -2, scale: 1.01 }}
       transition={{ type: "spring", stiffness: 320, damping: 24 }}
       className={className}
     >
