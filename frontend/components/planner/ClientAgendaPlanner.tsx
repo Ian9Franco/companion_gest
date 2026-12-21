@@ -57,6 +57,10 @@ import {
   PublicationPresetPickerModal,
   type PresetPickerMode,
 } from "./PublicationPresetPickerModal";
+import {
+  allProductionCountsEmpty,
+  displayProductionCount,
+} from "@/lib/productionCounts";
 
 interface ClientAgendaPlannerProps {
   clientId: string;
@@ -81,14 +85,16 @@ const AGENDA_PLATFORM_SLOT_WIDTH = "1.5rem";
 
 const AGENDA_ENTRY_ROW_GRID = {
   withClient_withCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(0,1fr)_13rem_3.85rem_4.5rem_4.75rem_4.75rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_13rem_4.25rem_minmax(4rem,5rem)_7.75rem_7.75rem_1.75rem_4rem] md:gap-x-1.5 md:items-center",
   withClient_noCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(0,1fr)_13rem_4.5rem_4.75rem_4.75rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_13rem_minmax(4rem,5rem)_7.75rem_7.75rem_1.75rem_4rem] md:gap-x-1.5 md:items-center",
   noClient_withCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(0,1fr)_13rem_3.85rem_4.5rem_4.75rem_4.75rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_13rem_4.25rem_minmax(4rem,5rem)_7.75rem_7.75rem_1.75rem_4rem] md:gap-x-1.5 md:items-center",
   noClient_noCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(0,1fr)_13rem_4.5rem_4.75rem_4.75rem_1.75rem_3.5rem] md:gap-x-1 md:items-center",
+    "md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_13rem_minmax(4rem,5rem)_7.75rem_7.75rem_1.75rem_4rem] md:gap-x-1.5 md:items-center",
 } as const;
+
+const AGENDA_ROW_MD = "md:min-w-[62rem] md:max-w-full md:overflow-x-auto md:overflow-y-visible";
 
 function agendaEntryRowGridClass(showClientCol: boolean, showCounters: boolean): string {
   if (showClientCol) {
@@ -238,6 +244,16 @@ export function ClientAgendaPlanner({
     setCopiedNoteId(id);
     window.setTimeout(() => setCopiedNoteId((c) => (c === id ? null : c)), 1500);
   };
+  const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
+  const [titleDraft, setTitleDraft] = useState("");
+
+  const commitTitleDraft = (taskId: string) => {
+    const next = titleDraft.trim();
+    patchPlannerTaskDraft(taskId, { title: next });
+    setEditingTitleId(null);
+    setTitleDraft("");
+  };
+
   const [agendaFilter, setAgendaFilter] = useState<AgendaFilter>("all");
   const [presetPicker, setPresetPicker] = useState<{
     day: number;
@@ -702,10 +718,7 @@ export function ClientAgendaPlanner({
                       );
                     }
 
-                    const allCountsZero =
-                      (task.pubCount ?? 0) === 0 &&
-                      (task.disCount ?? 0) === 0 &&
-                      (task.vidCount ?? 0) === 0;
+                    const allCountsZero = allProductionCountsEmpty(task);
 
                     const activePlatforms = PUBLISH_PLATFORMS.filter(
                       (pl) =>
@@ -739,7 +752,7 @@ export function ClientAgendaPlanner({
                             ? "Atención: Publicaciones, Diseños y Videos están todos en 0"
                             : undefined
                         }
-                        className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex flex-wrap items-center gap-2.5 max-md:gap-2 border max-w-full transition-colors cursor-pointer task-detail-card ${agendaRowGrid} ${
+                        className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex flex-wrap items-center gap-2.5 max-md:gap-2 border max-w-full transition-colors cursor-pointer task-detail-card ${agendaRowGrid} ${AGENDA_ROW_MD} ${
                           isSelected
                             ? "ui-edge-light ring-1 ring-[var(--accent-primary)]/40"
                             : "hover:border-[var(--border-strong)]"
@@ -781,18 +794,49 @@ export function ClientAgendaPlanner({
                           </span>
                         )}
 
-                        {/* Título amplio y legible */}
+                        {/* Título: clic para editar inline; el inspector sigue siendo edición precisa */}
                         <div className="agenda-title max-md:basis-full min-w-0 overflow-hidden flex items-center gap-2">
-                          <span
-                            title={task.title}
-                            className={`text-[12.5px] min-w-0 flex-1 font-bold truncate ${
-                              task.title?.trim()
-                                ? "text-[var(--text-primary)]"
-                                : "text-[var(--text-muted)] italic"
-                            } ${entryComplete ? "planner-entry-strike" : ""}`}
-                          >
-                            {task.title?.trim() || "Sin título (clic para editar)"}
-                          </span>
+                          {editingTitleId === task.id ? (
+                            <input
+                              type="text"
+                              autoFocus
+                              value={titleDraft}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => setTitleDraft(e.target.value)}
+                              onBlur={() => commitTitleDraft(task.id)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  commitTitleDraft(task.id);
+                                }
+                                if (e.key === "Escape") {
+                                  e.stopPropagation();
+                                  setEditingTitleId(null);
+                                  setTitleDraft("");
+                                }
+                              }}
+                              placeholder="Título de la pieza"
+                              className={`text-[12.5px] min-w-0 flex-1 font-bold rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-0.5 text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)] ${entryComplete ? "planner-entry-strike" : ""}`}
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              title="Clic para editar el título"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectTask(task.id);
+                                setEditingTitleId(task.id);
+                                setTitleDraft(task.title ?? "");
+                              }}
+                              className={`text-left text-[12.5px] min-w-0 flex-1 font-bold truncate cursor-text hover:underline decoration-dotted underline-offset-2 ${
+                                task.title?.trim()
+                                  ? "text-[var(--text-primary)]"
+                                  : "text-[var(--text-muted)] italic"
+                              } ${entryComplete ? "planner-entry-strike" : ""}`}
+                            >
+                              {task.title?.trim() || "Sin título (clic para editar)"}
+                            </button>
+                          )}
                           {(task.localPaths?.[0] || looksLikeLocalPath(task.title)) && (
                             <button
                               type="button"
@@ -852,20 +896,20 @@ export function ClientAgendaPlanner({
                         <div className="agenda-fields max-md:flex max-md:flex-wrap max-md:w-full max-md:items-center max-md:gap-1.5 md:contents">
                           {showAgendaCounters && (
                             <span
-                              title={`Publicaciones: ${task.pubCount ?? 0} · Diseños: ${task.disCount ?? 0} · Videos: ${task.vidCount ?? 0} (editar a la derecha)`}
-                              className={`hidden md:inline-flex w-[3.85rem] shrink-0 justify-center items-center gap-0.5 rounded-md px-1 py-1 font-mono text-[10.5px] font-extrabold border-2 ${
+                              title={`Publicaciones: ${displayProductionCount(task.pubCount)} · Diseños: ${displayProductionCount(task.disCount)} · Videos: ${displayProductionCount(task.vidCount)} (editor a la derecha)`}
+                              className={`hidden md:inline-flex w-[4.25rem] shrink-0 justify-center items-center gap-0.5 rounded-md px-1 py-1 font-mono text-[10px] font-extrabold border-2 ${
                                 allCountsZero
                                   ? "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300"
                                   : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
                               }`}
                             >
-                              <span>P{task.pubCount ?? 0}</span>
-                              <span>D{task.disCount ?? 0}</span>
-                              <span>V{task.vidCount ?? 0}</span>
+                              <span>P{displayProductionCount(task.pubCount)}</span>
+                              <span>D{displayProductionCount(task.disCount)}</span>
+                              <span>V{displayProductionCount(task.vidCount)}</span>
                             </span>
                           )}
 
-                          <span className="hidden md:inline-flex w-[4.5rem] shrink-0 justify-center rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-1 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] truncate">
+                          <span className="hidden md:inline-flex min-w-[4rem] max-w-[5rem] shrink-0 justify-center rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-1 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] truncate">
                             {task.contentType}
                           </span>
 
@@ -891,7 +935,7 @@ export function ClientAgendaPlanner({
                           </span>
 
                           <div
-                            className={`flex w-[3.5rem] shrink-0 items-center justify-end gap-0.5 transition-opacity ${
+                            className={`flex w-[4rem] shrink-0 items-center justify-end gap-0.5 transition-opacity ${
                               isSelected
                                 ? "opacity-100"
                                 : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"

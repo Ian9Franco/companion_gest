@@ -1,6 +1,7 @@
 "use client";
 import type { TaskItem, TeamMember, TaskStatus } from "@/lib/types";
 import { TASK_STATUS_META } from "@/lib/types";
+import { ListboxSelect } from "@/components/ui/ListboxSelect";
 import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 import {
   hasPublication,
@@ -44,31 +45,89 @@ export function StageSelect({
   const creator = members.find((m) => m.id === task.createdBy)?.name;
   const title = name + " · " + label(changed, members) + (creator ? "\nCreado por " + creator : "");
   const status = task.status === "planificada" ? "a_planificar" : task.status;
+  const stageStyle = {
+    backgroundColor: meta.bg,
+    color: meta.fg,
+    borderColor: `color-mix(in srgb, ${meta.fg} 38%, ${meta.bg})`,
+  } as const;
+
   const selectClass =
-    "planner-stage-select keep-light min-w-0 w-full cursor-pointer rounded-lg border-2 font-extrabold shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] " +
-    (compact ? "px-1.5 py-1 text-[10.5px] max-md:min-w-[4.5rem]" : "px-2.5 py-2 text-xs");
-  return (
-    <label
-      className={compact ? "min-w-0 max-md:flex-1 md:w-[4.75rem] shrink-0" : "block min-w-0 space-y-1"}
-      title={title}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <span
-        className={
-          (compact ? "md:sr-only " : "") +
-          "block text-[10px] font-bold uppercase text-[var(--text-muted)]"
-        }
+    "planner-stage-select keep-light min-w-0 w-full cursor-pointer rounded-lg border-2 font-extrabold shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] px-2.5 py-2 text-xs";
+
+  if (compact) {
+    const aria = `${name} de ${task.title || "pieza"}`;
+    if (production) {
+      const options = productionOptions(task).map((s) => ({
+        value: s,
+        label: productionLabel(s),
+      }));
+      return (
+        <div
+          className="min-w-0 max-md:flex-1 md:min-w-[7.75rem] md:w-[7.75rem] shrink-0"
+          title={title}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <span className="md:sr-only block text-[10px] font-bold uppercase text-[var(--text-muted)]">
+            {name}
+          </span>
+          <ListboxSelect
+            value={status}
+            ariaLabel={aria}
+            fullLabel
+            className="w-full"
+            triggerStyle={stageStyle}
+            triggerClassName="keep-light hover:brightness-[0.98]"
+            options={options}
+            onChange={(next) => {
+              patch({
+                status: next,
+                ...(task.status === "planificada" ? { publicationStatus: pub } : {}),
+              });
+            }}
+          />
+        </div>
+      );
+    }
+
+    const pubOptions = (Object.keys(publishing) as PublicationState[])
+      .filter((s) => s !== "parcial" || pub === "parcial")
+      .filter((s) => s !== "parcial")
+      .map((s) => ({ value: s, label: publishing[s].label }));
+
+    return (
+      <div
+        className="min-w-0 max-md:flex-1 md:min-w-[7.75rem] md:w-[7.75rem] shrink-0"
+        title={title}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
       >
+        <span className="md:sr-only block text-[10px] font-bold uppercase text-[var(--text-muted)]">
+          {name}
+        </span>
+        <ListboxSelect
+          value={pub}
+          ariaLabel={aria}
+          fullLabel
+          className="w-full"
+          triggerStyle={stageStyle}
+          triggerClassName="keep-light hover:brightness-[0.98]"
+          options={pubOptions}
+          onChange={(next) => patch(publicationPatch(task, next))}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <label className="block min-w-0 space-y-1" title={title} onClick={(e) => e.stopPropagation()}>
+      <span className="block text-[10px] font-bold uppercase text-[var(--text-muted)]">
         {name}
       </span>
       <select
         aria-label={name + " de " + task.title}
         className={selectClass}
-        style={{
-          backgroundColor: meta.bg,
-          color: meta.fg,
-          borderColor: `color-mix(in srgb, ${meta.fg} 38%, ${meta.bg})`,
-        }}
+        style={stageStyle}
         value={production ? status : pub}
         onChange={(e) => {
           if (production) {
@@ -82,10 +141,7 @@ export function StageSelect({
         }}
       >
         {production
-          ? (compact
-              ? productionOptions(task)
-              : [...productionOptions(task), "finalizada" as TaskStatus]
-            ).map((s) => (
+          ? [...productionOptions(task), "finalizada" as TaskStatus].map((s) => (
               <option key={s} value={s}>
                 {productionLabel(s)}
               </option>

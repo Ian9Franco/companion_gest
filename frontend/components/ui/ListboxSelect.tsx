@@ -17,6 +17,9 @@ interface ListboxSelectProps<T extends string | number> {
   ariaLabel: string;
   className?: string;
   triggerClassName?: string;
+  triggerStyle?: React.CSSProperties;
+  /** Muestra el label completo en el botón (sin truncate). */
+  fullLabel?: boolean;
   mono?: boolean;
 }
 
@@ -30,6 +33,8 @@ export function ListboxSelect<T extends string | number>({
   ariaLabel,
   className = "",
   triggerClassName = "",
+  triggerStyle,
+  fullLabel = false,
   mono = false,
 }: ListboxSelectProps<T>) {
   const [open, setOpen] = useState(false);
@@ -127,9 +132,14 @@ export function ListboxSelect<T extends string | number>({
         aria-controls={open ? listboxId : undefined}
         onClick={() => setOpen((v) => !v)}
         onKeyDown={onTriggerKeyDown}
-        className={`inline-flex min-h-7 max-w-[9.5rem] items-center gap-0.5 rounded-lg px-1.5 py-0.5 text-xs font-bold text-[#141413] transition-colors hover:bg-[var(--bg-canvas-alt)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent-ink)]/35 cursor-pointer ${mono ? "font-mono tabular-nums" : ""} ${triggerClassName}`}
+        style={triggerStyle}
+        className={`inline-flex min-h-7 items-center gap-0.5 rounded-lg border-2 px-2 py-1 text-[10.5px] font-extrabold shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent-ink)]/35 cursor-pointer ${
+          fullLabel ? "w-full min-w-[7.25rem] max-w-none justify-between" : "max-w-[9.5rem]"
+        } ${mono ? "font-mono tabular-nums" : ""} ${triggerClassName}`}
       >
-        <span className="truncate">{selected?.label}</span>
+        <span className={fullLabel ? "whitespace-nowrap text-left" : "truncate"}>
+          {selected?.label}
+        </span>
         <ChevronDown
           className={`size-3 shrink-0 text-[#5C5A55] transition-transform duration-200 ${open ? "rotate-180" : ""}`}
           aria-hidden

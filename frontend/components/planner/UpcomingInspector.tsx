@@ -43,6 +43,11 @@ import { usePlannerTaskDraft } from "@/lib/usePlannerTaskDraft";
 import { canDeleteTask } from "@/lib/taskPermissions";
 import { clearTaskDraft } from "@/lib/plannerDraftCache";
 import { PlannerLocalDraftBar } from "./PlannerLocalDraftBar";
+import {
+  parseProductionCountInput,
+  patchProductionCount,
+  productionCountInputValue,
+} from "@/lib/productionCounts";
 
 /**
  * Configurador completo del contenido seleccionado (columna derecha en Semana/Mes):
@@ -590,16 +595,17 @@ export function UpcomingInspector({
                 >
                   <span>{label}</span>
                   <input
-                    type="number"
-                    min={0}
-                    max={99}
-                    value={view[key] ?? 0}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="—"
+                    value={productionCountInputValue(view[key])}
                     onChange={(e) =>
-                      patchDraft({
-                        [key]: Math.max(0, Number(e.target.value) || 0),
-                      })
+                      patchDraft(
+                        patchProductionCount(key, parseProductionCountInput(e.target.value))
+                      )
                     }
-                    className="w-10 bg-transparent text-right font-mono text-sm font-extrabold text-[var(--text-primary)] focus:outline-none"
+                    className="w-10 bg-transparent text-right font-mono text-sm font-extrabold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
                   />
                 </label>
               ))}

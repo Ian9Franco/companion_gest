@@ -170,7 +170,15 @@ export function clearClientPresetsDraft(flavorId: string, clientId: string) {
 }
 
 /** Fusiona tarea remota + borrador local del inspector. */
+const CLEARABLE_COUNT_KEYS = ["pubCount", "disCount", "vidCount"] as const;
+
 export function mergeTaskWithDraft(base: TaskItem, patch: Partial<TaskItem> | null): TaskItem {
   if (!patch || Object.keys(patch).length === 0) return base;
-  return { ...base, ...patch };
+  const next: TaskItem = { ...base, ...patch };
+  for (const key of CLEARABLE_COUNT_KEYS) {
+    if (key in patch && (patch as Record<string, unknown>)[key] === null) {
+      delete next[key];
+    }
+  }
+  return next;
 }

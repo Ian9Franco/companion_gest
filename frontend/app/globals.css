@@ -1799,6 +1799,10 @@ html[data-theme-reveal]::view-transition-new(root) {
   }
 }
 
+.planner-stage-select {
+  text-overflow: clip;
+}
+
 /* El inspector y los presets pueden reducir el ancho de Agenda en escritorio. */
 @container agenda (width < 66rem) {
   @media (min-width: 48rem) {
@@ -1812,7 +1816,11 @@ html[data-theme-reveal]::view-transition-new(root) {
       align-items: center;
       gap: .35rem;
     }
-    .agenda-entry .agenda-fields label { flex: 1 1 6.5rem; }
+    .agenda-entry .agenda-fields > div,
+    .agenda-entry .agenda-fields label {
+      flex: 1 1 7.75rem;
+      min-width: 7.75rem;
+    }
     .agenda-entry .agenda-fields label > span {
       position: static;
       display: block;
