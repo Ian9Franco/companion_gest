@@ -590,16 +590,53 @@ export function extractMessageTemplate(
   const uniqueIceBreakers = [...new Set(iceBreakers)].slice(0, 6);
   const assetFeed = asRecord(creative?.asset_feed_spec);
   if (!name && !id && assetFeed) {
-    name = findNestedStringByKeys(assetFeed, [
-      "template_name",
-      "welcome_message_template_name",
-    ]);
-    id = findNestedStringByKeys(assetFeed, [
-      "welcome_message_flow_id",
-      "template_id",
-      "message_template_id",
-      "ice_breakers_template_id",
-    ]);
+    // `message_extensions` puede contener referencias o textos de plantillas de WhatsApp/IG/Messenger.
+    const msgExts = Array.isArray(assetFeed.message_extensions)
+      ? assetFeed.message_extensions
+      : [];
+    for (const ext of msgExts) {
+      const rec = asRecord(ext);
+      if (!rec) continue;
+      if (!name) {
+        name = findNestedStringByKeys(rec, [
+          "template_name",
+          "welcome_message_template_name",
+          "name",
+          "title",
+        ]);
+      }
+      if (!id) {
+        id = findNestedStringByKeys(rec, [
+          "welcome_message_flow_id",
+          "template_id",
+          "message_template_id",
+          "ice_breakers_template_id",
+          "id",
+        ]);
+      }
+      if (!text) {
+        text = findNestedStringByKeys(rec, [
+          "text",
+          "welcome_message",
+          "greeting_text",
+          "content",
+        ]);
+      }
+    }
+    if (!name) {
+      name = findNestedStringByKeys(assetFeed, [
+        "template_name",
+        "welcome_message_template_name",
+      ]);
+    }
+    if (!id) {
+      id = findNestedStringByKeys(assetFeed, [
+        "welcome_message_flow_id",
+        "template_id",
+        "message_template_id",
+        "ice_breakers_template_id",
+      ]);
+    }
   }
   if (!name && !id && !text && uniqueIceBreakers.length === 0) return undefined;
 
