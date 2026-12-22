@@ -21,7 +21,7 @@ import { getMetaChangeEventIso } from "@/lib/meta/structureChangeSort";
 import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
 import { FluidDrawer } from "@/components/ui/FluidDrawer";
 
-type NotifCategory = "all" | "mentions" | "chat" | "meta" | "tasks" | "git";
+type NotifCategory = "all" | "mentions" | "meta" | "tasks" | "git";
 
 function formatNotificationBody(raw: string): string {
   const hasImg = /!\s*\[img\]/i.test(raw) || /cdninstagram\.com/i.test(raw);
@@ -43,18 +43,19 @@ function isRealMention(n: { title: string; body: string; kind?: string }): boole
   return n.body.includes("@") || titleLower.includes("mencion") || titleLower.includes("mención");
 }
 
-function isChatNotif(n: { title: string; href: string; kind?: string }): boolean {
+function isPlainChatMessage(n: { title: string; body: string; href: string; kind?: string }): boolean {
+  if (n.kind === "meet_invite") return false;
+  if (isRealMention(n)) return false;
   const titleLower = n.title.toLowerCase();
   return (
     n.kind === "team_message" ||
-    n.kind === "meet_invite" ||
     n.href.startsWith("/team") ||
     titleLower.includes("mensaje directo")
   );
 }
 
-function isTaskOrPlannerNotif(n: { title: string; href: string; kind?: string }): boolean {
-  return n.href.startsWith("/tasks") || n.href.startsWith("/planner") || !isChatNotif(n);
+function isTaskOrPlannerNotif(n: { title: string; body: string; href: string; kind?: string }): boolean {
+  return !isRealMention(n) && !isPlainChatMessage(n);
 }
 
 /**
@@ -77,16 +78,18 @@ export function NotificationCenter() {
     hasOpened || open,
   );
 
-  // Las notificaciones leídas se ocultan automáticamente para mantener el centro limpio
+  // Las notificaciones leídas se ocultan automáticamente; el chat solo notifica si te mencionan
   const myNotifs = useMemo(
     () =>
       notifications.filter(
-        (n) => !n.read && (!currentUserId || n.recipientId === currentUserId),
+        (n) =>
+          !n.read &&
+          (!currentUserId || n.recipientId === currentUserId) &&
+          !isPlainChatMessage(n),
       ),
     [notifications, currentUserId],
   );
   const mentionNotifs = useMemo(() => myNotifs.filter(isRealMention), [myNotifs]);
-  const chatNotifs = useMemo(() => myNotifs.filter(isChatNotif), [myNotifs]);
   const taskNotifs = useMemo(() => myNotifs.filter(isTaskOrPlannerNotif), [myNotifs]);
 
   // Historial Git unificado de todos los clientes, más nuevo a más viejo
@@ -133,11 +136,9 @@ export function NotificationCenter() {
   const visibleNotifs =
     notifTab === "mentions"
       ? mentionNotifs
-      : notifTab === "chat"
-        ? chatNotifs
-        : notifTab === "tasks"
-          ? taskNotifs
-          : myNotifs;
+      : notifTab === "tasks"
+        ? taskNotifs
+        : myNotifs;
 
   const unread = myNotifs.length;
   const unreadMentions = mentionNotifs.length;
@@ -274,13 +275,12 @@ export function NotificationCenter() {
         </div>
         <div className="flex min-h-0 flex-1 flex-col space-y-2.5 overflow-hidden pt-3">
 
-          {/* Categorías con scroll horizontal suave */}
-          <div className="flex shrink-0 gap-1.5 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
+          {/* Categorías sin scroll horizontal */}
+          <div className="flex shrink-0 flex-wrap gap-1.5 pb-1">
             {(
               [
                 ["all", "Todas", unread],
                 ["mentions", "@ Menciones", unreadMentions],
-                ["chat", "Chat", chatNotifs.length],
                 ["tasks", "Tareas & Plan", taskNotifs.length],
                 ["meta", "Meta Ads", sortedMetaQuickView.length],
                 ["git", "Git", gitEntries.length],
@@ -495,11 +495,9 @@ export function NotificationCenter() {
                   >
                     {notifTab === "mentions"
                       ? "No tenés @menciones pendientes."
-                      : notifTab === "chat"
-                        ? "Sin mensajes sin leer."
-                        : notifTab === "tasks"
-                          ? "Sin novedades de tareas ni planificador."
-                          : "Todo al día · Sin notificaciones pendientes."}
+                      : notifTab === "tasks"
+                        ? "Sin novedades de tareas ni planificador."
+                        : "Todo al día · Sin notificaciones pendientes."}
                   </motion.p>
                 ) : (
                   visibleNotifs.map((n) => (
