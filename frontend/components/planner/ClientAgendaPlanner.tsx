@@ -83,28 +83,15 @@ const WEEKDAY_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const AGENDA_PLATFORM_SLOT_IDS: PublishPlatform[] = ["IG", "IH", "FB", "TT", "LI", "YT", "EM", "X"];
 const AGENDA_PLATFORM_SLOT_WIDTH = "1.3125rem";
 
-const AGENDA_ENTRY_ROW_GRID = {
-  withClient_withCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_14.25rem_4.5rem_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
-  withClient_noCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(4.5rem,5.5rem)_minmax(6rem,1fr)_14.25rem_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
-  noClient_withCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_14.25rem_4.5rem_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
-  noClient_noCounters:
-    "md:grid md:grid-cols-[1.25rem_minmax(6rem,1fr)_14.25rem_minmax(4.25rem,5rem)_8.5rem_8.5rem_1.75rem_4rem] md:gap-x-2 md:items-center",
-} as const;
-
-const AGENDA_ROW_MD = "md:min-w-[68rem] md:max-w-full overflow-visible";
-
-function agendaEntryRowGridClass(showClientCol: boolean, showCounters: boolean): string {
+/** Grid de columnas: solo por ancho del contenedor @container/agenda (no md: viewport). */
+function agendaLayoutGridClass(showClientCol: boolean, showCounters: boolean): string {
+  const base = "agenda-layout-grid";
   if (showClientCol) {
     return showCounters
-      ? AGENDA_ENTRY_ROW_GRID.withClient_withCounters
-      : AGENDA_ENTRY_ROW_GRID.withClient_noCounters;
+      ? `${base} agenda-grid--wc-wcnt`
+      : `${base} agenda-grid--wc-ncnt`;
   }
-  return showCounters
-    ? AGENDA_ENTRY_ROW_GRID.noClient_withCounters
-    : AGENDA_ENTRY_ROW_GRID.noClient_noCounters;
+  return showCounters ? `${base} agenda-grid--nc-wcnt` : `${base} agenda-grid--nc-ncnt`;
 }
 
 function platformSlotActive(task: TaskItem, id: PublishPlatform): boolean {
@@ -114,7 +101,7 @@ function platformSlotActive(task: TaskItem, id: PublishPlatform): boolean {
 function AgendaPlatformSlots({
   task,
   onCycle,
-  className = "agenda-networks hidden md:flex w-[14.25rem] max-w-[14.25rem] shrink-0 items-center gap-0.5 justify-start box-border overflow-hidden",
+  className = "agenda-networks w-[14.25rem] max-w-[14.25rem] shrink-0 items-center gap-0.5 justify-start box-border overflow-hidden",
 }: {
   task: TaskItem;
   onCycle: (task: TaskItem, platform: PublishPlatform) => void;
@@ -171,7 +158,7 @@ function AgendaPlatformSlots({
 
 function AgendaPlatformSlotHeaders() {
   return (
-    <div className="hidden md:flex w-[14.25rem] max-w-[14.25rem] shrink-0 items-center gap-0.5 justify-start text-[10px] font-extrabold text-[var(--text-secondary)]">
+    <div className="agenda-platform-slot-headers w-[14.25rem] max-w-[14.25rem] shrink-0 items-center gap-0.5 justify-start text-[10px] font-extrabold text-[var(--text-secondary)]">
       {AGENDA_PLATFORM_SLOT_IDS.map((id) => (
         <span
           key={id}
@@ -218,7 +205,7 @@ export function ClientAgendaPlanner({
 
   const showAgendaCounters = activeFlavor.features.productionCounters;
   const showClientCol = !clientId;
-  const agendaRowGrid = agendaEntryRowGridClass(showClientCol, showAgendaCounters);
+  const agendaLayoutGrid = agendaLayoutGridClass(showClientCol, showAgendaCounters);
 
   const [plannerDraftTick, setPlannerDraftTick] = useState(0);
 
@@ -513,11 +500,11 @@ export function ClientAgendaPlanner({
         key={agendaFilter}
         className="scope-results @container/agenda min-w-0 overflow-auto rounded-2xl bg-white border border-[#E6E2D8] shadow-[var(--shadow-card)] lg:min-h-0 lg:flex-1"
       >
-        <div className="agenda-sheet md:min-w-[68rem]">
+        <div className="agenda-sheet min-w-0">
         {/* Renglón base fijo para identificar cada columna */}
-        <div className="agenda-columns hidden md:grid sticky top-0 z-20 grid-cols-[78px_minmax(0,1fr)_64px] items-center gap-x-2.5 px-3 py-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
-          <span className="agenda-date-col sticky left-0 z-30 bg-[var(--bg-surface)]">Fecha</span>
-          <div className={`w-full px-[13px] ${agendaRowGrid} md:items-center`}>
+        <div className="agenda-columns sticky top-0 z-10 px-3 py-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+          <span className="agenda-date-col">Fecha</span>
+          <div className={`min-w-0 px-[13px] ${agendaLayoutGrid}`}>
             <span aria-hidden className="w-5" />
             {showClientCol && <span className="truncate">Cliente</span>}
             <span className="truncate">Contenido / Título</span>
@@ -575,7 +562,7 @@ export function ClientAgendaPlanner({
                 setDraggedId(null);
                 setOverDay(null);
               }}
-              className={`px-3 py-1.5 grid grid-cols-[78px_minmax(0,1fr)_auto] md:grid-cols-[78px_minmax(0,1fr)_64px] items-start gap-x-2.5 gap-y-1.5 transition-colors ${
+              className={`agenda-day-row px-3 py-1.5 items-start gap-x-2.5 gap-y-1.5 transition-colors ${
                 isOver
                   ? "bg-[var(--ui-accent-hover)]"
                   : isToday
@@ -772,7 +759,7 @@ export function ClientAgendaPlanner({
                             ? "Atención: Publicaciones, Diseños y Videos están todos en 0"
                             : undefined
                         }
-                        className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex flex-wrap items-center gap-2.5 max-md:gap-2 border w-full transition-colors cursor-pointer task-detail-card ${agendaRowGrid} ${AGENDA_ROW_MD} ${
+                        className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex flex-wrap items-center gap-2.5 max-md:gap-2 border max-w-full transition-colors cursor-pointer task-detail-card ${agendaLayoutGrid} ${
                           isSelected
                             ? "ring-1 ring-[var(--accent-primary)]/40 z-[1]"
                             : "hover:border-[var(--border-strong)]"
@@ -1009,7 +996,7 @@ export function ClientAgendaPlanner({
                         <AgendaPlatformSlots
                           task={task}
                           onCycle={cyclePlatformStatus}
-                          className="agenda-mobile-networks flex md:hidden flex-wrap items-center gap-0.5 max-md:basis-full max-md:max-w-full"
+                          className="agenda-mobile-networks flex-wrap items-center gap-0.5 max-md:basis-full max-md:max-w-full"
                         />
                       </div>
                     );

@@ -1447,7 +1447,7 @@ html[data-island-expanded="1"] .responsive-topbar {
   overflow: hidden;
 }
 
-.ui-edge-light > * {
+.ui-edge-light:not(.agenda-entry) > * {
   position: relative;
   z-index: 1;
 }
@@ -1941,8 +1941,24 @@ html[data-theme-reveal]::view-transition-new(root) {
 }
 
 .agenda-entry .agenda-networks {
+  display: none;
   overflow: hidden;
   min-width: 0;
+}
+
+.agenda-platform-slot-headers {
+  display: none;
+}
+
+.agenda-mobile-networks {
+  display: none;
+}
+
+@media (max-width: 47.99rem) {
+  .agenda-mobile-networks {
+    display: flex;
+    flex-wrap: wrap;
+  }
 }
 
 .agenda-stage-cell--production {
@@ -1955,18 +1971,101 @@ html[data-theme-reveal]::view-transition-new(root) {
   z-index: 3;
 }
 
-/* Compactar Agenda solo en anchos realmente angostos; con el editor abierto la tabla sigue en columnas. */
-@container agenda (width < 42rem) {
+/* Agenda: layout por ancho del panel (@container), no por viewport md. */
+.agenda-columns {
+  display: none;
+}
+
+.agenda-day-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) auto;
+  gap: 0.625rem;
+}
+
+@container agenda (min-width: 66rem) {
+  .agenda-sheet {
+    min-width: 68rem;
+  }
+
+  .agenda-columns {
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr) 64px;
+    align-items: center;
+    gap: 0.625rem;
+  }
+
+  .agenda-day-row {
+    grid-template-columns: 78px minmax(0, 1fr) 64px;
+  }
+
+  .agenda-platform-slot-headers,
+  .agenda-entry .agenda-networks {
+    display: flex;
+  }
+
+  .agenda-layout-grid {
+    display: grid;
+    column-gap: 0.5rem;
+    row-gap: 0.35rem;
+    align-items: center;
+  }
+
+  .agenda-entry.agenda-layout-grid {
+    min-width: 68rem;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: visible;
+  }
+
+  .agenda-grid--wc-wcnt {
+    grid-template-columns:
+      1.25rem minmax(4.5rem, 5.5rem) minmax(6rem, 1fr) 14.25rem 4.5rem
+      minmax(4.25rem, 5rem) 8.5rem 8.5rem 1.75rem 4rem;
+  }
+
+  .agenda-grid--wc-ncnt {
+    grid-template-columns:
+      1.25rem minmax(4.5rem, 5.5rem) minmax(6rem, 1fr) 14.25rem
+      minmax(4.25rem, 5rem) 8.5rem 8.5rem 1.75rem 4rem;
+  }
+
+  .agenda-grid--nc-wcnt {
+    grid-template-columns:
+      1.25rem minmax(6rem, 1fr) 14.25rem 4.5rem minmax(4.25rem, 5rem) 8.5rem 8.5rem
+      1.75rem 4rem;
+  }
+
+  .agenda-grid--nc-ncnt {
+    grid-template-columns:
+      1.25rem minmax(6rem, 1fr) 14.25rem minmax(4.25rem, 5rem) 8.5rem 8.5rem 1.75rem 4rem;
+  }
+
+  .agenda-entry .agenda-fields {
+    display: contents;
+  }
+}
+
+@container agenda (width < 66rem) {
   @media (min-width: 48rem) {
-    .agenda-columns { display: none; }
-    .agenda-entry { display: flex; flex-wrap: wrap; gap: .4rem; }
-    .agenda-entry .agenda-title { flex: 1 1 11rem; }
+    .agenda-columns,
+    .agenda-entry .agenda-networks {
+      display: none;
+    }
+    .agenda-entry.agenda-layout-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      min-width: 0;
+    }
+    .agenda-entry .agenda-title {
+      flex: 1 1 11rem;
+    }
     .agenda-entry .agenda-fields {
       display: flex;
       flex: 1 0 100%;
       flex-wrap: wrap;
       align-items: center;
-      gap: .35rem;
+      gap: 0.35rem;
     }
     .agenda-entry .agenda-fields > div,
     .agenda-entry .agenda-fields label {
@@ -1982,9 +2081,12 @@ html[data-theme-reveal]::view-transition-new(root) {
       width: auto;
       height: auto;
       clip-path: none;
-      margin: 0 0 .125rem;
+      margin: 0 0 0.125rem;
     }
-    .agenda-entry .agenda-mobile-networks { display: flex; flex-wrap: wrap; }
+    .agenda-entry .agenda-mobile-networks {
+      display: flex;
+      flex-wrap: wrap;
+    }
   }
 }
 
