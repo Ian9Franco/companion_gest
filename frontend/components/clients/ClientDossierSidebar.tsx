@@ -180,6 +180,55 @@ function SegmentedFilter({
  * dossier-git-diff-*, legibles en light y dark), con responsable, fecha
  * exacta ART, botón a Ads Manager y compartir al chat.
  */
+function resolveCampaignObjectiveForChange(
+  client: Client | undefined,
+  row: MetaStructureChangeRow,
+): string | undefined {
+  const campaigns = client?.dossier?.activeCampaigns ?? [];
+  const extId = row.external_id;
+  const nameLower = row.entity_name.trim().toLowerCase();
+  for (const camp of campaigns) {
+    const obj = camp.objective?.trim();
+    if (!obj) continue;
+    if (
+      row.entity_level === "campaign" &&
+      ((extId && camp.externalId === extId) || camp.name.trim().toLowerCase() === nameLower)
+    ) {
+      return obj;
+    }
+    for (const set of camp.adSets ?? []) {
+      if (
+        row.entity_level === "adset" &&
+        ((extId && set.externalId === extId) || set.name.trim().toLowerCase() === nameLower)
+      ) {
+        return obj;
+      }
+      if (row.entity_level === "ad") {
+        for (const ad of set.ads ?? []) {
+          if (
+            (extId && ad.externalId === extId) ||
+            ad.name.trim().toLowerCase() === nameLower
+          ) {
+            return obj;
+          }
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
+function objectiveBadgeClass(objective: string): string {
+  const o = objective.toLowerCase();
+  if (o.includes("venta") || o.includes("sales") || o.includes("convers")) {
+    return "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]";
+  }
+  if (o.includes("traf") || o.includes("tráf") || o.includes("traffic")) {
+    return "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]";
+  }
+  return "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)]";
+}
+
 function MetaGitHistoryCard({
   row,
   clientId,
@@ -203,6 +252,10 @@ function MetaGitHistoryCard({
   const diffs = Array.isArray(row.field_diffs) ? row.field_diffs : [];
   const additions = diffs.filter((d) => d.after).length;
   const deletions = diffs.filter((d) => d.before).length;
+  const campaignObjective = resolveCampaignObjectiveForChange(
+    clients.find((c) => c.id === clientId),
+    row,
+  );
 
   return (
     <div
@@ -238,6 +291,13 @@ function MetaGitHistoryCard({
               <span className="inline-flex items-center gap-1 rounded px-1.5 py-px text-[9px] font-bold uppercase tracking-wide bg-[var(--accent-primary)]/10 border border-[var(--accent-primary)]/25 text-[var(--accent-primary)]">
                 Meta Ads
               </span>
+              {campaignObjective && (
+                <span
+                  className={`keep-light inline-flex items-center rounded border px-1.5 py-px text-[9px] font-bold ${objectiveBadgeClass(campaignObjective)}`}
+                >
+                  {campaignObjective}
+                </span>
+              )}
             </div>
             <span className="block text-[11px] font-bold text-[var(--text-primary)] truncate mt-1">
               {row.entity_name}
