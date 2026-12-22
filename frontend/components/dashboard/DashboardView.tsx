@@ -595,7 +595,7 @@ export function DashboardView() {
           )}
 
           {!onlyMyTasks && (
-            <div className="dashboard-team flex h-9 min-w-0 flex-1 items-center gap-2 overflow-hidden border-l border-[var(--border-subtle)] pl-2 sm:pl-3">
+            <div className="dashboard-team flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1.5 border-l border-[var(--border-subtle)] pl-2 sm:pl-3">
               <span className="hidden lg:inline text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] shrink-0">
                 Equipo hoy
               </span>
@@ -943,7 +943,7 @@ export function DashboardView() {
                   width: clientMenuPos.width,
                   zIndex: 280,
                 }}
-                className="overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-float)]"
+                className="pointer-events-auto overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-float)]"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="border-b border-[var(--border-subtle)] p-2">
@@ -954,12 +954,11 @@ export function DashboardView() {
                       value={clientSearch}
                       onChange={(e) => setClientSearch(e.target.value)}
                       placeholder="Buscar cliente..."
-                      autoFocus
                       className="w-full bg-transparent text-xs font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
                     />
                   </div>
                 </div>
-                <div className="max-h-72 overflow-y-auto p-1.5 space-y-0.5">
+                <div className="max-h-72 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] p-1.5 space-y-0.5">
                   <button
                     type="button"
                     onClick={() => {
