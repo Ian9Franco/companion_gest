@@ -15,6 +15,7 @@ import {
   FolderOpen,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   MessageSquareHeart,
   UserCog,
   Users,
@@ -39,6 +40,7 @@ import type { SidebarSide } from "@/lib/sidebarDock";
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", Icon: LayoutDashboard },
   { href: "/planner", label: "Planificador", Icon: CalendarDays },
+  { href: "/pauta", label: "Pauta", Icon: Megaphone },
   { href: "/clients", label: "Clientes", Icon: RotatingClientsIcon },
   { href: "/tasks", label: "Tareas", Icon: CheckSquare },
   { href: "/resources", label: "Recursos", Icon: RotatingResourcesIcon },
