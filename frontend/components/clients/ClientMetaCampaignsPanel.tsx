@@ -31,6 +31,7 @@ import {
   ClientCampaign,
 } from "@/lib/types";
 import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
+import { openInstagramPhonePreview } from "@/components/clients/InstagramPhonePreview";
 import { MetaAdsManagerLinkButton } from "@/components/meta/MetaAdsManagerLinkButton";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { buildMetaAdAccountCampaignsUrl } from "@/lib/meta/adsManagerUrl";
@@ -185,7 +186,13 @@ function formatCreatedDate(iso?: string): string | null {
 const META_NEW_ENTITY_SURFACE =
   "bg-emerald-500/[0.07] border-emerald-500/30";
 
-function AdCreativeThumbnail({ ad }: { ad: ClientAd }) {
+function AdCreativeThumbnail({
+  ad,
+  clientName,
+}: {
+  ad: ClientAd;
+  clientName?: string;
+}) {
   const [failed, setFailed] = useState(false);
   const proxySrc =
     ad.metaCreativeId && !failed
@@ -193,22 +200,51 @@ function AdCreativeThumbnail({ ad }: { ad: ClientAd }) {
       : null;
   const src = proxySrc || ad.creativeThumbnailUrl || ad.creativeImageUrl;
   if (!src) return null;
+  const fullSrc = ad.creativeImageUrl || proxySrc || ad.creativeThumbnailUrl || src;
+
+  const handleOpenPreview = () => {
+    openInstagramPhonePreview({
+      items: [
+        {
+          id: ad.externalId || ad.id,
+          kind: "post",
+          media_type: ad.format === "Video" ? "VIDEO" : "IMAGE",
+          thumbnail_url: src,
+          media_url: fullSrc,
+          permalink: ad.url || undefined,
+          caption: [ad.headline, ad.primaryText].filter(Boolean).join("\n\n") || ad.name,
+          timestamp: ad.createdTime,
+        },
+      ],
+      activeIndex: 0,
+      username: clientName || ad.name || "Meta Ads",
+      profileUrl: ad.url || "",
+    });
+  };
+
   return (
-    /* eslint-disable-next-line @next/next/no-img-element */
-    <img
-      src={src}
-      alt=""
-      className="w-14 h-14 rounded-lg object-cover border border-[var(--border-subtle)] shrink-0 bg-[var(--bg-muted)]"
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={() => {
-        if (proxySrc && (ad.creativeThumbnailUrl || ad.creativeImageUrl)) {
+    <button
+      type="button"
+      onClick={handleOpenPreview}
+      title="Abrir vista previa del anuncio"
+      className="w-14 h-14 rounded-lg overflow-hidden border border-[var(--border-subtle)] shrink-0 bg-[var(--bg-muted)] cursor-pointer transition hover:scale-[1.03] hover:ring-2 hover:ring-[var(--accent-primary)]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={ad.name || "Miniatura del anuncio"}
+        className="w-full h-full object-cover"
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => {
+          if (proxySrc && (ad.creativeThumbnailUrl || ad.creativeImageUrl)) {
+            setFailed(true);
+            return;
+          }
           setFailed(true);
-          return;
-        }
-        setFailed(true);
-      }}
-    />
+        }}
+      />
+    </button>
   );
 }
 
@@ -1841,7 +1877,7 @@ export function ClientMetaCampaignsPanel({
                                       ad.headline ||
                                       ad.primaryText) && (
                                       <div className="flex gap-2.5 pt-0.5">
-                                        <AdCreativeThumbnail ad={ad} />
+                                        <AdCreativeThumbnail ad={ad} clientName={clientName} />
                                         <div className="min-w-0 flex-1 space-y-0.5">
                                           {ad.headline && (
                                             <p className="text-[11px] font-bold text-[var(--text-primary)] line-clamp-2">

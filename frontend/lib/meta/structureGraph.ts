@@ -61,6 +61,8 @@ export type MetaCreativeRow = {
   body?: string;
   call_to_action_type?: string;
   object_type?: string;
+  effective_object_story_id?: string;
+  asset_feed_spec?: Record<string, unknown>;
   object_story_spec?: {
     page_welcome_message?: unknown;
     link_data?: {
@@ -143,7 +145,7 @@ const CAMPAIGN_FIELDS =
 const ADSET_FIELDS =
   "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,created_time,targeting{age_min,age_max,genders,geo_locations}";
 const AD_FIELDS =
-  "id,name,status,effective_status,adset_id,created_time,creative{id,thumbnail_url,image_url,title,body,call_to_action_type,object_type,object_story_spec}";
+  "id,name,status,effective_status,adset_id,created_time,creative{id,thumbnail_url,image_url,title,body,call_to_action_type,object_type,effective_object_story_id,asset_feed_spec,object_story_spec}";
 
 function actPath(adAccountId: string, sub: string): string {
   return `${normalizeActId(adAccountId)}/${sub}`;
@@ -586,7 +588,31 @@ export function extractMessageTemplate(
   }
 
   const uniqueIceBreakers = [...new Set(iceBreakers)].slice(0, 6);
-  if (!name && !id && !text && uniqueIceBreakers.length === 0) return undefined;
+  const assetFeed = asRecord(creative?.asset_feed_spec);
+  if (!name && !id && assetFeed) {
+    name = findNestedStringByKeys(assetFeed, [
+      "template_name",
+      "welcome_message_template_name",
+    ]);
+    id = findNestedStringByKeys(assetFeed, [
+      "welcome_message_flow_id",
+      "template_id",
+      "message_template_id",
+      "ice_breakers_template_id",
+    ]);
+  }
+  if (!name && !id && !text && uniqueIceBreakers.length === 0) {
+    if (source === "whatsapp" || source === "instagram" || source === "messenger") {
+      console.info("[meta:creative-extra-check]", {
+        creativeId: creative?.id ?? null,
+        ctaType,
+        hasEffectiveStoryId: Boolean(creative?.effective_object_story_id),
+        hasAssetFeedSpec: Boolean(assetFeed),
+        assetFeedKeys: assetFeed ? Object.keys(assetFeed) : [],
+      });
+    }
+    return undefined;
+  }
 
   return {
     ...(name ? { name } : {}),
