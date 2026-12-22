@@ -440,6 +440,8 @@ function formatSigned(key: DailyKpiDelta["key"], delta: number, currency: string
   return `${sign}${formatKpiValue(key, delta, currency)}`;
 }
 
+type SortColumn = "client" | "date" | "purchases" | "messages" | "clicks" | "spend";
+
 function ClientKpiTable({
   diffs,
   clientMap,
@@ -447,25 +449,111 @@ function ClientKpiTable({
   diffs: ClientDailyKpiDiff[];
   clientMap: Map<string, Client>;
 }) {
+  const [sortCol, setSortCol] = useState<SortColumn>("clicks");
+  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
+  const [sortBy, setSortBy] = useState<"delta" | "current">("delta");
+
+  const toggleSort = (col: SortColumn) => {
+    if (sortCol === col) {
+      setSortDir((prev) => (prev === "desc" ? "asc" : "desc"));
+    } else {
+      setSortCol(col);
+      setSortDir(col === "client" ? "asc" : "desc");
+    }
+  };
+
+  const sortedDiffs = useMemo(() => {
+    const arr = [...diffs];
+    arr.sort((a, b) => {
+      let cmp = 0;
+      if (sortCol === "client") {
+        const na = clientMap.get(a.clientId)?.name ?? "";
+        const nb = clientMap.get(b.clientId)?.name ?? "";
+        cmp = na.localeCompare(nb, "es");
+      } else if (sortCol === "date") {
+        cmp = String(a.currentDate ?? "").localeCompare(String(b.currentDate ?? ""));
+      } else {
+        const ia = a.deltas.find((d) => d.key === sortCol);
+        const ib = b.deltas.find((d) => d.key === sortCol);
+        const va = sortBy === "delta" ? (ia?.delta ?? 0) : (ia?.current ?? 0);
+        const vb = sortBy === "delta" ? (ib?.delta ?? 0) : (ib?.current ?? 0);
+        cmp = va - vb;
+      }
+      return sortDir === "desc" ? -cmp : cmp;
+    });
+    return arr;
+  }, [diffs, clientMap, sortCol, sortDir, sortBy]);
+
+  const indicator = (col: SortColumn) =>
+    sortCol === col ? (sortDir === "desc" ? " ▼" : " ▲") : "";
+
   return (
-    <div className="max-h-72 max-w-full min-w-0 overflow-auto overscroll-x-contain rounded-xl border border-[var(--border-subtle)] [-webkit-overflow-scrolling:touch]">
-      <table className="w-max min-w-full border-collapse text-left">
-        <thead className="sticky top-0 bg-[var(--bg-surface)] text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-          <tr>
-            <th className="px-2.5 py-1.5 font-bold">Cliente</th>
-            <th className="px-2 py-1.5 font-bold">Día</th>
-            <th className="px-2 py-1.5 font-bold">Ventas</th>
-            <th className="px-2 py-1.5 font-bold">Mensajes</th>
-            <th className="px-2 py-1.5 font-bold">Tráfico</th>
-            <th className="px-2 py-1.5 font-bold">Gasto</th>
-          </tr>
-        </thead>
-        <tbody>
-          {diffs.map((diff) => {
-            const client = clientMap.get(diff.clientId);
-            const byKey = Object.fromEntries(diff.deltas.map((item) => [item.key, item]));
-            return (
-              <tr key={diff.clientId} className="border-t border-[var(--border-subtle)]">
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center justify-end gap-1.5 text-[10px]">
+        <span className="font-semibold text-[var(--text-muted)]">Ordenar métricas por:</span>
+        <button
+          type="button"
+          onClick={() => setSortBy("delta")}
+          className={`rounded-full px-2 py-0.5 font-bold border cursor-pointer transition-colors ${
+            sortBy === "delta"
+              ? "bg-[var(--text-primary)] text-[var(--bg-surface)] border-transparent"
+              : "border-[var(--border-subtle)] text-[var(--text-secondary)]"
+          }`}
+        >
+          Subida vs ant.
+        </button>
+        <button
+          type="button"
+          onClick={() => setSortBy("current")}
+          className={`rounded-full px-2 py-0.5 font-bold border cursor-pointer transition-colors ${
+            sortBy === "current"
+              ? "bg-[var(--text-primary)] text-[var(--bg-surface)] border-transparent"
+              : "border-[var(--border-subtle)] text-[var(--text-secondary)]"
+          }`}
+        >
+          Valor total
+        </button>
+      </div>
+
+      <div className="max-h-72 max-w-full min-w-0 overflow-auto overscroll-x-contain rounded-xl border border-[var(--border-subtle)] [-webkit-overflow-scrolling:touch]">
+        <table className="w-max min-w-full border-collapse text-left">
+          <thead className="sticky top-0 z-10 bg-[var(--bg-surface)] text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            <tr>
+              {(
+                [
+                  ["client", "Cliente", "px-2.5"],
+                  ["date", "Día", "px-2"],
+                  ["purchases", "Ventas", "px-2"],
+                  ["messages", "Mensajes", "px-2"],
+                  ["clicks", "Tráfico", "px-2"],
+                  ["spend", "Gasto", "px-2"],
+                ] as const
+              ).map(([col, label, pad]) => (
+                <th key={col} className={`${pad} py-1.5 font-bold`}>
+                  <button
+                    type="button"
+                    onClick={() => toggleSort(col)}
+                    className={`cursor-pointer uppercase hover:text-[var(--text-primary)] transition-colors ${
+                      sortCol === col ? "text-[var(--text-primary)]" : ""
+                    }`}
+                  >
+                    {label}
+                    {indicator(col)}
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sortedDiffs.map((diff) => {
+              const client = clientMap.get(diff.clientId);
+              const byKey = Object.fromEntries(diff.deltas.map((item) => [item.key, item]));
+              return (
+                <tr
+                  key={diff.clientId}
+                  {...edgeLightProps()}
+                  className="ui-edge-light border-t border-[var(--border-subtle)] transition-colors hover:bg-[var(--bg-muted)]/40"
+                >
                 <td className="px-2.5 py-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-xs font-bold text-[var(--text-primary)]">
@@ -502,6 +590,7 @@ function ClientKpiTable({
           })}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
