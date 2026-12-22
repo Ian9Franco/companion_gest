@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   fetchAccountPlacementInsights,
@@ -75,17 +76,25 @@ export async function persistMetaAccountExtras(
     adInsightRows: MetaEntityInsightRow[];
     nextDossier: ClientDossier;
     adNames: Map<string, string>;
+    /** Si el sync detectó una anomalía de desactivaciones masivas u otra alerta grave. */
+    extraAlerts?: MetaAlertItem[];
+    clientName?: string;
   },
 ): Promise<{ placementSyncedAt: string | null }> {
   const health = metaHealthFromRow(accountMeta);
 
-  const alerts = buildMetaAlerts({
+  const baseAlerts = buildMetaAlerts({
     health,
     alertAds: options.alertAds,
     dossierCampaigns: options.nextDossier.activeCampaigns ?? [],
     adInsightRows: options.adInsightRows,
     adNames: options.adNames,
   });
+  const alertsById = new Map<string, MetaAlertItem>();
+  for (const a of [...baseAlerts, ...(options.extraAlerts ?? [])]) {
+    alertsById.set(a.id, a);
+  }
+  const alerts = [...alertsById.values()];
 
   let placement_insights = link.placement_insights;
   let placement_synced_at = link.placement_synced_at;
@@ -116,6 +125,17 @@ export async function persistMetaAccountExtras(
   }
 
   const syncedAt = placement_synced_at ?? null;
+  const { data: prevRow } = await admin
+    .from("client_ad_account_links")
+    .select("meta_alerts")
+    .eq("id", link.id)
+    .maybeSingle();
+  const prevAlertIds = new Set(
+    Array.isArray(prevRow?.meta_alerts)
+      ? (prevRow.meta_alerts as MetaAlertItem[]).map((a) => a?.id).filter(Boolean)
+      : [],
+  );
+
   await admin
     .from("client_ad_account_links")
     .update({
@@ -126,6 +146,52 @@ export async function persistMetaAccountExtras(
       updated_at: new Date().toISOString(),
     })
     .eq("id", link.id);
+
+  // Notificar (push / Dynamic Island) si aparecieron alertas críticas nuevas para clientes priorizados.
+  const newCritical = alerts.filter(
+    (a) => a.severity === "critical" && !prevAlertIds.has(a.id),
+  );
+  if (newCritical.length > 0 && link.client_id && link.flavor_id) {
+    try {
+      const { data: subscribers } = await admin
+        .from("user_client_priorities")
+        .select("user_id")
+        .eq("client_id", link.client_id)
+        .eq("flavor_id", link.flavor_id);
+
+      if (subscribers && subscribers.length > 0) {
+        const label = options.clientName ?? "Cliente";
+        const first = newCritical[0];
+        const title =
+          newCritical.length === 1
+            ? `Alerta Meta · ${label}`
+            : `${newCritical.length} alertas críticas Meta · ${label}`;
+        const body =
+          newCritical.length === 1
+            ? `${first.title}${first.detail ? ` — ${first.detail}` : ""}`
+            : newCritical.map((a) => a.title).join(" · ");
+
+        const notifRows = subscribers.map((sub) => ({
+          id: randomUUID(),
+          flavor_id: link.flavor_id,
+          recipient_id: String(sub.user_id),
+          kind: "alert",
+          title,
+          body,
+          link_href: `/clients/${link.client_id}`,
+        }));
+        const { error: notifErr } = await admin.from("notifications").insert(notifRows);
+        if (notifErr) {
+          console.warn("[meta-sync] critical alert notification failed:", notifErr.message);
+        }
+      }
+    } catch (e) {
+      console.warn(
+        "[meta-sync] critical alert notification skipped:",
+        e instanceof Error ? e.message : String(e),
+      );
+    }
+  }
 
   return { placementSyncedAt: syncedAt };
 }

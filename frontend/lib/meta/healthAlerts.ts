@@ -20,7 +20,8 @@ export type MetaAlertItem = {
     | "issue_ad"
     | "pending_review"
     | "zero_spend"
-    | "fatigue";
+    | "fatigue"
+    | "mass_deactivation";
   title: string;
   detail?: string;
   entityId?: string;
@@ -123,6 +124,26 @@ export function alertsFromIssueAds(rows: MetaAlertAdRow[]): MetaAlertItem[] {
     });
   }
   return alerts;
+}
+
+export const MASS_DEACTIVATION_THRESHOLD = 3;
+
+export function alertsFromMassDeactivation(params: {
+  clientId: string;
+  deactivatedCount: number;
+  dateKey?: string;
+  threshold?: number;
+}): MetaAlertItem | null {
+  const threshold = params.threshold ?? MASS_DEACTIVATION_THRESHOLD;
+  if (params.deactivatedCount < threshold) return null;
+  const suffix = params.dateKey ?? new Date().toISOString().slice(0, 10);
+  return {
+    id: `mass_deactivation_${params.clientId}_${suffix}`,
+    severity: "critical",
+    kind: "mass_deactivation",
+    title: `Anomalía: ${params.deactivatedCount} elementos desactivados`,
+    detail: `Se desactivaron ${params.deactivatedCount} campañas, conjuntos o anuncios en una misma actualización de Meta Ads.`,
+  };
 }
 
 export function alertsFromActiveCampaignSpend(
