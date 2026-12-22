@@ -300,6 +300,9 @@ export function ClientMetaCampaignsPanel({
     entityName: string;
     entityLevel: string;
     changeKind: string;
+    targetAdId?: string;
+    targetAdSetId?: string;
+    targetCampaignId?: string;
   } | null>(null);
 
   useEffect(() => {
@@ -312,30 +315,83 @@ export function ClientMetaCampaignsPanel({
         }>
       ).detail;
       if (!detail?.entityName) return;
+      const needle = detail.entityName.trim().toLowerCase();
       const kind = String(detail.changeKind ?? "").toLowerCase();
-      // Si el cambio es desactivado/eliminado/pausado, habilitamos mostrar no activas automáticamente.
+
+      let targetCampaignId: string | undefined;
+      let targetAdSetId: string | undefined;
+      let targetAdId: string | undefined;
+
+      for (const camp of campaigns) {
+        if (camp.name.trim().toLowerCase() === needle) {
+          targetCampaignId = camp.id;
+          break;
+        }
+        for (const adSet of camp.adSets ?? []) {
+          if (adSet.name.trim().toLowerCase() === needle) {
+            targetCampaignId = camp.id;
+            targetAdSetId = adSet.id;
+            break;
+          }
+          for (const ad of adSet.ads ?? []) {
+            if (ad.name.trim().toLowerCase() === needle) {
+              targetCampaignId = camp.id;
+              targetAdSetId = adSet.id;
+              targetAdId = ad.id;
+              break;
+            }
+          }
+          if (targetAdId) break;
+        }
+        if (targetCampaignId) break;
+      }
+
+      // Si el cambio es desactivado/eliminado/pausado o no es visible, habilitamos mostrar no activas.
       if (
         kind.includes("deactiv") ||
         kind.includes("remov") ||
         kind.includes("delet") ||
         kind.includes("paus") ||
-        kind.includes("archiv")
+        kind.includes("archiv") ||
+        !targetCampaignId
       ) {
         setHideCompletedMeta(false);
         setOnlyMetaIssues(false);
       }
+
+      if (targetCampaignId) {
+        setExpandedCampaigns((prev) => ({ ...prev, [targetCampaignId!]: true }));
+      }
+      if (targetAdSetId) {
+        setExpandedAdSets((prev) => ({ ...prev, [targetAdSetId!]: true }));
+      }
+
       setHighlightedChange({
         entityName: String(detail.entityName),
         entityLevel: String(detail.entityLevel ?? "anuncio"),
         changeKind: String(detail.changeKind ?? "modificado"),
+        targetAdId,
+        targetAdSetId,
+        targetCampaignId,
       });
-      document
-        .getElementById("meta-campaigns-panel")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+      const scrollTargetId = targetAdId
+        ? `meta-ad-${targetAdId}`
+        : targetAdSetId
+          ? `meta-adset-${targetAdSetId}`
+          : targetCampaignId
+            ? `meta-camp-${targetCampaignId}`
+            : "meta-campaigns-panel";
+
+      window.setTimeout(() => {
+        document
+          .getElementById(scrollTargetId)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 320);
     };
     window.addEventListener("companion:meta-highlight-entity", onHighlight);
     return () => window.removeEventListener("companion:meta-highlight-entity", onHighlight);
-  }, []);
+  }, [campaigns]);
   const [onlyMetaIssues, setOnlyMetaIssues] = useState(false);
   const [adsNewestFirst, setAdsNewestFirst] = useState(true);
 
@@ -1543,14 +1599,19 @@ export function ClientMetaCampaignsPanel({
                                   const adIsNew =
                                     !ad.metaAbsent && isNewMetaEntity(ad.createdTime);
 
+                                  const adIsHighlighted = highlightedChange?.targetAdId === ad.id;
+
                                   return (
                                   <div
                                     key={ad.id}
+                                    id={`meta-ad-${ad.id}`}
                                     {...edgeLightProps()}
                                     className={`ui-edge-light ui-selectable-surface rounded-xl border p-3 space-y-1.5 motion-safe:transition-transform duration-200 ease-out motion-safe:hover:-translate-y-0.5 ${
-                                      adIsNew
-                                        ? META_NEW_ENTITY_SURFACE
-                                        : "bg-[var(--bg-surface)] border-[var(--border-subtle)]"
+                                      adIsHighlighted
+                                        ? "ring-2 ring-amber-400 border-amber-400 bg-amber-500/10 shadow-[0_0_0_3px_rgba(251,191,36,0.22)]"
+                                        : adIsNew
+                                          ? META_NEW_ENTITY_SURFACE
+                                          : "bg-[var(--bg-surface)] border-[var(--border-subtle)]"
                                     }`}
                                   >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
