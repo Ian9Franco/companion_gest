@@ -586,21 +586,7 @@ export function extractMessageTemplate(
   }
 
   const uniqueIceBreakers = [...new Set(iceBreakers)].slice(0, 6);
-  if (!name && !id && !text && uniqueIceBreakers.length === 0) {
-    if (source && oss) {
-      // Diagnóstico seguro (solo nombres de claves, sin valores ni tokens) para verificar qué devuelve Meta.
-      console.info("[meta:message-template-miss]", {
-        creativeId: creative?.id ?? null,
-        ctaType,
-        ossKeys: Object.keys(oss),
-        linkKeys: link ? Object.keys(link) : [],
-        videoKeys: video ? Object.keys(video) : [],
-        hasRawWelcome: Boolean(rawWelcome),
-        rawWelcomeKeys: parsed ? Object.keys(parsed) : [],
-      });
-    }
-    return undefined;
-  }
+  if (!name && !id && !text && uniqueIceBreakers.length === 0) return undefined;
 
   return {
     ...(name ? { name } : {}),

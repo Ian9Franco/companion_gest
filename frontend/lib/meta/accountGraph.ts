@@ -205,8 +205,7 @@ export async function fetchAccountPlacementInsights(
     adAccountId,
     `${account}/insights`,
     {
-      fields:
-        "spend,impressions,clicks,ctr,actions,publisher_platform,platform_position,date_start,date_stop",
+      fields: "spend,impressions,clicks,ctr,actions,date_start,date_stop",
       time_range: timeRange,
       breakdowns: "publisher_platform,platform_position",
       time_increment: "all_days",
