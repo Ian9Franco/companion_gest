@@ -79,6 +79,30 @@ type AgendaFilter = "all" | "with_tasks" | "drafts" | "pending";
 
 const WEEKDAY_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
+/** Solo desplaza la lista de agenda; evita scrollIntoView en main y que se pierda el encabezado. */
+function scrollAgendaTargetIntoView(target: HTMLElement | null) {
+  if (!target) return;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const behavior: ScrollBehavior = reduced ? "instant" : "smooth";
+  const scroller = document.getElementById("planner-agenda-scroll");
+  if (!scroller?.contains(target)) {
+    target.scrollIntoView({ behavior, block: "nearest" });
+    return;
+  }
+  const headerH =
+    scroller.querySelector<HTMLElement>(".agenda-columns")?.offsetHeight ?? 0;
+  const scrollerRect = scroller.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const offset =
+    targetRect.top - scrollerRect.top + scroller.scrollTop - headerH - 10;
+  const centered =
+    offset - scroller.clientHeight / 2 + targetRect.height / 2 + headerH / 2;
+  scroller.scrollTo({
+    top: Math.max(0, centered),
+    behavior,
+  });
+}
+
 /** Ranuras fijas de redes en agenda (misma columna aunque la entrada no use esa red). */
 const AGENDA_PLATFORM_SLOT_IDS: PublishPlatform[] = ["IG", "IH", "FB", "TT", "LI", "YT", "EM", "X"];
 const AGENDA_PLATFORM_SLOT_WIDTH = "1.3125rem";
@@ -267,7 +291,7 @@ export function ClientAgendaPlanner({
       const target = linkedId && !focusTodayTick
         ? document.getElementById("agenda-piece-"+linkedId)
         : current ? document.getElementById("agenda-day-"+today.day) : null;
-      target?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block:"center" });
+      scrollAgendaTargetIntoView(target);
     }, 80);
     return () => window.clearTimeout(timer);
   }, [today, year, month, focusTodayTick, linkedId]);

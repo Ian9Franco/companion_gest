@@ -524,12 +524,13 @@ function PlannerViewInner() {
       itemClassName={(index) =>
         index === 0
           ? "section-sticky-header min-w-0 shrink-0 lg:sticky lg:-top-4 lg:z-30 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)] border-b border-[var(--border-subtle)]/70"
-          : "flex min-w-0 flex-col lg:min-h-0 lg:flex-1 lg:overflow-hidden"
+          : "flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-hidden"
       }
     >
       <div className="space-y-3">
-        <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 lg:flex lg:gap-3">
+        <div className="flex min-w-0 w-full flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2 lg:gap-3">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 lg:flex lg:gap-3 min-w-0">
           <h1 className="font-editorial text-xl md:text-3xl font-bold text-[#141413]">
             Planificador
           </h1>
@@ -646,7 +647,7 @@ function PlannerViewInner() {
         </div>
 
         {shortcuts.length>0 && (
-          <nav aria-label="Últimos clientes vistos" className="flex min-w-0 items-center gap-1.5 overflow-x-auto py-1 lg:flex-1 lg:basis-48">
+          <nav aria-label="Últimos clientes vistos" className="flex min-w-0 items-center gap-1.5 overflow-x-auto py-0.5 sm:flex-1 sm:max-w-full">
             {shortcuts.map(c=>(
               <motion.button key={c.id} type="button" transition={MOTION_SPRINGS.snappy}
                 aria-pressed={selectedClientId===c.id} title={c.name} onClick={()=>chooseClient(c.id)}
@@ -657,8 +658,9 @@ function PlannerViewInner() {
             ))}
           </nav>
         )}
+        </div>
         {/* Mes/Año + Botón Hoy + PDF */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
           <div className="inline-flex items-center gap-1 rounded-xl bg-white border border-[#E6E2D8] p-1">
             <button
               type="button"
@@ -751,9 +753,9 @@ function PlannerViewInner() {
         )}
       </AnimatePresence>
 
-      {/* Contadores + Selector de Vista */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-[11px] font-bold lg:gap-2 lg:text-xs">
+      {/* Contadores + Selector de Vista (vistas siempre a la derecha; en Agenda va con Editor) */}
+      <div className="flex min-w-0 w-full flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-[11px] font-bold lg:gap-2 lg:text-xs">
           <span className="keep-light rounded-lg bg-[#DBEAFE] text-[#1E3A8A] border border-[#BFDBFE] px-3 py-1.5 tabular-nums">
             PUB: {pubCount}
           </span>
@@ -803,57 +805,58 @@ function PlannerViewInner() {
           </button>
         </div>
 
-        <SlidingGroup className="grid w-full grid-cols-3 items-center rounded-xl bg-white border border-[#E6E2D8] p-1 lg:inline-flex lg:w-auto">
-          {MODES.map((m) => {
-            const active = mode === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setMode(m.id)}
-                aria-pressed={active}
-                className="ui-option inline-flex items-center justify-center gap-1.5 min-h-9 rounded-lg px-2 text-xs font-bold cursor-pointer sm:px-3.5"
-              >
-
-                <m.Icon className="size-3.5" aria-hidden="true" />
-                {m.label}
-              </button>
-            );
-          })}
-        </SlidingGroup>
-        {mode === "agenda" ? (
-          <button
-            type="button"
-            aria-pressed={agendaInspectorOpen}
-            aria-label={
-              agendaInspectorOpen
-                ? "Ocultar panel de edición"
-                : "Mostrar panel de edición"
-            }
-            title={
-              agendaInspectorOpen
-                ? "Ocultar panel de edición"
-                : "Mostrar panel de edición"
-            }
-            onClick={() => setAgendaInspectorOpen((open) => !open)}
-            className={`hidden lg:inline-flex items-center gap-1.5 rounded-xl border min-h-9 px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
-              agendaInspectorOpen
-                ? "bg-white border-[#E6E2D8] text-[#141413] hover:border-[#141413]"
-                : "bg-[#141413] border-[#141413] text-white"
-            }`}
-          >
-            {agendaInspectorOpen ? (
-              <PanelRightClose className="size-3.5 shrink-0" />
-            ) : (
-              <PanelRightOpen className="size-3.5 shrink-0" />
-            )}
-            Editor
-          </button>
-        ) : null}
+        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+          <SlidingGroup className="inline-flex w-auto max-w-full items-center rounded-xl bg-white border border-[#E6E2D8] p-1 max-sm:grid max-sm:w-full max-sm:grid-cols-3">
+            {MODES.map((m) => {
+              const active = mode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setMode(m.id)}
+                  aria-pressed={active}
+                  className="ui-option inline-flex items-center justify-center gap-1.5 min-h-9 rounded-lg px-2 text-xs font-bold cursor-pointer sm:px-3.5"
+                >
+                  <m.Icon className="size-3.5" aria-hidden="true" />
+                  {m.label}
+                </button>
+              );
+            })}
+          </SlidingGroup>
+          {mode === "agenda" ? (
+            <button
+              type="button"
+              aria-pressed={agendaInspectorOpen}
+              aria-label={
+                agendaInspectorOpen
+                  ? "Ocultar panel de edición"
+                  : "Mostrar panel de edición"
+              }
+              title={
+                agendaInspectorOpen
+                  ? "Ocultar panel de edición"
+                  : "Mostrar panel de edición"
+              }
+              onClick={() => setAgendaInspectorOpen((open) => !open)}
+              className={`hidden lg:inline-flex items-center gap-1.5 rounded-xl border min-h-9 px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                agendaInspectorOpen
+                  ? "bg-white border-[#E6E2D8] text-[#141413] hover:border-[#141413]"
+                  : "bg-[#141413] border-[#141413] text-white"
+              }`}
+            >
+              {agendaInspectorOpen ? (
+                <PanelRightClose className="size-3.5 shrink-0" />
+              ) : (
+                <PanelRightOpen className="size-3.5 shrink-0" />
+              )}
+              Editor
+            </button>
+          ) : null}
+        </div>
       </div>
       </div>
 
-      <AnimatePresence mode="popLayout">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-hidden">
         {selectionPending ? null : !isAllClients && !selectedClient ? (
           <div className="rounded-2xl ui-panel p-8 text-center space-y-2">
             {activeClients.length === 0 ? (
@@ -879,11 +882,10 @@ function PlannerViewInner() {
         ) : (
           <motion.div
             key={`${mode}-${isAllClients ? "all" : selectedClient?.id}-${month}-${year}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="flex flex-col lg:min-h-0 lg:flex-1"
+            initial={false}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.12, ease: [0.22, 1, 0.36, 1] }}
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
           >
             {mode === "agenda" && (
               <div className={PLANNER_SPLIT}>
@@ -987,7 +989,7 @@ function PlannerViewInner() {
             )}
           </motion.div>
         )}
-      </AnimatePresence>
+      </div>
     </RevealStack>
 
       <MonthlyReportModal
