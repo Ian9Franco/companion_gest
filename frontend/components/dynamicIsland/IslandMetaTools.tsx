@@ -23,6 +23,8 @@ export function IslandMetaTools({ ui, state }: Props) {
   const { textPrimary, muted, faint, ghost, inset, focusRing, tone } = ui;
   const { metaSync, metaSyncBusy, manualMetaSyncEnabled, batchSyncAllowed, reducedMotion } = state;
   const [open, setOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   if (!metaSync || (metaSync.linkedCount ?? 0) <= 0) return null;
 
@@ -81,20 +83,118 @@ export function IslandMetaTools({ ui, state }: Props) {
                     className={`inline-flex min-h-9 w-full items-center justify-center rounded-xl px-2 text-[10.5px] font-bold disabled:cursor-not-allowed disabled:opacity-45 ${ghost} cursor-pointer ${focusRing}`}
                   >
                     {metaSync.batchRemainingCount > 0
-                      ? `Continuar tanda (${Math.min(10, metaSync.batchRemainingCount)} de ${metaSync.batchRemainingCount})`
+                      ? `Siguientes (${Math.min(10, metaSync.batchRemainingCount)} de ${metaSync.batchRemainingCount})`
                       : "Pasada (máx. 10)"}
                   </button>
-                  {metaSync.batchRemainingCount > 0 && !metaSyncBusy ? (
+
+                  {metaSync.lastBatchClientIds.length > 0 && !metaSyncBusy ? (
+                    <button
+                      type="button"
+                      onClick={() => void metaSync.repeatLastBatch()}
+                      className={`inline-flex min-h-8 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] px-2 text-[10px] font-semibold ${textPrimary} cursor-pointer ${focusRing}`}
+                    >
+                      Repetir últimas ({metaSync.lastBatchClientIds.length})
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    onClick={() => setPickerOpen((v) => !v)}
+                    className={`inline-flex min-h-8 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] px-2 text-[10px] font-semibold ${textPrimary} cursor-pointer ${focusRing}`}
+                  >
+                    {pickerOpen
+                      ? "Cerrar selector manual"
+                      : `Elegir clientes (${selectedIds.length}/10)`}
+                  </button>
+
+                  {pickerOpen && metaSync.linkedAccounts.length > 0 ? (
+                    <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] p-2">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className={muted}>
+                          Elegidos: <strong>{selectedIds.length}/10</strong>
+                        </span>
+                        {selectedIds.length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedIds([])}
+                            className={`font-semibold underline cursor-pointer ${muted}`}
+                          >
+                            Limpiar
+                          </button>
+                        ) : null}
+                      </div>
+                      <div className="max-h-40 overflow-y-auto overscroll-contain touch-pan-y space-y-1 pr-0.5">
+                        {metaSync.linkedAccounts.map((acc) => {
+                          const checked = selectedIds.includes(acc.clientId);
+                          const isDone = metaSync.completedClientIds.includes(acc.clientId);
+                          const isLast = metaSync.lastBatchClientIds.includes(acc.clientId);
+                          const disableNew = !checked && selectedIds.length >= 10;
+                          return (
+                            <label
+                              key={acc.clientId}
+                              className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-[10.5px] ${
+                                disableNew ? "opacity-45 cursor-not-allowed" : "cursor-pointer hover:bg-[var(--bg-muted)]"
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={disableNew}
+                                  onChange={() =>
+                                    setSelectedIds((prev) =>
+                                      prev.includes(acc.clientId)
+                                        ? prev.filter((id) => id !== acc.clientId)
+                                        : prev.length < 10
+                                          ? [...prev, acc.clientId]
+                                          : prev,
+                                    )
+                                  }
+                                />
+                                <span className={`truncate font-semibold ${textPrimary}`}>
+                                  {acc.clientName}
+                                </span>
+                              </span>
+                              <span className={`shrink-0 text-[9px] font-bold uppercase ${faint}`}>
+                                {isLast ? "Última" : isDone ? "Hecho" : ""}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={metaSyncBusy || selectedIds.length === 0}
+                        onClick={() => {
+                          const ids = selectedIds.slice(0, 10);
+                          setSelectedIds([]);
+                          setPickerOpen(false);
+                          void metaSync.syncSelectedClients(ids);
+                        }}
+                        className={`inline-flex min-h-8 w-full items-center justify-center rounded-lg px-2 text-[10.5px] font-bold disabled:opacity-40 ${ghost} cursor-pointer`}
+                      >
+                        Sync elegidos ({selectedIds.length})
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {(metaSync.batchRemainingCount > 0 || metaSync.completedClientIds.length > 0) && !metaSyncBusy ? (
                     <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-[var(--border-subtle)] px-2.5 py-1.5 text-[10px]">
                       <span className={muted}>
-                        Quedan <strong>{metaSync.batchRemainingCount}</strong> cliente(s). ¿Continuar?
+                        {metaSync.batchRemainingCount > 0 ? (
+                          <>
+                            Quedan <strong>{metaSync.batchRemainingCount}</strong> pendiente(s). ¿Seguir o repetir?
+                          </>
+                        ) : (
+                          "Ciclo completo."
+                        )}
                       </span>
                       <button
                         type="button"
                         onClick={() => metaSync.resetBatchCycle()}
                         className={`shrink-0 font-bold underline cursor-pointer ${textPrimary}`}
                       >
-                        Listo
+                        Reiniciar
                       </button>
                     </div>
                   ) : null}

@@ -41,6 +41,42 @@ type LinkedAccount = {
 };
 
 const META_BATCH_DEFAULT = 10;
+const BATCH_CYCLE_STORAGE_PREFIX = "companion.meta.batchCycle.v1.";
+
+type BatchCycleState = {
+  completedClientIds: string[];
+  lastBatchClientIds: string[];
+};
+
+function readBatchCycle(flavorId: string | null | undefined): BatchCycleState {
+  if (!flavorId || typeof window === "undefined") {
+    return { completedClientIds: [], lastBatchClientIds: [] };
+  }
+  try {
+    const raw = window.localStorage.getItem(BATCH_CYCLE_STORAGE_PREFIX + flavorId);
+    if (!raw) return { completedClientIds: [], lastBatchClientIds: [] };
+    const parsed = JSON.parse(raw) as Partial<BatchCycleState>;
+    return {
+      completedClientIds: Array.isArray(parsed.completedClientIds)
+        ? parsed.completedClientIds.map(String)
+        : [],
+      lastBatchClientIds: Array.isArray(parsed.lastBatchClientIds)
+        ? parsed.lastBatchClientIds.map(String)
+        : [],
+    };
+  } catch {
+    return { completedClientIds: [], lastBatchClientIds: [] };
+  }
+}
+
+function writeBatchCycle(flavorId: string | null | undefined, state: BatchCycleState): void {
+  if (!flavorId || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BATCH_CYCLE_STORAGE_PREFIX + flavorId, JSON.stringify(state));
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
 
 const DEFAULT_SYNC_SWITCHES: FlavorSyncSwitches = {
   autoSyncEnabled: true,
@@ -69,6 +105,16 @@ type MetaSyncContextValue = {
   syncClient: (clientId: string, clientName?: string, days?: 7 | 30 | 90) => Promise<void>;
   /** Manual batch sync (default 10), oldest / never-synced links first — does not touch cron. */
   syncBatch: (limit?: number) => Promise<void>;
+  /** Sync manual de clientes elegidos a mano (estrictamente máximo 10). */
+  syncSelectedClients: (clientIds: string[]) => Promise<void>;
+  /** Repite la última tanda ejecutada (guardada en localStorage). */
+  repeatLastBatch: () => Promise<void>;
+  /** Lista de cuentas Meta vinculadas del flavor actual para el selector manual. */
+  linkedAccounts: LinkedAccount[];
+  /** IDs ya completados en el ciclo persistido actual. */
+  completedClientIds: string[];
+  /** IDs de la última tanda ejecutada en el ciclo persistido actual. */
+  lastBatchClientIds: string[];
   /** Cantidad de cuentas pendientes en la tanda actual (nunca corre sola la siguiente). */
   batchRemainingCount: number;
   resetBatchCycle: () => void;
@@ -142,13 +188,40 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
   const runningRef = useRef(false);
   const accountsRef = useRef<LinkedAccount[]>([]);
   const lockHeldRef = useRef(false);
-  const syncedInCycleRef = useRef<Set<string>>(new Set());
+  const [linkedAccounts, setLinkedAccounts] = useState<LinkedAccount[]>([]);
+  const [completedClientIds, setCompletedClientIds] = useState<string[]>([]);
+  const [lastBatchClientIds, setLastBatchClientIds] = useState<string[]>([]);
   const [batchRemainingCount, setBatchRemainingCount] = useState(0);
 
+  const persistCycle = useCallback(
+    (completed: string[], lastBatch: string[]) => {
+      setCompletedClientIds(completed);
+      setLastBatchClientIds(lastBatch);
+      writeBatchCycle(selectedFlavorId, {
+        completedClientIds: completed,
+        lastBatchClientIds: lastBatch,
+      });
+      const doneSet = new Set(completed);
+      setBatchRemainingCount(
+        accountsRef.current.filter((acc) => !doneSet.has(acc.clientId)).length,
+      );
+    },
+    [selectedFlavorId],
+  );
+
+  useEffect(() => {
+    const saved = readBatchCycle(selectedFlavorId);
+    setCompletedClientIds(saved.completedClientIds);
+    setLastBatchClientIds(saved.lastBatchClientIds);
+    const doneSet = new Set(saved.completedClientIds);
+    setBatchRemainingCount(
+      accountsRef.current.filter((acc) => !doneSet.has(acc.clientId)).length,
+    );
+  }, [selectedFlavorId]);
+
   const resetBatchCycle = useCallback(() => {
-    syncedInCycleRef.current.clear();
-    setBatchRemainingCount(0);
-  }, []);
+    persistCycle([], []);
+  }, [persistCycle]);
 
   const refreshLinkedCount = useCallback(async () => {
     if (!currentUserId || !selectedFlavorId) {
@@ -197,6 +270,10 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
         })) ?? [],
       );
       accountsRef.current = rows;
+      setLinkedAccounts(rows);
+      const savedCycle = readBatchCycle(selectedFlavorId);
+      const doneSet = new Set(savedCycle.completedClientIds);
+      setBatchRemainingCount(rows.filter((acc) => !doneSet.has(acc.clientId)).length);
       setLinkedCount(json.configured === false ? 0 : rows.length);
       setTeamSync(json.teamSync ?? null);
       setCanSyncAllLinked(Boolean(json.isFlavorAdmin));
@@ -452,22 +529,51 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
       await refreshLinkedCount();
       const cap = Math.min(META_BATCH_DEFAULT, Math.max(1, Math.floor(limit)));
-      const pending = accountsRef.current.filter(
-        (acc) => !syncedInCycleRef.current.has(acc.clientId),
-      );
-      // Si ya se completó todo el ciclo, reinicia limpio para volver a revisar faltantes.
+      const saved = readBatchCycle(selectedFlavorId);
+      const doneSet = new Set(saved.completedClientIds);
+      const pending = accountsRef.current.filter((acc) => !doneSet.has(acc.clientId));
       const pool = pending.length > 0 ? pending : accountsRef.current;
-      if (pending.length === 0) syncedInCycleRef.current.clear();
+      const baseCompleted = pending.length > 0 ? saved.completedClientIds : [];
       const batch = pool.slice(0, cap);
       await runAccountBatch(batch, "batch10");
-      for (const acc of batch) syncedInCycleRef.current.add(acc.clientId);
-      const remainingAfter = accountsRef.current.filter(
-        (acc) => !syncedInCycleRef.current.has(acc.clientId),
-      ).length;
-      setBatchRemainingCount(remainingAfter);
+      const batchIds = batch.map((a) => a.clientId);
+      const nextCompleted = Array.from(new Set([...baseCompleted, ...batchIds]));
+      persistCycle(nextCompleted, batchIds);
     },
-    [currentUserId, refreshLinkedCount, runAccountBatch, selectedFlavorId, syncSwitches, teamSync],
+    [currentUserId, persistCycle, refreshLinkedCount, runAccountBatch, selectedFlavorId, syncSwitches, teamSync],
   );
+
+  const syncSelectedClients = useCallback(
+    async (clientIds: string[]) => {
+      if (!allowsMetaManualBatch10(selectedFlavorId) || !syncSwitches.manualSyncEnabled) return;
+      if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
+      await refreshLinkedCount();
+      const wanted = new Set(clientIds.slice(0, META_BATCH_DEFAULT));
+      const batch = accountsRef.current
+        .filter((acc) => wanted.has(acc.clientId))
+        .slice(0, META_BATCH_DEFAULT);
+      if (batch.length === 0) return;
+      await runAccountBatch(batch, "batch10");
+      const saved = readBatchCycle(selectedFlavorId);
+      const batchIds = batch.map((a) => a.clientId);
+      const nextCompleted = Array.from(new Set([...saved.completedClientIds, ...batchIds]));
+      persistCycle(nextCompleted, batchIds);
+    },
+    [currentUserId, persistCycle, refreshLinkedCount, runAccountBatch, selectedFlavorId, syncSwitches, teamSync],
+  );
+
+  const repeatLastBatch = useCallback(async () => {
+    if (!allowsMetaManualBatch10(selectedFlavorId) || !syncSwitches.manualSyncEnabled) return;
+    if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
+    await refreshLinkedCount();
+    const saved = readBatchCycle(selectedFlavorId);
+    const wanted = new Set(saved.lastBatchClientIds.slice(0, META_BATCH_DEFAULT));
+    const batch = accountsRef.current
+      .filter((acc) => wanted.has(acc.clientId))
+      .slice(0, META_BATCH_DEFAULT);
+    if (batch.length === 0) return;
+    await runAccountBatch(batch, "batch10");
+  }, [currentUserId, refreshLinkedCount, runAccountBatch, selectedFlavorId, syncSwitches, teamSync]);
 
   const syncAllLinked = useCallback(async () => {
     if (!allowsMetaBatchSync(selectedFlavorId)) return;
@@ -518,6 +624,11 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       loadingLinks,
       syncClient,
       syncBatch,
+      syncSelectedClients,
+      repeatLastBatch,
+      linkedAccounts,
+      completedClientIds,
+      lastBatchClientIds,
       batchRemainingCount,
       resetBatchCycle,
       syncAllLinked,
@@ -543,6 +654,11 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       loadingLinks,
       syncClient,
       syncBatch,
+      syncSelectedClients,
+      repeatLastBatch,
+      linkedAccounts,
+      completedClientIds,
+      lastBatchClientIds,
       batchRemainingCount,
       resetBatchCycle,
       syncAllLinked,
