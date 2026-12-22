@@ -36,7 +36,7 @@ export function PautaDashboard() {
 
   const summaries = useMemo<ClientAdStatusSummary[]>(() => {
     return clients
-      .filter((c) => !c.archived)
+      .filter((c) => !c.archivedAt)
       .map((client) => {
         const campaigns = client.dossier?.activeCampaigns ?? [];
         let activeCampaignsCount = 0;
