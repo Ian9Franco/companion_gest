@@ -340,12 +340,13 @@ export function ClientsView() {
                     {...(isSelected ? edgeLightProps() : {})}
                     data-open={isSelected ? "true" : undefined}
                     style={{
+                      backgroundColor: catTokens.bg,
                       color: catTokens.textOnPastel,
                       borderColor: isSelected ? catTokens.accent : catTokens.motif,
                     }}
                     className={`relative overflow-hidden rounded-full border pl-3 pr-2.5 py-1.5 inline-flex items-center gap-1.5 cursor-pointer transition-opacity ${
                       isSelected
-                        ? "ui-edge-light shadow-xs"
+                        ? "ring-2 ring-inset ring-current/15 shadow-xs"
                         : "opacity-85 hover:opacity-100"
                     }`}
                   >
