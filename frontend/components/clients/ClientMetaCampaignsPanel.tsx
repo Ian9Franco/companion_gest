@@ -200,7 +200,7 @@ function AdCreativeThumbnail({
       : null;
   const src = proxySrc || ad.creativeThumbnailUrl || ad.creativeImageUrl;
   if (!src) return null;
-  const fullSrc = ad.creativeImageUrl || proxySrc || ad.creativeThumbnailUrl || src;
+  const fullSrc = proxySrc || ad.creativeImageUrl || ad.creativeThumbnailUrl || src;
 
   const handleOpenPreview = () => {
     openInstagramPhonePreview({

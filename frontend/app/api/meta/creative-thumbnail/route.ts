@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     }
 
     const version = getMetaApiVersion();
-    const url = `https://graph.facebook.com/${version}/${id}?fields=${encodeURIComponent("thumbnail_url,image_url")}`;
+    const url = `https://graph.facebook.com/${version}/${id}?fields=${encodeURIComponent("image_url,thumbnail_url")}&thumbnail_width=1080&thumbnail_height=1080`;
     const creative = await graphFetchObject<{
       thumbnail_url?: string;
       image_url?: string;
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
       token: cred.tokens[0],
     });
 
-    const imageUrl = creative.thumbnail_url || creative.image_url;
+    const imageUrl = creative.image_url || creative.thumbnail_url;
     if (!imageUrl) {
       return NextResponse.json({ error: "Creative sin imagen" }, { status: 404 });
     }
