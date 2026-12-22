@@ -8,8 +8,9 @@ import React, {
   useMemo,
   useReducer,
   useRef,
+  useState,
 } from "react";
-import { allowsMetaBatchSync } from "@/lib/meta/flavorSyncPolicy";
+import { allowsMetaBatchSync, allowsMetaManualBatch10 } from "@/lib/meta/flavorSyncPolicy";
 import { invalidateMetaCache } from "@/lib/meta/metaCache";
 import type {
   FlavorMetaSyncRow,
@@ -68,6 +69,9 @@ type MetaSyncContextValue = {
   syncClient: (clientId: string, clientName?: string, days?: 7 | 30 | 90) => Promise<void>;
   /** Manual batch sync (default 10), oldest / never-synced links first — does not touch cron. */
   syncBatch: (limit?: number) => Promise<void>;
+  /** Cantidad de cuentas pendientes en la tanda actual (nunca corre sola la siguiente). */
+  batchRemainingCount: number;
+  resetBatchCycle: () => void;
   syncAllLinked: () => Promise<void>;
   /** Effective switches (DB flags + env kill switch) for the active flavor. */
   syncSwitches: FlavorSyncSwitches;
@@ -138,6 +142,13 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
   const runningRef = useRef(false);
   const accountsRef = useRef<LinkedAccount[]>([]);
   const lockHeldRef = useRef(false);
+  const syncedInCycleRef = useRef<Set<string>>(new Set());
+  const [batchRemainingCount, setBatchRemainingCount] = useState(0);
+
+  const resetBatchCycle = useCallback(() => {
+    syncedInCycleRef.current.clear();
+    setBatchRemainingCount(0);
+  }, []);
 
   const refreshLinkedCount = useCallback(async () => {
     if (!currentUserId || !selectedFlavorId) {
@@ -437,12 +448,23 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
 
   const syncBatch = useCallback(
     async (limit = META_BATCH_DEFAULT) => {
-      if (!allowsMetaBatchSync(selectedFlavorId) || !syncSwitches.manualSyncEnabled) return;
+      if (!allowsMetaManualBatch10(selectedFlavorId) || !syncSwitches.manualSyncEnabled) return;
       if (runningRef.current || teamMetaSyncBlocksUser(teamSync, currentUserId)) return;
       await refreshLinkedCount();
       const cap = Math.min(META_BATCH_DEFAULT, Math.max(1, Math.floor(limit)));
-      const batch = accountsRef.current.slice(0, cap);
+      const pending = accountsRef.current.filter(
+        (acc) => !syncedInCycleRef.current.has(acc.clientId),
+      );
+      // Si ya se completó todo el ciclo, reinicia limpio para volver a revisar faltantes.
+      const pool = pending.length > 0 ? pending : accountsRef.current;
+      if (pending.length === 0) syncedInCycleRef.current.clear();
+      const batch = pool.slice(0, cap);
       await runAccountBatch(batch, "batch10");
+      for (const acc of batch) syncedInCycleRef.current.add(acc.clientId);
+      const remainingAfter = accountsRef.current.filter(
+        (acc) => !syncedInCycleRef.current.has(acc.clientId),
+      ).length;
+      setBatchRemainingCount(remainingAfter);
     },
     [currentUserId, refreshLinkedCount, runAccountBatch, selectedFlavorId, syncSwitches, teamSync],
   );
@@ -496,6 +518,8 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       loadingLinks,
       syncClient,
       syncBatch,
+      batchRemainingCount,
+      resetBatchCycle,
       syncAllLinked,
       syncSwitches,
       autoSyncEnabled: syncSwitches.autoSyncEnabled,
@@ -519,6 +543,8 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       loadingLinks,
       syncClient,
       syncBatch,
+      batchRemainingCount,
+      resetBatchCycle,
       syncAllLinked,
       syncSwitches,
       canSyncAllLinked,

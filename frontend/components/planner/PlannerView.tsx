@@ -673,6 +673,7 @@ function PlannerViewInner() {
             <ListboxSelect
               ariaLabel="Mes del planificador"
               value={month}
+              triggerClassName="border-transparent hover:bg-[var(--bg-canvas-alt)]"
               onChange={(idx) => jumpToMonthYear(year, idx)}
               options={MONTHS.map((m, idx) => ({ value: idx, label: m }))}
             />
@@ -680,6 +681,7 @@ function PlannerViewInner() {
               ariaLabel="Año del planificador"
               value={year}
               mono
+              triggerClassName="border-transparent hover:bg-[var(--bg-canvas-alt)]"
               onChange={(y) => jumpToMonthYear(y, month)}
               options={YEARS.map((y) => ({ value: y, label: String(y) }))}
             />

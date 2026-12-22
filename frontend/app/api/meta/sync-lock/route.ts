@@ -6,7 +6,11 @@ import {
   touchMetaSyncProgress,
   type MetaSyncMode,
 } from "@/lib/meta/flavorSyncStatus";
-import { allowsMetaBatchSync, isMetaBatchMode, META_CLIENT_ONLY_MESSAGE } from "@/lib/meta/flavorSyncPolicy";
+import {
+  allowsMetaBatchSync,
+  allowsMetaManualBatch10,
+  META_CLIENT_ONLY_MESSAGE,
+} from "@/lib/meta/flavorSyncPolicy";
 import { loadFlavorSyncSwitches } from "@/lib/meta/flavorSyncConfig";
 import { isSupabaseSchemaCacheMiss } from "@/lib/meta/supabaseSchema";
 import { DriveError, metaAdminSession, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
@@ -36,8 +40,11 @@ export async function POST(request: NextRequest) {
     const { db, flavor, uid } = session;
 
     if (action === "acquire") {
-      if (!allowsMetaBatchSync(flavor) && isMetaBatchMode(mode)) {
-        return NextResponse.json({ error: META_CLIENT_ONLY_MESSAGE }, { status: 403 });
+      if (!allowsMetaBatchSync(flavor)) {
+        const allowedManualBatch10 = mode === "batch10" && allowsMetaManualBatch10(flavor);
+        if (mode === "all" || (!allowedManualBatch10 && mode !== "client")) {
+          return NextResponse.json({ error: META_CLIENT_ONLY_MESSAGE }, { status: 403 });
+        }
       }
       const syncSwitches = await loadFlavorSyncSwitches(db, flavor);
       if (!syncSwitches.manualSyncEnabled) {

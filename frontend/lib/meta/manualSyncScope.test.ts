@@ -137,7 +137,7 @@ describe("manual Meta sync policy", () => {
     }));
   }
 
-  it.each([{}, { clientId: "client-fanger", mode: "batch10" }, { clientId: "client-fanger", mode: "all" }])(
+  it.each([{}, { clientId: "client-fanger", mode: "all" }])(
     "rejects Fanger sync %j before DB access",
     async (body) => {
       const { from } = selectFlavor("fanger");
@@ -146,6 +146,12 @@ describe("manual Meta sync policy", () => {
     },
   );
 
+  it("allows Fanger manual batch10 sync and lock (max 10, never all)", async () => {
+    selectFlavor("fanger");
+    expect((await acquire("batch10")).status).toBe(200);
+    expect((await sync({ clientId: "client-fanger", mode: "batch10" })).status).toBe(200);
+  });
+
   it("accepts Fanger client and link requests from older clients", async () => {
     const { updated } = selectFlavor("fanger");
     expect((await sync({ clientId: "client-fanger" })).status).toBe(200);
@@ -153,9 +159,9 @@ describe("manual Meta sync policy", () => {
     expect(updated.mock.calls).toEqual([["link-fanger"], ["link-fanger"]]);
   });
 
-  it.each(["batch10", "all"])("rejects Fanger %s locks before DB access", async (mode) => {
+  it("rejects Fanger all locks before DB access", async () => {
     const { from } = selectFlavor("fanger");
-    expect((await acquire(mode)).status).toBe(403);
+    expect((await acquire("all")).status).toBe(403);
     expect(from).not.toHaveBeenCalled();
   });
 

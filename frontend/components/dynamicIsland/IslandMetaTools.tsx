@@ -72,7 +72,7 @@ export function IslandMetaTools({ ui, state }: Props) {
                   {metaSync.teamSyncBlockedMessage}
                 </p>
               ) : null}
-              {manualMetaSyncEnabled && batchSyncAllowed ? (
+              {manualMetaSyncEnabled ? (
                 <div className="flex flex-col gap-1.5">
                   <button
                     type="button"
@@ -80,9 +80,25 @@ export function IslandMetaTools({ ui, state }: Props) {
                     onClick={() => void metaSync.syncBatch(10)}
                     className={`inline-flex min-h-9 w-full items-center justify-center rounded-xl px-2 text-[10.5px] font-bold disabled:cursor-not-allowed disabled:opacity-45 ${ghost} cursor-pointer ${focusRing}`}
                   >
-                    Pasada (tanda 10)
+                    {metaSync.batchRemainingCount > 0
+                      ? `Continuar tanda (${Math.min(10, metaSync.batchRemainingCount)} de ${metaSync.batchRemainingCount})`
+                      : "Pasada (máx. 10)"}
                   </button>
-                  {metaSync.canSyncAllLinked && (metaSync.linkedCount ?? 0) > 10 ? (
+                  {metaSync.batchRemainingCount > 0 && !metaSyncBusy ? (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-[var(--border-subtle)] px-2.5 py-1.5 text-[10px]">
+                      <span className={muted}>
+                        Quedan <strong>{metaSync.batchRemainingCount}</strong> cliente(s). ¿Continuar?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => metaSync.resetBatchCycle()}
+                        className={`shrink-0 font-bold underline cursor-pointer ${textPrimary}`}
+                      >
+                        Listo
+                      </button>
+                    </div>
+                  ) : null}
+                  {batchSyncAllowed && metaSync.canSyncAllLinked && (metaSync.linkedCount ?? 0) > 10 ? (
                     <button
                       type="button"
                       disabled={metaSyncBusy || metaSync.loadingLinks}
@@ -92,19 +108,19 @@ export function IslandMetaTools({ ui, state }: Props) {
                       Todas ({metaSync.linkedCount})
                     </button>
                   ) : null}
-                  {metaSync.canSyncAllLinked ? (
+                  {batchSyncAllowed && metaSync.canSyncAllLinked ? (
                     <InstagramBatchSyncButton
                       label="Sync IG (todos)"
                       className={`min-h-9 w-full rounded-xl px-2 text-[10.5px] font-bold ${ghost} ${focusRing}`}
                     />
                   ) : null}
                 </div>
-              ) : !manualMetaSyncEnabled ? (
+              ) : (
                 <p className={`text-[10px] font-semibold ${muted}`}>
                   Refresh manual pausado para este workspace
                   {metaSync.disabledByEnv ? " (kill switch de entorno activo)" : ""}.
                 </p>
-              ) : null}
+              )}
               {!metaSync.autoSyncEnabled ? (
                 <p className={`text-[10px] ${faint}`}>
                   Sync automático pausado{metaSync.disabledByEnv ? " por entorno" : ""}.

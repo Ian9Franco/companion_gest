@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { allowsMetaBatchSync, isMetaBatchMode, META_CLIENT_ONLY_MESSAGE } from "@/lib/meta/flavorSyncPolicy";
+import {
+  allowsMetaBatchSync,
+  allowsMetaManualBatch10,
+  META_CLIENT_ONLY_MESSAGE,
+} from "@/lib/meta/flavorSyncPolicy";
 import { assertMetaNotRateLimited } from "@/lib/meta/circuitBreaker";
 import {
   acquireMetaSyncLock,
@@ -41,8 +45,13 @@ export async function POST(request: NextRequest) {
     const body = ((await request.json().catch(() => null)) ?? {}) as Body;
     const clientId = typeof body.clientId === "string" ? body.clientId.trim() || undefined : undefined;
     const linkId = typeof body.linkId === "string" ? body.linkId.trim() || undefined : undefined;
-    if (!allowsMetaBatchSync(flavor) && (isMetaBatchMode(body.mode) || (!clientId && !linkId))) {
-      return NextResponse.json({ error: META_CLIENT_ONLY_MESSAGE }, { status: 403 });
+    const isAllMode = body.mode === "all";
+    const isBatch10Mode = body.mode === "batch10";
+    if (!allowsMetaBatchSync(flavor)) {
+      const allowedManualBatch10 = isBatch10Mode && allowsMetaManualBatch10(flavor);
+      if (isAllMode || (!allowedManualBatch10 && !clientId && !linkId)) {
+        return NextResponse.json({ error: META_CLIENT_ONLY_MESSAGE }, { status: 403 });
+      }
     }
 
     const syncSwitches = await loadFlavorSyncSwitches(db, flavor);
