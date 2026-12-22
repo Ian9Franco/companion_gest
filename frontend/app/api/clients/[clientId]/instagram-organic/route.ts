@@ -6,6 +6,8 @@ import {
   syncClientInstagramOrganic,
 } from "@/lib/apify/syncClientInstagramOrganic";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
+import { loadMetaCredentialState } from "@/lib/meta/credentials";
+import { fetchIgMediaAndStoriesByUsername } from "@/lib/meta/organicMediaGraph";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { asDossier } from "@/lib/supabase/workspace";
@@ -23,7 +25,7 @@ function buildResponse(
     profileSource: string;
   },
   payload: ReturnType<typeof readCachedInstagramOrganicOnly>,
-  method: "cache" | "apify",
+  method: "cache" | "apify" | "meta",
 ) {
   return NextResponse.json({
     ok: payload.ok,
@@ -102,6 +104,79 @@ export async function GET(request: NextRequest, ctx: Ctx) {
     if (!refresh) {
       const payload = readCachedInstagramOrganicOnly(cacheRow, profile.username);
       return buildResponse(base, payload, "cache");
+    }
+
+    // 1) Intentamos directo por Meta Graph API (0 cuota de Apify/InstaGapi)
+    try {
+      const cred = await loadMetaCredentialState(db, flavor);
+      if (cred.tokens.length > 0) {
+        const metaResult = await fetchIgMediaAndStoriesByUsername(cred.tokens[0], profile.username, {
+          postsLimit: limit,
+          includeStories,
+        });
+        if (metaResult.matched) {
+          const fetchedAt = new Date().toISOString();
+          const storiesNote =
+            includeStories && metaResult.stories.length === 0
+              ? "No hay historias activas en este momento (últimas 24 h)."
+              : null;
+
+          await db.from("client_instagram_organic_cache").upsert(
+            {
+              client_id: clientId,
+              flavor_id: flavor,
+              instagram_username: profile.username,
+              posts: metaResult.posts,
+              stories: includeStories ? metaResult.stories : (cacheRow?.stories ?? []),
+              stories_note: includeStories ? storiesNote : (cacheRow?.stories_note ?? null),
+              fetched_at: fetchedAt,
+              last_sync_source: "manual",
+              sync_status: "idle",
+              last_error: null,
+              updated_at: fetchedAt,
+            },
+            { onConflict: "client_id" },
+          );
+
+          return NextResponse.json({
+            ok: true,
+            ...base,
+            method: "meta",
+            cached: false,
+            syncing: false,
+            staleUsername: false,
+            fetchedAt,
+            lastSyncSource: "manual",
+            posts: metaResult.posts,
+            stories: includeStories ? metaResult.stories : (cacheRow?.stories ?? []),
+            storiesNote: includeStories ? storiesNote : (cacheRow?.stories_note ?? null),
+            hints: [],
+            syncStatus: "idle",
+            lastError: null,
+          });
+        }
+      }
+    } catch (metaErr) {
+      console.warn(
+        "[instagram-organic] Meta Graph fallback:",
+        metaErr instanceof Error ? metaErr.message : String(metaErr),
+      );
+    }
+
+    // 2) En palo-alto NO se usa Apify para clientes (queda reservado a competencia).
+    if (flavor === "palo-alto") {
+      const payload = readCachedInstagramOrganicOnly(cacheRow, profile.username);
+      return NextResponse.json(
+        {
+          ...payload,
+          ok: payload.ok,
+          ...base,
+          method: "cache",
+          error:
+            "Este cliente no está autorizado en el System User Token de Palo Alto. En Palo Alto el feed de clientes usa solo Meta Graph API (Apify queda solo para competencia).",
+        },
+        { status: payload.ok ? 200 : 403 },
+      );
     }
 
     if (!apifyInstagramConfigured()) {

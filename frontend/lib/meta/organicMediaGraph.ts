@@ -126,6 +126,47 @@ export async function fetchIgStoriesByUsername(
 }
 
 /**
+ * Obtiene feed reciente (`media`) e historias activas (`stories`) directo desde
+ * Meta Graph API para clientes autorizados en el token del flavor (0 cuota de Apify/InstaGapi).
+ */
+export async function fetchIgMediaAndStoriesByUsername(
+  token: string,
+  usernameInput: string,
+  options: { postsLimit?: number; includeStories?: boolean } = {},
+): Promise<{
+  matched: boolean;
+  pageId?: string;
+  igUserId?: string;
+  posts: OrganicMediaItem[];
+  stories: OrganicMediaItem[];
+}> {
+  const page = await findAuthorizedPageForUsername(token, usernameInput);
+  if (!page?.igUserId) {
+    return { matched: false, posts: [], stories: [] };
+  }
+  const postsLimit = Math.min(Math.max(options.postsLimit ?? 4, 1), 25);
+  const posts = await fetchIgMediaDirect(token, page.igUserId, postsLimit);
+  let stories: OrganicMediaItem[] = [];
+  if (options.includeStories !== false) {
+    const storiesUrl = graphUrl(`${page.igUserId}/stories`, {
+      fields: MEDIA_FIELDS,
+      limit: "50",
+    });
+    const body = await graphFetch<OrganicMediaItem>(storiesUrl, { token }).catch(() => ({
+      data: [] as OrganicMediaItem[],
+    }));
+    stories = body.data ?? [];
+  }
+  return {
+    matched: true,
+    pageId: page.pageId,
+    igUserId: page.igUserId,
+    posts,
+    stories,
+  };
+}
+
+/**
  * Lee las plantillas guardadas de Conversaciones (`welcome_message_flows`)
  * de la Página asociada al usuario de Instagram del cliente.
  */

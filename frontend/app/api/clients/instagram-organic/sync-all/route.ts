@@ -5,6 +5,8 @@ import {
 } from "@/lib/apify/instagramOrganic";
 import { syncClientInstagramOrganic } from "@/lib/apify/syncClientInstagramOrganic";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
+import { loadMetaCredentialState } from "@/lib/meta/credentials";
+import { fetchIgMediaAndStoriesByUsername } from "@/lib/meta/organicMediaGraph";
 import { metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 import { asDossier } from "@/lib/supabase/workspace";
 
@@ -25,7 +27,7 @@ export async function POST() {
       );
     }
 
-    if (!apifyInstagramConfigured()) {
+    if (flavor !== "palo-alto" && !apifyInstagramConfigured()) {
       return NextResponse.json(
         { error: "Falta APIFY_API_TOKEN en el servidor." },
         { status: 503 },
@@ -72,6 +74,68 @@ export async function POST() {
         synced: 0,
         total: 0,
         failed: [],
+      });
+    }
+
+    if (flavor === "palo-alto") {
+      const cred = await loadMetaCredentialState(db, flavor);
+      if (cred.tokens.length === 0) {
+        return NextResponse.json(
+          { error: "No hay token Meta configurado para palo-alto." },
+          { status: 503 },
+        );
+      }
+
+      const synced: string[] = [];
+      const failed: { clientId: string; message: string }[] = [];
+
+      for (const target of targets) {
+        try {
+          const metaResult = await fetchIgMediaAndStoriesByUsername(
+            cred.tokens[0],
+            target.username,
+            { postsLimit: 4, includeStories: true },
+          );
+          if (!metaResult.matched) {
+            failed.push({ clientId: target.clientId, message: "not_authorized_in_meta_token" });
+            continue;
+          }
+          const fetchedAt = new Date().toISOString();
+          await db.from("client_instagram_organic_cache").upsert(
+            {
+              client_id: target.clientId,
+              flavor_id: target.flavorId,
+              instagram_username: target.username,
+              posts: metaResult.posts,
+              stories: metaResult.stories,
+              stories_note:
+                metaResult.stories.length === 0
+                  ? "No hay historias activas en este momento (últimas 24 h)."
+                  : null,
+              fetched_at: fetchedAt,
+              last_sync_source: "manual",
+              sync_status: "idle",
+              last_error: null,
+              updated_at: fetchedAt,
+            },
+            { onConflict: "client_id" },
+          );
+          synced.push(target.clientId);
+        } catch (e) {
+          failed.push({
+            clientId: target.clientId,
+            message: e instanceof Error ? e.message : "meta_sync_failed",
+          });
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        source: "meta",
+        runsUsed: 0,
+        synced: synced.length,
+        total: targets.length,
+        failed,
       });
     }
 

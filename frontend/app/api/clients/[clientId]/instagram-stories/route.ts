@@ -93,7 +93,19 @@ export async function POST(_request: NextRequest, ctx: Ctx) {
       );
     }
 
-    // 2) Fallback: InstaGapi bajo demanda (con cuota y cooldown de 12 h)
+    // 2) En palo-alto NO se usa InstaGapi/Apify para clientes (solo competencia).
+    if (flavor === "palo-alto") {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Este cliente no está autorizado en el System User Token de Palo Alto. En Palo Alto las historias de clientes se consultan solo por Meta Graph API (InstaGapi/Apify quedan solo para competencia).",
+        },
+        { status: 403 },
+      );
+    }
+
+    // 3) Fallback para otros flavors (ej. fanger): InstaGapi bajo demanda (cuota + cooldown 12 h)
     const provider = new InstaGapiInstagramProvider();
     if (!provider.isConfigured()) {
       return NextResponse.json(
