@@ -3,6 +3,7 @@ import {
   aggregateInsightRows,
   ctrFromAgg,
   extractCreativeCopy,
+  extractMessageTemplate,
   formatInsightPeriodLabel,
   formatMetaBudgetCents,
   formatMetaMoney,
@@ -176,6 +177,7 @@ function mergeAd(
     creativeImageUrl: row.creative?.image_url || prev?.creativeImageUrl,
     metaCreativeId: row.creative?.id || prev?.metaCreativeId,
     metaEffectiveStatus: row.effective_status ?? row.status ?? prev?.metaEffectiveStatus,
+    messageTemplate: extractMessageTemplate(row.creative) ?? prev?.messageTemplate,
   };
 }
 

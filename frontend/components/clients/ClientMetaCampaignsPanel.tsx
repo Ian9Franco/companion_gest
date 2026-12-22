@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Layers,
   Loader2,
+  MessageSquareText,
   PauseCircle,
   Pencil,
   PlayCircle,
@@ -219,6 +220,72 @@ function MetaNuevoBadge() {
     >
       Nuevo
     </span>
+  );
+}
+
+const TEMPLATE_SOURCE_LABEL: Record<"whatsapp" | "instagram" | "messenger", string> = {
+  whatsapp: "WhatsApp",
+  instagram: "IG",
+  messenger: "Messenger",
+};
+
+function AdMessageTemplateBadge({
+  template,
+}: {
+  template: NonNullable<ClientAd["messageTemplate"]>;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const title =
+    template.name ||
+    (template.id ? `ID ${template.id}` : template.text ? template.text.slice(0, 48) : "Plantilla");
+  const hasDetails = Boolean(template.text || (template.iceBreakers && template.iceBreakers.length > 0));
+  const channel = template.source ? TEMPLATE_SOURCE_LABEL[template.source] : null;
+
+  return (
+    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 px-2 py-1 text-[10px]">
+      <button
+        type="button"
+        onClick={() => hasDetails && setExpanded((v) => !v)}
+        className={`flex w-full items-center gap-1.5 text-left ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
+        title={template.name ? `Plantilla de mensaje: ${template.name}` : "Plantilla de mensaje detectada en Meta"}
+      >
+        <MessageSquareText className="size-3 shrink-0 text-[var(--text-muted)]" />
+        <span className="shrink-0 font-bold text-[var(--text-secondary)]">Plantilla:</span>
+        <span className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">
+          {title}
+        </span>
+        {channel && (
+          <span className="shrink-0 rounded-full border border-[var(--border-subtle)] px-1.5 py-px text-[9px] font-bold text-[var(--text-muted)]">
+            {channel}
+          </span>
+        )}
+        {hasDetails && (
+          <ChevronRight
+            className={`size-3 shrink-0 text-[var(--text-muted)] transition-transform ${expanded ? "rotate-90" : ""}`}
+          />
+        )}
+      </button>
+      {expanded && hasDetails && (
+        <div className="mt-1.5 space-y-1 border-t border-[var(--border-subtle)] pt-1.5 text-[10.5px] text-[var(--text-secondary)]">
+          {template.id && template.name && (
+            <p className="font-mono text-[9.5px] text-[var(--text-muted)]">ID: {template.id}</p>
+          )}
+          {template.text && <p className="whitespace-pre-wrap">{template.text}</p>}
+          {template.iceBreakers && template.iceBreakers.length > 0 && (
+            <ul className="space-y-0.5 pt-0.5">
+              {template.iceBreakers.map((q, idx) => (
+                <li
+                  key={`${q}-${idx}`}
+                  className="rounded-md bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px] text-[var(--text-primary)]"
+                >
+                  • {q}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1763,6 +1830,9 @@ export function ClientMetaCampaignsPanel({
                                           )}
                                         </div>
                                       </div>
+                                    )}
+                                    {ad.messageTemplate && (
+                                      <AdMessageTemplateBadge template={ad.messageTemplate} />
                                     )}
                                     {ad.utmParams && (
                                       <p className="text-[10px] font-mono text-[var(--text-muted)] truncate">

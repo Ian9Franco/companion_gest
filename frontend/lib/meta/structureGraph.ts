@@ -6,7 +6,12 @@ import {
   parseMessagingConversations,
   parsePurchaseValueFromActionValues,
 } from "@/lib/meta/graph";
-import type { ClientAd, ClientAdFormat, ClientAdSet } from "@/lib/types";
+import type {
+  ClientAd,
+  ClientAdFormat,
+  ClientAdMessageTemplate,
+  ClientAdSet,
+} from "@/lib/types";
 
 export type MetaCampaignRow = {
   id: string;
@@ -38,6 +43,16 @@ export type MetaAdSetRow = {
   };
 };
 
+type MetaStoryCallToAction = {
+  type?: string;
+  value?: {
+    app_destination?: string;
+    whatsapp_number?: string;
+    link?: string;
+    message?: string;
+  };
+};
+
 export type MetaCreativeRow = {
   id?: string;
   thumbnail_url?: string;
@@ -47,8 +62,20 @@ export type MetaCreativeRow = {
   call_to_action_type?: string;
   object_type?: string;
   object_story_spec?: {
-    link_data?: { link?: string; message?: string; name?: string; child_attachments?: unknown[] };
-    video_data?: { message?: string; title?: string };
+    link_data?: {
+      link?: string;
+      message?: string;
+      name?: string;
+      child_attachments?: unknown[];
+      page_welcome_message?: unknown;
+      call_to_action?: MetaStoryCallToAction;
+    };
+    video_data?: {
+      message?: string;
+      title?: string;
+      page_welcome_message?: unknown;
+      call_to_action?: MetaStoryCallToAction;
+    };
   };
 };
 
@@ -375,6 +402,145 @@ export function mapMetaCta(type?: string): string {
     GET_OFFER: "Obtener oferta",
   };
   return map[t] ?? (type ? type.replace(/_/g, " ") : "Comprar");
+}
+
+function asRecord(v: unknown): Record<string, unknown> | null {
+  if (!v) return null;
+  if (typeof v === "string") {
+    const trimmed = v.trim();
+    if (!trimmed.startsWith("{")) return null;
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  if (typeof v === "object" && !Array.isArray(v)) {
+    return v as Record<string, unknown>;
+  }
+  return null;
+}
+
+function asNonEmptyString(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const s = v.trim();
+  return s ? s : undefined;
+}
+
+/**
+ * Extrae la plantilla de mensaje (nombre/título, ID, texto de bienvenida y preguntas frecuentes)
+ * desde `object_story_spec` sin realizar llamadas adicionales a Graph API.
+ */
+export function extractMessageTemplate(
+  creative?: MetaCreativeRow,
+): ClientAdMessageTemplate | undefined {
+  const link = creative?.object_story_spec?.link_data;
+  const video = creative?.object_story_spec?.video_data;
+  const rawWelcome = link?.page_welcome_message ?? video?.page_welcome_message;
+  const ctaObj = link?.call_to_action ?? video?.call_to_action;
+  const ctaType = (creative?.call_to_action_type ?? ctaObj?.type ?? "").toUpperCase();
+  const appDest = (ctaObj?.value?.app_destination ?? "").toUpperCase();
+
+  let source: ClientAdMessageTemplate["source"];
+  if (ctaType.includes("WHATSAPP") || appDest.includes("WHATSAPP") || ctaObj?.value?.whatsapp_number) {
+    source = "whatsapp";
+  } else if (appDest.includes("INSTAGRAM")) {
+    source = "instagram";
+  } else if (appDest.includes("MESSENGER") || ctaType === "SEND_MESSAGE") {
+    source = "messenger";
+  }
+
+  const parsed = asRecord(rawWelcome);
+  let name: string | undefined;
+  let id: string | undefined;
+  let text: string | undefined;
+  const iceBreakers: string[] = [];
+
+  if (parsed) {
+    const greeting = asRecord(parsed.greeting);
+    const msgTemplate = asRecord(parsed.message_template);
+    const msg = asRecord(parsed.message);
+    const visual = asRecord(parsed.visual_editor);
+    const visualMsg = asRecord(visual?.message);
+    const userWelcome = asRecord(parsed.user_edit_data);
+
+    name =
+      asNonEmptyString(parsed.template_name) ??
+      asNonEmptyString(parsed.name) ??
+      asNonEmptyString(parsed.title) ??
+      asNonEmptyString(greeting?.template_name) ??
+      asNonEmptyString(msgTemplate?.name) ??
+      asNonEmptyString(userWelcome?.template_name);
+
+    id =
+      asNonEmptyString(parsed.welcome_message_flow_id) ??
+      asNonEmptyString(parsed.template_id) ??
+      asNonEmptyString(parsed.message_template_id) ??
+      asNonEmptyString(parsed.id) ??
+      asNonEmptyString(msgTemplate?.id);
+
+    text =
+      asNonEmptyString(msg?.text) ??
+      asNonEmptyString(visualMsg?.text) ??
+      asNonEmptyString(greeting?.text) ??
+      asNonEmptyString(parsed.text) ??
+      asNonEmptyString(parsed.welcome_message) ??
+      asNonEmptyString(parsed.greeting_text) ??
+      asNonEmptyString(ctaObj?.value?.message);
+
+    const rawSurface = (
+      asNonEmptyString(parsed.media_type) ??
+      asNonEmptyString(parsed.surface) ??
+      ""
+    ).toUpperCase();
+    if (!source) {
+      if (rawSurface.includes("WHATSAPP")) source = "whatsapp";
+      else if (rawSurface.includes("INSTAGRAM")) source = "instagram";
+      else if (rawSurface.includes("MESSENGER")) source = "messenger";
+    }
+
+    const candidates = [
+      parsed.ice_breakers,
+      parsed.quick_replies,
+      parsed.frequently_asked_questions,
+      msg?.quick_replies,
+      msg?.ice_breakers,
+    ];
+    for (const list of candidates) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (typeof item === "string" && item.trim()) {
+          iceBreakers.push(item.trim());
+          continue;
+        }
+        const rec = asRecord(item);
+        const label =
+          asNonEmptyString(rec?.title) ??
+          asNonEmptyString(rec?.question) ??
+          asNonEmptyString(rec?.text) ??
+          asNonEmptyString(rec?.content);
+        if (label) iceBreakers.push(label);
+      }
+    }
+  } else if (typeof rawWelcome === "string" && rawWelcome.trim()) {
+    text = rawWelcome.trim();
+  } else if (ctaObj?.value?.message) {
+    text = asNonEmptyString(ctaObj.value.message);
+  }
+
+  const uniqueIceBreakers = [...new Set(iceBreakers)].slice(0, 6);
+  if (!name && !id && !text && uniqueIceBreakers.length === 0) return undefined;
+
+  return {
+    ...(name ? { name } : {}),
+    ...(id ? { id } : {}),
+    ...(text ? { text } : {}),
+    ...(uniqueIceBreakers.length > 0 ? { iceBreakers: uniqueIceBreakers } : {}),
+    ...(source ? { source } : {}),
+  };
 }
 
 export function extractCreativeCopy(creative?: MetaCreativeRow): {

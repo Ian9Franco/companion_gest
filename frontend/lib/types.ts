@@ -475,6 +475,19 @@ export const AD_FORMATS = [
 
 export type ClientAdFormat = (typeof AD_FORMATS)[number];
 
+export interface ClientAdMessageTemplate {
+  /** Nombre o título de la plantilla guardada (si Meta lo expone) */
+  name?: string;
+  /** ID del flujo / plantilla en Meta (si está disponible) */
+  id?: string;
+  /** Texto de bienvenida / saludo prearmado */
+  text?: string;
+  /** Preguntas frecuentes o respuestas rápidas */
+  iceBreakers?: string[];
+  /** Canal detectado: whatsapp, instagram o messenger */
+  source?: "whatsapp" | "instagram" | "messenger";
+}
+
 export interface ClientAd {
   id: string;
   name: string;
@@ -501,6 +514,8 @@ export interface ClientAd {
   metaCreativeId?: string;
   /** Valor crudo `effective_status` de Meta (entrega / errores) */
   metaEffectiveStatus?: string;
+  /** Plantilla de mensaje detectada en `object_story_spec.page_welcome_message` */
+  messageTemplate?: ClientAdMessageTemplate;
 }
 
 export interface ClientAdSet {
