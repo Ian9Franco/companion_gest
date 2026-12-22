@@ -595,9 +595,9 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             <div className="space-y-4">
               <MetaMessageTemplatesSection
                 clientId={client.id}
-                flavor={client.flavorId}
                 adTemplates={(dossier.activeCampaigns ?? []).flatMap((c) =>
-                  (c.ads ?? [])
+                  (c.adSets ?? [])
+                    .flatMap((s) => s.ads ?? [])
                     .filter((ad) => Boolean(ad.messageTemplate))
                     .map((ad) => ({
                       adName: ad.name,

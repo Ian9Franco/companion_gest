@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
     const prefetchedResult = batchResults.get(key);
     try {
       const prevCache = await readInstagramOrganicCache(db, target.clientId);
-      const hadPrevCache = Boolean(prevCache?.fetched_at);
+      const hadPrevCache = Boolean(prevCache?.last_synced_at);
       const prevPostIds = new Set((prevCache?.posts ?? []).map((p) => p.id));
       const prevStoryIds = new Set((prevCache?.stories ?? []).map((s) => s.id));
 
