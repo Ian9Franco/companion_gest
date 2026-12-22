@@ -7,7 +7,14 @@ const lockPath = path.join(rootDir, "frontend", "package-lock.json");
 
 const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
 const parts = String(pkg.version || "0.0.0").split(".").map((n) => Number(n) || 0);
-const nextVersion = `${parts[0]}.${parts[1]}.${parts[2] + 1}`;
+let [major, minor, patch] = parts;
+if (patch >= 99) {
+  minor += 1;
+  patch = 0;
+} else {
+  patch += 1;
+}
+const nextVersion = `${major}.${minor}.${patch}`;
 pkg.version = nextVersion;
 fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, "utf8");
 

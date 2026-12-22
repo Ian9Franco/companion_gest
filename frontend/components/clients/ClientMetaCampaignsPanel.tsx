@@ -459,6 +459,31 @@ export function ClientMetaCampaignsPanel({
     window.addEventListener("companion:meta-highlight-entity", onHighlight);
     return () => window.removeEventListener("companion:meta-highlight-entity", onHighlight);
   }, [campaigns]);
+
+  // Si llegamos desde una notificación de Meta Ads (?metaEntityName=...), disparamos el foco una sola vez
+  useEffect(() => {
+    if (typeof window === "undefined" || campaigns.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const metaEntityName = params.get("metaEntityName");
+    if (!metaEntityName) return;
+    const metaChangeId = params.get("metaChangeId") ?? undefined;
+    const metaEntityLevel = params.get("metaEntityLevel") ?? "anuncio";
+    const metaChangeKind = params.get("metaChangeKind") ?? "modificado";
+    const timer = window.setTimeout(() => {
+      window.dispatchEvent(
+        new CustomEvent("companion:meta-highlight-entity", {
+          detail: {
+            changeId: metaChangeId,
+            entityName: metaEntityName,
+            entityLevel: metaEntityLevel,
+            changeKind: metaChangeKind,
+          },
+        }),
+      );
+    }, 180);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [campaigns.length > 0]);
   const [onlyMetaIssues, setOnlyMetaIssues] = useState(false);
   const [adsNewestFirst, setAdsNewestFirst] = useState(true);
 

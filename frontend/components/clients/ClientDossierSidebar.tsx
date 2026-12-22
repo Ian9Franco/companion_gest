@@ -186,6 +186,7 @@ function MetaGitHistoryCard({
   clientName,
   clients,
   isOpen,
+  highlighted,
   onToggle,
 }: {
   row: MetaStructureChangeRow;
@@ -193,6 +194,7 @@ function MetaGitHistoryCard({
   clientName?: string;
   clients: Client[];
   isOpen: boolean;
+  highlighted?: boolean;
   onToggle: () => void;
 }) {
   const kindMeta = CHANGE_KIND_META[row.change_kind];
@@ -203,7 +205,14 @@ function MetaGitHistoryCard({
   const deletions = diffs.filter((d) => d.before).length;
 
   return (
-    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] overflow-hidden">
+    <div
+      id={`git-meta-${row.id}`}
+      className={`rounded-xl border bg-[var(--bg-canvas)] overflow-hidden transition-shadow ${
+        highlighted
+          ? "border-amber-400/80 ring-2 ring-amber-400/60"
+          : "border-[var(--border-subtle)]"
+      }`}
+    >
       <button
         type="button"
         onClick={onToggle}
@@ -369,6 +378,38 @@ export function ClientDossierSidebar({
   const [noteBody, setNoteBody] = useState("");
   const [savingNote, setSavingNote] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [highlightedMetaChangeId, setHighlightedMetaChangeId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("metaChangeId");
+    if (id) setHighlightedMetaChangeId(id);
+
+    const onHighlight = (e: Event) => {
+      const detail = (e as CustomEvent<{ changeId?: string }>).detail;
+      if (detail?.changeId) {
+        setHighlightedMetaChangeId(detail.changeId);
+      }
+    };
+    window.addEventListener("companion:meta-highlight-entity", onHighlight);
+    return () => window.removeEventListener("companion:meta-highlight-entity", onHighlight);
+  }, []);
+
+  useEffect(() => {
+    if (!highlightedMetaChangeId) return;
+    setExpandedIds((prev) =>
+      prev[`meta:${highlightedMetaChangeId}`]
+        ? prev
+        : { ...prev, [`meta:${highlightedMetaChangeId}`]: true },
+    );
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById(`git-meta-${highlightedMetaChangeId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 360);
+    return () => window.clearTimeout(timer);
+  }, [highlightedMetaChangeId]);
 
   // Historial Git unificado: en la solapa Marketing & Ads se suman los
   // cambios reales de Meta Ads (sin límite de 7 días; rango + paginado).
@@ -744,6 +785,7 @@ export function ClientDossierSidebar({
                     clientName={clientName}
                     clients={clients}
                     isOpen={Boolean(expandedIds[`meta:${item.id}`])}
+                    highlighted={highlightedMetaChangeId === item.id}
                     onToggle={() => toggleExpand(`meta:${item.id}`)}
                   />
                 );

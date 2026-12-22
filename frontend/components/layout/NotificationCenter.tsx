@@ -415,8 +415,28 @@ export function NotificationCenter() {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <Link
-                          href={`/clients/${row.client_id}?tab=marketing`}
-                          onClick={() => setOpen(false)}
+                          href={`/clients/${row.client_id}?${new URLSearchParams({
+                            tab: "marketing",
+                            metaChangeId: row.id,
+                            metaEntityName: row.entity_name,
+                            metaEntityLevel: row.entity_level,
+                            metaChangeKind: row.change_kind,
+                          }).toString()}`}
+                          onClick={() => {
+                            setOpen(false);
+                            window.setTimeout(() => {
+                              window.dispatchEvent(
+                                new CustomEvent("companion:meta-highlight-entity", {
+                                  detail: {
+                                    changeId: row.id,
+                                    entityName: row.entity_name,
+                                    entityLevel: row.entity_level,
+                                    changeKind: row.change_kind,
+                                  },
+                                }),
+                              );
+                            }, 180);
+                          }}
                           className="min-w-0 flex-1 hover:opacity-90"
                         >
                           <div className="flex flex-wrap items-center gap-1.5 min-w-0">

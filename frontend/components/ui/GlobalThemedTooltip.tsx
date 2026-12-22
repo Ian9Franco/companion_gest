@@ -9,6 +9,7 @@ type TipState = {
   x: number;
   y: number;
   placeAbove: boolean;
+  align: "left" | "center" | "right";
 };
 
 const SHOW_DELAY_MS = 280;
@@ -64,12 +65,20 @@ export function GlobalThemedTooltip() {
         const vw = window.innerWidth;
         const placeAbove = rect.bottom + 48 > window.innerHeight && rect.top > 48;
         const cx = rect.left + rect.width / 2;
-        const clampedX = Math.min(vw - 16, Math.max(16, cx));
+        const align: TipState["align"] =
+          cx > vw - 148 ? "right" : cx < 148 ? "left" : "center";
+        const x =
+          align === "right"
+            ? Math.max(12, vw - rect.right)
+            : align === "left"
+              ? Math.max(12, rect.left)
+              : Math.min(vw - 16, Math.max(16, cx));
         setTip({
           text: text.trim(),
-          x: clampedX,
+          x,
           y: placeAbove ? rect.top - 8 : rect.bottom + 8,
           placeAbove,
+          align,
         });
       }, SHOW_DELAY_MS);
     };
@@ -126,14 +135,19 @@ export function GlobalThemedTooltip() {
           transition={{ duration: 0.14, ease: "easeOut" }}
           style={{
             position: "fixed",
-            left: tip.x,
+            ...(tip.align === "right" ? { right: tip.x } : { left: tip.x }),
             top: tip.y,
-            transform: tip.placeAbove
-              ? "translate(-50%, -100%)"
-              : "translate(-50%, 0)",
+            transform:
+              tip.align === "center"
+                ? tip.placeAbove
+                  ? "translate(-50%, -100%)"
+                  : "translate(-50%, 0)"
+                : tip.placeAbove
+                  ? "translate(0, -100%)"
+                  : "translate(0, 0)",
             zIndex: 9999,
           }}
-          className="pointer-events-none max-w-[260px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-[var(--text-primary)] shadow-[0_12px_30px_-8px_rgba(0,0,0,0.45)] backdrop-blur-md"
+          className="pointer-events-none w-max max-w-[260px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-[var(--text-primary)] shadow-[0_12px_30px_-8px_rgba(0,0,0,0.45)] backdrop-blur-md"
         >
           {tip.text}
         </motion.div>

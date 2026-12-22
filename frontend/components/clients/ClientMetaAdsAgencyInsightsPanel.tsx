@@ -5,12 +5,17 @@ import { motion } from "framer-motion";
 import {
   AlertTriangle,
   CalendarRange,
+  ExternalLink,
   Gauge,
   Layers,
   Loader2,
   ShieldCheck,
   TrendingUp,
 } from "lucide-react";
+import {
+  buildMetaAdAccountCampaignsUrl,
+  buildMetaAdsManagerUrl,
+} from "@/lib/meta/adsManagerUrl";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -39,6 +44,7 @@ import {
 
 type LinkRow = {
   id: string;
+  external_account_id: string | null;
   account_health: MetaAccountHealthSnapshot | null;
   meta_alerts: MetaAlertItem[] | null;
   placement_insights: StoredPlacementRow[] | null;
@@ -159,7 +165,7 @@ export function ClientMetaAdsAgencyInsightsPanel({ clientId, dossier }: Props) {
 
       const { data: linkRows } = await supabase
         .from("client_ad_account_links")
-        .select("id, account_health, meta_alerts, placement_insights")
+        .select("id, external_account_id, account_health, meta_alerts, placement_insights")
         .eq("client_id", clientId)
         .eq("source", "meta")
         .eq("active", true);
@@ -169,6 +175,7 @@ export function ClientMetaAdsAgencyInsightsPanel({ clientId, dossier }: Props) {
       setLinks(
         activeLinks.map((l) => ({
           id: l.id as string,
+          external_account_id: (l.external_account_id as string | null) ?? null,
           account_health: (l.account_health as MetaAccountHealthSnapshot) ?? null,
           meta_alerts: (l.meta_alerts as MetaAlertItem[]) ?? null,
           placement_insights: (l.placement_insights as StoredPlacementRow[]) ?? null,
@@ -414,7 +421,12 @@ export function ClientMetaAdsAgencyInsightsPanel({ clientId, dossier }: Props) {
         </div>
       )}
 
-      {health.alerts.length > 0 && <AlertsBlock alerts={health.alerts} />}
+      {health.alerts.length > 0 && (
+        <AlertsBlock
+          alerts={health.alerts}
+          adAccountId={links[0]?.external_account_id ?? null}
+        />
+      )}
 
       <PacingBlock pacing={pacing} />
 
@@ -554,7 +566,13 @@ export function ClientMetaAdsAgencyInsightsPanel({ clientId, dossier }: Props) {
   );
 }
 
-function AlertsBlock({ alerts }: { alerts: MetaAlertItem[] }) {
+function AlertsBlock({
+  alerts,
+  adAccountId,
+}: {
+  alerts: MetaAlertItem[];
+  adAccountId?: string | null;
+}) {
   // Normalizamos gravedad: si un anuncio/campaña/conjunto está pausado/archivado/desactivado,
   // se sigue mostrando pero con gravedad baja ("info").
   const normalized = alerts.map((a) => {
@@ -683,25 +701,47 @@ function AlertsBlock({ alerts }: { alerts: MetaAlertItem[] }) {
                   : a.isInactive
                     ? "Baja · off"
                     : "Baja";
+            const adsManagerUrl =
+              a.entityId && adAccountId
+                ? buildMetaAdsManagerUrl({
+                    adAccountId,
+                    entityId: a.entityId,
+                    entityLevel: "ad",
+                  }) ?? buildMetaAdAccountCampaignsUrl(adAccountId)
+                : buildMetaAdAccountCampaignsUrl(adAccountId);
             return (
               <li
                 key={a.id}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-2.5 py-2 space-y-0.5"
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-2.5 py-2 flex items-start justify-between gap-2.5"
               >
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className={`rounded-full border px-1.5 py-px text-[9px] font-bold uppercase ${badgeStyle}`}
-                  >
-                    {badgeLabel}
-                  </span>
-                  <span className="font-bold text-[var(--text-primary)]">{a.title}</span>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-full border px-1.5 py-px text-[9px] font-bold uppercase ${badgeStyle}`}
+                    >
+                      {badgeLabel}
+                    </span>
+                    <span className="font-bold text-[var(--text-primary)]">{a.title}</span>
+                  </div>
+                  {detailText && (
+                    <p className="text-[10.5px] text-[var(--text-secondary)]">{detailText}</p>
+                  )}
+                  <p className="text-[10px] font-medium text-[var(--text-muted)]">
+                    {a.suggestion}
+                  </p>
                 </div>
-                {detailText && (
-                  <p className="text-[10.5px] text-[var(--text-secondary)]">{detailText}</p>
+                {adsManagerUrl && (
+                  <a
+                    href={adsManagerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Abrir anuncio en Meta Ads Manager"
+                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-[10px] font-bold text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
+                  >
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                    <span>Ads Manager</span>
+                  </a>
                 )}
-                <p className="text-[10px] font-medium text-[var(--text-muted)]">
-                  {a.suggestion}
-                </p>
               </li>
             );
           })}
