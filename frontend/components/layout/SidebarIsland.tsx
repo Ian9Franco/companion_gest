@@ -20,7 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { getFluidShellTransition, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
-import { APP_VERSION, useAppStore } from "@/lib/store";
+import { APP_BUILD_REF, APP_VERSION, useAppStore } from "@/lib/store";
 import { patchLastView, readLastViews } from "@/lib/viewCache";
 import { isPlannerPublication, TASK_ASSIGNEE_QUERY } from "@/lib/taskAssignees";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
@@ -522,7 +522,11 @@ export function SidebarIsland({
             {expanded && (
               <div className="min-w-0 flex-1 pr-1 flex flex-col leading-tight">
                 <span
-                  title={`${APP_VERSION} · ${activeFlavor.baseProduct}`}
+                  title={
+                    APP_BUILD_REF
+                      ? `${APP_VERSION} · ${APP_BUILD_REF} · ${activeFlavor.baseProduct}`
+                      : `${APP_VERSION} · ${activeFlavor.baseProduct}`
+                  }
                   className="font-mono tracking-tight truncate"
                 >
                   {APP_VERSION}

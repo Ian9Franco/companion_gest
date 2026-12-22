@@ -255,7 +255,8 @@ export type SearchScope = "all" | "clients" | "tasks" | "resources" | "messages"
 export type TimeTheme = "morning" | "afternoon" | "night";
 export type ThemePreference = "auto" | TimeTheme;
 
-export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "v0.3.0";
+export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "v0.6.0";
+export const APP_BUILD_REF = process.env.NEXT_PUBLIC_APP_BUILD_REF || "";
 
 function detectTimeTheme(): TimeTheme {
   const h = new Date().getHours();
