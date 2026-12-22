@@ -30,7 +30,7 @@ function isActiveStatus(status: string | undefined): boolean {
 }
 
 export function PautaDashboard() {
-  const clients = useAppStore((s) => s.clients);
+  const { clients } = useAppStore();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "active" | "alerts">("all");
 
