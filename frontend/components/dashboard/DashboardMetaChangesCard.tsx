@@ -201,10 +201,10 @@ export function DashboardMetaChangesCard({
       {massDeactivationAnomalies.length > 0 && (
         <div
           role="alert"
-          className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 space-y-1.5"
+          className="keep-light rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 space-y-2"
         >
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-red-700 dark:text-red-300 inline-flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5" />
+          <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#991B1B] inline-flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 text-[#DC2626]" />
             Anomalía de Meta Ads detectada hoy
           </p>
           <div className="flex flex-wrap gap-2">
@@ -212,10 +212,10 @@ export function DashboardMetaChangesCard({
               <Link
                 key={item.clientId}
                 href={`/clients/${item.clientId}`}
-                className="inline-flex items-center gap-1 rounded-lg border border-red-500/25 bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-bold text-red-800 dark:text-red-200 hover:border-red-500/50"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#F87171] bg-white px-2.5 py-1 text-[11px] font-bold text-[#7F1D1D] hover:bg-[#FEE2E2] transition-colors"
               >
                 {item.clientName}: {item.count} desactivados
-                <ArrowUpRight className="w-3 h-3" />
+                <ArrowUpRight className="w-3 h-3 text-[#DC2626]" />
               </Link>
             ))}
           </div>
