@@ -12,6 +12,7 @@ export type MetaStructureChangeRowLoaded = MetaStructureChangeRow & {
 
 export async function fetchMetaStructureChangesForToday(options: {
   clientFilter?: string;
+  flavorId?: string;
   limit?: number;
 }): Promise<MetaStructureChangeRowLoaded[]> {
   if (!isSupabaseConfigured()) return [];
@@ -29,6 +30,9 @@ export async function fetchMetaStructureChangesForToday(options: {
     .order("occurred_at", { ascending: false })
     .limit(limit);
 
+  if (options.flavorId) {
+    query = query.eq("flavor_id", options.flavorId);
+  }
   if (options.clientFilter && options.clientFilter !== "all") {
     query = query.eq("client_id", options.clientFilter);
   }
@@ -42,8 +46,11 @@ export async function fetchMetaStructureChangesForToday(options: {
   return sortMetaChangesByEventTimeDesc((data ?? []) as MetaStructureChangeRowLoaded[]);
 }
 
-export async function fetchMetaHeaderQuickView(limit = 10): Promise<MetaStructureChangeRowLoaded[]> {
-  const rows = await fetchMetaStructureChangesForToday({ limit: 200 });
+export async function fetchMetaHeaderQuickView(
+  limit = 10,
+  flavorId?: string,
+): Promise<MetaStructureChangeRowLoaded[]> {
+  const rows = await fetchMetaStructureChangesForToday({ limit: 200, flavorId });
   return rows.slice(0, limit);
 }
 

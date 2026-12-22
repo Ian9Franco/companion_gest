@@ -126,12 +126,15 @@ export function NotificationCenter() {
   }, [clients]);
 
   const sortedMetaQuickView = useMemo(() => {
-    return [...metaQuickView].sort((a, b) =>
-      String(getMetaChangeEventIso(b) ?? "").localeCompare(
-        String(getMetaChangeEventIso(a) ?? ""),
-      ),
-    );
-  }, [metaQuickView]);
+    const clientIds = new Set(clients.map((c) => c.id));
+    return [...metaQuickView]
+      .filter((row) => clientIds.has(row.client_id))
+      .sort((a, b) =>
+        String(getMetaChangeEventIso(b) ?? "").localeCompare(
+          String(getMetaChangeEventIso(a) ?? ""),
+        ),
+      );
+  }, [metaQuickView, clients]);
 
   const visibleNotifs =
     notifTab === "mentions"
