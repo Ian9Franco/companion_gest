@@ -60,9 +60,8 @@ export function MetaSyncSwitches({
   const [saving, setSaving] = useState<"auto" | "manual" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  if (!isFlavorAdmin) return null;
-
   const save = async (key: "auto" | "manual", value: boolean) => {
+    if (!isFlavorAdmin) return;
     setSaving(key);
     setError(null);
     try {
@@ -84,7 +83,7 @@ export function MetaSyncSwitches({
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
-          Switch del workspace
+          {isFlavorAdmin ? "Switch del workspace" : "Estado del workspace"}
         </p>
         <div className="flex items-center gap-1.5">
           <MetaCredentialBadge surface={badgeSurface} />
@@ -98,27 +97,39 @@ export function MetaSyncSwitches({
             <p className="text-[11px] font-bold text-[var(--text-primary)]">Sync automático</p>
             <p className="text-[10px] text-[var(--text-muted)]">Cron diario · 13:00 ART</p>
           </div>
-          <Toggle
-            checked={autoSyncEnabled}
-            disabled={busy}
-            label="Activar o desactivar el sync automático"
-            onChange={(value) => void save("auto", value)}
-          />
+          {isFlavorAdmin ? (
+            <Toggle
+              checked={autoSyncEnabled}
+              disabled={busy}
+              label="Activar o desactivar el sync automático"
+              onChange={(value) => void save("auto", value)}
+            />
+          ) : (
+            <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-primary)]">
+              {autoSyncEnabled ? "Activo" : "Pausado"}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-bold text-[var(--text-primary)]">Refresh manual</p>
             <p className="text-[10px] text-[var(--text-muted)]">
-              Botones «tanda 10», «todas» y «Actualizar»
+              Botones «Siguientes», «Elegir clientes» y «Actualizar»
             </p>
           </div>
-          <Toggle
-            checked={manualSyncEnabled}
-            disabled={busy}
-            label="Activar o desactivar el refresh manual"
-            onChange={(value) => void save("manual", value)}
-          />
+          {isFlavorAdmin ? (
+            <Toggle
+              checked={manualSyncEnabled}
+              disabled={busy}
+              label="Activar o desactivar el refresh manual"
+              onChange={(value) => void save("manual", value)}
+            />
+          ) : (
+            <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-primary)]">
+              {manualSyncEnabled ? "Activo" : "Pausado"}
+            </span>
+          )}
         </div>
       </div>
 

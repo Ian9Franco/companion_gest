@@ -10,6 +10,7 @@ import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileView
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { LIST_CONTAINER_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { IslandAgendaTaskRow } from "./IslandAgendaTaskRow";
+import { IslandMetaTools } from "./IslandMetaTools";
 import type { IslandUi } from "./islandUiClasses";
 
 type Props = {
@@ -149,6 +150,8 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
           </Link>
         </div>
       )}
+
+        <IslandMetaTools ui={ui} state={state} />
 
         {!agendaHoverDismissable ? (
           <motion.button
