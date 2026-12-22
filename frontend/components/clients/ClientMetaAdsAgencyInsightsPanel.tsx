@@ -30,6 +30,7 @@ import {
 } from "@/lib/meta/metricsCompare";
 import type { StoredPlacementRow } from "@/lib/meta/placementBreakdown";
 import {
+  describeAdEffectiveStatus,
   describeAccountStatus,
   healthSeverityFromStatus,
   type MetaAccountHealthSnapshot,
@@ -565,7 +566,12 @@ function AlertsBlock({ alerts }: { alerts: MetaAlertItem[] }) {
           <li key={a.id}>
             <span className="font-bold">{a.title}</span>
             {a.detail ? (
-              <span className="meta-insights-alert-detail"> — {a.detail}</span>
+              <span className="meta-insights-alert-detail">
+                {" "}
+                — {a.detail === "WITH ISSUES" || a.detail === "DISAPPROVED" || a.detail === "PENDING REVIEW"
+                  ? describeAdEffectiveStatus(a.detail.replace(/ /g, "_"))
+                  : a.detail}
+              </span>
             ) : null}
           </li>
         ))}

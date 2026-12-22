@@ -67,10 +67,30 @@ export function alertsFromAccountHealth(
   return alerts;
 }
 
+const EFFECTIVE_STATUS_LABELS: Record<string, string> = {
+  WITH_ISSUES:
+    "Con problemas de entrega en Meta (revisá creativo, destino, presupuesto o facturación en Ads Manager)",
+  DISAPPROVED: "Rechazado por políticas de Meta (requiere edición o apelación)",
+  PENDING_REVIEW: "En revisión por Meta",
+  PREAPPROVED: "Preaprobado por Meta",
+  PENDING_BILLING_INFO: "Falta información de facturación en la cuenta",
+  CAMPAIGN_PAUSED: "No se entrega porque la campaña está pausada",
+  ADSET_PAUSED: "No se entrega porque el conjunto de anuncios está pausado",
+  IN_PROCESS: "Procesando cambios en Meta",
+  ARCHIVED: "Anuncio archivado",
+  DELETED: "Anuncio eliminado",
+};
+
+export function describeAdEffectiveStatus(status: string): string {
+  const key = status.trim().toUpperCase();
+  return EFFECTIVE_STATUS_LABELS[key] ?? key.replace(/_/g, " ");
+}
+
 export type MetaAlertAdRow = {
   id: string;
   name?: string;
   effective_status?: string;
+  issues_info?: Array<{ error_summary?: string; error_message?: string }>;
   creative?: { title?: string; thumbnail_url?: string };
 };
 
@@ -87,12 +107,18 @@ export function alertsFromIssueAds(rows: MetaAlertAdRow[]): MetaAlertItem[] {
       kind = "pending_review";
       severity = "info";
     }
+    const issueMsg = Array.isArray(ad.issues_info)
+      ? ad.issues_info
+          .map((i) => i.error_summary?.trim() || i.error_message?.trim() || "")
+          .filter(Boolean)
+          .join(" · ")
+      : "";
     alerts.push({
       id: `ad_${ad.id}_${st}`,
       severity,
       kind,
       title: ad.name?.trim() || `Anuncio ${ad.id}`,
-      detail: st.replace(/_/g, " "),
+      detail: issueMsg || describeAdEffectiveStatus(st),
       entityId: ad.id,
     });
   }
