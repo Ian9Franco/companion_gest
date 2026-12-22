@@ -15,6 +15,8 @@ import {
   Volume2,
   VolumeX,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { ShareInstagramMediaButton } from "@/components/clients/ShareInstagramMediaButton";
 
@@ -189,6 +191,26 @@ function HangingBadgeCard({
   const [dragging, setDragging] = useState(false);
   const [slideIndex, setSlideIndex] = useState(0);
   const [manualCarousel, setManualCarousel] = useState(false);
+  const [mediaZoom, setMediaZoom] = useState(1);
+  const [mediaPan, setMediaPan] = useState({ x: 0, y: 0 });
+  const panDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+
+  const resetZoom = useCallback(() => {
+    setMediaZoom(1);
+    setMediaPan({ x: 0, y: 0 });
+  }, []);
+
+  const stepZoom = useCallback((delta: number) => {
+    setMediaZoom((prev) => {
+      const next = Math.min(3, Math.max(1, Number((prev + delta).toFixed(2))));
+      if (next <= 1) setMediaPan({ x: 0, y: 0 });
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    resetZoom();
+  }, [badge.payload.activeIndex, slideIndex, resetZoom]);
 
   const initialAnchor = defaultAnchorForSlot(badge.slot);
   const [anchorX, setAnchorX] = useState(initialAnchor);
@@ -745,36 +767,121 @@ function HangingBadgeCard({
 
         {/* Media */}
         <div className="px-3.5 pb-3">
-          <div
-            onClick={() => {
-              if (hasCarousel) setManualCarousel(true);
-            }}
-            className="relative flex aspect-[4/5] max-h-[340px] w-full items-center justify-center overflow-hidden rounded-xl bg-[#11100f] shadow-inner"
-          >
-            {isVideo && currentSlideUrl ? (
-              <video
-                key={`${active.id}-${slideIndex}`}
-                src={currentSlideUrl}
-                poster={active.thumbnail_url}
-                autoPlay
-                loop
-                playsInline
-                muted={muted}
-                controls
-                className="max-h-full max-w-full object-contain"
-              />
-            ) : currentSlideUrl ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                key={`${active.id}-${slideIndex}`}
-                src={currentSlideUrl}
-                alt={active.caption?.slice(0, 80) || "Publicación de Instagram"}
-                draggable={false}
-                className="max-h-full max-w-full select-none object-contain transition-opacity duration-200"
-              />
-            ) : (
-              <p className="px-4 text-center text-xs text-white/70">Vista previa no disponible.</p>
-            )}
+            <div
+              onClick={() => {
+                if (hasCarousel) setManualCarousel(true);
+              }}
+              onDoubleClick={(e) => {
+                if (isVideo) return;
+                e.stopPropagation();
+                if (mediaZoom > 1) {
+                  resetZoom();
+                } else {
+                  setMediaZoom(2);
+                }
+              }}
+              onPointerDown={(e) => {
+                if (mediaZoom <= 1) return;
+                e.stopPropagation();
+                panDragRef.current = {
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  origX: mediaPan.x,
+                  origY: mediaPan.y,
+                };
+                (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                if (!panDragRef.current || mediaZoom <= 1) return;
+                e.stopPropagation();
+                const dx = e.clientX - panDragRef.current.startX;
+                const dy = e.clientY - panDragRef.current.startY;
+                const limit = (mediaZoom - 1) * 140;
+                setMediaPan({
+                  x: Math.max(-limit, Math.min(limit, panDragRef.current.origX + dx)),
+                  y: Math.max(-limit, Math.min(limit, panDragRef.current.origY + dy)),
+                });
+              }}
+              onPointerUp={(e) => {
+                if (!panDragRef.current) return;
+                e.stopPropagation();
+                panDragRef.current = null;
+              }}
+              onPointerCancel={() => {
+                panDragRef.current = null;
+              }}
+              className={`relative flex aspect-[4/5] max-h-[340px] w-full items-center justify-center overflow-hidden rounded-xl bg-[#11100f] shadow-inner ${
+                mediaZoom > 1 ? "cursor-grab active:cursor-grabbing touch-none" : ""
+              }`}
+            >
+              {isVideo && currentSlideUrl ? (
+                <video
+                  key={`${active.id}-${slideIndex}`}
+                  src={currentSlideUrl}
+                  poster={active.thumbnail_url}
+                  autoPlay
+                  loop
+                  playsInline
+                  muted={muted}
+                  controls
+                  style={{
+                    transform: `translate3d(${mediaPan.x}px, ${mediaPan.y}px, 0) scale(${mediaZoom})`,
+                  }}
+                  className="max-h-full max-w-full object-contain transition-transform duration-150"
+                />
+              ) : currentSlideUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  key={`${active.id}-${slideIndex}`}
+                  src={currentSlideUrl}
+                  alt={active.caption?.slice(0, 80) || "Publicación de Instagram"}
+                  draggable={false}
+                  style={{
+                    transform: `translate3d(${mediaPan.x}px, ${mediaPan.y}px, 0) scale(${mediaZoom})`,
+                  }}
+                  className="max-h-full max-w-full select-none object-contain transition-transform duration-150"
+                />
+              ) : (
+                <p className="px-4 text-center text-xs text-white/70">Vista previa no disponible.</p>
+              )}
+
+              {currentSlideUrl && (
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute left-2 top-2 z-10 flex items-center gap-0.5 rounded-full border border-white/15 bg-black/65 px-1 py-0.5 text-white backdrop-blur-sm"
+                >
+                  <button
+                    type="button"
+                    aria-label="Alejar"
+                    title="Alejar"
+                    disabled={mediaZoom <= 1}
+                    onClick={() => stepZoom(-0.25)}
+                    className="grid size-5 cursor-pointer place-items-center rounded-full hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ZoomOut className="size-3" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Restablecer zoom"
+                    title="Restablecer a 100%"
+                    onClick={resetZoom}
+                    className="min-w-[34px] cursor-pointer rounded-full px-1 font-mono text-[9.5px] font-bold hover:bg-white/15"
+                  >
+                    {Math.round(mediaZoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Acercar"
+                    title="Acercar"
+                    disabled={mediaZoom >= 3}
+                    onClick={() => stepZoom(0.25)}
+                    className="grid size-5 cursor-pointer place-items-center rounded-full hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ZoomIn className="size-3" />
+                  </button>
+                </div>
+              )}
 
             {hasCarousel && (
               <>

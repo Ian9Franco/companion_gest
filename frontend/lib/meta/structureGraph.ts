@@ -601,22 +601,7 @@ export function extractMessageTemplate(
       "ice_breakers_template_id",
     ]);
   }
-  if (!name && !id && !text && uniqueIceBreakers.length === 0) {
-    if (source === "whatsapp" || source === "instagram" || source === "messenger") {
-      const addData = asRecord(assetFeed?.additional_data);
-      const ctas = Array.isArray(assetFeed?.call_to_actions) ? assetFeed.call_to_actions : [];
-      const firstCta = asRecord(ctas[0]);
-      console.info("[meta:creative-extra-check]", {
-        creativeId: creative?.id ?? null,
-        ctaType,
-        hasEffectiveStoryId: Boolean(creative?.effective_object_story_id),
-        assetFeedKeys: assetFeed ? Object.keys(assetFeed) : [],
-        additionalDataKeys: addData ? Object.keys(addData) : [],
-        firstCtaKeys: firstCta ? Object.keys(firstCta) : [],
-      });
-    }
-    return undefined;
-  }
+  if (!name && !id && !text && uniqueIceBreakers.length === 0) return undefined;
 
   return {
     ...(name ? { name } : {}),
