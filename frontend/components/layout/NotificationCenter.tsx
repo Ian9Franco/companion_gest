@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { iosPushHint } from "@/lib/push/register";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, BellRing, CheckCheck, Loader2, X } from "lucide-react";
+import { Bell, BellRing, CheckCheck, GitCommitHorizontal, Loader2, X } from "lucide-react";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { useAppStore } from "@/lib/store";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { ISLAND_OPEN_NOTIFICATIONS_EVENT } from "@/lib/dynamicIsland/islandConstants";
@@ -20,18 +21,40 @@ import { getMetaChangeEventIso } from "@/lib/meta/structureChangeSort";
 import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
 import { FluidDrawer } from "@/components/ui/FluidDrawer";
 
+type NotifCategory = "all" | "mentions" | "chat" | "meta" | "tasks" | "git";
+
 function formatNotificationBody(raw: string): string {
-  const hasImg = /!\[img\]\([^)]+\)/i.test(raw);
-  const hasGif = /!\[gif\]\([^)]+\)/i.test(raw);
+  const hasImg = /!\s*\[img\]/i.test(raw) || /cdninstagram\.com/i.test(raw);
+  const hasGif = /!\s*\[gif\]/i.test(raw) || /giphy\.com/i.test(raw);
   const cleaned = raw
-    .replace(/!\[(?:img|gif)\]\([^)]+\)/gi, "")
-    .replace(/https?:\/\/(?:www\.)?instagram\.com\/(?:p|reel|stories)\/[^\s]+/gi, "")
+    .replace(/!\s*\[[^\]]*\]\([^)]*\)/gi, "")
+    .replace(/https?:\/\/(?:media\d*\.)?giphy\.com\/[^\s)]+/gi, "")
+    .replace(/https?:\/\/(?:www\.)?instagram\.com\/(?:p|reel|stories)\/[^\s)]+/gi, "")
     .replace(/\s+/g, " ")
     .trim();
   const prefix = hasGif ? "GIF" : hasImg ? "Imagen" : "";
   if (prefix && cleaned) return `${prefix} · ${cleaned}`.slice(0, 140);
   if (prefix) return prefix;
   return raw;
+}
+
+function isRealMention(n: { title: string; body: string; kind?: string }): boolean {
+  const titleLower = n.title.toLowerCase();
+  return n.body.includes("@") || titleLower.includes("mencion") || titleLower.includes("mención");
+}
+
+function isChatNotif(n: { title: string; href: string; kind?: string }): boolean {
+  const titleLower = n.title.toLowerCase();
+  return (
+    n.kind === "team_message" ||
+    n.kind === "meet_invite" ||
+    n.href.startsWith("/team") ||
+    titleLower.includes("mensaje directo")
+  );
+}
+
+function isTaskOrPlannerNotif(n: { title: string; href: string; kind?: string }): boolean {
+  return n.href.startsWith("/tasks") || n.href.startsWith("/planner") || !isChatNotif(n);
 }
 
 /**
@@ -48,24 +71,74 @@ export function NotificationCenter() {
     requestPushPermission,
   } = useAppStore();
   const [open, setOpen] = useState(false);
-  const [notifTab, setNotifTab] = useState<"all" | "mentions">("all");
+  const [notifTab, setNotifTab] = useState<NotifCategory>("all");
   const [hasOpened, setHasOpened] = useState(false);
   const { rows: metaQuickView, loading: metaQuickViewLoading } = useMetaAdsHeaderQuickView(
     hasOpened || open,
   );
 
   // Las notificaciones leídas se ocultan automáticamente para mantener el centro limpio
-  const myNotifs = notifications.filter(
-    (n) => !n.read && (!currentUserId || n.recipientId === currentUserId)
+  const myNotifs = useMemo(
+    () =>
+      notifications.filter(
+        (n) => !n.read && (!currentUserId || n.recipientId === currentUserId),
+      ),
+    [notifications, currentUserId],
   );
-  const mentionNotifs = myNotifs.filter(
-    (n) =>
-      n.kind === "team_message" ||
-      n.body.includes("@") ||
-      n.title.toLowerCase().includes("mencion") ||
-      n.title.toLowerCase().includes("comentó")
-  );
-  const visibleNotifs = notifTab === "mentions" ? mentionNotifs : myNotifs;
+  const mentionNotifs = useMemo(() => myNotifs.filter(isRealMention), [myNotifs]);
+  const chatNotifs = useMemo(() => myNotifs.filter(isChatNotif), [myNotifs]);
+  const taskNotifs = useMemo(() => myNotifs.filter(isTaskOrPlannerNotif), [myNotifs]);
+
+  // Historial Git unificado de todos los clientes, más nuevo a más viejo
+  const gitEntries = useMemo(() => {
+    const out: Array<{
+      id: string;
+      clientId: string;
+      clientName: string;
+      sectionLabel: string;
+      authorName: string;
+      createdAt: string;
+      newText: string;
+      previousText: string;
+    }> = [];
+    for (const c of clients) {
+      const history =
+        (c.dossier as { history?: Array<{ id: string; sectionLabel?: string; authorName?: string; createdAt?: string; newText?: string; previousText?: string }> } | undefined)
+          ?.history ?? [];
+      for (const h of history) {
+        out.push({
+          id: `${c.id}-${h.id}`,
+          clientId: c.id,
+          clientName: c.name,
+          sectionLabel: h.sectionLabel ?? "Ficha",
+          authorName: h.authorName ?? "Equipo",
+          createdAt: h.createdAt ?? "",
+          newText: h.newText ?? "",
+          previousText: h.previousText ?? "",
+        });
+      }
+    }
+    out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    return out.slice(0, 60);
+  }, [clients]);
+
+  const sortedMetaQuickView = useMemo(() => {
+    return [...metaQuickView].sort((a, b) =>
+      String(getMetaChangeEventIso(b) ?? "").localeCompare(
+        String(getMetaChangeEventIso(a) ?? ""),
+      ),
+    );
+  }, [metaQuickView]);
+
+  const visibleNotifs =
+    notifTab === "mentions"
+      ? mentionNotifs
+      : notifTab === "chat"
+        ? chatNotifs
+        : notifTab === "tasks"
+          ? taskNotifs
+          : myNotifs;
+
   const unread = myNotifs.length;
   const unreadMentions = mentionNotifs.length;
   const hint = typeof window !== "undefined" ? iosPushHint() : "";
@@ -199,37 +272,70 @@ export function NotificationCenter() {
             </button>
           </div>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col space-y-3 overflow-hidden pt-3.5">
+        <div className="flex min-h-0 flex-1 flex-col space-y-2.5 overflow-hidden pt-3">
 
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-1">
-            <button
-              type="button"
-              onClick={() => setNotifTab("all")}
-              className={`rounded-lg py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
-                notifTab === "all"
-                  ? "bg-[#141413] text-white"
-                  : "text-[#5C5A55] hover:text-[#141413]"
-              }`}
-            >
-              Todas ({unread})
-            </button>
-            <button
-              type="button"
-              onClick={() => setNotifTab("mentions")}
-              className={`rounded-lg py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
-                notifTab === "mentions"
-                  ? "bg-[#141413] text-white"
-                  : "text-[#5C5A55] hover:text-[#141413]"
-              }`}
-            >
-              @ Menciones ({unreadMentions})
-            </button>
+          {/* Categorías con scroll horizontal suave */}
+          <div className="flex shrink-0 gap-1.5 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
+            {(
+              [
+                ["all", "Todas", unread],
+                ["mentions", "@ Menciones", unreadMentions],
+                ["chat", "Chat", chatNotifs.length],
+                ["tasks", "Tareas & Plan", taskNotifs.length],
+                ["meta", "Meta Ads", sortedMetaQuickView.length],
+                ["git", "Git", gitEntries.length],
+              ] as const
+            ).map(([id, label, count]) => {
+              const active = notifTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setNotifTab(id)}
+                  className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
+                    active
+                      ? "bg-[var(--text-primary)] text-[var(--bg-surface)] border-transparent"
+                      : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                  }`}
+                >
+                  <span>{label}</span>
+                  <span className={`tabular-nums text-[10px] ${active ? "opacity-80" : "opacity-60"}`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {pushFullyActive && (
-            <p className="rounded-2xl bg-[#DCFCE7] px-3 py-2.5 text-xs font-semibold text-[#14532D]">
-              Avisos del sistema activos en este dispositivo.
-            </p>
+            <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+              <span>Push activo en este dispositivo</span>
+              {isSupabaseConfigured() && currentUserId && (
+                <button
+                  type="button"
+                  disabled={pushTestPending}
+                  onClick={() => {
+                    setPushError("");
+                    setPushTestPending(true);
+                    void (async () => {
+                      const supabase = getSupabaseClient();
+                      if (!supabase) {
+                        setPushError("Sin conexión con la base.");
+                        setPushTestPending(false);
+                        return;
+                      }
+                      const { error } = await supabase.rpc("send_push_test");
+                      if (error) setPushError(error.message);
+                      else setPushError("");
+                      setPushTestPending(false);
+                    })();
+                  }}
+                  className="shrink-0 underline cursor-pointer disabled:opacity-50"
+                >
+                  {pushTestPending ? "Enviando…" : "Probar"}
+                </button>
+              )}
+            </div>
           )}
           {pushPermission === "granted" && !pushFullyActive && (
             <p className="rounded-2xl bg-[#FEF9C3] px-3 py-2.5 text-xs font-semibold text-[#713F12]">
@@ -279,60 +385,33 @@ export function NotificationCenter() {
               </span>
             </button>
           )}
-          {pushFullyActive && isSupabaseConfigured() && currentUserId && (
-            <button
-              type="button"
-              disabled={pushTestPending}
-              onClick={() => {
-                setPushError("");
-                setPushTestPending(true);
-                void (async () => {
-                  const supabase = getSupabaseClient();
-                  if (!supabase) {
-                    setPushError("Sin conexión con la base.");
-                    setPushTestPending(false);
-                    return;
-                  }
-                  const { error } = await supabase.rpc("send_push_test");
-                  if (error) setPushError(error.message);
-                  else setPushError("");
-                  setPushTestPending(false);
-                })();
-              }}
-              className="w-full min-h-10 rounded-2xl border border-[#E6E2D8] bg-white px-3 py-2 text-[11px] font-bold text-[#141413] hover:border-[#141413] cursor-pointer disabled:opacity-60"
-            >
-              {pushTestPending ? "Enviando prueba…" : "Enviar notificación de prueba"}
-            </button>
-          )}
-          {pushError && <p className="text-[11px] font-semibold text-[#7C2D12]">{pushError}</p>}
+          {pushError && <p className="text-[11px] font-semibold text-rose-500">{pushError}</p>}
           {hint && pushPermission !== "unsupported" && !pushFullyActive && (
-            <p className="text-[11px] text-[#5C5A55]">{hint}</p>
+            <p className="text-[11px] text-[var(--text-muted)]">{hint}</p>
           )}
 
-          <motion.div
-            layout
-            className="shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 p-3 space-y-1.5"
-          >
-            <motion.p layout="position" className="text-[11px] font-extrabold text-[var(--text-primary)] px-0.5">
-              Meta Ads (hoy)
-            </motion.p>
-            {metaQuickViewLoading && metaQuickView.length === 0 ? (
-              <p className="flex items-center gap-2 text-[11px] text-[var(--text-muted)] px-1 py-1">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Cargando cambios de Meta...
-              </p>
-            ) : metaQuickView.length === 0 ? (
-              <p className="text-[11px] text-[var(--text-muted)] px-1 py-0.5">Sin cambios de Meta hoy.</p>
-            ) : (
-              <ul className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
-                {metaQuickView.map((row) => {
+          {/* Lista unificada según categoría seleccionada */}
+          <motion.div layout className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 pb-2">
+            {notifTab === "meta" ? (
+              metaQuickViewLoading && sortedMetaQuickView.length === 0 ? (
+                <p className="flex items-center justify-center gap-2 text-xs text-[var(--text-muted)] py-6">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Cargando cambios de Meta...
+                </p>
+              ) : sortedMetaQuickView.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)] py-6 text-center">
+                  Sin cambios de Meta hoy.
+                </p>
+              ) : (
+                sortedMetaQuickView.map((row) => {
                   const client = clients.find((c) => c.id === row.client_id);
                   const kindMeta = CHANGE_KIND_META[row.change_kind];
                   const timeStr = formatArtTime(getMetaChangeEventIso(row));
                   return (
-                    <li
+                    <div
                       key={row.id}
-                      className="rounded-xl border border-[#E6E2D8] bg-white px-2.5 py-2"
+                      {...edgeLightProps()}
+                      className="ui-edge-light rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 transition-colors hover:border-[var(--border-strong)]"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <Link
@@ -340,17 +419,17 @@ export function NotificationCenter() {
                           onClick={() => setOpen(false)}
                           className="min-w-0 flex-1 hover:opacity-90"
                         >
-                          <div className="flex flex-wrap items-center gap-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                             <span
                               className={`keep-light rounded-full border px-1.5 py-px text-[9px] font-bold ${kindMeta.badgeClass}`}
                             >
                               {kindMeta.label}
                             </span>
-                            <span className="text-[10px] font-bold text-[#141413] truncate">
+                            <span className="text-[11px] font-bold text-[var(--text-primary)] truncate">
                               {client?.name ?? "Cliente"} · {ENTITY_LEVEL_LABEL[row.entity_level]}
                             </span>
                           </div>
-                          <p className="text-[10.5px] text-[#5C5A55] mt-0.5 line-clamp-2">
+                          <p className="text-[11px] text-[var(--text-secondary)] mt-1 line-clamp-2">
                             {row.entity_name}
                             {timeStr ? ` · ${timeStr}` : ""}
                           </p>
@@ -361,61 +440,103 @@ export function NotificationCenter() {
                           row={row}
                         />
                       </div>
-                    </li>
+                    </div>
                   );
-                })}
-              </ul>
-            )}
-          </motion.div>
-
-          <motion.div layout className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 pb-2">
-            <AnimatePresence mode="popLayout">
-              {visibleNotifs.length === 0 ? (
-                <motion.p
-                  key="empty-notifs"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="text-xs text-[#9A968E] py-4 text-center"
-                >
-                  {notifTab === "mentions"
-                    ? "No tenés menciones ni comentarios pendientes."
-                    : "Todo al día · Sin notificaciones pendientes."}
-                </motion.p>
+                })
+              )
+            ) : notifTab === "git" ? (
+              gitEntries.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)] py-6 text-center">
+                  Todavía no hay cambios Git registrados en clientes.
+                </p>
               ) : (
-                visibleNotifs.map((n) => (
-                  <motion.div
-                    key={n.id}
-                    layout
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, x: 24, scale: 0.95 }}
-                    transition={MOTION_SPRINGS.snappy}
+                gitEntries.map((entry) => (
+                  <Link
+                    key={entry.id}
+                    href={`/clients/${entry.clientId}`}
+                    onClick={() => setOpen(false)}
+                    {...edgeLightProps()}
+                    className="ui-edge-light block rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 transition-colors hover:border-[var(--border-strong)]"
                   >
-                    <Link
-                      href={n.href}
-                      onClick={() => {
-                        markNotificationRead(n.id);
-                        setOpen(false);
-                      }}
-                      className="block rounded-2xl p-3 border transition-colors bg-[var(--ui-accent-soft)] border-[var(--ui-accent-border)] hover:bg-[var(--ui-accent-hover)]"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#141413]">
-                          {n.title}
-                        </span>
-                        <span className="text-[10px] text-[#9A968E]">
-                          {n.createdAt}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#5C5A55] mt-0.5 line-clamp-2">
-                        {formatNotificationBody(n.body)}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)] truncate">
+                        <GitCommitHorizontal className="size-3.5 shrink-0 text-[var(--text-muted)]" />
+                        {entry.clientName}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
+                        {entry.createdAt
+                          ? new Date(entry.createdAt).toLocaleDateString("es-AR", {
+                              day: "2-digit",
+                              month: "short",
+                            })
+                          : ""}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[10.5px] font-semibold text-[var(--text-secondary)]">
+                      {entry.sectionLabel} · por {entry.authorName}
+                    </p>
+                    {entry.newText && (
+                      <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)] line-clamp-2">
+                        {entry.newText}
                       </p>
-                    </Link>
-                  </motion.div>
+                    )}
+                  </Link>
                 ))
-              )}
-            </AnimatePresence>
+              )
+            ) : (
+              <AnimatePresence mode="popLayout">
+                {visibleNotifs.length === 0 ? (
+                  <motion.p
+                    key="empty-notifs"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="text-xs text-[var(--text-muted)] py-6 text-center"
+                  >
+                    {notifTab === "mentions"
+                      ? "No tenés @menciones pendientes."
+                      : notifTab === "chat"
+                        ? "Sin mensajes sin leer."
+                        : notifTab === "tasks"
+                          ? "Sin novedades de tareas ni planificador."
+                          : "Todo al día · Sin notificaciones pendientes."}
+                  </motion.p>
+                ) : (
+                  visibleNotifs.map((n) => (
+                    <motion.div
+                      key={n.id}
+                      layout
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, x: 24, scale: 0.95 }}
+                      transition={MOTION_SPRINGS.snappy}
+                    >
+                      <Link
+                        href={n.href}
+                        onClick={() => {
+                          markNotificationRead(n.id);
+                          setOpen(false);
+                        }}
+                        {...edgeLightProps()}
+                        className="ui-edge-light block rounded-2xl p-3 border transition-colors bg-[var(--bg-canvas)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[var(--text-primary)] truncate">
+                            {n.title}
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
+                            {n.createdAt}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 line-clamp-2">
+                          {formatNotificationBody(n.body)}
+                        </p>
+                      </Link>
+                    </motion.div>
+                  ))
+                )}
+              </AnimatePresence>
+            )}
           </motion.div>
         </div>
       </FluidDrawer>
