@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Camera, ExternalLink, Loader2, Play, RefreshCw } from "lucide-react";
 import type { Client } from "@/lib/types";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
+import { organicUsesMetaGraph } from "@/lib/meta/organicExternalFallback";
 import {
   isVideoMediaUrl,
   openInstagramPhonePreview,
@@ -35,6 +36,7 @@ type FeedResponse = {
   storiesNote?: string;
   hints?: string[];
   method?: string;
+  flavor?: string;
   cached?: boolean;
   syncing?: boolean;
   fetchedAt?: string;
@@ -291,6 +293,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
     });
   }, [data?.stories]);
   const isRefreshing = state === "refreshing" || Boolean(data?.syncing);
+  const usesMetaGraph = organicUsesMetaGraph(data?.flavor);
 
   const openPhone = useCallback(
     (kind: "story" | "post", index: number) => {
@@ -356,7 +359,11 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
             type="button"
             onClick={() => void fetchStoriesToday()}
             disabled={fetchingStories}
-            title="Buscar historias activas de hoy (consume 1 request de InstaGapi)"
+            title={
+              usesMetaGraph
+                ? "Buscar historias activas de hoy (Meta Graph, sin cuota externa)"
+                : "Buscar historias activas de hoy (consume 1 request de InstaGapi)"
+            }
             className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-50 cursor-pointer"
           >
             {fetchingStories ? (
@@ -371,7 +378,11 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
             onClick={() => void refreshFromApify()}
             disabled={isRefreshing}
             className="p-1.5 rounded-lg border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-50"
-            title="Actualizar desde Instagram (Apify)"
+            title={
+              usesMetaGraph
+                ? "Actualizar desde Instagram (Meta Graph)"
+                : "Actualizar desde Instagram (Apify)"
+            }
           >
             {isRefreshing ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -495,6 +506,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {posts.map((post, idx) => {
             const isVideo = isVideoMediaUrl(post);
+            const postImageUrl = post.thumbnail_url ?? post.media_url;
             const showHoverVideo = isVideo && hoveredPostId === post.id && Boolean(post.media_url);
             return (
               <button
@@ -511,17 +523,17 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
                 {showHoverVideo ? (
                   <video
                     src={post.media_url}
-                    poster={post.thumbnail_url}
+                    poster={postImageUrl}
                     autoPlay
                     muted
                     loop
                     playsInline
                     className="w-full h-full object-cover"
                   />
-                ) : post.thumbnail_url ? (
+                ) : postImageUrl ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
-                    src={post.thumbnail_url}
+                    src={postImageUrl}
                     alt=""
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform"
                   />

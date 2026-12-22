@@ -5,6 +5,47 @@ const GRAPH = "https://graph.facebook.com";
 
 const MEDIA_FIELDS =
   "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp";
+const DIRECT_MEDIA_FIELDS = `${MEDIA_FIELDS},children{id,media_type,media_url,thumbnail_url}`;
+
+type RawOrganicMediaChild = {
+  id?: string;
+  media_type?: string;
+  media_url?: string;
+  thumbnail_url?: string;
+};
+
+type RawOrganicMediaItem = OrganicMediaItem & {
+  children?: { data?: RawOrganicMediaChild[] };
+};
+
+export function normalizeOrganicMediaItem(raw: RawOrganicMediaItem): OrganicMediaItem {
+  const children = raw.children?.data ?? [];
+  const firstChild = children.find((c) => c.thumbnail_url || c.media_url);
+  const thumbnail_url =
+    raw.thumbnail_url ??
+    raw.media_url ??
+    firstChild?.thumbnail_url ??
+    firstChild?.media_url;
+
+  const isCarousel = raw.media_type === "CAROUSEL_ALBUM";
+  const childUrls = isCarousel
+    ? children
+        .map((c) => c.media_url ?? c.thumbnail_url)
+        .filter((u): u is string => Boolean(u))
+    : [];
+  const media_urls = raw.media_urls?.length
+    ? raw.media_urls
+    : childUrls.length > 0
+      ? childUrls
+      : undefined;
+
+  const { children: _children, ...rest } = raw;
+  return {
+    ...rest,
+    ...(thumbnail_url ? { thumbnail_url } : {}),
+    ...(media_urls ? { media_urls } : {}),
+  };
+}
 
 export type OrganicMediaItem = {
   id: string;
@@ -226,11 +267,11 @@ export async function fetchIgMediaDirect(
   limit: number,
 ): Promise<OrganicMediaItem[]> {
   const url = graphUrl(`${igUserId}/media`, {
-    fields: MEDIA_FIELDS,
+    fields: DIRECT_MEDIA_FIELDS,
     limit: String(Math.min(Math.max(limit, 1), 25)),
   });
-  const body = await graphFetch<OrganicMediaItem>(url, { token });
-  return body.data ?? [];
+  const body = await graphFetch<RawOrganicMediaItem>(url, { token });
+  return (body.data ?? []).map(normalizeOrganicMediaItem);
 }
 
 type BusinessDiscoveryBody = {
