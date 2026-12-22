@@ -74,11 +74,12 @@ export default function PrivacyPolicyPage() {
           <p>
             Para clientes vinculados por administradores del workspace, cada agencia conecta su
             propio portfolio comercial mediante un token de solo lectura (<code>ads_read</code>)
-            que se almacena cifrado en la base de datos (<code>AES-256-GCM</code>, aislado por
-            agencia). Companion consulta métricas de campañas publicitarias (gasto, impresiones,
-            clics, resultados, objetivos y cambios de estructura) y almacena un caché temporal en
-            Supabase para reducir consultas a la API. No publicamos anuncios ni modificamos
-            campañas desde Companion.
+            aislado por agencia (System User Token o User Token según el flavor), cifrado en la base
+            de datos (<code>AES-256-GCM</code>) o mediante mapa estricto de variables de servidor
+            sin fallback cruzado. Companion consulta métricas de campañas publicitarias (gasto,
+            impresiones, clics, resultados, objetivos y cambios de estructura), almacena un caché
+            temporal en Supabase con enfriamientos/circuit breakers y no publica ni modifica
+            anuncios.
           </p>
           <p>
             En el módulo orgánico e inteligencia competitiva, Companion puede consultar únicamente

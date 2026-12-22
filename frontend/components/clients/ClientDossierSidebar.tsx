@@ -301,6 +301,23 @@ function MetaGitHistoryCard({
           ) : null}
 
           <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-t border-[var(--border-subtle)]/60">
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent("companion:meta-highlight-entity", {
+                    detail: {
+                      entityName: row.entity_name,
+                      entityLevel: row.entity_level,
+                      changeKind: row.change_kind,
+                    },
+                  }),
+                );
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-[10px] font-bold text-[var(--text-primary)] hover:border-[var(--accent-primary)]/60 cursor-pointer"
+            >
+              Ver en campañas
+            </button>
             <MetaChangeAdsManagerButton clients={clients} clientId={clientId} row={row} />
             <ShareMetaToChatButton
               compact

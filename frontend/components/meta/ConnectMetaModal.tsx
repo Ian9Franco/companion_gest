@@ -129,6 +129,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
   const [showToken, setShowToken] = useState(false);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [runBackfill30, setRunBackfill30] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [testedToken, setTestedToken] = useState<string | null>(null);
   const [testedAccounts, setTestedAccounts] = useState<DetectedAccount[] | null>(null);
@@ -207,7 +208,12 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
       setToken("");
       setTestedToken(null);
       setTestedAccounts(null);
-      setNotice(`Token encriptado y guardado (${data.accountsCount ?? 0} cuenta(s)).`);
+      setNotice(
+        runBackfill30
+          ? `Token encriptado y guardado (${data.accountsCount ?? 0} cuenta(s)). Carga inicial de 30 días marcada como recomendada.`
+          : `Token encriptado y guardado (${data.accountsCount ?? 0} cuenta(s)).`,
+      );
+      setRunBackfill30(false);
       await loadStatus();
       onChanged?.();
     } catch (e) {
@@ -431,7 +437,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                     {testedAccounts.map((acc) => (
                       <li
                         key={acc.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5"
                       >
                         <span className="truncate font-semibold text-[var(--text-primary)]">
                           {acc.name || acc.id}
@@ -446,6 +452,20 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
               </div>
             )}
 
+            {/* Optional 30-day initial backfill preference */}
+            <label className="mt-4 flex items-start gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={runBackfill30}
+                onChange={(e) => setRunBackfill30(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span className="text-[var(--text-secondary)]">
+                <strong className="text-[var(--text-primary)]">Carga inicial opcional de 30 días</strong>{" "}
+                al sincronizar cuentas nuevas (misma cantidad de requests para comparativas semanales y mensuales; luego vuelve a 7 días).
+              </span>
+            </label>
+
             {/* Actions */}
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
               <button
@@ -459,7 +479,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                 type="button"
                 disabled={testing || token.trim().length < 20}
                 onClick={() => void handleTest()}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] disabled:opacity-45 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] disabled:opacity-45 cursor-pointer"
               >
                 {testing && <Loader2 className="size-3.5 animate-spin" />}
                 <span>Probar conexión</span>

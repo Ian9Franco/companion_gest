@@ -296,6 +296,46 @@ export function ClientMetaCampaignsPanel({
     {},
   );
   const [hideCompletedMeta, setHideCompletedMeta] = useState(true);
+  const [highlightedChange, setHighlightedChange] = useState<{
+    entityName: string;
+    entityLevel: string;
+    changeKind: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const onHighlight = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          entityName?: string;
+          entityLevel?: string;
+          changeKind?: string;
+        }>
+      ).detail;
+      if (!detail?.entityName) return;
+      const kind = String(detail.changeKind ?? "").toLowerCase();
+      // Si el cambio es desactivado/eliminado/pausado, habilitamos mostrar no activas automáticamente.
+      if (
+        kind.includes("deactiv") ||
+        kind.includes("remov") ||
+        kind.includes("delet") ||
+        kind.includes("paus") ||
+        kind.includes("archiv")
+      ) {
+        setHideCompletedMeta(false);
+        setOnlyMetaIssues(false);
+      }
+      setHighlightedChange({
+        entityName: String(detail.entityName),
+        entityLevel: String(detail.entityLevel ?? "anuncio"),
+        changeKind: String(detail.changeKind ?? "modificado"),
+      });
+      document
+        .getElementById("meta-campaigns-panel")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    window.addEventListener("companion:meta-highlight-entity", onHighlight);
+    return () => window.removeEventListener("companion:meta-highlight-entity", onHighlight);
+  }, []);
   const [onlyMetaIssues, setOnlyMetaIssues] = useState(false);
   const [adsNewestFirst, setAdsNewestFirst] = useState(true);
 
@@ -677,8 +717,26 @@ export function ClientMetaCampaignsPanel({
         </div>
       </div>
 
+      {highlightedChange && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-[var(--text-primary)]">
+          <span>
+            Marcado desde Historial Git:{" "}
+            <strong className="uppercase">{highlightedChange.changeKind}</strong> ·{" "}
+            <strong className="font-bold">{highlightedChange.entityName}</strong>
+            {!hideCompletedMeta && " (mostrando también inactivas/completadas)"}
+          </span>
+          <button
+            type="button"
+            onClick={() => setHighlightedChange(null)}
+            className="text-[11px] font-bold underline cursor-pointer opacity-80 hover:opacity-100"
+          >
+            Quitar marca
+          </button>
+        </div>
+      )}
+
       {hasSyncedMetaCampaigns && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div id="meta-campaigns-panel" className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setHideCompletedMeta((v) => !v)}
@@ -688,9 +746,9 @@ export function ClientMetaCampaignsPanel({
                 ? "border-[var(--ui-accent-border)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                 : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
             } disabled:opacity-40`}
-            title="Las completadas pueden seguir como activas en Meta pero sin entrega"
+            title="Mostrar u ocultar campañas, conjuntos y anuncios inactivos o completados"
           >
-            {hideCompletedMeta ? "Completadas ocultas" : "Mostrando completadas"}
+            {hideCompletedMeta ? "Mostrar inactivas / completadas" : "Ocultar inactivas / completadas"}
             {hideCompletedMeta && hiddenCompletedCount > 0 && !onlyMetaIssues && (
               <span className="rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-1.5 py-0 text-[10px] font-extrabold tabular-nums">
                 {hiddenCompletedCount}
