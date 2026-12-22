@@ -478,22 +478,31 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
             Historias hoy
           </p>
           <div className="flex gap-2.5 overflow-x-auto px-1.5 py-2.5">
-            {stories.map((s, idx) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => openPhone("story", idx)}
-                aria-label="Ver historia en reproductor"
-                className="shrink-0 cursor-pointer w-16 h-16 rounded-full p-0.5 bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af] transition-transform duration-200 hover:scale-105"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={s.thumbnail_url}
-                  alt=""
-                  className="w-full h-full rounded-full object-cover border-2 border-[var(--bg-surface)]"
-                />
-              </button>
-            ))}
+            {stories.map((s, idx) => {
+              const storyImageUrl = s.thumbnail_url ?? s.media_url;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => openPhone("story", idx)}
+                  aria-label="Ver historia en reproductor"
+                  className="shrink-0 cursor-pointer w-16 h-16 rounded-full p-0.5 bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af] transition-transform duration-200 hover:scale-105"
+                >
+                  {storyImageUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={storyImageUrl}
+                      alt=""
+                      className="w-full h-full rounded-full object-cover border-2 border-[var(--bg-surface)]"
+                    />
+                  ) : (
+                    <span className="w-full h-full rounded-full border-2 border-[var(--bg-surface)] bg-[var(--bg-canvas)] flex items-center justify-center text-[var(--text-muted)]">
+                      <Camera className="w-4 h-4" />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

@@ -1,8 +1,10 @@
+import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   apifyInstagramConfigured,
   fetchInstagramOrganicBatchViaApify,
 } from "@/lib/apify/instagramOrganic";
+import { readInstagramOrganicCache } from "@/lib/apify/instagramOrganicCache";
 import { syncClientInstagramOrganic } from "@/lib/apify/syncClientInstagramOrganic";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
 import { getCronSecret } from "@/lib/meta/config";
@@ -34,7 +36,7 @@ export async function GET(request: NextRequest) {
 
   let query = db
     .from("clients")
-    .select("id, flavor_id, website_url, dossier")
+    .select("id, name, flavor_id, website_url, dossier")
     .is("deleted_at", null);
 
   if (flavorFilter) {
@@ -49,9 +51,11 @@ export async function GET(request: NextRequest) {
   const synced: string[] = [];
   const skipped: string[] = [];
   const failed: { clientId: string; message: string }[] = [];
+  let notified = 0;
 
   const targets: {
     clientId: string;
+    clientName: string;
     flavorId: string;
     username: string;
     profileUrl: string;
@@ -69,6 +73,7 @@ export async function GET(request: NextRequest) {
     }
     targets.push({
       clientId: String(row.id),
+      clientName: String(row.name ?? profile.username),
       flavorId: String(row.flavor_id),
       username: profile.username,
       profileUrl: profile.profileUrl,
@@ -99,18 +104,71 @@ export async function GET(request: NextRequest) {
     const key = target.username.trim().toLowerCase().replace(/^@/, "");
     const prefetchedResult = batchResults.get(key);
     try {
+      const prevCache = await readInstagramOrganicCache(db, target.clientId);
+      const hadPrevCache = Boolean(prevCache?.fetched_at);
+      const prevPostIds = new Set((prevCache?.posts ?? []).map((p) => p.id));
+      const prevStoryIds = new Set((prevCache?.stories ?? []).map((s) => s.id));
+
       const result = await syncClientInstagramOrganic(db, {
         clientId: target.clientId,
         flavorId: target.flavorId,
         username: target.username,
         profileUrl: target.profileUrl,
         postsLimit: 4,
+        includeStories: true,
         source: "cron",
         force: false,
         prefetchedResult,
       });
-      if (result.ok) synced.push(target.clientId);
-      else failed.push({ clientId: target.clientId, message: result.lastError ?? "empty" });
+      if (result.ok) {
+        synced.push(target.clientId);
+
+        if (hadPrevCache) {
+          const newPostsCount = (result.posts ?? []).filter((p) => !prevPostIds.has(p.id)).length;
+          const newStoriesCount = (result.stories ?? []).filter((s) => !prevStoryIds.has(s.id)).length;
+
+          if (newPostsCount > 0 || newStoriesCount > 0) {
+            const { data: subscribers } = await db
+              .from("user_client_priorities")
+              .select("user_id")
+              .eq("client_id", target.clientId)
+              .eq("flavor_id", target.flavorId);
+
+            if (subscribers && subscribers.length > 0) {
+              const parts: string[] = [];
+              if (newPostsCount > 0) {
+                parts.push(
+                  `${newPostsCount} ${newPostsCount === 1 ? "nueva publicación" : "nuevas publicaciones"}`,
+                );
+              }
+              if (newStoriesCount > 0) {
+                parts.push(
+                  `${newStoriesCount} ${newStoriesCount === 1 ? "nueva historia" : "nuevas historias"}`,
+                );
+              }
+              const title = `Instagram · ${target.clientName}`;
+              const body = `@${target.username}: ${parts.join(" y ")}.`;
+              const rows = subscribers.map((sub) => ({
+                id: randomUUID(),
+                flavor_id: target.flavorId,
+                recipient_id: String(sub.user_id),
+                kind: "client",
+                title,
+                body,
+                link_href: `/clients/${target.clientId}`,
+              }));
+              const { error: notifError } = await db.from("notifications").insert(rows);
+              if (!notifError) {
+                notified += rows.length;
+              } else {
+                console.warn("[cron/instagram-organic] notification insert failed:", notifError.message);
+              }
+            }
+          }
+        }
+      } else {
+        failed.push({ clientId: target.clientId, message: result.lastError ?? "empty" });
+      }
     } catch (e) {
       failed.push({
         clientId: target.clientId,
@@ -124,6 +182,7 @@ export async function GET(request: NextRequest) {
     flavor: flavorFilter ?? null,
     runsUsed: targets.length > 0 ? 2 : 0,
     synced: synced.length,
+    notified,
     skipped: skipped.length,
     failed,
     syncedClientIds: synced,

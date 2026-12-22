@@ -476,21 +476,51 @@ export function extractMessageTemplate(
   const childWithWelcome = Array.isArray(link?.child_attachments)
     ? link.child_attachments.find((c) => Boolean(c?.page_welcome_message))
     : undefined;
+  const childWithCtaWelcome = Array.isArray(link?.child_attachments)
+    ? link.child_attachments.find((c) => {
+        const val = asRecord(c?.call_to_action?.value);
+        return Boolean(val?.page_welcome_message);
+      })
+    : undefined;
   const childWithCta = Array.isArray(link?.child_attachments)
     ? link.child_attachments.find((c) => Boolean(c?.call_to_action))
     : undefined;
+
+  const ctaObj =
+    link?.call_to_action ??
+    video?.call_to_action ??
+    tpl?.call_to_action ??
+    childWithCtaWelcome?.call_to_action ??
+    childWithCta?.call_to_action;
+
+  const assetFeed = asRecord(creative?.asset_feed_spec);
+  const assetFeedCtaWithWelcome = Array.isArray(assetFeed?.call_to_actions)
+    ? assetFeed.call_to_actions.find((c) => {
+        const rec = asRecord(c);
+        const val = asRecord(rec?.value);
+        return Boolean(val?.page_welcome_message);
+      })
+    : undefined;
+  const assetFeedCtaValue = asRecord(asRecord(assetFeedCtaWithWelcome)?.value);
+  const assetFeedAdditionalData = asRecord(assetFeed?.additional_data);
+
+  const linkCtaValue = asRecord(link?.call_to_action?.value);
+  const videoCtaValue = asRecord(video?.call_to_action?.value);
+  const tplCtaValue = asRecord(tpl?.call_to_action?.value);
+  const childCtaValue = asRecord(childWithCtaWelcome?.call_to_action?.value);
 
   const rawWelcome =
     link?.page_welcome_message ??
     video?.page_welcome_message ??
     tpl?.page_welcome_message ??
+    linkCtaValue?.page_welcome_message ??
+    videoCtaValue?.page_welcome_message ??
+    tplCtaValue?.page_welcome_message ??
     childWithWelcome?.page_welcome_message ??
-    oss?.page_welcome_message;
-  const ctaObj =
-    link?.call_to_action ??
-    video?.call_to_action ??
-    tpl?.call_to_action ??
-    childWithCta?.call_to_action;
+    childCtaValue?.page_welcome_message ??
+    oss?.page_welcome_message ??
+    assetFeedCtaValue?.page_welcome_message ??
+    assetFeedAdditionalData?.page_welcome_message;
   const ctaType = (creative?.call_to_action_type ?? ctaObj?.type ?? "").toUpperCase();
   const appDest = (ctaObj?.value?.app_destination ?? "").toUpperCase();
 
@@ -503,27 +533,52 @@ export function extractMessageTemplate(
     source = "messenger";
   }
 
-  const parsed = asRecord(rawWelcome);
+  const parsedRoot = asRecord(rawWelcome);
+  const parsed =
+    parsedRoot &&
+    (asRecord(parsedRoot.instagram_welcome_message) ??
+      asRecord(parsedRoot.messenger_welcome_message) ??
+      asRecord(parsedRoot.whatsapp_welcome_message) ??
+      parsedRoot);
   let name: string | undefined;
   let id: string | undefined;
   let text: string | undefined;
   const iceBreakers: string[] = [];
 
   if (parsed) {
-    name = findNestedStringByKeys(parsed, [
-      "template_name",
-      "welcome_message_template_name",
-      "name",
-      "title",
-    ]);
+    name =
+      findNestedStringByKeys(parsed, [
+        "template_name",
+        "welcome_message_template_name",
+        "name",
+        "title",
+      ]) ??
+      (parsedRoot
+        ? findNestedStringByKeys(parsedRoot, [
+            "template_name",
+            "welcome_message_template_name",
+            "name",
+            "title",
+          ])
+        : undefined);
 
-    id = findNestedStringByKeys(parsed, [
-      "welcome_message_flow_id",
-      "template_id",
-      "message_template_id",
-      "ice_breakers_template_id",
-      "id",
-    ]);
+    id =
+      findNestedStringByKeys(parsed, [
+        "welcome_message_flow_id",
+        "template_id",
+        "message_template_id",
+        "ice_breakers_template_id",
+        "id",
+      ]) ??
+      (parsedRoot
+        ? findNestedStringByKeys(parsedRoot, [
+            "welcome_message_flow_id",
+            "template_id",
+            "message_template_id",
+            "ice_breakers_template_id",
+            "id",
+          ])
+        : undefined);
 
     const msg = asRecord(parsed.message);
     const greeting = asRecord(parsed.greeting);
@@ -559,6 +614,8 @@ export function extractMessageTemplate(
       parsed.ice_breakers,
       parsed.quick_replies,
       parsed.frequently_asked_questions,
+      parsedRoot?.ice_breakers,
+      parsedRoot?.quick_replies,
       msg?.quick_replies,
       msg?.ice_breakers,
       landingMsg?.ice_breakers,
@@ -588,9 +645,29 @@ export function extractMessageTemplate(
   }
 
   const uniqueIceBreakers = [...new Set(iceBreakers)].slice(0, 6);
-  const assetFeed = asRecord(creative?.asset_feed_spec);
   if (!name && !id && assetFeed) {
-    // `message_extensions` puede contener referencias o textos de plantillas de WhatsApp/IG/Messenger.
+    // `additional_data` y `message_extensions` pueden contener referencias o textos de plantillas.
+    if (assetFeedAdditionalData) {
+      name = findNestedStringByKeys(assetFeedAdditionalData, [
+        "template_name",
+        "welcome_message_template_name",
+        "name",
+        "title",
+      ]);
+      id = findNestedStringByKeys(assetFeedAdditionalData, [
+        "welcome_message_flow_id",
+        "template_id",
+        "message_template_id",
+        "ice_breakers_template_id",
+      ]);
+      if (!text) {
+        text = findNestedStringByKeys(assetFeedAdditionalData, [
+          "text",
+          "welcome_message",
+          "greeting_text",
+        ]);
+      }
+    }
     const msgExts = Array.isArray(assetFeed.message_extensions)
       ? assetFeed.message_extensions
       : [];

@@ -157,12 +157,12 @@ export async function fetchIgStoriesByUsername(
     fields: MEDIA_FIELDS,
     limit: "50",
   });
-  const body = await graphFetch<OrganicMediaItem>(url, { token });
+  const body = await graphFetch<RawOrganicMediaItem>(url, { token });
   return {
     matched: true,
     pageId: page.pageId,
     igUserId: page.igUserId,
-    stories: body.data ?? [],
+    stories: (body.data ?? []).map(normalizeOrganicMediaItem),
   };
 }
 
@@ -193,10 +193,10 @@ export async function fetchIgMediaAndStoriesByUsername(
       fields: MEDIA_FIELDS,
       limit: "50",
     });
-    const body = await graphFetch<OrganicMediaItem>(storiesUrl, { token }).catch(() => ({
-      data: [] as OrganicMediaItem[],
+    const body = await graphFetch<RawOrganicMediaItem>(storiesUrl, { token }).catch(() => ({
+      data: [] as RawOrganicMediaItem[],
     }));
-    stories = body.data ?? [];
+    stories = (body.data ?? []).map(normalizeOrganicMediaItem);
   }
   return {
     matched: true,

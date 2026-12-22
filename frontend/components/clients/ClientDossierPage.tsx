@@ -37,6 +37,7 @@ import { ClientDossierWebTab } from "./ClientDossierWebTab";
 import { ClientDossierCustomTab } from "./ClientDossierCustomTab";
 import { ClientDossierActivityTab } from "./ClientDossierActivityTab";
 import { ClientMessageTemplatesPanel } from "./ClientMessageTemplatesPanel";
+import { MetaMessageTemplatesSection } from "./MetaMessageTemplatesSection";
 import { ClientPrioritizeToggle } from "@/components/clients/ClientPrioritizeToggle";
 import { DossierHeaderSelect } from "@/components/clients/DossierHeaderSelect";
 
@@ -591,15 +592,29 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           )}
 
           {activeTab === "templates" && (
-            <ClientMessageTemplatesPanel
-              templates={dossier.messageTemplates ?? []}
-              clientName={client.name}
-              campaignSuggestions={(dossier.activeCampaigns ?? []).map((c) => c.name)}
-              isEditing={isEditing}
-              onChange={(messageTemplates) =>
-                updateClientDossier(client.id, { ...dossier, messageTemplates })
-              }
-            />
+            <div className="space-y-4">
+              <MetaMessageTemplatesSection
+                clientId={client.id}
+                flavor={client.flavorId}
+                adTemplates={(dossier.activeCampaigns ?? []).flatMap((c) =>
+                  (c.ads ?? [])
+                    .filter((ad) => Boolean(ad.messageTemplate))
+                    .map((ad) => ({
+                      adName: ad.name,
+                      template: ad.messageTemplate!,
+                    })),
+                )}
+              />
+              <ClientMessageTemplatesPanel
+                templates={dossier.messageTemplates ?? []}
+                clientName={client.name}
+                campaignSuggestions={(dossier.activeCampaigns ?? []).map((c) => c.name)}
+                isEditing={isEditing}
+                onChange={(messageTemplates) =>
+                  updateClientDossier(client.id, { ...dossier, messageTemplates })
+                }
+              />
+            </div>
           )}
 
           {activeTab === "activity" && (
