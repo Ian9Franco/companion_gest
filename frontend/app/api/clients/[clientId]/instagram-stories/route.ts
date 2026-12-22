@@ -9,6 +9,11 @@ import {
 } from "@/lib/instagram-providers";
 import { fetchStoriesViaInstaGapi } from "@/lib/instagram-providers/providers/instagapi";
 import { loadMetaCredentialState } from "@/lib/meta/credentials";
+import {
+  buildExternalConfirmPayload,
+  organicUsesMetaGraph,
+  readAllowExternalFallbackBody,
+} from "@/lib/meta/organicExternalFallback";
 import { fetchIgStoriesByUsername } from "@/lib/meta/organicMediaGraph";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -19,14 +24,18 @@ type Ctx = { params: Promise<{ clientId: string }> };
 const STORIES_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 
 /**
- * Endpoint manual bajo demanda: busca historias activas de hoy (24 h) usando
- * InstaGapi (`/api/v1/user/stories/by/username`).
+ * Endpoint manual bajo demanda: busca historias activas de hoy (24 h).
+ * - System User (`palo-alto`, `companion`, …): Meta Graph primero; si el perfil no
+ *   está en el Business Portfolio se pide confirmación (`allowExternalFallback`)
+ *   antes de gastar cuota de InstaGapi.
+ * - `fanger`: token personal solo para Ads → nunca Meta Graph, va directo a InstaGapi.
  * - Consume 1 request del cupo mensual de InstaGapi (30/mes).
  * - Guarda las historias en `client_instagram_organic_cache` para no re-consultar.
  */
-export async function POST(_request: NextRequest, ctx: Ctx) {
+export async function POST(request: NextRequest, ctx: Ctx) {
   const { clientId } = await ctx.params;
   try {
+    const allowExternalFallback = await readAllowExternalFallbackBody(request);
     const { supabase, flavor } = await metaFlavorMemberSession();
     const db = getSupabaseAdminClient();
     ensure(db, "Falta configurar Supabase en el servidor.", 503);
@@ -54,58 +63,67 @@ export async function POST(_request: NextRequest, ctx: Ctx) {
       );
     }
 
-    // 1) Intentamos directo por Meta Graph API (0 cuota de InstaGapi/Apify)
-    try {
-      const cred = await loadMetaCredentialState(db, flavor);
-      if (cred.tokens.length > 0) {
-        const metaResult = await fetchIgStoriesByUsername(cred.tokens[0], profile.username);
-        if (metaResult.matched) {
-          const storiesNote =
-            metaResult.stories.length === 0
-              ? "No hay historias activas en este momento (últimas 24 h)."
-              : null;
+    // 1) System User: Meta Graph API (0 cuota de InstaGapi/Apify). `fanger` nunca entra acá.
+    if (organicUsesMetaGraph(flavor)) {
+      let metaAttempted = false;
+      let metaFailed = false;
+      try {
+        const cred = await loadMetaCredentialState(db, flavor);
+        if (cred.tokens.length > 0) {
+          metaAttempted = true;
+          const metaResult = await fetchIgStoriesByUsername(cred.tokens[0], profile.username);
+          if (metaResult.matched) {
+            const storiesNote =
+              metaResult.stories.length === 0
+                ? "No hay historias activas en este momento (últimas 24 h)."
+                : null;
 
-          await db.from("client_instagram_organic_cache").upsert(
-            {
-              client_id: clientId,
-              flavor_id: flavor,
-              instagram_username: profile.username,
+            await db.from("client_instagram_organic_cache").upsert(
+              {
+                client_id: clientId,
+                flavor_id: flavor,
+                instagram_username: profile.username,
+                stories: metaResult.stories,
+                stories_note: storiesNote,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: "client_id" },
+            );
+
+            return NextResponse.json({
+              ok: true,
+              source: "meta",
+              username: profile.username,
               stories: metaResult.stories,
-              stories_note: storiesNote,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: "client_id" },
-          );
-
-          return NextResponse.json({
-            ok: true,
-            source: "meta",
-            username: profile.username,
-            stories: metaResult.stories,
-            storiesNote,
-          });
+              storiesNote,
+            });
+          }
         }
+      } catch (metaErr) {
+        metaFailed = true;
+        console.warn(
+          "[instagram-stories] Meta Graph fallback to InstaGapi:",
+          metaErr instanceof Error ? metaErr.message : String(metaErr),
+        );
       }
-    } catch (metaErr) {
-      console.warn(
-        "[instagram-stories] Meta Graph fallback to InstaGapi:",
-        metaErr instanceof Error ? metaErr.message : String(metaErr),
-      );
+
+      // Perfil fuera del Business Portfolio (o sin IG profesional): confirmar antes de InstaGapi.
+      if (metaAttempted && !allowExternalFallback) {
+        return NextResponse.json(
+          {
+            ...buildExternalConfirmPayload({
+              provider: "instagapi",
+              username: profile.username,
+              reason: metaFailed ? "meta_graph_unavailable" : "not_in_business_portfolio",
+            }),
+            source: "confirm_required",
+          },
+          { status: 200 },
+        );
+      }
     }
 
-    // 2) En palo-alto NO se usa InstaGapi/Apify para clientes (solo competencia).
-    if (flavor === "palo-alto") {
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            "Este cliente no está autorizado en el System User Token de Palo Alto. En Palo Alto las historias de clientes se consultan solo por Meta Graph API (InstaGapi/Apify quedan solo para competencia).",
-        },
-        { status: 403 },
-      );
-    }
-
-    // 3) Fallback para otros flavors (ej. fanger): InstaGapi bajo demanda (cuota + cooldown 12 h)
+    // 2) Fallback externo: InstaGapi bajo demanda (cuota + cooldown 12 h).
     const provider = new InstaGapiInstagramProvider();
     if (!provider.isConfigured()) {
       return NextResponse.json(

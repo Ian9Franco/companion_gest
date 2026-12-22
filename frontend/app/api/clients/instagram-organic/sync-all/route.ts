@@ -6,6 +6,7 @@ import {
 import { syncClientInstagramOrganic } from "@/lib/apify/syncClientInstagramOrganic";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
 import { loadMetaCredentialState } from "@/lib/meta/credentials";
+import { organicUsesMetaGraph } from "@/lib/meta/organicExternalFallback";
 import { fetchIgMediaAndStoriesByUsername } from "@/lib/meta/organicMediaGraph";
 import { metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 import { asDossier } from "@/lib/supabase/workspace";
@@ -27,7 +28,8 @@ export async function POST() {
       );
     }
 
-    if (flavor !== "palo-alto" && !apifyInstagramConfigured()) {
+    // `fanger` (token personal solo para Ads) no usa Meta Graph: va directo a Apify.
+    if (!organicUsesMetaGraph(flavor) && !apifyInstagramConfigured()) {
       return NextResponse.json(
         { error: "Falta APIFY_API_TOKEN en el servidor." },
         { status: 503 },
@@ -77,11 +79,12 @@ export async function POST() {
       });
     }
 
-    if (flavor === "palo-alto") {
+    // System User (palo-alto, companion, …): Meta Graph. `fanger` sigue por Apify.
+    if (organicUsesMetaGraph(flavor)) {
       const cred = await loadMetaCredentialState(db, flavor);
       if (cred.tokens.length === 0) {
         return NextResponse.json(
-          { error: "No hay token Meta configurado para palo-alto." },
+          { error: `No hay token Meta configurado para ${flavor}.` },
           { status: 503 },
         );
       }

@@ -23,6 +23,8 @@ type FeedPost = {
 
 type FeedStory = FeedPost & { media_type: "STORY" };
 
+type ExternalProvider = "apify" | "instagapi";
+
 type FeedResponse = {
   ok: boolean;
   error?: string;
@@ -36,6 +38,21 @@ type FeedResponse = {
   cached?: boolean;
   syncing?: boolean;
   fetchedAt?: string;
+  needsExternalConfirm?: boolean;
+  externalProvider?: ExternalProvider;
+  externalConfirmMessage?: string;
+};
+
+/** Confirmación pendiente antes de gastar cuota de un proveedor externo. */
+type ExternalConfirm = {
+  provider: ExternalProvider;
+  username: string;
+  message: string;
+};
+
+const PROVIDER_LABEL: Record<ExternalProvider, string> = {
+  apify: "Apify",
+  instagapi: "InstaGapi",
 };
 
 function formatWhen(iso?: string): string {
@@ -85,53 +102,79 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
   const [data, setData] = useState<FeedResponse | null>(null);
   const [fetchingStories, setFetchingStories] = useState(false);
   const [storiesFeedback, setStoriesFeedback] = useState<string | null>(null);
+  const [externalConfirm, setExternalConfirm] = useState<ExternalConfirm | null>(null);
   const cacheLoadedKeyRef = useRef<string | null>(null);
 
-  const fetchStoriesToday = useCallback(async () => {
-    if (!profile || fetchingStories) return;
-    setFetchingStories(true);
-    setStoriesFeedback(null);
-    try {
-      const res = await fetch(
-        `/api/clients/${encodeURIComponent(client.id)}/instagram-stories`,
-        { method: "POST", credentials: "same-origin" },
-      );
-      const json = (await res.json()) as {
-        ok: boolean;
-        error?: string;
-        stories?: FeedStory[];
-        storiesNote?: string | null;
-        usage?: { usedUnits: number; quotaLimit: number };
-      };
-      if (!res.ok || !json.ok) {
-        setStoriesFeedback(json.error ?? "No se pudieron consultar historias hoy.");
-        return;
-      }
-      setData((prev) => ({
-        ...(prev ?? { ok: true }),
-        stories: json.stories ?? [],
-        storiesNote: json.storiesNote ?? undefined,
-      }));
-      const count = json.stories?.length ?? 0;
-      const quota = json.usage ? ` · InstaGapi ${json.usage.usedUnits}/${json.usage.quotaLimit}` : "";
-      if (count > 0) {
-        onRecordDiff?.(
-          `Instagram · Historias (@${profile.username})`,
-          "",
-          `+${count} ${count === 1 ? "historia activa" : "historias activas"} detectada(s)`,
+  const fetchStoriesToday = useCallback(
+    async (options: { allowExternalFallback?: boolean } = {}) => {
+      if (!profile || fetchingStories) return;
+      setFetchingStories(true);
+      setStoriesFeedback(null);
+      try {
+        const res = await fetch(
+          `/api/clients/${encodeURIComponent(client.id)}/instagram-stories`,
+          {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ allowExternalFallback: options.allowExternalFallback === true }),
+          },
         );
+        const json = (await res.json()) as {
+          ok: boolean;
+          error?: string;
+          stories?: FeedStory[];
+          storiesNote?: string | null;
+          usage?: { usedUnits: number; quotaLimit: number };
+          needsExternalConfirm?: boolean;
+          externalProvider?: ExternalProvider;
+          externalConfirmMessage?: string;
+        };
+        if (json.needsExternalConfirm) {
+          setExternalConfirm({
+            provider: json.externalProvider ?? "instagapi",
+            username: profile.username,
+            message:
+              json.externalConfirmMessage ??
+              `@${profile.username} no está en el Meta Business Portfolio. ¿Consultar historias con InstaGapi?`,
+          });
+          setStoriesFeedback(null);
+          return;
+        }
+        if (!res.ok || !json.ok) {
+          setStoriesFeedback(json.error ?? "No se pudieron consultar historias hoy.");
+          return;
+        }
+        setExternalConfirm(null);
+        setData((prev) => ({
+          ...(prev ?? { ok: true }),
+          stories: json.stories ?? [],
+          storiesNote: json.storiesNote ?? undefined,
+        }));
+        const count = json.stories?.length ?? 0;
+        const quota = json.usage
+          ? ` · InstaGapi ${json.usage.usedUnits}/${json.usage.quotaLimit}`
+          : "";
+        if (count > 0) {
+          onRecordDiff?.(
+            `Instagram · Historias (@${profile.username})`,
+            "",
+            `+${count} ${count === 1 ? "historia activa" : "historias activas"} detectada(s)`,
+          );
+        }
+        setStoriesFeedback(
+          count > 0
+            ? `${count} ${count === 1 ? "historia activa" : "historias activas"}${quota}`
+            : `Sin historias activas en 24 h${quota}`,
+        );
+      } catch {
+        setStoriesFeedback("Error de red consultando historias.");
+      } finally {
+        setFetchingStories(false);
       }
-      setStoriesFeedback(
-        count > 0
-          ? `${count} ${count === 1 ? "historia activa" : "historias activas"}${quota}`
-          : `Sin historias activas en 24 h${quota}`,
-      );
-    } catch {
-      setStoriesFeedback("Error de red consultando historias.");
-    } finally {
-      setFetchingStories(false);
-    }
-  }, [client.id, fetchingStories, profile]);
+    },
+    [client.id, fetchingStories, onRecordDiff, profile],
+  );
 
   const applyResponse = useCallback((json: FeedResponse, resOk: boolean) => {
     setData(json);
@@ -140,6 +183,23 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
       return;
     }
     setState(json.posts && json.posts.length > 0 ? "ready" : "idle");
+  }, []);
+
+  /** Confirma antes de Apify/InstaGapi sin perder las publicaciones ya visibles. */
+  const applyConfirmResponse = useCallback((json: FeedResponse) => {
+    setData((prev) => {
+      const posts = json.posts?.length ? json.posts : (prev?.posts ?? []);
+      const stories = json.stories?.length ? json.stories : (prev?.stories ?? []);
+      return {
+        ...(prev ?? { ok: true }),
+        ...json,
+        posts,
+        stories,
+        storiesNote: json.storiesNote ?? prev?.storiesNote,
+        error: undefined,
+      };
+    });
+    setState((s) => (s === "refreshing" ? "ready" : s));
   }, []);
 
   const loadCache = useCallback(async () => {
@@ -158,24 +218,50 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
     }
   }, [applyResponse, client.id, profile]);
 
-  const refreshFromApify = useCallback(async () => {
-    if (!profile) return;
-    setState("refreshing");
-    try {
-      const res = await fetch(
-        `/api/clients/${encodeURIComponent(client.id)}/instagram-organic?limit=4&refresh=1`,
-        { credentials: "same-origin" },
-      );
-      const json = (await res.json()) as FeedResponse;
-      applyResponse(json, res.ok);
-    } catch {
-      setState(data?.posts?.length ? "ready" : "error");
-      setData((prev) => ({
-        ...(prev ?? { ok: false }),
-        error: "No se pudo actualizar con Apify.",
-      }));
-    }
-  }, [applyResponse, client.id, data?.posts?.length, profile]);
+  const refreshFromApify = useCallback(
+    async (options: { allowExternalFallback?: boolean } = {}) => {
+      if (!profile) return;
+      setState("refreshing");
+      const allow = options.allowExternalFallback === true;
+      try {
+        const params = new URLSearchParams({ limit: "4", refresh: "1" });
+        if (allow) params.set("allowExternalFallback", "1");
+        const res = await fetch(
+          `/api/clients/${encodeURIComponent(client.id)}/instagram-organic?${params.toString()}`,
+          { credentials: "same-origin" },
+        );
+        const json = (await res.json()) as FeedResponse;
+        if (json.needsExternalConfirm) {
+          applyConfirmResponse(json);
+          setExternalConfirm({
+            provider: json.externalProvider ?? "apify",
+            username: profile.username,
+            message:
+              json.externalConfirmMessage ??
+              `@${profile.username} no está en el Meta Business Portfolio. ¿Traer el feed con Apify?`,
+          });
+          return;
+        }
+        setExternalConfirm(null);
+        applyResponse(json, res.ok);
+      } catch {
+        setState(data?.posts?.length ? "ready" : "error");
+        setData((prev) => ({
+          ...(prev ?? { ok: false }),
+          error: "No se pudo actualizar el feed de Instagram.",
+        }));
+      }
+    },
+    [applyConfirmResponse, applyResponse, client.id, data?.posts?.length, profile],
+  );
+
+  const confirmExternalFallback = useCallback(() => {
+    if (!externalConfirm) return;
+    const pending = externalConfirm;
+    setExternalConfirm(null);
+    if (pending.provider === "apify") void refreshFromApify({ allowExternalFallback: true });
+    else void fetchStoriesToday({ allowExternalFallback: true });
+  }, [externalConfirm, fetchStoriesToday, refreshFromApify]);
 
   useEffect(() => {
     if (!profile) return;
@@ -296,6 +382,39 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
         </div>
       </div>
 
+      {externalConfirm && (
+        <div
+          role="alertdialog"
+          aria-label="Confirmar proveedor externo de Instagram"
+          className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 space-y-2"
+        >
+          <p className="text-xs text-amber-900 dark:text-amber-100">
+            {externalConfirm.message}
+          </p>
+          <p className="text-[10.5px] text-[var(--text-muted)]">
+            @{externalConfirm.username} se consultaría con{" "}
+            {PROVIDER_LABEL[externalConfirm.provider]} como proveedor externo.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={confirmExternalFallback}
+              disabled={isRefreshing || fetchingStories}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--text-primary)] hover:border-[var(--ui-accent-ink)] disabled:opacity-50 cursor-pointer"
+            >
+              Sí, usar {PROVIDER_LABEL[externalConfirm.provider]}
+            </button>
+            <button
+              type="button"
+              onClick={() => setExternalConfirm(null)}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-transparent px-2.5 py-1 text-[10.5px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+
       {state === "loading" && posts.length === 0 && (
         <p className="text-xs text-[var(--text-muted)] inline-flex items-center gap-2">
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -313,7 +432,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
       {state === "refreshing" && posts.length === 0 && (
         <p className="text-xs text-[var(--text-muted)] inline-flex items-center gap-2">
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          Consultando Apify (puede tardar ~15–30 s)…
+          Consultando Instagram (puede tardar ~15–30 s)…
         </p>
       )}
 
@@ -432,7 +551,13 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
 
       {posts.length > 0 && (
         <p className="text-[10px] text-[var(--text-muted)]">
-          {data?.cached ? "Caché en servidor" : "Fuente: Apify"}
+          {data?.cached
+            ? "Caché en servidor"
+            : data?.method === "meta"
+              ? "Fuente: Meta Graph"
+              : data?.method === "apify"
+                ? "Fuente: Apify"
+                : "Fuente: Instagram"}
           {data?.fetchedAt ? ` · ${formatFetchedAt(data.fetchedAt)}` : ""}
         </p>
       )}

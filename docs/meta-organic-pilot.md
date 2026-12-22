@@ -77,7 +77,19 @@ GET /api/clients/{clientId}/instagram-organic?limit=4&refresh=1
 ```
 
 - Sin `refresh`: **solo caché** en Supabase (`client_instagram_organic_cache`) — respuesta inmediata.
-- Con `refresh=1`: corre Apify, persiste y devuelve el feed actualizado (botón manual en UI).
+- Con `refresh=1`: System User → Meta Graph primero; `fanger` → Apify directo.
+- Con `refresh=1&allowExternalFallback=1`: autoriza Apify cuando Meta Graph no matchea el perfil.
+
+### Aislamiento por flavor y confirmación externa
+
+| Flavor | Token | Feed / historias | Plantillas de Conversaciones |
+| --- | --- | --- | --- |
+| `fanger` | Personal (`META_USER_TOKEN`), solo Ads | **Nunca** Meta Graph: Apify (feed) / InstaGapi (historias) | `403` sin tocar Meta Graph |
+| `palo-alto`, `companion`, … | System User | Meta Graph primero | Meta Graph |
+
+Si en un flavor con System User el `@` del cliente **no está en el Business Portfolio** (o es un perfil personal/no comercial), el endpoint ya no devuelve `403`: responde `200` con `needsExternalConfirm: true`, `externalProvider` (`apify` | `instagapi`) y `externalConfirmMessage` (español), conservando el caché existente. El panel muestra un banner de confirmación; al aceptar reintenta con `allowExternalFallback`.
+
+Historias: `POST /api/clients/{clientId}/instagram-stories` acepta body JSON opcional `{ "allowExternalFallback": true }` (body vacío = `false`) y mantiene el cupo mensual y el cooldown de 12 h.
 
 Cron bulk (mismo caché, `last_sync_source=cron`):
 
