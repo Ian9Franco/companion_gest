@@ -555,27 +555,158 @@ export function ClientMetaAdsAgencyInsightsPanel({ clientId, dossier }: Props) {
 }
 
 function AlertsBlock({ alerts }: { alerts: MetaAlertItem[] }) {
-  const top = alerts.slice(0, 8);
+  // Normalizamos gravedad: si un anuncio/campaña/conjunto está pausado/archivado/desactivado,
+  // se sigue mostrando pero con gravedad baja ("info").
+  const normalized = alerts.map((a) => {
+    const text = `${a.title} ${a.detail ?? ""}`.toLowerCase();
+    const isInactive =
+      text.includes("pausad") ||
+      text.includes("desactiv") ||
+      text.includes("archivad") ||
+      text.includes("eliminad") ||
+      text.includes("paused") ||
+      text.includes("archived");
+    const effectiveSeverity: MetaAlertItem["severity"] =
+      isInactive && a.severity !== "critical" ? "info" : a.severity;
+    const suggestion =
+      effectiveSeverity === "critical"
+        ? "Acción urgente: revisar/apelar en Ads Manager"
+        : isInactive
+          ? "Sugerencia: ignorar si la pieza ya no está activa"
+          : a.kind === "pending_review"
+            ? "Sugerencia: aguardar revisión de Meta"
+            : "Sugerencia: revisar entrega o ignorar si está en prueba";
+    return { ...a, effectiveSeverity, isInactive, suggestion };
+  });
+
+  const criticalCount = normalized.filter((a) => a.effectiveSeverity === "critical").length;
+  const warningCount = normalized.filter((a) => a.effectiveSeverity === "warning").length;
+  const infoCount = normalized.filter((a) => a.effectiveSeverity === "info").length;
+  const hasCritical = criticalCount > 0;
+
+  const [expanded, setExpanded] = useState(hasCritical);
+  const prevCriticalSigRef = React.useRef(
+    normalized
+      .filter((a) => a.effectiveSeverity === "critical")
+      .map((a) => a.id)
+      .join(","),
+  );
+
+  // Si aparece una nueva alerta crítica tras una sincronización, desplegamos automáticamente.
+  useEffect(() => {
+    const nextSig = normalized
+      .filter((a) => a.effectiveSeverity === "critical")
+      .map((a) => a.id)
+      .join(",");
+    if (nextSig && nextSig !== prevCriticalSigRef.current) {
+      setExpanded(true);
+    }
+    prevCriticalSigRef.current = nextSig;
+  }, [normalized]);
+
+  const sorted = [...normalized].sort((a, b) => {
+    const rank = { critical: 0, warning: 1, info: 2 };
+    return rank[a.effectiveSeverity] - rank[b.effectiveSeverity];
+  });
+  const top = sorted.slice(0, 12);
+
   return (
-    <section className="meta-insights-alert-block space-y-1.5">
-      <p className="meta-insights-alert-title text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1">
-        <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> Alertas ({alerts.length})
-      </p>
-      <ul className="meta-insights-alert-body space-y-1 text-[11px]">
-        {top.map((a) => (
-          <li key={a.id}>
-            <span className="font-bold">{a.title}</span>
-            {a.detail ? (
-              <span className="meta-insights-alert-detail">
-                {" "}
-                — {a.detail === "WITH ISSUES" || a.detail === "DISAPPROVED" || a.detail === "PENDING REVIEW"
-                  ? describeAdEffectiveStatus(a.detail.replace(/ /g, "_"))
-                  : a.detail}
-              </span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+    <section
+      className={`rounded-2xl border p-3.5 space-y-2 ${
+        hasCritical
+          ? "border-rose-500/40 bg-rose-500/10"
+          : warningCount > 0
+            ? "border-amber-500/35 bg-amber-500/10"
+            : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/40"
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        className="w-full flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1 ${
+              hasCritical
+                ? "text-rose-500"
+                : warningCount > 0
+                  ? "text-amber-500"
+                  : "text-[var(--text-secondary)]"
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> Alertas ({normalized.length})
+          </span>
+          {criticalCount > 0 && (
+            <span className="rounded-full bg-rose-500/20 text-rose-400 px-2 py-0.5 text-[9.5px] font-bold">
+              {criticalCount} crítica{criticalCount === 1 ? "" : "s"}
+            </span>
+          )}
+          {warningCount > 0 && (
+            <span className="rounded-full bg-amber-500/20 text-amber-400 px-2 py-0.5 text-[9.5px] font-bold">
+              {warningCount} media{warningCount === 1 ? "" : "s"}
+            </span>
+          )}
+          {infoCount > 0 && (
+            <span className="rounded-full bg-sky-500/15 text-sky-400 px-2 py-0.5 text-[9.5px] font-bold">
+              {infoCount} baja{infoCount === 1 ? "" : "s"}
+            </span>
+          )}
+        </div>
+        <span className="text-[10px] font-bold text-[var(--text-muted)]">
+          {expanded ? "Ocultar" : "Ver detalle"}
+        </span>
+      </button>
+
+      {expanded && (
+        <ul className="space-y-1.5 text-[11px] pt-1 border-t border-[var(--border-subtle)]/50">
+          {top.map((a) => {
+            const detailText =
+              a.detail &&
+              (a.detail === "WITH ISSUES" ||
+                a.detail === "DISAPPROVED" ||
+                a.detail === "PENDING REVIEW")
+                ? describeAdEffectiveStatus(a.detail.replace(/ /g, "_"))
+                : a.detail;
+            const badgeStyle =
+              a.effectiveSeverity === "critical"
+                ? "bg-rose-500/20 text-rose-400 border-rose-500/30"
+                : a.effectiveSeverity === "warning"
+                  ? "bg-amber-500/20 text-amber-400 border-amber-500/30"
+                  : "bg-sky-500/15 text-sky-400 border-sky-500/25";
+            const badgeLabel =
+              a.effectiveSeverity === "critical"
+                ? "Alta"
+                : a.effectiveSeverity === "warning"
+                  ? "Media"
+                  : a.isInactive
+                    ? "Baja · off"
+                    : "Baja";
+            return (
+              <li
+                key={a.id}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-2.5 py-2 space-y-0.5"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`rounded-full border px-1.5 py-px text-[9px] font-bold uppercase ${badgeStyle}`}
+                  >
+                    {badgeLabel}
+                  </span>
+                  <span className="font-bold text-[var(--text-primary)]">{a.title}</span>
+                </div>
+                {detailText && (
+                  <p className="text-[10.5px] text-[var(--text-secondary)]">{detailText}</p>
+                )}
+                <p className="text-[10px] font-medium text-[var(--text-muted)]">
+                  {a.suggestion}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }

@@ -473,6 +473,12 @@ function ClientKpiTable({
       } else if (sortCol === "date") {
         cmp = String(a.currentDate ?? "").localeCompare(String(b.currentDate ?? ""));
       } else {
+        // Sin datos anteriores siempre va al final cuando ordenamos por subida/bajada.
+        if (sortBy === "delta") {
+          const aMissing = Boolean(a.previousMissing);
+          const bMissing = Boolean(b.previousMissing);
+          if (aMissing !== bMissing) return aMissing ? 1 : -1;
+        }
         const ia = a.deltas.find((d) => d.key === sortCol);
         const ib = b.deltas.find((d) => d.key === sortCol);
         const va = sortBy === "delta" ? (ia?.delta ?? 0) : (ia?.current ?? 0);
@@ -489,7 +495,7 @@ function ClientKpiTable({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center justify-end gap-1.5 text-[10px]">
+      <div className="flex flex-wrap items-center justify-end gap-1.5 pr-1 text-[10px]">
         <span className="font-semibold text-[var(--text-muted)]">Ordenar métricas por:</span>
         <button
           type="button"
