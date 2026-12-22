@@ -30,6 +30,7 @@ import { TeamMemberFacepile } from "./TeamMemberFacepile";
 import { ActiveTasksListPanel, TaskInspectorPanel } from "./MasterDetailList";
 import { TodayRightRail } from "./TodayRightRail";
 import { DashboardMetaChangesCard } from "./DashboardMetaChangesCard";
+import { ListboxSelect } from "@/components/ui/ListboxSelect";
 import {
   DASHBOARD_SECTIONS,
   readDashboardLayout,
@@ -851,29 +852,22 @@ export function DashboardView() {
             <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
               Producción del mes & detalle de tarea
             </span>
-            <div className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1">
-              <select
+            <div className="inline-flex items-center gap-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1">
+              <ListboxSelect
+                ariaLabel="Mes de producción"
                 value={statsMonth}
-                onChange={(e) => setStatsMonth(Number(e.target.value))}
-                className="bg-transparent text-xs font-bold text-[var(--text-primary)] focus:outline-none cursor-pointer"
-              >
-                {MONTHS.map((m, idx) => (
-                  <option key={m} value={idx} className="bg-white text-[#141413]">
-                    {m}
-                  </option>
-                ))}
-              </select>
-              <select
+                triggerClassName="border-transparent hover:bg-[var(--bg-muted)] focus-visible:ring-0 focus-visible:outline-none text-[var(--text-primary)]"
+                onChange={(idx) => setStatsMonth(idx)}
+                options={MONTHS.map((m, idx) => ({ value: idx, label: m }))}
+              />
+              <ListboxSelect
+                ariaLabel="Año de producción"
                 value={statsYear}
-                onChange={(e) => setStatsYear(Number(e.target.value))}
-                className="bg-transparent text-xs font-bold font-mono text-[var(--text-primary)] focus:outline-none cursor-pointer"
-              >
-                {[2025, 2026, 2027].map((y) => (
-                  <option key={y} value={y} className="bg-white text-[#141413]">
-                    {y}
-                  </option>
-                ))}
-              </select>
+                mono
+                triggerClassName="border-transparent hover:bg-[var(--bg-muted)] focus-visible:ring-0 focus-visible:outline-none text-[var(--text-primary)]"
+                onChange={(y) => setStatsYear(y)}
+                options={[2025, 2026, 2027].map((y) => ({ value: y, label: String(y) }))}
+              />
             </div>
           </div>
           <div
