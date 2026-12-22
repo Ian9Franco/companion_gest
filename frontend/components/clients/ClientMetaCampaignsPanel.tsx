@@ -347,6 +347,7 @@ export function ClientMetaCampaignsPanel({
   const manualSyncPaused = manualSyncEnabled === false || disabledByEnv;
   const [syncError, setSyncError] = useState<string | null>(null);
   const [cooldownSec, setCooldownSec] = useState(0);
+  const [expandedTemplateAdIds, setExpandedTemplateAdIds] = useState<Record<string, boolean>>({});
   const clientSyncing =
     canSyncMeta &&
     clientId &&
@@ -1759,6 +1760,22 @@ export function ClientMetaCampaignsPanel({
                                             CTA: {ad.cta}
                                           </span>
                                         )}
+                                        {ad.messageTemplate && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setExpandedTemplateAdIds((prev) => ({
+                                                ...prev,
+                                                [ad.id]: !prev[ad.id],
+                                              }))
+                                            }
+                                            className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 cursor-pointer"
+                                          >
+                                            {expandedTemplateAdIds[ad.id]
+                                              ? "Ocultar plantilla"
+                                              : "Ver plantilla"}
+                                          </button>
+                                        )}
                                         <span className="text-[10px] font-bold uppercase text-[var(--text-secondary)]">
                                           · {ad.status}
                                         </span>
@@ -1868,8 +1885,51 @@ export function ClientMetaCampaignsPanel({
                                             </button>
                                           </>
                                         )}
+                                        {ad.cta && ad.externalId && (
+                                          <span className="sr-only">{ad.externalId}</span>
+                                        )}
                                       </div>
                                     </div>
+
+                                    {ad.messageTemplate && expandedTemplateAdIds[ad.id] && (
+                                      <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <span className="text-[11px] font-bold text-[var(--text-primary)]">
+                                            {ad.messageTemplate.name ?? "Plantilla de mensaje"}
+                                          </span>
+                                          <div className="flex items-center gap-1.5">
+                                            {ad.messageTemplate.source && (
+                                              <span className="rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-1.5 py-0.5 text-[9.5px] font-semibold uppercase text-[var(--text-muted)]">
+                                                {ad.messageTemplate.source}
+                                              </span>
+                                            )}
+                                            {ad.messageTemplate.id && (
+                                              <span className="text-[9.5px] font-mono text-[var(--text-muted)]">
+                                                ID: {ad.messageTemplate.id}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                        {ad.messageTemplate.text && (
+                                          <p className="text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap">
+                                            {ad.messageTemplate.text}
+                                          </p>
+                                        )}
+                                        {ad.messageTemplate.iceBreakers &&
+                                          ad.messageTemplate.iceBreakers.length > 0 && (
+                                            <ul className="flex flex-wrap gap-1 pt-1">
+                                              {ad.messageTemplate.iceBreakers.map((faq) => (
+                                                <li
+                                                  key={faq}
+                                                  className="rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]"
+                                                >
+                                                  {faq}
+                                                </li>
+                                              ))}
+                                            </ul>
+                                          )}
+                                      </div>
+                                    )}
 
                                     {(ad.creativeThumbnailUrl ||
                                       ad.creativeImageUrl ||
