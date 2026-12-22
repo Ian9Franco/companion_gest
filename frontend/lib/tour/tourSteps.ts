@@ -200,7 +200,11 @@ export const COMPANION_TOUR_STEPS: TourStep[] = [
       { text: "Sitio web (Tiendanube OAuth con tabla de ventas colapsable)", bold: true },
       { text: " y un " },
       { text: "Historial tipo Git", bold: true },
-      { text: " que registra ediciones y novedades." },
+      { text: ". Cada agencia conecta su propio portfolio en " },
+      { text: "Conectar Meta Ads (token ads_read cifrado AES-256-GCM en BD)", bold: true },
+      { text: " y vincula sus cuentas con " },
+      { text: "Importar desde Meta", bold: true },
+      { text: "." },
     ],
   },
   {

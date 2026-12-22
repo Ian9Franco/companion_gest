@@ -268,7 +268,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={MOTION_SPRINGS.snappy}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 md:p-6 text-[var(--text-primary)] shadow-2xl"
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 md:p-6 text-[var(--text-primary)] shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -295,7 +295,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
             </div>
 
             {/* Current connection status */}
-            <div className="mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 p-3.5 text-xs">
+            <div className="mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-xs">
               {loadingStatus ? (
                 <div className="flex items-center gap-2 text-[var(--text-secondary)]">
                   <Loader2 className="size-3.5 animate-spin" />

@@ -72,10 +72,13 @@ export default function PrivacyPolicyPage() {
             3. Meta Ads e Instagram (Marketing API y datos orgánicos)
           </h2>
           <p>
-            Para clientes vinculados por administradores del workspace, Companion consulta métricas
-            de campañas publicitarias (gasto, impresiones, clics, resultados, objetivos y cambios
-            de estructura) y almacena un caché temporal en Supabase para reducir consultas a la API.
-            No publicamos anuncios ni modificamos campañas desde Companion.
+            Para clientes vinculados por administradores del workspace, cada agencia conecta su
+            propio portfolio comercial mediante un token de solo lectura (<code>ads_read</code>)
+            que se almacena cifrado en la base de datos (<code>AES-256-GCM</code>, aislado por
+            agencia). Companion consulta métricas de campañas publicitarias (gasto, impresiones,
+            clics, resultados, objetivos y cambios de estructura) y almacena un caché temporal en
+            Supabase para reducir consultas a la API. No publicamos anuncios ni modificamos
+            campañas desde Companion.
           </p>
           <p>
             En el módulo orgánico e inteligencia competitiva, Companion puede consultar únicamente
