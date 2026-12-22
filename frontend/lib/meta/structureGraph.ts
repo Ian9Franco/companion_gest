@@ -62,17 +62,27 @@ export type MetaCreativeRow = {
   call_to_action_type?: string;
   object_type?: string;
   object_story_spec?: {
+    page_welcome_message?: unknown;
     link_data?: {
       link?: string;
       message?: string;
       name?: string;
-      child_attachments?: unknown[];
+      child_attachments?: Array<{
+        page_welcome_message?: unknown;
+        call_to_action?: MetaStoryCallToAction;
+      }>;
       page_welcome_message?: unknown;
       call_to_action?: MetaStoryCallToAction;
     };
     video_data?: {
       message?: string;
       title?: string;
+      page_welcome_message?: unknown;
+      call_to_action?: MetaStoryCallToAction;
+    };
+    template_data?: {
+      message?: string;
+      name?: string;
       page_welcome_message?: unknown;
       call_to_action?: MetaStoryCallToAction;
     };
@@ -430,6 +440,26 @@ function asNonEmptyString(v: unknown): string | undefined {
   return s ? s : undefined;
 }
 
+function findNestedStringByKeys(
+  root: Record<string, unknown>,
+  keys: string[],
+  depth = 0,
+): string | undefined {
+  if (depth > 4) return undefined;
+  for (const key of keys) {
+    const val = root[key];
+    if (typeof val === "string" && val.trim()) return val.trim();
+    if (typeof val === "number") return String(val);
+  }
+  for (const val of Object.values(root)) {
+    const rec = asRecord(val);
+    if (!rec) continue;
+    const found = findNestedStringByKeys(rec, keys, depth + 1);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /**
  * Extrae la plantilla de mensaje (nombre/título, ID, texto de bienvenida y preguntas frecuentes)
  * desde `object_story_spec` sin realizar llamadas adicionales a Graph API.
@@ -437,10 +467,28 @@ function asNonEmptyString(v: unknown): string | undefined {
 export function extractMessageTemplate(
   creative?: MetaCreativeRow,
 ): ClientAdMessageTemplate | undefined {
-  const link = creative?.object_story_spec?.link_data;
-  const video = creative?.object_story_spec?.video_data;
-  const rawWelcome = link?.page_welcome_message ?? video?.page_welcome_message;
-  const ctaObj = link?.call_to_action ?? video?.call_to_action;
+  const oss = creative?.object_story_spec;
+  const link = oss?.link_data;
+  const video = oss?.video_data;
+  const tpl = oss?.template_data;
+  const childWithWelcome = Array.isArray(link?.child_attachments)
+    ? link.child_attachments.find((c) => Boolean(c?.page_welcome_message))
+    : undefined;
+  const childWithCta = Array.isArray(link?.child_attachments)
+    ? link.child_attachments.find((c) => Boolean(c?.call_to_action))
+    : undefined;
+
+  const rawWelcome =
+    link?.page_welcome_message ??
+    video?.page_welcome_message ??
+    tpl?.page_welcome_message ??
+    childWithWelcome?.page_welcome_message ??
+    oss?.page_welcome_message;
+  const ctaObj =
+    link?.call_to_action ??
+    video?.call_to_action ??
+    tpl?.call_to_action ??
+    childWithCta?.call_to_action;
   const ctaType = (creative?.call_to_action_type ?? ctaObj?.type ?? "").toUpperCase();
   const appDest = (ctaObj?.value?.app_destination ?? "").toUpperCase();
 
@@ -460,41 +508,43 @@ export function extractMessageTemplate(
   const iceBreakers: string[] = [];
 
   if (parsed) {
-    const greeting = asRecord(parsed.greeting);
-    const msgTemplate = asRecord(parsed.message_template);
+    name = findNestedStringByKeys(parsed, [
+      "template_name",
+      "welcome_message_template_name",
+      "name",
+      "title",
+    ]);
+
+    id = findNestedStringByKeys(parsed, [
+      "welcome_message_flow_id",
+      "template_id",
+      "message_template_id",
+      "ice_breakers_template_id",
+      "id",
+    ]);
+
     const msg = asRecord(parsed.message);
+    const greeting = asRecord(parsed.greeting);
     const visual = asRecord(parsed.visual_editor);
     const visualMsg = asRecord(visual?.message);
-    const userWelcome = asRecord(parsed.user_edit_data);
-
-    name =
-      asNonEmptyString(parsed.template_name) ??
-      asNonEmptyString(parsed.name) ??
-      asNonEmptyString(parsed.title) ??
-      asNonEmptyString(greeting?.template_name) ??
-      asNonEmptyString(msgTemplate?.name) ??
-      asNonEmptyString(userWelcome?.template_name);
-
-    id =
-      asNonEmptyString(parsed.welcome_message_flow_id) ??
-      asNonEmptyString(parsed.template_id) ??
-      asNonEmptyString(parsed.message_template_id) ??
-      asNonEmptyString(parsed.id) ??
-      asNonEmptyString(msgTemplate?.id);
+    const landing = asRecord(parsed.landing_screen_welcome_message);
+    const landingText = asRecord(landing?.text_format);
+    const landingMsg = asRecord(landingText?.message);
+    const autofill = asRecord(parsed.autofill_message);
 
     text =
       asNonEmptyString(msg?.text) ??
       asNonEmptyString(visualMsg?.text) ??
+      asNonEmptyString(landingMsg?.text) ??
       asNonEmptyString(greeting?.text) ??
+      asNonEmptyString(autofill?.content) ??
       asNonEmptyString(parsed.text) ??
       asNonEmptyString(parsed.welcome_message) ??
       asNonEmptyString(parsed.greeting_text) ??
       asNonEmptyString(ctaObj?.value?.message);
 
     const rawSurface = (
-      asNonEmptyString(parsed.media_type) ??
-      asNonEmptyString(parsed.surface) ??
-      ""
+      findNestedStringByKeys(parsed, ["media_type", "surface"]) ?? ""
     ).toUpperCase();
     if (!source) {
       if (rawSurface.includes("WHATSAPP")) source = "whatsapp";
@@ -502,12 +552,16 @@ export function extractMessageTemplate(
       else if (rawSurface.includes("MESSENGER")) source = "messenger";
     }
 
+    const userEdit = asRecord(parsed.user_edit_data);
     const candidates = [
       parsed.ice_breakers,
       parsed.quick_replies,
       parsed.frequently_asked_questions,
       msg?.quick_replies,
       msg?.ice_breakers,
+      landingMsg?.ice_breakers,
+      userEdit?.ice_breakers,
+      userEdit?.quick_replies,
     ];
     for (const list of candidates) {
       if (!Array.isArray(list)) continue;
@@ -532,7 +586,21 @@ export function extractMessageTemplate(
   }
 
   const uniqueIceBreakers = [...new Set(iceBreakers)].slice(0, 6);
-  if (!name && !id && !text && uniqueIceBreakers.length === 0) return undefined;
+  if (!name && !id && !text && uniqueIceBreakers.length === 0) {
+    if (source && oss) {
+      // Diagnóstico seguro (solo nombres de claves, sin valores ni tokens) para verificar qué devuelve Meta.
+      console.info("[meta:message-template-miss]", {
+        creativeId: creative?.id ?? null,
+        ctaType,
+        ossKeys: Object.keys(oss),
+        linkKeys: link ? Object.keys(link) : [],
+        videoKeys: video ? Object.keys(video) : [],
+        hasRawWelcome: Boolean(rawWelcome),
+        rawWelcomeKeys: parsed ? Object.keys(parsed) : [],
+      });
+    }
+    return undefined;
+  }
 
   return {
     ...(name ? { name } : {}),
