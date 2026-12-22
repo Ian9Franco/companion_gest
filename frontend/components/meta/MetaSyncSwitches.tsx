@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useMetaSync } from "@/components/meta/MetaSyncProvider";
 import { MetaCredentialBadge } from "@/components/meta/ConnectMetaModal";
+import { allowsMetaBatchSync } from "@/lib/meta/flavorSyncPolicy";
+import { useAppStore } from "@/lib/store";
 
 type ToggleProps = {
   checked: boolean;
@@ -49,6 +51,7 @@ export function MetaSyncSwitches({
   className = "",
   badgeSurface = "auto",
 }: MetaSyncSwitchesProps) {
+  const { selectedFlavorId } = useAppStore();
   const {
     isFlavorAdmin,
     autoSyncEnabled,
@@ -59,6 +62,22 @@ export function MetaSyncSwitches({
   } = useMetaSync();
   const [saving, setSaving] = useState<"auto" | "manual" | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  if (!allowsMetaBatchSync(selectedFlavorId)) {
+    return (
+      <div
+        className={`flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3 py-2 ${className}`}
+      >
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold text-[var(--text-primary)]">Solo manual</p>
+          <p className="text-[10px] text-[var(--text-muted)]">
+            Tandas de hasta 10 · sin cron automático
+          </p>
+        </div>
+        <MetaCredentialBadge surface={badgeSurface} />
+      </div>
+    );
+  }
 
   const save = async (key: "auto" | "manual", value: boolean) => {
     if (!isFlavorAdmin) return;

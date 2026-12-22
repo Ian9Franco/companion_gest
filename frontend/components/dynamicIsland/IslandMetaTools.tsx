@@ -221,7 +221,7 @@ export function IslandMetaTools({ ui, state }: Props) {
                   {metaSync.disabledByEnv ? " (kill switch de entorno activo)" : ""}.
                 </p>
               )}
-              {!metaSync.autoSyncEnabled ? (
+              {batchSyncAllowed && !metaSync.autoSyncEnabled ? (
                 <p className={`text-[10px] ${faint}`}>
                   Sync automático pausado{metaSync.disabledByEnv ? " por entorno" : ""}.
                 </p>
