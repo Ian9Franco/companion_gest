@@ -2,7 +2,8 @@
 
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { ArrowUpRight, Check, ChevronDown, Layers, Lightbulb, Search, SlidersHorizontal, UserCheck, UserPlus } from "lucide-react";
@@ -108,7 +109,23 @@ export function DashboardView() {
   const [memberFilter, setMemberFilter] = useState<DashboardMemberFilter>("all");
   const [clientMenuOpen, setClientMenuOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
+  const [clientMenuPos, setClientMenuPos] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
   const clientMenuRef = useRef<HTMLDivElement>(null);
+  const clientMenuPanelRef = useRef<HTMLDivElement>(null);
+  const clientMenuTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const updateClientMenuPos = useCallback(() => {
+    const rect = clientMenuTriggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.min(288, window.innerWidth - 16);
+    let left = rect.right - width;
+    left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+    setClientMenuPos({ top: rect.bottom + 8, left, width });
+  }, []);
   const [poolOpen, setPoolOpen] = useState(false);
   const [statsMonth, setStatsMonth] = useState(11);
   const [statsYear, setStatsYear] = useState(2026);
@@ -142,24 +159,37 @@ export function DashboardView() {
   };
 
   useEffect(() => {
-    if (!clientMenuOpen) return;
+    if (!clientMenuOpen) {
+      setClientMenuPos(null);
+      return;
+    }
+    updateClientMenuPos();
+    const raf = requestAnimationFrame(() => updateClientMenuPos());
     const onPointerDown = (e: MouseEvent) => {
-      if (clientMenuRef.current && !clientMenuRef.current.contains(e.target as Node)) {
-        setClientMenuOpen(false);
+      const target = e.target as Node;
+      if (clientMenuRef.current?.contains(target) || clientMenuPanelRef.current?.contains(target)) {
+        return;
       }
+      setClientMenuOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setClientMenuOpen(false);
       }
     };
+    const onScrollOrResize = () => updateClientMenuPos();
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onScrollOrResize);
     return () => {
+      cancelAnimationFrame(raf);
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onScrollOrResize, true);
+      window.removeEventListener("resize", onScrollOrResize);
     };
-  }, [clientMenuOpen]);
+  }, [clientMenuOpen, updateClientMenuPos]);
 
   const activeTasks = useMemo(
     () =>
@@ -498,7 +528,9 @@ export function DashboardView() {
         {/* Fila 2: Píldoras de clientes (máx. 4 recientes) + dropdown "Ver todos" | EQUIPO HOY */}
         <motion.div
           variants={BENTO_CONTAINER_VARIANTS}
-          className="relative z-20 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+          className={`relative flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 overflow-visible ${
+            clientMenuOpen ? "z-[80]" : "z-20"
+          }`}
         >
           <div className="client-pill-strip flex h-9 min-w-0 w-full sm:flex-1 flex-nowrap items-center gap-2 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <motion.div variants={BENTO_ITEM_VARIANTS} className="shrink-0">
@@ -540,8 +572,10 @@ export function DashboardView() {
           {visibleClients.length > 4 && (
             <div ref={clientMenuRef} className="relative shrink-0">
               <button
+                ref={clientMenuTriggerRef}
                 type="button"
                 aria-expanded={clientMenuOpen}
+                aria-haspopup="listbox"
                 onClick={() => {
                   setClientMenuOpen((open) => !open);
                 }}
@@ -557,94 +591,6 @@ export function DashboardView() {
                 />
               </button>
 
-              <AnimatePresence>
-                {clientMenuOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                    transition={{ duration: 0.16, ease: "easeOut" }}
-                    className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-float)]"
-                  >
-                    <div className="border-b border-[var(--border-subtle)] p-2">
-                      <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5">
-                        <Search className="size-3.5 shrink-0 text-[var(--text-muted)]" />
-                        <input
-                          type="text"
-                          value={clientSearch}
-                          onChange={(e) => setClientSearch(e.target.value)}
-                          placeholder="Buscar cliente..."
-                          autoFocus
-                          className="w-full bg-transparent text-xs font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                    <div className="max-h-72 overflow-y-auto p-1.5 space-y-0.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveClientFilter("all");
-                          setClientMenuOpen(false);
-                          setClientSearch("");
-                        }}
-                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold cursor-pointer transition-colors ${
-                          selectedClientFilter === "all"
-                            ? "bg-[var(--ui-accent-soft)] text-[var(--text-primary)]"
-                            : "text-[var(--text-primary)] hover:bg-[var(--ui-hover,var(--bg-muted))]"
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-2 min-w-0">
-                          <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]">
-                            <Layers className="size-3.5" />
-                          </span>
-                          <span className="truncate">Todos los clientes</span>
-                        </span>
-                        {selectedClientFilter === "all" && (
-                          <Check className="size-3.5 shrink-0 text-[var(--ui-accent-ink)]" />
-                        )}
-                      </button>
-                      {dropdownClients.map((client) => {
-                        const palette = CLIENT_PALETTES[client.palette];
-                        const isSelected = selectedClientFilter === client.id;
-                        return (
-                          <button
-                            key={client.id}
-                            type="button"
-                            onClick={() => {
-                              setActiveClientFilter(client.id);
-                              setClientMenuOpen(false);
-                              setClientSearch("");
-                            }}
-                            className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold cursor-pointer transition-colors ${
-                              isSelected
-                                ? "bg-[var(--ui-accent-soft)] text-[var(--text-primary)]"
-                                : "text-[var(--text-primary)] hover:bg-[var(--ui-hover,var(--bg-muted))]"
-                            }`}
-                          >
-                            <span className="inline-flex items-center gap-2 min-w-0">
-                              <span
-                                className="keep-light grid size-6 shrink-0 place-items-center rounded-lg text-[10px] font-extrabold text-[#141413]"
-                                style={{ backgroundColor: palette.bg }}
-                              >
-                                {client.name.slice(0, 2).toUpperCase()}
-                              </span>
-                              <span className="truncate">{client.name}</span>
-                            </span>
-                            {isSelected && (
-                              <Check className="size-3.5 shrink-0 text-[var(--ui-accent-ink)]" />
-                            )}
-                          </button>
-                        );
-                      })}
-                      {dropdownClients.length === 0 && (
-                        <p className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
-                          Sin coincidencias
-                        </p>
-                      )}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
             </div>
           )}
 
@@ -977,6 +923,110 @@ export function DashboardView() {
       </motion.div>
       ) : null}
       </motion.div>
+
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {clientMenuOpen && clientMenuPos && (
+              <motion.div
+                ref={clientMenuPanelRef}
+                role="listbox"
+                aria-label="Seleccionar cliente"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: "easeOut" }}
+                style={{
+                  position: "fixed",
+                  top: clientMenuPos.top,
+                  left: clientMenuPos.left,
+                  width: clientMenuPos.width,
+                  zIndex: 280,
+                }}
+                className="overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-float)]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="border-b border-[var(--border-subtle)] p-2">
+                  <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5">
+                    <Search className="size-3.5 shrink-0 text-[var(--text-muted)]" />
+                    <input
+                      type="text"
+                      value={clientSearch}
+                      onChange={(e) => setClientSearch(e.target.value)}
+                      placeholder="Buscar cliente..."
+                      autoFocus
+                      className="w-full bg-transparent text-xs font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="max-h-72 overflow-y-auto p-1.5 space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveClientFilter("all");
+                      setClientMenuOpen(false);
+                      setClientSearch("");
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold cursor-pointer transition-colors ${
+                      selectedClientFilter === "all"
+                        ? "bg-[var(--ui-accent-soft)] text-[var(--text-primary)]"
+                        : "text-[var(--text-primary)] hover:bg-[var(--ui-hover,var(--bg-muted))]"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]">
+                        <Layers className="size-3.5" />
+                      </span>
+                      <span className="truncate">Todos los clientes</span>
+                    </span>
+                    {selectedClientFilter === "all" && (
+                      <Check className="size-3.5 shrink-0 text-[var(--ui-accent-ink)]" />
+                    )}
+                  </button>
+                  {dropdownClients.map((client) => {
+                    const palette = CLIENT_PALETTES[client.palette];
+                    const isSelected = selectedClientFilter === client.id;
+                    return (
+                      <button
+                        key={client.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveClientFilter(client.id);
+                          setClientMenuOpen(false);
+                          setClientSearch("");
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold cursor-pointer transition-colors ${
+                          isSelected
+                            ? "bg-[var(--ui-accent-soft)] text-[var(--text-primary)]"
+                            : "text-[var(--text-primary)] hover:bg-[var(--ui-hover,var(--bg-muted))]"
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <span
+                            className="keep-light grid size-6 shrink-0 place-items-center rounded-lg text-[10px] font-extrabold text-[#141413]"
+                            style={{ backgroundColor: palette.bg }}
+                          >
+                            {client.name.slice(0, 2).toUpperCase()}
+                          </span>
+                          <span className="truncate">{client.name}</span>
+                        </span>
+                        {isSelected && (
+                          <Check className="size-3.5 shrink-0 text-[var(--ui-accent-ink)]" />
+                        )}
+                      </button>
+                    );
+                  })}
+                  {dropdownClients.length === 0 && (
+                    <p className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
+                      Sin coincidencias
+                    </p>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </div>
   );
 }
