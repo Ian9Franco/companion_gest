@@ -8,6 +8,8 @@ import {
   isQuotaExhausted,
 } from "@/lib/instagram-providers";
 import { fetchStoriesViaInstaGapi } from "@/lib/instagram-providers/providers/instagapi";
+import { loadMetaCredentialState } from "@/lib/meta/credentials";
+import { fetchIgStoriesByUsername } from "@/lib/meta/organicMediaGraph";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { asDossier } from "@/lib/supabase/workspace";
@@ -29,14 +31,6 @@ export async function POST(_request: NextRequest, ctx: Ctx) {
     const db = getSupabaseAdminClient();
     ensure(db, "Falta configurar Supabase en el servidor.", 503);
 
-    const provider = new InstaGapiInstagramProvider();
-    if (!provider.isConfigured()) {
-      return NextResponse.json(
-        { ok: false, error: "InstaGapi no está configurado (INSTAGAPI_API_KEY)." },
-        { status: 503 },
-      );
-    }
-
     const { data: row, error } = await supabase
       .from("clients")
       .select("id, flavor_id, website_url, dossier")
@@ -57,6 +51,54 @@ export async function POST(_request: NextRequest, ctx: Ctx) {
       return NextResponse.json(
         { ok: false, error: "El cliente no tiene un perfil de Instagram configurado." },
         { status: 422 },
+      );
+    }
+
+    // 1) Intentamos directo por Meta Graph API (0 cuota de InstaGapi/Apify)
+    try {
+      const cred = await loadMetaCredentialState(db, flavor);
+      if (cred.tokens.length > 0) {
+        const metaResult = await fetchIgStoriesByUsername(cred.tokens[0], profile.username);
+        if (metaResult.matched) {
+          const storiesNote =
+            metaResult.stories.length === 0
+              ? "No hay historias activas en este momento (últimas 24 h)."
+              : null;
+
+          await db.from("client_instagram_organic_cache").upsert(
+            {
+              client_id: clientId,
+              flavor_id: flavor,
+              instagram_username: profile.username,
+              stories: metaResult.stories,
+              stories_note: storiesNote,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "client_id" },
+          );
+
+          return NextResponse.json({
+            ok: true,
+            source: "meta",
+            username: profile.username,
+            stories: metaResult.stories,
+            storiesNote,
+          });
+        }
+      }
+    } catch (metaErr) {
+      console.warn(
+        "[instagram-stories] Meta Graph fallback to InstaGapi:",
+        metaErr instanceof Error ? metaErr.message : String(metaErr),
+      );
+    }
+
+    // 2) Fallback: InstaGapi bajo demanda (con cuota y cooldown de 12 h)
+    const provider = new InstaGapiInstagramProvider();
+    if (!provider.isConfigured()) {
+      return NextResponse.json(
+        { ok: false, error: "InstaGapi no está configurado (INSTAGAPI_API_KEY)." },
+        { status: 503 },
       );
     }
 

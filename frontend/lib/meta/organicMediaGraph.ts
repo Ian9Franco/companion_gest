@@ -49,8 +49,113 @@ export function normalizeInstagramUsername(input: string): string {
 type PageRow = {
   id?: string;
   name?: string;
-  instagram_business_account?: { id?: string };
+  access_token?: string;
+  instagram_business_account?: { id?: string; username?: string };
 };
+
+export type WelcomeMessageFlowRow = {
+  id: string;
+  name?: string;
+  is_used_in_ad?: boolean;
+  eligible_platforms?: string[];
+  last_update_time?: string;
+  welcome_message_sequence?: unknown;
+};
+
+export async function findAuthorizedPageForUsername(
+  token: string,
+  usernameInput: string,
+): Promise<{
+  pageId: string;
+  pageName: string;
+  pageAccessToken: string;
+  igUserId?: string;
+  igUsername?: string;
+} | null> {
+  const target = normalizeInstagramUsername(usernameInput).toLowerCase();
+  if (!target) return null;
+  const url = graphUrl("me/accounts", {
+    fields: "id,name,access_token,instagram_business_account{id,username}",
+    limit: "100",
+  });
+  const body = await graphFetch<PageRow>(url, { token });
+  for (const row of body.data ?? []) {
+    const igUsername = row.instagram_business_account?.username?.trim().toLowerCase();
+    if (row.id && igUsername && igUsername === target) {
+      return {
+        pageId: row.id,
+        pageName: row.name ?? row.id,
+        pageAccessToken: row.access_token || token,
+        igUserId: row.instagram_business_account?.id,
+        igUsername: row.instagram_business_account?.username,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Obtiene historias activas (últimas 24 h) directo desde Meta Graph API
+ * para evitar consumir cuota de InstaGapi/Apify cuando el cliente está
+ * autorizado en el token del flavor.
+ */
+export async function fetchIgStoriesByUsername(
+  token: string,
+  usernameInput: string,
+): Promise<{
+  matched: boolean;
+  pageId?: string;
+  igUserId?: string;
+  stories: OrganicMediaItem[];
+}> {
+  const page = await findAuthorizedPageForUsername(token, usernameInput);
+  if (!page?.igUserId) {
+    return { matched: false, stories: [] };
+  }
+  const url = graphUrl(`${page.igUserId}/stories`, {
+    fields: MEDIA_FIELDS,
+    limit: "50",
+  });
+  const body = await graphFetch<OrganicMediaItem>(url, { token });
+  return {
+    matched: true,
+    pageId: page.pageId,
+    igUserId: page.igUserId,
+    stories: body.data ?? [],
+  };
+}
+
+/**
+ * Lee las plantillas guardadas de Conversaciones (`welcome_message_flows`)
+ * de la Página asociada al usuario de Instagram del cliente.
+ */
+export async function fetchPageWelcomeMessageFlowsByUsername(
+  token: string,
+  usernameInput: string,
+): Promise<{
+  matched: boolean;
+  pageId?: string;
+  pageName?: string;
+  flows: WelcomeMessageFlowRow[];
+}> {
+  const page = await findAuthorizedPageForUsername(token, usernameInput);
+  if (!page) {
+    return { matched: false, flows: [] };
+  }
+  const url = graphUrl(`${page.pageId}/welcome_message_flows`, {
+    fields: "id,name,is_used_in_ad,eligible_platforms,last_update_time,welcome_message_sequence",
+    limit: "50",
+  });
+  const body = await graphFetch<WelcomeMessageFlowRow>(url, {
+    token: page.pageAccessToken,
+  });
+  return {
+    matched: true,
+    pageId: page.pageId,
+    pageName: page.pageName,
+    flows: body.data ?? [],
+  };
+}
 
 export async function listPagesWithInstagram(
   token: string,
