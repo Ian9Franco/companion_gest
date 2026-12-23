@@ -693,15 +693,6 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
                   {providerQuota.providers.instagapi.quotaLimit} req
                 </span>
               )}
-              {providerQuota.providers.bright_data.configured && (
-                <span
-                  title="Registros mensuales de Bright Data"
-                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[var(--text-muted)]"
-                >
-                  BD {providerQuota.providers.bright_data.usedUnits}/
-                  {providerQuota.providers.bright_data.quotaLimit}
-                </span>
-              )}
             </div>
           )}
         </div>
