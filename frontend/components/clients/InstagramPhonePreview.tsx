@@ -56,6 +56,25 @@ export function isVideoMediaUrl(item: { media_url?: string; media_type?: string 
   return type === "video" || type === "reel" || type === "reels";
 }
 
+/** Envuelve URLs de Instagram/Meta CDN por el proxy interno para evitar ERR_NAME_NOT_RESOLVED/CORP. */
+export function instagramMediaProxyUrl(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") return raw;
+    const host = parsed.hostname.toLowerCase();
+    const isMetaCdn =
+      host.endsWith(".cdninstagram.com") ||
+      host.endsWith(".fbcdn.net") ||
+      host === "cdninstagram.com" ||
+      host === "fbcdn.net";
+    if (!isMetaCdn) return raw;
+    return `/api/instagram-organic/media?url=${encodeURIComponent(raw)}`;
+  } catch {
+    return raw;
+  }
+}
+
 const BADGE_WIDTH = 328;
 const EYELET_OFFSET_Y = 22;
 const REST_CORD_LENGTH = 72;
@@ -817,8 +836,8 @@ function HangingBadgeCard({
               {isVideo && currentSlideUrl ? (
                 <video
                   key={`${active.id}-${slideIndex}`}
-                  src={currentSlideUrl}
-                  poster={active.thumbnail_url}
+                  src={instagramMediaProxyUrl(currentSlideUrl)}
+                  poster={instagramMediaProxyUrl(active.thumbnail_url)}
                   autoPlay
                   loop
                   playsInline
@@ -833,8 +852,9 @@ function HangingBadgeCard({
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   key={`${active.id}-${slideIndex}`}
-                  src={currentSlideUrl}
+                  src={instagramMediaProxyUrl(currentSlideUrl)}
                   alt={active.caption?.slice(0, 80) || "Publicación de Instagram"}
+                  referrerPolicy="no-referrer"
                   draggable={false}
                   style={{
                     transform: `translate3d(${mediaPan.x}px, ${mediaPan.y}px, 0) scale(${mediaZoom})`,

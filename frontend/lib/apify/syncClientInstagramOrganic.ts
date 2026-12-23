@@ -10,6 +10,11 @@ import {
   type InstagramOrganicSyncSource,
   cacheRowToPayload,
 } from "@/lib/apify/instagramOrganicCache";
+import {
+  createSupabaseUsageStore,
+  currentPeriodMonth,
+} from "@/lib/instagram-providers/quota";
+import { ApifyInstagramProvider } from "@/lib/instagram-providers/providers/apify";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
@@ -112,12 +117,51 @@ export async function syncClientInstagramOrganic(
   });
 
   try {
+    const startedAt = Date.now();
+    const isIndividualApifyCall = !input.prefetchedResult;
     const result =
       input.prefetchedResult ??
       (await fetchInstagramOrganicViaApify(input.profileUrl, {
         postsLimit,
         includeStories,
       }));
+    const durationMs = Date.now() - startedAt;
+
+    if (isIndividualApifyCall) {
+      try {
+        const usageStore = createSupabaseUsageStore(db);
+        const apifyProvider = new ApifyInstagramProvider();
+        const estPostsUsd = Number(process.env.APIFY_EST_POSTS_CALL_USD ?? 0.02);
+        const callCount = includeStories ? 2 : 1;
+        const estMicros = Math.round(
+          (Number.isFinite(estPostsUsd) && estPostsUsd >= 0 ? estPostsUsd : 0.02) *
+            callCount *
+            1_000_000,
+        );
+        const usageState = await usageStore.getUsage("apify", {
+          unitType: apifyProvider.unitType,
+          quotaLimit: apifyProvider.defaultMonthlyQuota,
+          periodMonth: currentPeriodMonth(),
+        });
+        await usageStore.recordSuccess(usageState, estMicros);
+        await usageStore.logRun({
+          clientId: input.clientId,
+          flavorId: input.flavorId,
+          instagramUsername: input.username,
+          provider: "apify",
+          operation: "posts",
+          status: "success",
+          unitsConsumed: estMicros,
+          itemsReturned: result.posts.length + result.stories.length,
+          durationMs,
+        });
+      } catch (usageErr) {
+        console.warn(
+          "[syncClientInstagramOrganic] usage tracking failed:",
+          usageErr instanceof Error ? usageErr.message : String(usageErr),
+        );
+      }
+    }
 
     await logNewOrganicItemsToAudit(db, {
       flavorId: input.flavorId,

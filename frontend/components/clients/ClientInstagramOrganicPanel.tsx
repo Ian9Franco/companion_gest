@@ -6,6 +6,7 @@ import type { Client } from "@/lib/types";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
 import { organicUsesMetaGraph } from "@/lib/meta/organicExternalFallback";
 import {
+  instagramMediaProxyUrl,
   isVideoMediaUrl,
   openInstagramPhonePreview,
   type PhonePreviewMedia,
@@ -50,6 +51,33 @@ type ExternalConfirm = {
   provider: ExternalProvider;
   username: string;
   message: string;
+};
+
+type ProviderQuotaSnapshot = {
+  periodMonth: string;
+  providers: {
+    apify: {
+      configured: boolean;
+      live: boolean;
+      usedUsd: number;
+      limitUsd: number;
+      pct: number;
+    };
+    instagapi: {
+      configured: boolean;
+      usedUnits: number;
+      quotaLimit: number;
+      remainingUnits: number;
+      pct: number;
+    };
+    bright_data: {
+      configured: boolean;
+      usedUnits: number;
+      quotaLimit: number;
+      remainingUnits: number;
+      pct: number;
+    };
+  };
 };
 
 const PROVIDER_LABEL: Record<ExternalProvider, string> = {
@@ -105,7 +133,23 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
   const [fetchingStories, setFetchingStories] = useState(false);
   const [storiesFeedback, setStoriesFeedback] = useState<string | null>(null);
   const [externalConfirm, setExternalConfirm] = useState<ExternalConfirm | null>(null);
+  const [providerQuota, setProviderQuota] = useState<ProviderQuotaSnapshot | null>(null);
   const cacheLoadedKeyRef = useRef<string | null>(null);
+
+  const loadProviderQuota = useCallback(async () => {
+    try {
+      const res = await fetch("/api/instagram-providers/quota", {
+        credentials: "same-origin",
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as ProviderQuotaSnapshot & { ok?: boolean };
+      if (json.ok && json.providers) {
+        setProviderQuota({ periodMonth: json.periodMonth, providers: json.providers });
+      }
+    } catch {
+      /* best-effort */
+    }
+  }, []);
 
   const fetchStoriesToday = useCallback(
     async (options: { allowExternalFallback?: boolean } = {}) => {
@@ -141,6 +185,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
               `@${profile.username} no está en el Meta Business Portfolio. ¿Consultar historias con InstaGapi?`,
           });
           setStoriesFeedback(null);
+          void loadProviderQuota();
           return;
         }
         if (!res.ok || !json.ok) {
@@ -169,13 +214,14 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
             ? `${count} ${count === 1 ? "historia activa" : "historias activas"}${quota}`
             : `Sin historias activas en 24 h${quota}`,
         );
+        void loadProviderQuota();
       } catch {
         setStoriesFeedback("Error de red consultando historias.");
       } finally {
         setFetchingStories(false);
       }
     },
-    [client.id, fetchingStories, onRecordDiff, profile],
+    [client.id, fetchingStories, loadProviderQuota, onRecordDiff, profile],
   );
 
   const applyResponse = useCallback((json: FeedResponse, resOk: boolean) => {
@@ -242,10 +288,12 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
               json.externalConfirmMessage ??
               `@${profile.username} no está en el Meta Business Portfolio. ¿Traer el feed con Apify?`,
           });
+          void loadProviderQuota();
           return;
         }
         setExternalConfirm(null);
         applyResponse(json, res.ok);
+        void loadProviderQuota();
       } catch {
         setState(data?.posts?.length ? "ready" : "error");
         setData((prev) => ({
@@ -254,7 +302,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
         }));
       }
     },
-    [applyConfirmResponse, applyResponse, client.id, data?.posts?.length, profile],
+    [applyConfirmResponse, applyResponse, client.id, data?.posts?.length, loadProviderQuota, profile],
   );
 
   const confirmExternalFallback = useCallback(() => {
@@ -271,7 +319,8 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
     if (cacheLoadedKeyRef.current === key) return;
     cacheLoadedKeyRef.current = key;
     void loadCache();
-  }, [client.id, loadCache, profile]);
+    void loadProviderQuota();
+  }, [client.id, loadCache, loadProviderQuota, profile]);
 
   const posts = useMemo(() => {
     const list = data?.posts ?? [];
@@ -405,6 +454,28 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
           <p className="text-[10.5px] text-[var(--text-muted)]">
             @{externalConfirm.username} se consultaría con{" "}
             {PROVIDER_LABEL[externalConfirm.provider]} como proveedor externo.
+            {providerQuota && externalConfirm.provider === "apify" && (
+              <>
+                {" "}
+                Saldo actual Apify: US${" "}
+                {Math.max(
+                  0,
+                  providerQuota.providers.apify.limitUsd -
+                    providerQuota.providers.apify.usedUsd,
+                ).toFixed(2)}{" "}
+                disponibles (US$ {providerQuota.providers.apify.usedUsd.toFixed(2)} /{" "}
+                {providerQuota.providers.apify.limitUsd.toFixed(2)}
+                {providerQuota.providers.apify.live ? " · en vivo" : " · estimado"}).
+              </>
+            )}
+            {providerQuota && externalConfirm.provider === "instagapi" && (
+              <>
+                {" "}
+                Saldo actual InstaGapi:{" "}
+                {providerQuota.providers.instagapi.remainingUnits} /{" "}
+                {providerQuota.providers.instagapi.quotaLimit} requests disponibles.
+              </>
+            )}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -479,7 +550,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
           </p>
           <div className="flex gap-2.5 overflow-x-auto px-1.5 py-2.5">
             {stories.map((s, idx) => {
-              const storyImageUrl = s.thumbnail_url ?? s.media_url;
+              const storyImageUrl = instagramMediaProxyUrl(s.thumbnail_url ?? s.media_url);
               return (
                 <button
                   key={s.id}
@@ -493,6 +564,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
                     <img
                       src={storyImageUrl}
                       alt=""
+                      referrerPolicy="no-referrer"
                       className="w-full h-full rounded-full object-cover border-2 border-[var(--bg-surface)]"
                     />
                   ) : (
@@ -515,8 +587,9 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {posts.map((post, idx) => {
             const isVideo = isVideoMediaUrl(post);
-            const postImageUrl = post.thumbnail_url ?? post.media_url;
-            const showHoverVideo = isVideo && hoveredPostId === post.id && Boolean(post.media_url);
+            const postImageUrl = instagramMediaProxyUrl(post.thumbnail_url ?? post.media_url);
+            const postVideoUrl = instagramMediaProxyUrl(post.media_url);
+            const showHoverVideo = isVideo && hoveredPostId === post.id && Boolean(postVideoUrl);
             return (
               <button
                 key={post.id}
@@ -531,7 +604,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
               >
                 {showHoverVideo ? (
                   <video
-                    src={post.media_url}
+                    src={postVideoUrl}
                     poster={postImageUrl}
                     autoPlay
                     muted
@@ -544,6 +617,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
                   <img
                     src={postImageUrl}
                     alt=""
+                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform"
                   />
                 ) : (
@@ -570,17 +644,67 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
         </div>
       )}
 
-      {posts.length > 0 && (
-        <p className="text-[10px] text-[var(--text-muted)]">
-          {data?.cached
-            ? "Caché en servidor"
-            : data?.method === "meta"
-              ? "Fuente: Meta Graph"
-              : data?.method === "apify"
-                ? "Fuente: Apify"
-                : "Fuente: Instagram"}
-          {data?.fetchedAt ? ` · ${formatFetchedAt(data.fetchedAt)}` : ""}
-        </p>
+      {(posts.length > 0 || providerQuota) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {posts.length > 0 ? (
+            <p className="text-[10px] text-[var(--text-muted)]">
+              {data?.cached
+                ? "Caché en servidor"
+                : data?.method === "meta"
+                  ? "Fuente: Meta Graph"
+                  : data?.method === "apify"
+                    ? "Fuente: Apify"
+                    : "Fuente: Instagram"}
+              {data?.fetchedAt ? ` · ${formatFetchedAt(data.fetchedAt)}` : ""}
+            </p>
+          ) : (
+            <span />
+          )}
+          {providerQuota && !usesMetaGraph && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+              {providerQuota.providers.apify.configured && (
+                <span
+                  title={
+                    providerQuota.providers.apify.live
+                      ? "Saldo mensual real de Apify en tiempo real"
+                      : "Consumo mensual estimado de Apify (local)"
+                  }
+                  className={`rounded-full border px-2 py-0.5 ${
+                    providerQuota.providers.apify.pct >= 80
+                      ? "keep-light border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]"
+                  }`}
+                >
+                  Apify US$ {providerQuota.providers.apify.usedUsd.toFixed(2)}/
+                  {providerQuota.providers.apify.limitUsd.toFixed(2)}
+                  {providerQuota.providers.apify.live ? " · vivo" : ""}
+                </span>
+              )}
+              {providerQuota.providers.instagapi.configured && (
+                <span
+                  title="Requests mensuales restantes de InstaGapi"
+                  className={`rounded-full border px-2 py-0.5 ${
+                    providerQuota.providers.instagapi.pct >= 80
+                      ? "keep-light border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]"
+                  }`}
+                >
+                  InstaGapi {providerQuota.providers.instagapi.remainingUnits}/
+                  {providerQuota.providers.instagapi.quotaLimit} req
+                </span>
+              )}
+              {providerQuota.providers.bright_data.configured && (
+                <span
+                  title="Registros mensuales de Bright Data"
+                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[var(--text-muted)]"
+                >
+                  BD {providerQuota.providers.bright_data.usedUnits}/
+                  {providerQuota.providers.bright_data.quotaLimit}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       )}
     </section>
   );
