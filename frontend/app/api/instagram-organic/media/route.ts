@@ -21,6 +21,24 @@ function isAllowedMediaUrl(raw: string): URL | null {
   }
 }
 
+const FALLBACK_CDN_HOSTS = [
+  "scontent.cdninstagram.com",
+  "scontent-iad3-1.cdninstagram.com",
+];
+
+function buildCandidateUrls(primary: URL): string[] {
+  const candidates = [primary.toString()];
+  const host = primary.hostname.toLowerCase();
+  if (host.endsWith(".fna.fbcdn.net")) {
+    for (const fallbackHost of FALLBACK_CDN_HOSTS) {
+      const alt = new URL(primary.toString());
+      alt.hostname = fallbackHost;
+      candidates.push(alt.toString());
+    }
+  }
+  return candidates;
+}
+
 /**
  * Proxy solo lectura para media orgánica de Instagram/Meta CDN (`fbcdn.net`, `cdninstagram.com`).
  * Resuelve errores `net::ERR_NAME_NOT_RESOLVED` en subdominios regionales FNA
@@ -42,54 +60,68 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "URL de media inválida o no permitida." }, { status: 400 });
   }
 
-  try {
-    const upstreamHeaders = new Headers({
-      Accept: "image/*,video/*;q=0.9,*/*;q=0.5",
-      "User-Agent": "Mozilla/5.0 (compatible; CompanionGestMediaProxy/1.0)",
-    });
-    const range = request.headers.get("range");
-    if (range) upstreamHeaders.set("Range", range);
+  const upstreamHeaders = new Headers({
+    Accept: "image/*,video/*;q=0.9,*/*;q=0.5",
+    "User-Agent": "Mozilla/5.0 (compatible; CompanionGestMediaProxy/1.0)",
+  });
+  const range = request.headers.get("range");
+  if (range) upstreamHeaders.set("Range", range);
 
-    const upstream = await fetch(target.toString(), {
-      method: "GET",
-      headers: upstreamHeaders,
-      redirect: "follow",
-      cache: "force-cache",
-    });
+  const candidates = buildCandidateUrls(target);
+  let lastError = "unknown";
+  let lastStatus: number | undefined;
 
-    if (!upstream.ok && upstream.status !== 206) {
-      return NextResponse.json(
-        { error: `CDN respondió ${upstream.status}` },
-        { status: upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502 },
-      );
+  for (const candidateUrl of candidates) {
+    try {
+      const upstream = await fetch(candidateUrl, {
+        method: "GET",
+        headers: upstreamHeaders,
+        redirect: "follow",
+        cache: "force-cache",
+      });
+
+      if (!upstream.ok && upstream.status !== 206) {
+        lastStatus = upstream.status;
+        lastError = `status_${upstream.status}`;
+        continue;
+      }
+
+      const contentType = upstream.headers.get("content-type") ?? "application/octet-stream";
+      if (!/^(image|video)\//i.test(contentType)) {
+        lastStatus = 415;
+        lastError = `content_type_${contentType}`;
+        continue;
+      }
+
+      const outHeaders = new Headers({
+        "Content-Type": contentType,
+        "Cache-Control": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400",
+        "Cross-Origin-Resource-Policy": "same-origin",
+      });
+      const contentLength = upstream.headers.get("content-length");
+      if (contentLength) outHeaders.set("Content-Length", contentLength);
+      const contentRange = upstream.headers.get("content-range");
+      if (contentRange) outHeaders.set("Content-Range", contentRange);
+      const acceptRanges = upstream.headers.get("accept-ranges");
+      if (acceptRanges) outHeaders.set("Accept-Ranges", acceptRanges);
+
+      return new NextResponse(upstream.body, {
+        status: upstream.status,
+        headers: outHeaders,
+      });
+    } catch (e) {
+      const errObj = e as { message?: string; cause?: { code?: string; message?: string } };
+      lastError = errObj.cause?.code ?? errObj.cause?.message ?? errObj.message ?? "fetch_failed";
     }
-
-    const contentType = upstream.headers.get("content-type") ?? "application/octet-stream";
-    if (!/^(image|video)\//i.test(contentType)) {
-      return NextResponse.json({ error: "Tipo de contenido no permitido." }, { status: 415 });
-    }
-
-    const outHeaders = new Headers({
-      "Content-Type": contentType,
-      "Cache-Control": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400",
-      "Cross-Origin-Resource-Policy": "same-origin",
-    });
-    const contentLength = upstream.headers.get("content-length");
-    if (contentLength) outHeaders.set("Content-Length", contentLength);
-    const contentRange = upstream.headers.get("content-range");
-    if (contentRange) outHeaders.set("Content-Range", contentRange);
-    const acceptRanges = upstream.headers.get("accept-ranges");
-    if (acceptRanges) outHeaders.set("Accept-Ranges", acceptRanges);
-
-    return new NextResponse(upstream.body, {
-      status: upstream.status,
-      headers: outHeaders,
-    });
-  } catch (e) {
-    console.warn(
-      "[instagram-organic/media] proxy error:",
-      e instanceof Error ? e.message : String(e),
-    );
-    return NextResponse.json({ error: "No se pudo obtener la media desde Instagram." }, { status: 502 });
   }
+
+  console.warn("[instagram-organic/media] all candidates failed:", lastError, target.hostname);
+  return NextResponse.json(
+    {
+      error: "No se pudo obtener la media desde Instagram.",
+      host: target.hostname,
+      detail: lastError,
+    },
+    { status: lastStatus && lastStatus >= 400 && lastStatus < 600 ? lastStatus : 502 },
+  );
 }
