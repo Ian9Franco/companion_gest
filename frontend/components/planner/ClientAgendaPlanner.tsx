@@ -526,7 +526,7 @@ export function ClientAgendaPlanner({
       >
         <div className="agenda-sheet min-w-0">
         {/* Renglón base fijo para identificar cada columna */}
-        <div className="agenda-columns sticky top-0 z-10 px-3 py-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="agenda-columns sticky top-0 z-30 rounded-t-2xl px-3 py-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
           <span className="agenda-date-col">Fecha</span>
           <div className={`min-w-0 px-[13px] ${agendaLayoutGrid}`}>
             <span aria-hidden className="w-5" />
@@ -595,7 +595,7 @@ export function ClientAgendaPlanner({
               }`}
             >
               {/* Col 1: Badge del día (inline a la izquierda; hoy usa accent del flavor sin pill redundante) */}
-              <div className="agenda-date-col sticky left-0 z-10 pt-0.5">
+              <div className="agenda-date-col sticky left-0 z-[5] pt-0.5">
                 <span
                   title={isToday ? "Hoy" : undefined}
                   className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums w-[76px] justify-center shrink-0 ${

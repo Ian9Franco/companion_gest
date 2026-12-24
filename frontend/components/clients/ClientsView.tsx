@@ -205,7 +205,7 @@ export function ClientsView() {
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E2D8] bg-white px-3.5 py-2 text-xs font-bold text-[#5C5A55] hover:border-[#141413] hover:text-[#141413] cursor-pointer transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Importar desde Meta</span>
+                <span>Sincronizar portfolio</span>
               </motion.button>
             </>
           )}
@@ -314,15 +314,15 @@ export function ClientsView() {
               data-open={selectedCategory === "all" ? "true" : undefined}
               className={`relative overflow-hidden rounded-full border px-3.5 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
                 selectedCategory === "all"
-                  ? "ui-edge-light border-transparent text-white shadow-xs"
-                  : "border-[#E6E2D8] bg-white text-[#5C5A55] hover:border-[#141413]"
+                  ? "ui-edge-light border-transparent text-[var(--ui-action-text)] shadow-xs"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
               }`}
             >
               {selectedCategory === "all" && (
                 <motion.span
                   layoutId={CLIENTS_INDUSTRY_FILTER_LAYOUT}
                   transition={MOTION_SPRINGS.snappy}
-                  className="absolute inset-0 rounded-full bg-[#141413]"
+                  className="absolute inset-0 rounded-full bg-[var(--ui-action-bg)]"
                 />
               )}
               <span className="relative z-10">Todos los rubros</span>
