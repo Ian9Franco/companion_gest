@@ -65,12 +65,12 @@ export async function POST(request: NextRequest, ctx: Ctx) {
 
     // 1) System User: Meta Graph API (0 cuota de InstaGapi/Apify). `fanger` nunca entra acá.
     if (organicUsesMetaGraph(flavor)) {
-      let metaAttempted = false;
+      let hasMetaToken = false;
       let metaFailed = false;
       try {
         const cred = await loadMetaCredentialState(db, flavor);
         if (cred.tokens.length > 0) {
-          metaAttempted = true;
+          hasMetaToken = true;
           const metaResult = await fetchIgStoriesByUsername(cred.tokens[0], profile.username);
           if (metaResult.matched) {
             const storiesNote =
@@ -107,14 +107,19 @@ export async function POST(request: NextRequest, ctx: Ctx) {
         );
       }
 
-      // Perfil fuera del Business Portfolio (o sin IG profesional): confirmar antes de InstaGapi.
-      if (metaAttempted && !allowExternalFallback) {
+      // Sin token de Meta, perfil fuera del Business Portfolio o fallo de Graph: confirmar antes de InstaGapi.
+      if (!allowExternalFallback) {
+        const reason = !hasMetaToken
+          ? "no_meta_token"
+          : metaFailed
+            ? "meta_graph_unavailable"
+            : "not_in_business_portfolio";
         return NextResponse.json(
           {
             ...buildExternalConfirmPayload({
               provider: "instagapi",
               username: profile.username,
-              reason: metaFailed ? "meta_graph_unavailable" : "not_in_business_portfolio",
+              reason,
             }),
             source: "confirm_required",
           },

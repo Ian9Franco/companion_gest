@@ -290,6 +290,22 @@ describe("instagram-organic feed — System User confirmation gate", () => {
     expect(json.externalProvider).toBe("apify");
     expect(syncClientInstagramOrganic).not.toHaveBeenCalled();
   });
+
+  it("blocks Apify with reason=no_meta_token when the flavor has no Meta token configured", async () => {
+    selectFlavor("palo-alto");
+    loadMetaCredentialState.mockResolvedValue({ flavorId: "palo-alto", tokens: [], source: "none" });
+    const { GET } = await import("@/app/api/clients/[clientId]/instagram-organic/route");
+
+    const response = await GET(feedRequest(), ctx);
+    expect(response.status).toBe(200);
+    const json = await response.json();
+    expect(json.needsExternalConfirm).toBe(true);
+    expect(json.externalProvider).toBe("apify");
+    expect(json.externalConfirmReason).toBe("no_meta_token");
+    expect(json.externalConfirmMessage).toContain("token de Meta");
+    expect(fetchIgMediaAndStoriesByUsername).not.toHaveBeenCalled();
+    expect(syncClientInstagramOrganic).not.toHaveBeenCalled();
+  });
 });
 
 describe("instagram-stories — fanger isolation", () => {
@@ -362,6 +378,22 @@ describe("instagram-stories — System User confirmation gate", () => {
     const json = await (await POST(storiesRequest(), ctx)).json();
     expect(json.source).toBe("meta");
     expect(json.needsExternalConfirm).toBeUndefined();
+    expect(fetchStoriesViaInstaGapi).not.toHaveBeenCalled();
+  });
+
+  it("blocks InstaGapi with reason=no_meta_token when the flavor has no Meta token configured", async () => {
+    selectFlavor("palo-alto");
+    loadMetaCredentialState.mockResolvedValue({ flavorId: "palo-alto", tokens: [], source: "none" });
+    const { POST } = await import("@/app/api/clients/[clientId]/instagram-stories/route");
+
+    const response = await POST(storiesRequest(), ctx);
+    expect(response.status).toBe(200);
+    const json = await response.json();
+    expect(json.needsExternalConfirm).toBe(true);
+    expect(json.externalProvider).toBe("instagapi");
+    expect(json.externalConfirmReason).toBe("no_meta_token");
+    expect(json.externalConfirmMessage).toContain("token de Meta");
+    expect(fetchIgStoriesByUsername).not.toHaveBeenCalled();
     expect(fetchStoriesViaInstaGapi).not.toHaveBeenCalled();
   });
 });

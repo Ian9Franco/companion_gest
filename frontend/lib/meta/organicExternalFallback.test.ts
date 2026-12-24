@@ -83,6 +83,17 @@ describe("external confirmation copy", () => {
     expect(message).toContain("historias");
   });
 
+  it("explains the missing Meta token case in Spanish", () => {
+    const message = externalConfirmMessage({
+      provider: "apify",
+      username: "@acme",
+      reason: "no_meta_token",
+    });
+    expect(message).toContain("@acme");
+    expect(message).toContain("token de Meta");
+    expect(message).toContain("Apify");
+  });
+
   it("builds a structured payload", () => {
     expect(
       buildExternalConfirmPayload({

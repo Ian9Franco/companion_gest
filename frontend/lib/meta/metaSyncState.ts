@@ -27,7 +27,7 @@ export type MetaSyncAction =
   | { type: "reset" }
   | { type: "start_batch"; total: number }
   | { type: "client_start"; clientName: string; index: number; total: number }
-  | { type: "client_result"; ok: boolean; cooldown?: boolean }
+  | { type: "client_result"; ok: boolean; cooldown?: boolean; unconfigured?: boolean }
   | { type: "finish" }
   | { type: "dismiss_done" };
 
@@ -70,8 +70,9 @@ export function reduceMetaSyncProgress(
         succeededCount,
         failedCount,
         percent: metaSyncPercent(completed, state.total),
-        errorSummary:
-          action.cooldown && !action.ok
+        errorSummary: action.unconfigured
+          ? "Sin token de Meta conectado para este flavor"
+          : action.cooldown && !action.ok
             ? "Algunos clientes en cooldown de 90s"
             : state.errorSummary,
       };

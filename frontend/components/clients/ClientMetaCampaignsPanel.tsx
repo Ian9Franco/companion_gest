@@ -479,6 +479,7 @@ export function ClientMetaCampaignsPanel({
   const {
     syncClient,
     progress: metaProgress,
+    metaConfigured,
     teamSyncBlocked,
     teamSyncBlockedMessage,
     manualSyncEnabled,
@@ -991,7 +992,14 @@ export function ClientMetaCampaignsPanel({
             Estructura completa de Meta Ads: Campaña → Conjuntos (con público) → Anuncios (creativo, UTM y resultados).
           </p>
           {syncError && (
-            <p className="text-[10.5px] text-[#B45309] mt-1 font-semibold">{syncError}</p>
+            <p className="text-[10.5px] text-amber-600 dark:text-amber-400 mt-1 font-semibold">
+              {syncError}
+            </p>
+          )}
+          {metaConfigured === false && !syncError && (
+            <p className="text-[10.5px] text-amber-600 dark:text-amber-400 mt-1 font-semibold">
+              Sin token de Meta conectado para este flavor. Los datos mostrados son caché histórica hasta que se conecte el token en la configuración de Meta.
+            </p>
           )}
           {formatSyncedLabel(metaLastSyncedAt) && (
             <p className="text-[10.5px] text-[var(--text-secondary)] mt-1 font-semibold flex items-center gap-2">
@@ -1003,6 +1011,15 @@ export function ClientMetaCampaignsPanel({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {metaConfigured === false && (
+            <span
+              title="Este workspace todavía no tiene token de Meta conectado. Los datos mostrados son caché histórica; conectá el token desde Integraciones para sincronizar en vivo."
+              className="keep-light inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-extrabold text-amber-800 dark:text-amber-200"
+            >
+              <AlertCircle className="w-3 h-3 shrink-0" />
+              Sin token de Meta
+            </span>
+          )}
           {manualSyncPaused && (
             <span
               title={
