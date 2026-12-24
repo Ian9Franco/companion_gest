@@ -41,10 +41,10 @@ export function ClientPrioritizeToggle({
         onClick={onClick}
         aria-pressed={active}
         title={active ? `${label} — recibís avisos de este cliente` : `${label} cliente — avisos push`}
-        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors shadow-sm ${
+        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors shadow-sm ${
           active
-            ? "bg-neutral-950 text-amber-300 border-neutral-950 ring-1 ring-black/25"
-            : "bg-white/92 text-neutral-950 border-black/18 hover:bg-white ring-1 ring-black/10"
+            ? "bg-[var(--bg-sidebar-hover)] text-amber-300 border-white/25 ring-1 ring-white/15"
+            : "bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] border-white/15 hover:bg-[var(--bg-sidebar-hover)]"
         } ${className}`}
       >
         {busy ? (

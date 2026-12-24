@@ -2,7 +2,6 @@
 import type { TaskItem, TeamMember, TaskStatus } from "@/lib/types";
 import { TASK_STATUS_META } from "@/lib/types";
 import { ListboxSelect } from "@/components/ui/ListboxSelect";
-import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 import {
   hasPublication,
   publicationOf,
@@ -52,9 +51,6 @@ export function StageSelect({
     color: meta.fg,
     borderColor: `color-mix(in srgb, ${meta.fg} 38%, ${meta.bg})`,
   } as const;
-
-  const selectClass =
-    "planner-stage-select keep-light min-w-0 w-full cursor-pointer rounded-lg border-2 font-extrabold shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] px-2.5 py-2 text-xs";
 
   if (compact) {
     const aria = `${name} de ${task.title || "pieza"}`;
@@ -121,42 +117,42 @@ export function StageSelect({
     );
   }
 
+  const stageOptions = production
+    ? [...productionOptions(task), "finalizada" as TaskStatus].map((s) => ({
+        value: s as string,
+        label: productionLabel(s),
+      }))
+    : (Object.keys(publishing) as PublicationState[])
+        .filter((s) => s !== "parcial" || pub === "parcial")
+        .filter((s) => s !== "parcial")
+        .map((s) => ({ value: s as string, label: publishing[s].label }));
+
   return (
-    <label className="block min-w-0 space-y-1" title={title} onClick={(e) => e.stopPropagation()}>
+    <div className="block min-w-0 space-y-1" title={title} onClick={(e) => e.stopPropagation()}>
       <span className="block text-[10px] font-bold uppercase text-[var(--text-muted)]">
         {name}
       </span>
-      <select
-        aria-label={name + " de " + task.title}
-        className={selectClass}
-        style={stageStyle}
-        value={production ? status : pub}
-        onChange={(e) => {
+      <ListboxSelect
+        value={(production ? status : pub) as string}
+        ariaLabel={name + " de " + task.title}
+        fullLabel
+        className="w-full"
+        triggerStyle={stageStyle}
+        triggerClassName="keep-light rounded-xl px-2.5 py-2 text-xs hover:brightness-[0.98]"
+        options={stageOptions}
+        onChange={(nextVal) => {
           if (production) {
-            const next = e.target.value as TaskStatus;
+            const next = nextVal as TaskStatus;
             patch({
               status: next,
               ...(task.status === "planificada" ? { publicationStatus: pub } : {}),
             });
-            sparkleOnCompletion(e.currentTarget, next);
-          } else patch(publicationPatch(task, e.target.value as PublicationState));
+          } else {
+            patch(publicationPatch(task, nextVal as PublicationState));
+          }
         }}
-      >
-        {production
-          ? [...productionOptions(task), "finalizada" as TaskStatus].map((s) => (
-              <option key={s} value={s}>
-                {productionLabel(s)}
-              </option>
-            ))
-          : (Object.keys(publishing) as PublicationState[])
-              .filter((s) => s !== "parcial" || pub === "parcial")
-              .map((s) => (
-                <option key={s} disabled={s === "parcial"} value={s}>
-                  {publishing[s].label}
-                </option>
-              ))}
-      </select>
-    </label>
+      />
+    </div>
   );
 }
 

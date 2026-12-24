@@ -31,10 +31,17 @@ export function parseMarketingBudgetText(raw: string): ParsedMonthlyBudget | nul
   if (/\bUSD\b|US\$|\u0024\s*(?=.*USD)/i.test(text) || text.includes("US$")) currency = "USD";
   else if (/\bEUR\b|€/i.test(text)) currency = "EUR";
 
-  const digitChunk = text.replace(/[^\d.,]/g, "");
-  const match = digitChunk.match(/[\d.,]+/);
-  if (!match) return null;
-  let numStr = match[0];
+  // Si el texto incluye múltiples plataformas (ej. "META: $1M - TT: $100K"),
+  // priorizamos el bloque de Meta en lugar de concatenar todos los dígitos.
+  const metaSegmentMatch = text.match(/\bmeta\b\s*[:=-]?\s*([^;\n|]+?)(?=\s*(?:-|\/|\btt\b|\btiktok\b|\bgoogle\b|\bgg\b|\big\b|\byoutube\b|$))/i);
+  const target = metaSegmentMatch ? metaSegmentMatch[1].trim() : text;
+
+  const tokenMatch = target.match(/([\d.,]+)\s*(mm|m|millones?|mill[oó]n|k|mil)?\b/i);
+  if (!tokenMatch) return null;
+
+  let numStr = tokenMatch[1];
+  const suffix = (tokenMatch[2] ?? "").toLowerCase();
+
   if (numStr.includes(",") && numStr.includes(".")) {
     const lastComma = numStr.lastIndexOf(",");
     const lastDot = numStr.lastIndexOf(".");
@@ -48,13 +55,25 @@ export function parseMarketingBudgetText(raw: string): ParsedMonthlyBudget | nul
     numStr = parts.length === 2 && parts[1].length <= 2 ? parts.join(".") : parts.join("");
   } else if (numStr.includes(".")) {
     const parts = numStr.split(".");
-    if (parts.length > 1 && parts[parts.length - 1].length === 3 && parts.every((p) => p.length <= 3)) {
+    if (
+      parts.length > 1 &&
+      parts[parts.length - 1].length === 3 &&
+      parts.every((p) => p.length <= 3) &&
+      !suffix
+    ) {
       numStr = parts.join("");
     }
   }
 
-  const amount = Number(numStr);
+  let amount = Number(numStr);
   if (!Number.isFinite(amount) || amount <= 0) return null;
+
+  if (suffix === "m" || suffix === "mm" || suffix.startsWith("mill")) {
+    amount *= 1_000_000;
+  } else if (suffix === "k" || suffix === "mil") {
+    amount *= 1_000;
+  }
+
   return { amount, currency };
 }
 

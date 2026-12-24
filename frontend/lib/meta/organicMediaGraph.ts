@@ -243,7 +243,7 @@ export async function listPagesWithInstagram(
   token: string,
 ): Promise<{ pageId: string; pageName: string; igUserId: string }[]> {
   const url = graphUrl("me/accounts", {
-    fields: "id,name,instagram_business_account",
+    fields: "id,name,access_token,picture{url},instagram_business_account{id,username,profile_picture_url}",
     limit: "50",
   });
   const body = await graphFetch<PageRow>(url, { token });

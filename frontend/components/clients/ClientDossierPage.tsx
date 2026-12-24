@@ -27,6 +27,9 @@ import { patchLastView, usePersistView } from "@/lib/viewCache";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 import { getIndustryPaletteTokens, getPaletteForIndustry } from "@/lib/types";
+import { getIndustryMotifIcon } from "@/lib/industryMotif";
+import { isMetaCampaignCompleted } from "@/lib/meta/campaignDeliveryFilters";
+import { ClientAvatar } from "@/components/clients/ClientAvatar";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { useWorkspacePresence } from "@/lib/supabase/useWorkspacePresence";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
@@ -218,7 +221,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
   const clientTasksCount = clientTasks.length;
   const activeServicesCount = (dossier.services ?? []).filter((s) => s.active !== false).length;
   const activeCampaignsCount = (dossier.activeCampaigns ?? []).filter(
-    (c) => c.status === "activa"
+    (c) => c.status === "activa" && !isMetaCampaignCompleted(c)
   ).length;
   const activeCustomTab = customTabs.find((t) => t.id === activeTab);
 
@@ -281,12 +284,27 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
   return (
     <div className="space-y-4">
-      {/* Cabecera compacta editorial */}
+      {/* Cabecera compacta editorial con motivo y gradiente de rubro */}
       <header
-        className="pastel-surface rounded-[24px] px-5 py-4 border border-black/5 flex flex-wrap items-center justify-between gap-3"
-        style={{ backgroundColor: palette.bg, color: palette.textOnPastel }}
+        className="pastel-surface relative rounded-[24px] px-5 py-4 border border-black/8 flex flex-wrap items-center justify-between gap-3 shadow-xs"
+        style={{
+          background: `linear-gradient(135deg, ${palette.bg} 0%, ${palette.motif} 100%)`,
+          color: palette.textOnPastel,
+        }}
       >
-        <div className="space-y-1.5 min-w-0">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-[24px]"
+        >
+          {React.createElement(getIndustryMotifIcon(client.industryCategory), {
+            "aria-hidden": true,
+            strokeWidth: 1.3,
+            className:
+              "client-industry-motif pointer-events-none absolute -bottom-6 right-4 size-36 opacity-25",
+            style: { color: palette.accent },
+          })}
+        </div>
+        <div className="relative z-20 space-y-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/clients"
@@ -339,26 +357,35 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             )}
           </div>
 
-          <div className="flex flex-wrap items-baseline gap-3">
-            <h1 className="font-editorial text-2xl md:text-3xl font-bold leading-tight truncate">
-              {client.name}
-            </h1>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold opacity-80">
-              <span>{clientTasksCount} tareas</span>
-              <span>·</span>
-              <span>{activeServicesCount} servicios</span>
-              {activeCampaignsCount > 0 && (
-                <>
-                  <span>·</span>
-                  <span>{activeCampaignsCount} campañas activas</span>
-                </>
-              )}
+          <div className="flex flex-wrap items-center gap-3">
+            <ClientAvatar
+              name={client.name}
+              avatarUrl={dossier.avatarUrl}
+              accent={palette.accent}
+              textColor={palette.textOnPastel}
+              size="lg"
+            />
+            <div className="min-w-0">
+              <h1 className="font-editorial text-2xl md:text-3xl font-bold leading-tight truncate">
+                {client.name}
+              </h1>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold opacity-85">
+                <span>{clientTasksCount} tareas</span>
+                <span>·</span>
+                <span>{activeServicesCount} servicios</span>
+                {activeCampaignsCount > 0 && (
+                  <>
+                    <span>·</span>
+                    <span>{activeCampaignsCount} campañas activas</span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </div>
 
         {/* Acciones principales (Editar único, PDF y menú secundario) */}
-        <div className="flex items-center gap-2">
+        <div className="relative z-10 flex items-center gap-2">
           {dossierPeers.length > 0 && (
             <span
               title={`En esta ficha ahora: ${dossierPeers.map((p) => (p.editing ? `${p.name} (editando)` : p.name)).join(", ")}`}
@@ -671,7 +698,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           )}
         </main>
 
-        <div className="xl:col-span-4 xl:sticky xl:top-5">
+        <div className="xl:col-span-4 xl:sticky xl:top-20 xl:self-start xl:h-[calc(100vh-6rem)] flex flex-col min-h-0">
           <ClientDossierSidebar
             clientId={client.id}
             activeTabId={activeTab}

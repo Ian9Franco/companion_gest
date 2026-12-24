@@ -163,7 +163,7 @@ function SegmentedFilter({
           onClick={() => onChange(opt.value)}
           className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
             value === opt.value
-              ? "bg-[var(--text-primary)] text-[var(--bg-surface)]"
+              ? "bg-[var(--ui-accent)] text-[var(--ui-on-accent)]"
               : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           }`}
         >
@@ -221,12 +221,18 @@ function resolveCampaignObjectiveForChange(
 function objectiveBadgeClass(objective: string): string {
   const o = objective.toLowerCase();
   if (o.includes("venta") || o.includes("sales") || o.includes("convers")) {
-    return "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]";
+    return "meta-objective-badge meta-objective-badge--sales";
   }
   if (o.includes("traf") || o.includes("tráf") || o.includes("traffic")) {
-    return "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]";
+    return "meta-objective-badge meta-objective-badge--traffic";
   }
-  return "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)]";
+  if (o.includes("interacc") || o.includes("engag") || o.includes("mensaj") || o.includes("messag")) {
+    return "meta-objective-badge meta-objective-badge--engagement";
+  }
+  if (o.includes("lead") || o.includes("potencial") || o.includes("form")) {
+    return "meta-objective-badge meta-objective-badge--leads";
+  }
+  return "meta-objective-badge meta-objective-badge--default";
 }
 
 function MetaGitHistoryCard({
@@ -293,7 +299,7 @@ function MetaGitHistoryCard({
               </span>
               {campaignObjective && (
                 <span
-                  className={`keep-light inline-flex items-center rounded border px-1.5 py-px text-[9px] font-bold ${objectiveBadgeClass(campaignObjective)}`}
+                  className={`inline-flex items-center rounded px-1.5 py-px text-[9px] font-bold ${objectiveBadgeClass(campaignObjective)}`}
                 >
                   {campaignObjective}
                 </span>
@@ -609,9 +615,9 @@ export function ClientDossierSidebar({
   };
 
   return (
-    <aside className="space-y-4">
+    <aside className="flex flex-col gap-3 xl:h-full xl:min-h-0">
       {/* Bloque 1: Notas rápidas */}
-      <section className="rounded-[22px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-4 space-y-3">
+      <section className="shrink-0 rounded-[22px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <Pin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -670,7 +676,7 @@ export function ClientDossierSidebar({
             Sin notas fijadas para esta vista.
           </p>
         ) : (
-          <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+          <div className="space-y-2 max-h-40 overflow-y-auto pr-0.5">
             {notesForClient.map((note) => (
               <div
                 key={note.id}
@@ -712,7 +718,7 @@ export function ClientDossierSidebar({
       </section>
 
       {/* Bloque 2: Historial de cambios (Git Unified Diff) */}
-      <section className="rounded-[22px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-4 space-y-3">
+      <section className="flex flex-col rounded-[22px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-4 space-y-3 xl:min-h-0 xl:flex-1">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <GitCommitHorizontal className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
@@ -815,8 +821,8 @@ export function ClientDossierSidebar({
                 onClick={() => setKindFilter(opt.key)}
                 className={`rounded-full px-2 py-0.5 text-[10px] font-bold border transition-colors cursor-pointer ${
                   kindFilter === opt.key
-                    ? "bg-[var(--text-primary)] text-[var(--bg-surface)] border-[var(--text-primary)]"
-                    : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]"
+                    ? "bg-[var(--ui-accent)] text-[var(--ui-on-accent)] border-transparent"
+                    : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--ui-accent-border)]"
                 }`}
               >
                 {opt.label}
@@ -834,7 +840,7 @@ export function ClientDossierSidebar({
                 : "Los cambios de texto (brief, protocolo, solapas) y de webs/redes al guardar generan un commit con diff unificado (`+` / `-`) acá."}
           </p>
         ) : (
-          <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-0.5">
+          <div className="space-y-2.5 max-h-[540px] xl:max-h-none xl:flex-1 xl:min-h-0 overflow-y-auto pr-0.5">
             {visibleItems.map((item) => {
               if (item.origin === "meta") {
                 return (

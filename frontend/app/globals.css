@@ -1710,6 +1710,87 @@ html[data-island-expanded="1"] .responsive-topbar {
   background-color: var(--ui-accent-soft);
   border-color: var(--ui-accent-border);
 }
+
+/* Badges de objetivo Meta Ads con contraste garantizado en mañana, tarde y noche */
+.meta-objective-badge {
+  border-width: 1px;
+  border-style: solid;
+}
+.meta-objective-badge--sales {
+  background-color: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+.meta-objective-badge--traffic {
+  background-color: #dbeafe;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+}
+.meta-objective-badge--engagement {
+  background-color: #ede9fe;
+  color: #6d28d9;
+  border-color: #c4b5fd;
+}
+.meta-objective-badge--leads {
+  background-color: #dcfce7;
+  color: #15803d;
+  border-color: #86efac;
+}
+.meta-objective-badge--default {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+[data-theme="night"] .meta-objective-badge--sales {
+  background-color: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border-color: rgba(252, 211, 77, 0.35);
+}
+[data-theme="night"] .meta-objective-badge--traffic {
+  background-color: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+  border-color: rgba(147, 197, 253, 0.35);
+}
+[data-theme="night"] .meta-objective-badge--engagement {
+  background-color: rgba(139, 92, 246, 0.2);
+  color: #d8b4fe;
+  border-color: rgba(216, 180, 254, 0.35);
+}
+[data-theme="night"] .meta-objective-badge--leads {
+  background-color: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+  border-color: rgba(134, 239, 172, 0.35);
+}
+[data-theme="night"] .meta-objective-badge--default {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #f3f4f6;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Scrollbar integrada para dropdowns oscuros/azules de cabecera y grid de clientes */
+.dossier-header-select-menu {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-sidebar) 32%, transparent) transparent;
+}
+.dossier-header-select-menu::-webkit-scrollbar {
+  width: 6px;
+}
+.dossier-header-select-menu::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 6px;
+}
+.dossier-header-select-menu::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text-sidebar) 30%, transparent);
+  border-radius: 999px;
+}
+.dossier-header-select-menu::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--text-sidebar) 52%, transparent);
+}
+.dossier-header-select-menu::-webkit-scrollbar-button {
+  display: none;
+  height: 0;
+}
 .calendar-day {
   color: var(--text-primary);
   transition: background-color 150ms var(--ui-ease), box-shadow 150ms var(--ui-ease);

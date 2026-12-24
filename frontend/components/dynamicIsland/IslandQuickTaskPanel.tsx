@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutGrid } from "lucide-react";
+import { ClipboardPlus, LayoutGrid } from "lucide-react";
 import { NEWTASK_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { IslandExpandedPanel } from "./IslandExpandedPanel";
@@ -33,6 +33,7 @@ export function IslandQuickTaskPanel({ ui, state, contentVariants }: Props) {
       ariaLabel="Nueva tarea rápida"
       ui={ui}
       title="Nueva tarea rápida"
+      icon={<ClipboardPlus className="size-4" aria-hidden />}
       subtitle="Queda asignada a vos, para hoy"
       onCollapse={collapseIsland}
       reducedMotion={Boolean(reducedMotion)}

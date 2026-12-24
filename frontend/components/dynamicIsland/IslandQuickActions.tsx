@@ -1,11 +1,55 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Bell, History, LayoutGrid, Moon, Sun, Sunset } from "lucide-react";
 import { MENU_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import type { IslandUi } from "./islandUiClasses";
+
+function DockTooltipButton({
+  label,
+  reducedMotion,
+  ui,
+  children,
+}: {
+  label: string;
+  reducedMotion: boolean;
+  ui: IslandUi;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      className="relative inline-flex"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={() => setOpen(false)}
+    >
+      {children}
+      <AnimatePresence>
+        {open ? (
+          <motion.span
+            role="tooltip"
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 3, scale: 0.96 }}
+            transition={MOTION_SPRINGS.snappy}
+            className={`pointer-events-none absolute left-1/2 top-[calc(100%+7px)] z-50 hidden -translate-x-1/2 whitespace-nowrap rounded-lg px-2 py-0.5 text-[10px] font-bold shadow-md lg:block ${
+              ui.tone === "night"
+                ? "bg-[#141413] text-[#FAF8F3]"
+                : "bg-[#FAF8F3] text-[#141413]"
+            }`}
+          >
+            {label}
+          </motion.span>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 type Props = {
   ui: IslandUi;
@@ -86,35 +130,37 @@ export function IslandQuickActions({
         ) : null}
       </motion.button>
 
-      <motion.button
-        type="button"
-        onClick={cycleTheme}
-        aria-label={themeTitle}
-        title={themeTitle}
-        whileHover={reducedMotion ? undefined : { scale: 1.05 }}
-        whileTap={reducedMotion ? undefined : { scale: 0.94 }}
-        transition={MOTION_SPRINGS.gentle}
-        className={`${extraDisplayClass} ${
-          size === "panel" ? "size-9" : "size-8"
-        } shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
-      >
-        <ThemeIcon className="size-3.5" aria-hidden />
-      </motion.button>
+      <DockTooltipButton label={themeTitle} reducedMotion={Boolean(reducedMotion)} ui={ui}>
+        <motion.button
+          type="button"
+          onClick={cycleTheme}
+          aria-label={themeTitle}
+          whileHover={reducedMotion ? undefined : { scale: 1.07 }}
+          whileTap={reducedMotion ? undefined : { scale: 0.92 }}
+          transition={MOTION_SPRINGS.snappy}
+          className={`${extraDisplayClass} ${
+            size === "panel" ? "size-9" : "size-8"
+          } shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
+        >
+          <ThemeIcon className="size-3.5" aria-hidden />
+        </motion.button>
+      </DockTooltipButton>
 
-      <motion.button
-        type="button"
-        onClick={openHistoryDrawer}
-        aria-label="Abrir historial de esta sección"
-        title="Historial"
-        whileHover={reducedMotion ? undefined : { scale: 1.05 }}
-        whileTap={reducedMotion ? undefined : { scale: 0.94 }}
-        transition={MOTION_SPRINGS.gentle}
-        className={`${extraDisplayClass} ${
-          size === "panel" ? "size-9" : "size-8"
-        } shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
-      >
-        <History className="size-3.5" aria-hidden />
-      </motion.button>
+      <DockTooltipButton label="Historial" reducedMotion={Boolean(reducedMotion)} ui={ui}>
+        <motion.button
+          type="button"
+          onClick={openHistoryDrawer}
+          aria-label="Abrir historial de esta sección"
+          whileHover={reducedMotion ? undefined : { scale: 1.07 }}
+          whileTap={reducedMotion ? undefined : { scale: 0.92 }}
+          transition={MOTION_SPRINGS.snappy}
+          className={`${extraDisplayClass} ${
+            size === "panel" ? "size-9" : "size-8"
+          } shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
+        >
+          <History className="size-3.5" aria-hidden />
+        </motion.button>
+      </DockTooltipButton>
 
       {showMenuOnMobile ? (
         <motion.button

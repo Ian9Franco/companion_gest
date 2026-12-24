@@ -50,7 +50,7 @@ export function DossierHeaderSelect({
   }, [open]);
 
   return (
-    <div ref={rootRef} className={`relative keep-light ${maxWidthClass}`}>
+    <div ref={rootRef} className={`relative ${maxWidthClass}`}>
       <button
         type="button"
         aria-label={ariaLabel}
@@ -58,12 +58,14 @@ export function DossierHeaderSelect({
         aria-controls={listId}
         aria-haspopup="listbox"
         onClick={() => setOpen((prev) => !prev)}
-        className="keep-light inline-flex w-full min-w-[7rem] items-center gap-1.5 rounded-full border border-black/12 bg-white px-3 py-1.5 text-[11px] font-bold text-[#141413] shadow-[0_1px_0_rgba(0,0,0,0.05)] hover:border-black/20 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141413]/12 cursor-pointer transition-[border-color,background-color,box-shadow] duration-200"
+        className={`inline-flex w-full min-w-[7rem] items-center gap-1.5 rounded-full border border-white/15 bg-[var(--bg-sidebar-island)] px-3 py-1.5 text-[11px] font-bold text-[var(--text-sidebar)] shadow-sm hover:bg-[var(--bg-sidebar-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--bg-sidebar-hover)]/60 cursor-pointer transition-[border-color,background-color,box-shadow] duration-200 ${
+          open ? "bg-[var(--bg-sidebar-hover)] border-white/25" : ""
+        }`}
       >
         <span className="min-w-0 flex-1 truncate text-left">{selected?.label ?? value}</span>
         <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 opacity-50 transition-transform duration-200 ${
-            open ? "rotate-180" : ""
+          className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+            open ? "rotate-180 opacity-100" : "opacity-75"
           }`}
         />
       </button>
@@ -78,7 +80,7 @@ export function DossierHeaderSelect({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={MOTION_SPRINGS.snappy}
-            className="keep-light dossier-header-select-menu absolute left-0 z-50 mt-1.5 max-h-64 min-w-full w-max max-w-[min(100vw-2rem,20rem)] overflow-y-auto overflow-x-hidden rounded-2xl border border-black/10 bg-white p-2 text-[#141413] shadow-[0_16px_48px_rgba(0,0,0,0.14)] [scrollbar-width:thin]"
+            className="dossier-header-select-menu absolute left-0 z-[60] mt-1.5 max-h-64 min-w-full w-max max-w-[min(100vw-2rem,20rem)] overflow-y-auto overflow-x-hidden rounded-2xl border border-white/15 bg-[var(--bg-sidebar-island)] p-1.5 text-[var(--text-sidebar)] shadow-[0_16px_48px_rgba(0,0,0,0.28)] [scrollbar-width:thin]"
           >
             {options.map((opt) => {
               const active = opt.value === value;
@@ -92,14 +94,14 @@ export function DossierHeaderSelect({
                       if (opt.value !== value) onChange(opt.value);
                       setOpen(false);
                     }}
-                    className={`keep-light flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold cursor-pointer transition-colors ${
+                    className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[11px] cursor-pointer transition-colors ${
                       active
-                        ? "keep-dark bg-[#141413] text-white"
-                        : "text-[#141413] hover:bg-black/[0.06]"
+                        ? "bg-[var(--bg-sidebar-hover)] text-[var(--text-sidebar)] font-bold ring-1 ring-white/15"
+                        : "text-[var(--text-sidebar)]/90 font-semibold hover:bg-[var(--bg-sidebar-hover)] hover:text-[var(--text-sidebar)]"
                     }`}
                   >
                     <span className="min-w-0 flex-1 truncate">{opt.label}</span>
-                    {active ? <Check className="h-3.5 w-3.5 shrink-0 opacity-90" /> : null}
+                    {active ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
                   </button>
                 </li>
               );

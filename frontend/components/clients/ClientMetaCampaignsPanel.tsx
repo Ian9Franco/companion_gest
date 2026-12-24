@@ -34,6 +34,7 @@ import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButto
 import { openInstagramPhonePreview } from "@/components/clients/InstagramPhonePreview";
 import { MetaAdsManagerLinkButton } from "@/components/meta/MetaAdsManagerLinkButton";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
+import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import { buildMetaAdAccountCampaignsUrl } from "@/lib/meta/adsManagerUrl";
 import { isNewMetaEntity } from "@/lib/meta/isNewMetaEntity";
 import { metaSevenDayMetricParts } from "@/lib/meta/metaSevenDayMetrics";
@@ -42,9 +43,27 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 import {
   campaignHasDeliveryOrActionIssue,
   filterMetaCampaignsForView,
-  isMetaCampaignCompleted,
+  getCampaignDeliveryState,
+  type CampaignStatusFilter,
 } from "@/lib/meta/campaignDeliveryFilters";
 import { sortClientAdsByCreatedTime } from "@/lib/meta/sortClientAds";
+
+function campaignObjectiveBadgeClass(objective: string): string {
+  const o = objective.toLowerCase();
+  if (o.includes("venta") || o.includes("sales") || o.includes("convers")) {
+    return "meta-objective-badge meta-objective-badge--sales";
+  }
+  if (o.includes("traf") || o.includes("tráf") || o.includes("traffic")) {
+    return "meta-objective-badge meta-objective-badge--traffic";
+  }
+  if (o.includes("interacc") || o.includes("engag") || o.includes("mensaj") || o.includes("messag")) {
+    return "meta-objective-badge meta-objective-badge--engagement";
+  }
+  if (o.includes("lead") || o.includes("potencial") || o.includes("form")) {
+    return "meta-objective-badge meta-objective-badge--leads";
+  }
+  return "meta-objective-badge meta-objective-badge--default";
+}
 
 function makeId(prefix: string) {
   return `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
@@ -265,51 +284,172 @@ const TEMPLATE_SOURCE_LABEL: Record<"whatsapp" | "instagram" | "messenger", stri
   messenger: "Messenger",
 };
 
+type RemoteTemplateFlow = {
+  id?: string;
+  name?: string;
+  welcome_message_sequence?: {
+    text?: string;
+    message_text?: string;
+    ice_breakers?: Array<{ question?: string; title?: string } | string>;
+  } | string;
+};
+
+const templateFlowsCache = new Map<string, RemoteTemplateFlow[]>();
+
+function extractFlowDetails(flow: RemoteTemplateFlow): {
+  name?: string;
+  text?: string;
+  iceBreakers: string[];
+} {
+  const seq = flow.welcome_message_sequence;
+  let text: string | undefined;
+  const iceBreakers: string[] = [];
+
+  if (typeof seq === "string") {
+    text = seq;
+  } else if (seq && typeof seq === "object") {
+    text = seq.text ?? seq.message_text;
+    if (Array.isArray(seq.ice_breakers)) {
+      for (const item of seq.ice_breakers) {
+        if (typeof item === "string" && item.trim()) iceBreakers.push(item.trim());
+        else if (item && typeof item === "object") {
+          const q = item.question ?? item.title;
+          if (q && q.trim()) iceBreakers.push(q.trim());
+        }
+      }
+    }
+  }
+
+  return { name: flow.name, text, iceBreakers };
+}
+
 function AdMessageTemplateBadge({
   template,
+  clientId,
 }: {
   template: NonNullable<ClientAd["messageTemplate"]>;
+  clientId?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [remote, setRemote] = useState<{
+    name?: string;
+    text?: string;
+    iceBreakers: string[];
+  } | null>(null);
+
+  const displayName = remote?.name ?? template.name;
+  const displayText = remote?.text ?? template.text;
+  const displayIceBreakers =
+    remote?.iceBreakers?.length ? remote.iceBreakers : template.iceBreakers ?? [];
+
   const title =
-    template.name ||
-    (template.id ? `ID ${template.id}` : template.text ? template.text.slice(0, 48) : "Plantilla");
-  const hasDetails = Boolean(template.text || (template.iceBreakers && template.iceBreakers.length > 0));
+    displayName ||
+    (template.id ? `ID ${template.id}` : displayText ? displayText.slice(0, 48) : "Plantilla");
+  const hasInlineDetails = Boolean(displayText || displayIceBreakers.length > 0);
+  const canFetchRemote = Boolean(template.id && clientId && !hasInlineDetails);
+  const clickable = hasInlineDetails || canFetchRemote;
   const channel = template.source ? TEMPLATE_SOURCE_LABEL[template.source] : null;
+
+  const handleToggle = async () => {
+    if (!clickable) return;
+    const nextExpanded = !expanded;
+    setExpanded(nextExpanded);
+
+    if (!nextExpanded || !canFetchRemote || remote || loading || !clientId || !template.id) {
+      return;
+    }
+
+    const cached = templateFlowsCache.get(clientId);
+    if (cached) {
+      const match = cached.find((f) => String(f.id ?? "") === String(template.id));
+      if (match) {
+        setRemote(extractFlowDetails(match));
+        return;
+      }
+      setError("No se encontró esta plantilla en la Página vinculada.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/clients/${encodeURIComponent(clientId)}/meta-message-templates`);
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        flows?: RemoteTemplateFlow[];
+      };
+      if (!res.ok || !data.ok) {
+        setError(data.error ?? "No se pudo obtener el contenido de la plantilla desde Meta.");
+        return;
+      }
+      const flows = Array.isArray(data.flows) ? data.flows : [];
+      templateFlowsCache.set(clientId, flows);
+      const match = flows.find((f) => String(f.id ?? "") === String(template.id));
+      if (!match) {
+        setError("Meta no devolvió contenido para este ID en la Página vinculada.");
+        return;
+      }
+      setRemote(extractFlowDetails(match));
+    } catch {
+      setError("Error de red al consultar la plantilla.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 px-2 py-1 text-[10px]">
       <button
         type="button"
-        onClick={() => hasDetails && setExpanded((v) => !v)}
-        className={`flex w-full items-center gap-1.5 text-left ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
-        title={template.name ? `Plantilla de mensaje: ${template.name}` : "Plantilla de mensaje detectada en Meta"}
+        onClick={() => void handleToggle()}
+        className={`flex w-full items-center gap-1.5 text-left ${clickable ? "cursor-pointer" : "cursor-default"}`}
+        title={
+          displayName
+            ? `Plantilla de mensaje: ${displayName}`
+            : canFetchRemote
+              ? "Click para traer el contenido de esta plantilla desde Meta"
+              : "Plantilla de mensaje detectada en Meta"
+        }
       >
         <MessageSquareText className="size-3 shrink-0 text-[var(--text-muted)]" />
         <span className="shrink-0 font-bold text-[var(--text-secondary)]">Plantilla:</span>
         <span className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">
           {title}
         </span>
+        {canFetchRemote && !expanded && (
+          <span className="shrink-0 text-[9px] font-bold text-[var(--accent-secondary)]">
+            Ver
+          </span>
+        )}
         {channel && (
           <span className="shrink-0 rounded-full border border-[var(--border-subtle)] px-1.5 py-px text-[9px] font-bold text-[var(--text-muted)]">
             {channel}
           </span>
         )}
-        {hasDetails && (
+        {clickable && (
           <ChevronRight
             className={`size-3 shrink-0 text-[var(--text-muted)] transition-transform ${expanded ? "rotate-90" : ""}`}
           />
         )}
       </button>
-      {expanded && hasDetails && (
+      {expanded && (
         <div className="mt-1.5 space-y-1 border-t border-[var(--border-subtle)] pt-1.5 text-[10.5px] text-[var(--text-secondary)]">
-          {template.id && template.name && (
+          {template.id && displayName && (
             <p className="font-mono text-[9.5px] text-[var(--text-muted)]">ID: {template.id}</p>
           )}
-          {template.text && <p className="whitespace-pre-wrap">{template.text}</p>}
-          {template.iceBreakers && template.iceBreakers.length > 0 && (
+          {loading && (
+            <p className="inline-flex items-center gap-1.5 text-[10px] text-[var(--text-muted)]">
+              <Loader2 className="size-3 animate-spin" /> Consultando plantilla en Meta…
+            </p>
+          )}
+          {error && <p className="text-[10px] text-amber-600 dark:text-amber-400">{error}</p>}
+          {displayText && <p className="whitespace-pre-wrap">{displayText}</p>}
+          {displayIceBreakers.length > 0 && (
             <ul className="space-y-0.5 pt-0.5">
-              {template.iceBreakers.map((q, idx) => (
+              {displayIceBreakers.map((q, idx) => (
                 <li
                   key={`${q}-${idx}`}
                   className="rounded-md bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px] text-[var(--text-primary)]"
@@ -399,7 +539,9 @@ export function ClientMetaCampaignsPanel({
   const [adCreatorsByExternalId, setAdCreatorsByExternalId] = useState<Record<string, string>>(
     {},
   );
-  const [hideCompletedMeta, setHideCompletedMeta] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<CampaignStatusFilter>("active");
+  const [onlyDelivering, setOnlyDelivering] = useState(true);
+  const [onlyMetaIssues, setOnlyMetaIssues] = useState(false);
   const [highlightedChange, setHighlightedChange] = useState<{
     entityName: string;
     entityLevel: string;
@@ -459,7 +601,8 @@ export function ClientMetaCampaignsPanel({
         kind.includes("archiv") ||
         !targetCampaignId
       ) {
-        setHideCompletedMeta(false);
+        setStatusFilter("all");
+        setOnlyDelivering(false);
         setOnlyMetaIssues(false);
       }
 
@@ -521,7 +664,6 @@ export function ClientMetaCampaignsPanel({
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaigns.length > 0]);
-  const [onlyMetaIssues, setOnlyMetaIssues] = useState(false);
   const [adsNewestFirst, setAdsNewestFirst] = useState(true);
 
   const hasSyncedMetaCampaigns = useMemo(
@@ -532,22 +674,28 @@ export function ClientMetaCampaignsPanel({
   const visibleCampaigns = useMemo(
     () =>
       filterMetaCampaignsForView(campaigns, {
-        hideCompleted: hideCompletedMeta,
+        statusFilter,
+        onlyDelivering,
         onlyIssues: onlyMetaIssues,
       }),
-    [campaigns, hideCompletedMeta, onlyMetaIssues],
+    [campaigns, statusFilter, onlyDelivering, onlyMetaIssues],
   );
 
-  const hiddenCompletedCount = useMemo(
-    () =>
-      campaigns.filter(
-        (c) =>
-          c.channel === "Meta Ads" &&
-          c.metaSynced &&
-          isMetaCampaignCompleted(c),
-      ).length,
-    [campaigns],
-  );
+  const filterCounts = useMemo(() => {
+    let active = 0;
+    let inactive = 0;
+    let delivering = 0;
+    let issues = 0;
+    for (const c of campaigns) {
+      if (c.status === "activa") active++;
+      else inactive++;
+      if (getCampaignDeliveryState(c).delivering) delivering++;
+      if (c.channel === "Meta Ads" && c.metaSynced && campaignHasDeliveryOrActionIssue(c)) {
+        issues++;
+      }
+    }
+    return { active, inactive, delivering, issues };
+  }, [campaigns]);
 
   useEffect(() => {
     if (!clientId || !isSupabaseConfigured()) return;
@@ -908,7 +1056,7 @@ export function ClientMetaCampaignsPanel({
             Marcado desde Historial Git:{" "}
             <strong className="uppercase">{highlightedChange.changeKind}</strong> ·{" "}
             <strong className="font-bold">{highlightedChange.entityName}</strong>
-            {!hideCompletedMeta && " (mostrando también inactivas/completadas)"}
+            {statusFilter === "all" && !onlyDelivering && " (mostrando todas)"}
           </span>
           <button
             type="button"
@@ -922,26 +1070,67 @@ export function ClientMetaCampaignsPanel({
 
       {hasSyncedMetaCampaigns && (
         <div id="meta-campaigns-panel" className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setHideCompletedMeta((v) => !v)}
-            disabled={onlyMetaIssues}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
-              hideCompletedMeta && !onlyMetaIssues
-                ? "border-[var(--ui-accent-border)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
-                : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
-            } disabled:opacity-40`}
-            title="Mostrar u ocultar campañas, conjuntos y anuncios inactivos o completados"
+          <SlidingGroup
+            role="group"
+            aria-label="Filtrar por estado"
+            className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 p-0.5 text-[11px] font-bold"
           >
-            {hideCompletedMeta ? "Mostrar inactivas / completadas" : "Ocultar inactivas / completadas"}
-            {hideCompletedMeta && hiddenCompletedCount > 0 && !onlyMetaIssues && (
-              <span className="rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-1.5 py-0 text-[10px] font-extrabold tabular-nums">
-                {hiddenCompletedCount}
-              </span>
-            )}
-          </button>
+            {(
+              [
+                ["active", "Activas", filterCounts.active],
+                ["inactive", "Inactivas", filterCounts.inactive],
+                ["all", "Todas", campaigns.length],
+              ] as const
+            ).map(([id, label, count]) => {
+              const active = !onlyMetaIssues && statusFilter === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setOnlyMetaIssues(false);
+                    setStatusFilter(id);
+                    if (id !== "active") setOnlyDelivering(false);
+                  }}
+                  className="ui-option inline-flex items-center gap-1 rounded-lg px-2.5 py-1 cursor-pointer"
+                >
+                  {label}
+                  <span className="text-[9.5px] font-extrabold opacity-80 tabular-nums">{count}</span>
+                </button>
+              );
+            })}
+          </SlidingGroup>
+
           <button
             type="button"
+            aria-pressed={onlyDelivering && !onlyMetaIssues}
+            onClick={() => {
+              setOnlyMetaIssues(false);
+              setOnlyDelivering((v) => !v);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
+              onlyDelivering && !onlyMetaIssues
+                ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+            }`}
+            title="Mostrar solo campañas activas que realmente tienen entrega (excluye finalizadas por fecha o sin conjuntos/anuncios activos)"
+          >
+            <span
+              className={`size-1.5 rounded-full ${
+                onlyDelivering && !onlyMetaIssues ? "bg-emerald-500" : "bg-[var(--text-muted)]"
+              }`}
+              aria-hidden
+            />
+            Con entrega
+            <span className="text-[10px] font-extrabold tabular-nums opacity-80">
+              {filterCounts.delivering}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={onlyMetaIssues}
             onClick={() => setOnlyMetaIssues((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
               onlyMetaIssues
@@ -952,13 +1141,19 @@ export function ClientMetaCampaignsPanel({
           >
             <AlertCircle className="w-3.5 h-3.5 shrink-0" />
             Solo con errores
+            {filterCounts.issues > 0 && (
+              <span className="text-[10px] font-extrabold tabular-nums opacity-80">
+                {filterCounts.issues}
+              </span>
+            )}
           </button>
+
           <button
             type="button"
             onClick={() => setAdsNewestFirst((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
               adsNewestFirst
-                ? "border-[var(--ui-accent-border)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                ? "ui-accent-soft"
                 : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
             }`}
             title="Orden dentro de cada conjunto, solo anuncios"
@@ -1116,10 +1311,7 @@ export function ClientMetaCampaignsPanel({
             const totalAds = adSets.reduce((sum, as) => sum + (as.ads?.length ?? 0), 0);
             const campIsNew =
               !camp.metaAbsent && isNewMetaEntity(camp.createdTime);
-            const campCompleted =
-              camp.channel === "Meta Ads" && camp.metaSynced && isMetaCampaignCompleted(camp);
-            const campHasIssue =
-              camp.channel === "Meta Ads" && camp.metaSynced && campaignHasDeliveryOrActionIssue(camp);
+            const delivery = getCampaignDeliveryState(camp);
 
             return (
               <motion.div
@@ -1165,7 +1357,9 @@ export function ClientMetaCampaignsPanel({
                           {camp.channel}
                         </span>
                         {camp.objective && (
-                          <span className="rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] px-2 py-0.2 text-[10px] font-semibold">
+                          <span
+                            className={`rounded-full px-2 py-0.2 text-[10px] font-semibold ${campaignObjectiveBadgeClass(camp.objective)}`}
+                          >
                             {camp.objective}
                           </span>
                         )}
@@ -1179,13 +1373,37 @@ export function ClientMetaCampaignsPanel({
                           {camp.status}
                         </span>
                         {campIsNew && <MetaNuevoBadge />}
-                        {campCompleted && (
-                          <span className="keep-light rounded-full bg-[#E5E7EB] text-[#374151] px-2 py-0.2 text-[10px] font-bold">
-                            Completada
+                        {delivery.kind === "ended" && (
+                          <span
+                            title={delivery.reason}
+                            className="keep-light rounded-full bg-[#E5E7EB] text-[#374151] px-2 py-0.2 text-[10px] font-bold"
+                          >
+                            Finalizada
                           </span>
                         )}
-                        {campHasIssue && (
-                          <span className="keep-light inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] text-[#991B1B] px-2 py-0.2 text-[10px] font-bold">
+                        {delivery.kind === "error" && (
+                          <span
+                            title={delivery.reason}
+                            className="keep-light inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] text-[#991B1B] px-2 py-0.2 text-[10px] font-bold"
+                          >
+                            <AlertCircle className="w-3 h-3" />
+                            Error de entrega
+                          </span>
+                        )}
+                        {delivery.kind === "no_delivery" && (
+                          <span
+                            title={delivery.reason}
+                            className="keep-light inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] text-[#92400E] px-2 py-0.2 text-[10px] font-bold"
+                          >
+                            <AlertCircle className="w-3 h-3" />
+                            Sin entrega
+                          </span>
+                        )}
+                        {delivery.kind === "delivering" && camp.status === "activa" && delivery.reason && (
+                          <span
+                            title={delivery.reason}
+                            className="keep-light inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] text-[#92400E] px-2 py-0.2 text-[10px] font-bold"
+                          >
                             <AlertCircle className="w-3 h-3" />
                             Revisar entrega
                           </span>
@@ -1953,7 +2171,10 @@ export function ClientMetaCampaignsPanel({
                                       </div>
                                     )}
                                     {ad.messageTemplate && (
-                                      <AdMessageTemplateBadge template={ad.messageTemplate} />
+                                      <AdMessageTemplateBadge
+                                        template={ad.messageTemplate}
+                                        clientId={clientId}
+                                      />
                                     )}
                                     {ad.utmParams && (
                                       <p className="text-[10px] font-mono text-[var(--text-muted)] truncate">

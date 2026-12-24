@@ -19,6 +19,21 @@ describe("parseMarketingBudgetText", () => {
     });
   });
 
+  it("parses multi-channel budget prioritizing META and M/K suffixes", () => {
+    expect(parseMarketingBudgetText("META: $1M - TT: $100K")).toEqual({
+      amount: 1000000,
+      currency: "ARS",
+    });
+    expect(parseMarketingBudgetText("Meta $1.5M / TikTok $200k")).toEqual({
+      amount: 1500000,
+      currency: "ARS",
+    });
+    expect(parseMarketingBudgetText("$500K ARS")).toEqual({
+      amount: 500000,
+      currency: "ARS",
+    });
+  });
+
   it("returns null for empty", () => {
     expect(parseMarketingBudgetText("")).toBeNull();
   });

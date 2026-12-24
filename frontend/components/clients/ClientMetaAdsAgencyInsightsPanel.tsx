@@ -159,8 +159,11 @@ export function ClientMetaAdsAgencyInsightsPanel({ clientId, dossier }: Props) {
 
     setLoading(true);
     try {
-      const since = new Date();
-      since.setUTCDate(since.getUTCDate() - 13);
+      const now = new Date();
+      const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+      const fourteenDaysAgo = new Date(now);
+      fourteenDaysAgo.setUTCDate(fourteenDaysAgo.getUTCDate() - 13);
+      const since = monthStart < fourteenDaysAgo ? monthStart : fourteenDaysAgo;
       const sinceStr = since.toISOString().slice(0, 10);
 
       const { data: linkRows } = await supabase
