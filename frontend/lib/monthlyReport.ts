@@ -16,7 +16,8 @@ export type MonthlyPdfDossierSection =
   | "strategy"
   | "contractedServices"
   | "adCampaigns"
-  | "adPerformance";
+  | "adPerformance"
+  | "webMetaRoas";
 
 export type MonthlyPdfDeliverableSection =
   | "contentTypeKpis"
@@ -36,6 +37,7 @@ export const MONTHLY_PDF_DOSSIER_SECTIONS: MonthlyPdfDossierSection[] = [
   "contractedServices",
   "adCampaigns",
   "adPerformance",
+  "webMetaRoas",
 ];
 
 export const MONTHLY_PDF_DELIVERABLE_SECTIONS: MonthlyPdfDeliverableSection[] = [
@@ -50,6 +52,7 @@ export const MONTHLY_PDF_SECTION_LABELS: Record<MonthlyPdfSectionKey, string> = 
   contractedServices: "Servicios contratados",
   adCampaigns: "Campañas de pauta activas",
   adPerformance: "Inversión y rendimiento en pauta",
+  webMetaRoas: "Retorno web y pauta (ROAS)",
   contentTypeKpis: "Entregables por tipo",
   platformDistribution: "Distribución por plataforma",
   deliverableTable: "Detalle de entregables",

@@ -41,6 +41,7 @@ import {
 } from "@/lib/contentTypes";
 import { clientMarketingBudgetLine } from "@/lib/clientReportDossier";
 import { ClientDossierReportSection } from "./ClientDossierReportSection";
+import { PdfWebMetaRoasSection } from "./PdfWebMetaRoasSection";
 
 function formatPlatformsForClient(platformIds: string[]): string {
   if (platformIds.length === 0) return "—";
@@ -627,6 +628,18 @@ export function MonthlyReportModal({
                 </div>
               </div>
             </div>
+
+            {activeClient && pdfSections.webMetaRoas && (
+              <PdfWebMetaRoasSection
+                client={activeClient}
+                monthIndex={Math.max(0, REPORT_MONTHS.indexOf(monthLabel))}
+                monthLabel={monthLabel}
+                year={year}
+                borderColor={theme.border}
+                accentBg={theme.accentBg}
+                accentFg={theme.accentFg}
+              />
+            )}
 
             {activeClient && (
               <ClientDossierReportSection

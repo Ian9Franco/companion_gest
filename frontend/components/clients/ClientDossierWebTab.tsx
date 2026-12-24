@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Loader2, RefreshCw, ShoppingBag, TrendingUp } from "lucide-react";
+import { ChevronDown, Loader2, RefreshCw, ShoppingBag } from "lucide-react";
 import { EdgeLightButton, edgeLightProps } from "@/components/ui/EdgeLight";
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
-import { SpendAreaLineChart } from "@/components/ui/SpendAreaLineChart";
+import { ActivityRibbon } from "@/components/ui/ActivityRibbon";
+import { ClientWebMetaRoasPanel } from "@/components/clients/ClientWebMetaRoasPanel";
 import { useSmoothWheelScroll } from "@/lib/motion/useSmoothWheelScroll";
 import { MOTION_EASING } from "@/lib/motion/presets";
 import type { Client } from "@/lib/types";
@@ -87,7 +88,7 @@ export function ClientDossierWebTab({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [range, setRange] = useState<RangeKey>("30d");
-  const [chartMode, setChartMode] = useState<"area" | "line">("area");
+  const [webMetric, setWebMetric] = useState<"sales" | "orders" | "ticket">("sales");
   const [ordersOpen, setOrdersOpen] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const ordersScrollRef = useRef<HTMLDivElement>(null);
@@ -200,12 +201,31 @@ export function ClientDossierWebTab({
   }, [filteredMetrics, filteredOrders]);
 
   const chartSeries = useMemo(
-    () => filteredMetrics.slice().sort((a, b) => a.day.localeCompare(b.day)).slice(-20),
+    () => filteredMetrics.slice().sort((a, b) => a.day.localeCompare(b.day)).slice(-30),
     [filteredMetrics],
   );
-  const maxDaySales = useMemo(
-    () => Math.max(1, ...chartSeries.map((d) => d.grossSales)),
-    [chartSeries],
+
+  const webRibbonData = useMemo(
+    () =>
+      chartSeries.map((day) => {
+        const ticket = day.ordersCount > 0 ? day.grossSales / day.ordersCount : 0;
+        const value =
+          webMetric === "sales"
+            ? day.grossSales
+            : webMetric === "orders"
+              ? day.ordersCount
+              : ticket;
+        const subtitle =
+          webMetric === "sales"
+            ? `${day.ordersCount} ${day.ordersCount === 1 ? "orden" : "órdenes"}`
+            : `${formatCurrency(day.grossSales, day.currency)}`;
+        return {
+          label: formatShortDay(day.day),
+          value,
+          subtitle,
+        };
+      }),
+    [chartSeries, webMetric],
   );
 
   const topProducts = useMemo(() => {
@@ -394,52 +414,59 @@ export function ClientDossierWebTab({
               ))}
             </div>
 
-            {/* Gráfico de Área / Línea de ventas diarias + Top productos */}
-            {chartSeries.length > 0 ? (
+            {/* Gráfico ActivityRibbon de ventas diarias + Top productos */}
+            {webRibbonData.length > 0 ? (
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas-alt)]/40 p-4 lg:col-span-2">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <p className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
-                      <TrendingUp className="size-3.5 text-[#22C55E]" aria-hidden />
-                      Ventas diarias
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
-                        {chartSeries.length} día{chartSeries.length === 1 ? "" : "s"} con ventas
-                      </span>
+                  <ActivityRibbon
+                    embedded
+                    data={webRibbonData}
+                    label={
+                      webMetric === "sales"
+                        ? `Ventas diarias (${range === "all" ? "Todo" : range})`
+                        : webMetric === "orders"
+                          ? `Órdenes diarias (${range === "all" ? "Todo" : range})`
+                          : `Ticket promedio (${range === "all" ? "Todo" : range})`
+                    }
+                    unit={webMetric === "orders" ? "órd." : summary.currency}
+                    color={
+                      webMetric === "sales"
+                        ? "#22C55E"
+                        : webMetric === "orders"
+                          ? "#3B82F6"
+                          : "#F59E0B"
+                    }
+                    height={112}
+                    formatValue={
+                      webMetric === "orders"
+                        ? (n) => Math.round(n).toLocaleString("es-AR")
+                        : (n) => formatCurrency(n, summary.currency)
+                    }
+                    headerRight={
                       <SlidingGroup
                         role="group"
-                        aria-label="Tipo de gráfico"
+                        aria-label="Métrica del gráfico web"
                         className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 text-[10px] font-bold"
                       >
-                        <button
-                          type="button"
-                          aria-pressed={chartMode === "area"}
-                          onClick={() => setChartMode("area")}
-                          className="ui-option rounded-md px-2 py-0.5 cursor-pointer"
-                        >
-                          Área
-                        </button>
-                        <button
-                          type="button"
-                          aria-pressed={chartMode === "line"}
-                          onClick={() => setChartMode("line")}
-                          className="ui-option rounded-md px-2 py-0.5 cursor-pointer"
-                        >
-                          Línea
-                        </button>
+                        {(
+                          [
+                            ["sales", "Ventas"],
+                            ["orders", "Órdenes"],
+                            ["ticket", "Ticket"],
+                          ] as const
+                        ).map(([id, label]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-pressed={webMetric === id}
+                            onClick={() => setWebMetric(id)}
+                            className="ui-option rounded-md px-2 py-0.5 cursor-pointer"
+                          >
+                            {label}
+                          </button>
+                        ))}
                       </SlidingGroup>
-                    </div>
-                  </div>
-                  <SpendAreaLineChart
-                    mode={chartMode}
-                    accent="#22C55E"
-                    formatValue={(n) => formatCurrency(n, chartSeries[0]?.currency ?? "ARS")}
-                    points={chartSeries.map((day) => ({
-                      date: day.day,
-                      value: day.grossSales,
-                      subtitle: `${day.ordersCount} ${day.ordersCount === 1 ? "orden" : "órdenes"}`,
-                    }))}
+                    }
                   />
                 </div>
 
@@ -555,6 +582,17 @@ export function ClientDossierWebTab({
           </>
         ) : null}
       </section>
+
+      {/* Componente de ROAS preciso: Meta & Web */}
+      {data?.connected ? (
+        <ClientWebMetaRoasPanel
+          client={client}
+          webDaily={filteredMetrics}
+          currency={summary.currency}
+          windowDays={range === "7d" ? 7 : 30}
+          rangeLabel={range === "all" ? "Todo" : range}
+        />
+      ) : null}
     </div>
   );
 }
