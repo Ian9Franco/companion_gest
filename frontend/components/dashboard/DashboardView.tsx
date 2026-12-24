@@ -22,13 +22,10 @@ import {
 } from "@/lib/motion/presets";
 import { BentoCard } from "@/components/ui/BentoCard";
 import { PillFilter } from "@/components/ui/PillFilter";
-import {
-  DistribucionProduccionCard,
-  PublicacionesPorPlataformaCard,
-} from "./DashboardAnalytics";
+import { ProductionSummaryCard } from "./DashboardAnalytics";
 import { TeamMemberFacepile } from "./TeamMemberFacepile";
 import { ActiveTasksListPanel, TaskInspectorPanel } from "./MasterDetailList";
-import { TodayRightRail } from "./TodayRightRail";
+import { ShowcaseColumn } from "./ShowcaseColumn";
 import { DashboardMetaChangesCard } from "./DashboardMetaChangesCard";
 import { ListboxSelect } from "@/components/ui/ListboxSelect";
 import {
@@ -842,63 +839,84 @@ export function DashboardView() {
         </motion.div>
         ) : null}
 
-        {/* Selector de mes + Analítica de producción mensual e Inspector de tarea */}
+        {/* Tareas activas + Detalle lado a lado como una sola pieza, y Producción abajo en un solo bloque */}
         {layoutPrefs.production ? (
         <motion.div
           variants={BENTO_ITEM_VARIANTS}
-          className="space-y-2.5"
+          className="space-y-5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-              Producción del mes & detalle de tarea
-            </span>
-            <div className="inline-flex items-center gap-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1">
-              <ListboxSelect
-                ariaLabel="Mes de producción"
-                value={statsMonth}
-                triggerClassName="border-transparent hover:bg-[var(--bg-muted)] focus-visible:ring-0 focus-visible:outline-none text-[var(--text-primary)]"
-                onChange={(idx) => setStatsMonth(idx)}
-                options={MONTHS.map((m, idx) => ({ value: idx, label: m }))}
-              />
-              <ListboxSelect
-                ariaLabel="Año de producción"
-                value={statsYear}
-                mono
-                triggerClassName="border-transparent hover:bg-[var(--bg-muted)] focus-visible:ring-0 focus-visible:outline-none text-[var(--text-primary)]"
-                onChange={(y) => setStatsYear(y)}
-                options={[2025, 2026, 2027].map((y) => ({ value: y, label: String(y) }))}
-              />
+          {/* Bloque 1: Tareas activas (izquierda) + Detalle (derecha) unidos como una sola pieza */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 px-0.5">
+              <div className="flex items-baseline gap-2.5">
+                <h2 className="font-editorial text-xl font-bold text-[var(--text-primary)]">
+                  Tareas activas
+                </h2>
+                <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums">
+                  {filteredTasks.length}
+                </span>
+              </div>
+              <Link
+                href="/tasks"
+                className="link-accent-alt text-xs font-semibold inline-flex items-center gap-0.5"
+              >
+                Ver tablero <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+            <div
+              key={String(onlyMyTasks) + memberFilter + clientFilter}
+              className="scope-results grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-0 items-stretch"
+            >
+              {(() => {
+                const visibleSlice = filteredTasks.slice(0, 6);
+                const selectedTask =
+                  visibleSlice.find((t) => t.id === selectedTaskId) ?? filteredTasks[0];
+                return (
+                  <>
+                    <ActiveTasksListPanel
+                      className="lg:col-span-5 min-w-0"
+                      tasks={filteredTasks}
+                      selectedTask={selectedTask}
+                      onSelect={setSelectedTaskId}
+                    />
+                    <TaskInspectorPanel
+                      className="lg:col-span-7 min-w-0"
+                      selectedTask={selectedTask}
+                    />
+                  </>
+                );
+              })()}
             </div>
           </div>
-          <div
-            key={String(onlyMyTasks) + memberFilter + clientFilter}
-            className="scope-results grid grid-cols-1 md:grid-cols-2 gap-3.5 xl:gap-4 items-stretch"
-          >
-            <PublicacionesPorPlataformaCard
-              className="order-1 xl:order-1 min-w-0"
+
+          {/* Bloque 2: Producción del mes en una sola tarjeta compacta */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-editorial text-xl font-bold text-[var(--text-primary)]">
+                Producción de {MONTHS[statsMonth].toLowerCase()}
+              </h2>
+              <div className="inline-flex items-center gap-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1">
+                <ListboxSelect
+                  ariaLabel="Mes de producción"
+                  value={statsMonth}
+                  triggerClassName="border-transparent hover:bg-[var(--bg-muted)] focus-visible:ring-0 focus-visible:outline-none text-[var(--text-primary)]"
+                  onChange={(idx) => setStatsMonth(idx)}
+                  options={MONTHS.map((m, idx) => ({ value: idx, label: m }))}
+                />
+                <ListboxSelect
+                  ariaLabel="Año de producción"
+                  value={statsYear}
+                  mono
+                  triggerClassName="border-transparent hover:bg-[var(--bg-muted)] focus-visible:ring-0 focus-visible:outline-none text-[var(--text-primary)]"
+                  onChange={(y) => setStatsYear(y)}
+                  options={[2025, 2026, 2027].map((y) => ({ value: y, label: String(y) }))}
+                />
+              </div>
+            </div>
+            <ProductionSummaryCard
               monthTasks={monthTasks}
               monthLabel={MONTHS[statsMonth]}
               year={statsYear}
-            />
-            <TaskInspectorPanel
-              className="order-4 xl:order-2 min-w-0"
-              selectedTask={
-                filteredTasks.find((t) => t.id === selectedTaskId) ?? filteredTasks[0]
-              }
-            />
-            <DistribucionProduccionCard
-              className="order-2 xl:order-3 min-w-0"
-              monthTasks={monthTasks}
-              monthLabel={MONTHS[statsMonth]}
-              year={statsYear}
-            />
-            <ActiveTasksListPanel
-              className="order-3 xl:order-4 min-w-0"
-              tasks={filteredTasks}
-              selectedTask={
-                filteredTasks.find((t) => t.id === selectedTaskId) ?? filteredTasks[0]
-              }
-              onSelect={setSelectedTaskId}
             />
           </div>
         </motion.div>
@@ -913,7 +931,7 @@ export function DashboardView() {
         variants={BENTO_ITEM_VARIANTS}
         className={`min-w-0 ${sidebarSide === "right" ? "xl:order-1" : "xl:order-2"}`}
       >
-        <TodayRightRail tasks={filteredTasks} onSelectTask={setSelectedTaskId} />
+        <ShowcaseColumn tasks={filteredTasks} onSelectTask={setSelectedTaskId} />
       </motion.div>
       ) : null}
       </motion.div>

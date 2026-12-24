@@ -5,17 +5,18 @@ import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 import React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight, CalendarDays, Check, Lock, MessageSquare, UserPlus } from "lucide-react";
+import { CalendarDays, Check, Lock, MessageSquare, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem } from "@/lib/types";
-import { ProgressRing } from "@/components/ui/ProgressRing";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { ResourceChip } from "@/components/ui/ResourceChip";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { isTaskUnassigned } from "@/lib/taskAssignees";
-import { edgeLightProps } from "@/components/ui/EdgeLight";
-import { TaskTypeBadge } from "@/components/tasks/TaskTypeBadge";
+
+import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+
+const ACTIVE_TASK_MORPH_LAYOUT = "dashboard-active-task-morph";
 
 interface MasterDetailListProps {
   tasks: TaskItem[];
@@ -54,34 +55,18 @@ export function ActiveTasksListPanel({
   }
 
   return (
-    <div className={`space-y-2.5 min-w-0 ${className}`}>
-      <div className="flex items-center justify-between px-1">
-        <h3 className="text-sm font-bold text-[#141413]">
-          Tareas activas ({tasks.length})
-        </h3>
-        <Link
-          href="/tasks"
-          className="link-accent-alt text-xs font-semibold inline-flex items-center gap-0.5"
-        >
-          Ver tablero <ArrowUpRight className="w-3.5 h-3.5" />
-        </Link>
-      </div>
-
-      <div className="space-y-2">
-        {tasks.slice(0, 5).map((task) => {
+    <div className={`relative z-10 space-y-2 min-w-0 ${className}`}>
+      <div className="space-y-1.5 lg:pr-3">
+        {tasks.slice(0, 6).map((task, idx, list) => {
+          const isFirst = idx === 0;
+          const isLast = idx === list.length - 1;
           const client = clients.find((c) => c.id === task.clientId);
           const palette = client
             ? CLIENT_PALETTES[client.palette]
-            : CLIENT_PALETTES.amber;
+            : CLIENT_PALETTES.rose;
           const statusMeta = TASK_STATUS_META[task.status];
           const isSelected = selectedTask?.id === task.id;
-          const doneCount = task.subtasks.filter((s) => s.done).length;
-          const pct =
-            task.subtasks.length > 0
-              ? (doneCount / task.subtasks.length) * 100
-              : task.status === "completada"
-              ? 100
-              : 35;
+          const unassigned = isTaskUnassigned(task.assigneeIds);
 
           return (
             <button
@@ -89,13 +74,50 @@ export function ActiveTasksListPanel({
               type="button"
               aria-pressed={isSelected}
               onClick={() => onSelect(task.id)}
-              {...edgeLightProps()}
-              className="ui-edge-light ui-row-control ui-selectable-surface relative w-full text-left rounded-full px-3.5 py-2.5 border border-[#E6E2D8] bg-white flex items-center gap-3 cursor-pointer overflow-hidden"
+              className={`relative w-full text-left px-3.5 py-2.5 flex items-center gap-3 cursor-pointer transition-colors ${
+                isSelected
+                  ? "z-10"
+                  : "rounded-2xl bg-[var(--bg-canvas-alt)]/75 hover:bg-[var(--bg-canvas-alt)]"
+              }`}
+              style={
+                isSelected
+                  ? {
+                      color: palette.textOnPastel,
+                    }
+                  : undefined
+              }
             >
+              {isSelected && (
+                <motion.span
+                  layoutId={ACTIVE_TASK_MORPH_LAYOUT}
+                  transition={MOTION_SPRINGS.snappy}
+                  aria-hidden="true"
+                  className="pastel-surface pointer-events-none absolute inset-y-0 left-0 right-0 rounded-2xl lg:-right-9 lg:rounded-r-none"
+                  style={{ backgroundColor: palette.bg }}
+                >
+                  {/* Concave liquid fillets (desktop): alineados al borde del panel (right-6 = 24px de solape sobre el radio de 24px del panel) */}
+                  {!isFirst && (
+                    <span
+                      className="hidden lg:block pointer-events-none absolute -top-4 right-6 size-4"
+                      style={{
+                        background: `radial-gradient(circle at 0 0, transparent 15.5px, ${palette.bg} 16px)`,
+                      }}
+                    />
+                  )}
+                  {!isLast && (
+                    <span
+                      className="hidden lg:block pointer-events-none absolute -bottom-4 right-6 size-4"
+                      style={{
+                        background: `radial-gradient(circle at 0 100%, transparent 15.5px, ${palette.bg} 16px)`,
+                      }}
+                    />
+                  )}
+                </motion.span>
+              )}
               <span
-                className="relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                className="relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-colors duration-200"
                 style={{
-                  backgroundColor: isSelected ? "#FFFFFF" : palette.bg,
+                  backgroundColor: isSelected ? "rgba(255,255,255,0.88)" : palette.bg,
                   color: "#141413",
                 }}
               >
@@ -104,36 +126,38 @@ export function ActiveTasksListPanel({
 
               <div className="relative z-10 min-w-0 flex-1">
                 <p
-                  className="text-[13px] font-bold truncate text-[var(--text-primary)]"
+                  className={`text-[13px] font-bold truncate transition-colors duration-200 ${
+                    isSelected ? "" : "text-[var(--text-primary)]"
+                  }`}
                 >
                   {task.title}
                 </p>
                 <p
-                  className="text-[11px] truncate text-[var(--text-secondary)]"
+                  className={`text-[11px] truncate transition-colors duration-200 ${
+                    isSelected ? "opacity-80" : "text-[var(--text-secondary)]"
+                  }`}
                 >
-                  {client?.name} · {task.category}
+                  {client?.name ?? "Interna"}
                 </p>
               </div>
 
-              <div className="relative z-10 flex items-center gap-2 shrink-0">
-                <TaskTypeBadge task={task} className="hidden sm:inline-flex" />
-                {isTaskUnassigned(task.assigneeIds) && (
-                  <span className="hidden sm:inline-block rounded-full bg-[#141413] text-white px-2 py-0.5 text-[10px] font-bold">
+              <div className="relative z-10 flex items-center shrink-0">
+                {unassigned ? (
+                  <span className="rounded-full bg-[var(--ui-action-bg)] text-[var(--ui-action-text)] px-2.5 py-0.5 text-[10px] font-bold">
                     Sin asignar
                   </span>
+                ) : (
+                  <span
+                    className="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                    style={
+                      isSelected
+                        ? { backgroundColor: "rgba(255,255,255,0.75)", color: "#141413" }
+                        : { backgroundColor: statusMeta.bg, color: statusMeta.fg }
+                    }
+                  >
+                    {statusMeta.label}
+                  </span>
                 )}
-                <span
-                  className="hidden sm:inline-block rounded-full px-2 py-0.5 text-[10px] font-bold"
-                  style={{ backgroundColor: statusMeta.bg, color: statusMeta.fg }}
-                >
-                  {statusMeta.label}
-                </span>
-                <ProgressRing
-                  percent={pct}
-                  size={28}
-                  strokeWidth={3}
-                  color={palette.accent}
-                />
               </div>
             </button>
           );
@@ -171,19 +195,23 @@ export function TaskInspectorPanel({
 
   return (
     <div className={`flex min-h-0 ${className}`}>
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={selectedTask.id}
-          initial={{ opacity: 0, x: 8 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -6 }}
-          transition={{ duration: 0.18 }}
-          className="pastel-surface w-full min-w-0 max-w-full rounded-[24px] p-4 sm:p-5 border border-black/5 flex flex-col justify-between min-h-[280px] xl:min-h-0 h-full overflow-hidden"
-          style={{
-            backgroundColor: selectedPalette.bg,
-            color: selectedPalette.textOnPastel,
-          }}
-        >
+      <motion.div
+        animate={{
+          backgroundColor: selectedPalette.bg,
+          color: selectedPalette.textOnPastel,
+        }}
+        transition={MOTION_SPRINGS.snappy}
+        className="pastel-surface relative w-full min-w-0 max-w-full rounded-[24px] p-4 sm:p-5 lg:pl-7 flex flex-col justify-between min-h-[260px] h-full overflow-hidden"
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={selectedTask.id}
+            initial={{ opacity: 0, y: 6, scale: 0.99 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -5, scale: 0.99 }}
+            transition={{ duration: 0.18, ease: MOTION_EASING.editorial }}
+            className="flex flex-1 flex-col justify-between min-h-0"
+          >
           <div>
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -379,8 +407,9 @@ export function TaskInspectorPanel({
               </Link>
             </div>
           </div>
-        </motion.div>
-      </AnimatePresence>
+          </motion.div>
+        </AnimatePresence>
+      </motion.div>
     </div>
   );
 }

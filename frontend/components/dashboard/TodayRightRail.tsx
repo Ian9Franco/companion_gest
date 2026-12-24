@@ -136,6 +136,8 @@ function formatClock(now: Date): string {
 interface TodayRightRailProps {
   tasks?: TaskItem[];
   onSelectTask?: (taskId: string) => void;
+  /** Notifica cuando hay texto sin guardar en el alta rápida. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /**
@@ -144,7 +146,7 @@ interface TodayRightRailProps {
  * - Botón "Añadir evento" vinculado al día seleccionado + creación rápida inline para ese día.
  * - Filtro del Dashboard y check rápido de estado en cada tarjeta del timeline.
  */
-export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRailProps) {
+export function TodayRightRail({ tasks: propTasks, onSelectTask, onDirtyChange }: TodayRightRailProps) {
   const {
     tasks: storeTasks,
     clients,
@@ -168,6 +170,16 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
   });
   const [clockLabel, setClockLabel] = useState("");
   const [quickTitle, setQuickTitle] = useState("");
+
+  useEffect(() => {
+    onDirtyChange?.(quickTitle.trim().length > 0);
+  }, [quickTitle, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   useEffect(() => {
     const syncToNow = (jumpSelection: boolean) => {
@@ -392,6 +404,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                     title={titleParts.join(" · ")}
                     aria-pressed={active}
                     aria-current={isTodayCell ? "date" : undefined}
+                    data-showcase-today={isTodayCell ? "true" : undefined}
                     data-outside={!cell.inMonth}
                     data-ar-holiday={arHoliday ? "true" : undefined}
                     className="calendar-day relative h-8 w-full max-w-8 mx-auto rounded-full text-xs font-semibold tabular-nums cursor-pointer flex items-center justify-center"
