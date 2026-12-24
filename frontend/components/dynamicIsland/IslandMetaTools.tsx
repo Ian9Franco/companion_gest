@@ -32,9 +32,13 @@ export function IslandMetaTools({ ui, state }: Props) {
     metaSync.displayProgress.status === "running"
       ? teamMetaRunningLabel(metaSync.teamSync) ||
         `Sincronizando… ${metaSync.displayProgress.percent}%`
-      : metaSync.displayProgress.status === "done"
-        ? `Última pasada ${metaSync.displayProgress.succeededCount}/${metaSync.displayProgress.total}`
-        : `${metaSync.linkedCount} cuenta(s) · ads_read`;
+      : metaSync.displayProgress.status === "error"
+        ? metaSync.displayProgress.errorSummary || "Error en sincronización de Meta"
+        : metaSync.metaConfigured === false
+          ? "Sin token de Meta conectado"
+          : metaSync.displayProgress.status === "done"
+            ? `Última pasada ${metaSync.displayProgress.succeededCount}/${metaSync.displayProgress.total}`
+            : `${metaSync.linkedCount} cuenta(s) · ads_read`;
 
   return (
     <div className={`overflow-hidden rounded-2xl ${inset}`}>

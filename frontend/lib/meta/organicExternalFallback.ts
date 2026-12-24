@@ -15,7 +15,10 @@ export const ORGANIC_USER_TOKEN_FLAVOR = "fanger";
 
 export type ExternalOrganicProvider = "apify" | "instagapi";
 
-export type ExternalConfirmReason = "not_in_business_portfolio" | "meta_graph_unavailable";
+export type ExternalConfirmReason =
+  | "not_in_business_portfolio"
+  | "meta_graph_unavailable"
+  | "no_meta_token";
 
 export type ExternalConfirmPayload = {
   ok: true;
@@ -67,6 +70,9 @@ export function externalConfirmMessage(params: {
       : "consume 1 request del cupo mensual de InstaGapi";
   const subject = params.provider === "apify" ? "el feed" : "las historias";
 
+  if (params.reason === "no_meta_token") {
+    return `Este workspace todavía no tiene un token de Meta conectado para consultar ${handle} sin costo. Conectá Meta desde el panel de integraciones, o confirmá si querés traer ${subject} con ${providerLabel} como proveedor externo (${cost}).`;
+  }
   if (params.reason === "not_in_business_portfolio") {
     return `No encontramos ${handle} en el Meta Business Portfolio de este workspace, o es un perfil personal/no comercial sin cuenta de Instagram profesional vinculada. ¿Querés traer ${subject} con ${providerLabel} como proveedor externo? (${cost}).`;
   }

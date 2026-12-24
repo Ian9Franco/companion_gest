@@ -100,6 +100,8 @@ type MetaSyncContextValue = {
   teamSyncBlocked: boolean;
   teamSyncBlockedMessage: string | null;
   lastSyncLabel: string;
+  /** `false` cuando el flavor activo no tiene token de Meta configurado (`configured === false`). */
+  metaConfigured: boolean | null;
   linkedCount: number | null;
   loadingLinks: boolean;
   syncClient: (clientId: string, clientName?: string, days?: 7 | 30 | 90) => Promise<void>;
@@ -149,6 +151,7 @@ async function postSync(body: { clientId: string; days: number; mode: ManualSync
     body: JSON.stringify(body),
   });
   const json = (await res.json()) as {
+    configured?: boolean;
     error?: string;
     retryAfterSec?: number;
     succeeded?: number;
@@ -181,6 +184,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
     initialMetaSyncProgress,
   );
   const [linkedCount, setLinkedCount] = React.useState<number | null>(null);
+  const [metaConfigured, setMetaConfigured] = React.useState<boolean | null>(null);
   const [loadingLinks, setLoadingLinks] = React.useState(false);
   const [teamSync, setTeamSync] = React.useState<FlavorMetaSyncRow | null>(null);
   const [canSyncAllLinked, setCanSyncAllLinked] = React.useState(false);
@@ -274,6 +278,9 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       const savedCycle = readBatchCycle(selectedFlavorId);
       const doneSet = new Set(savedCycle.completedClientIds);
       setBatchRemainingCount(rows.filter((acc) => !doneSet.has(acc.clientId)).length);
+      if (typeof json.configured === "boolean") {
+        setMetaConfigured(json.configured);
+      }
       setLinkedCount(json.configured === false ? 0 : rows.length);
       setTeamSync(json.teamSync ?? null);
       setCanSyncAllLinked(Boolean(json.isFlavorAdmin));
@@ -431,13 +438,20 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       });
       await publishProgress(index, total, clientName);
       const { res, json } = await postSync({ clientId, days, mode });
-      const rateLimited = Boolean(json.rateLimited) || res.status === 429;
+      const unconfigured = json.configured === false;
+      const rateLimited = !unconfigured && (Boolean(json.rateLimited) || res.status === 429);
       const cooldown = rateLimited;
-      const ok = res.ok && !cooldown;
+      const ok = res.ok && !cooldown && !unconfigured;
+      if (unconfigured) {
+        setMetaConfigured(false);
+      } else if (ok) {
+        setMetaConfigured(true);
+      }
       dispatch({
         type: "client_result",
         ok,
         cooldown,
+        unconfigured,
       });
       if (ok) {
         invalidateMetaCache(clientId);
@@ -446,8 +460,11 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       return {
         ok,
         cooldown,
+        unconfigured,
         rateLimited,
-        message: json.rateLimitMessage || json.error,
+        message: unconfigured
+          ? "Sin token de Meta conectado para este flavor. Conectá el token en Configuración para sincronizar en vivo."
+          : json.rateLimitMessage || json.error,
         retryAfterSec: json.retryAfterSec,
       };
     },
@@ -469,12 +486,17 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       } finally {
         const summary = outcome?.ok
           ? `Manual: ${clientName} ok`
-          : `Manual: ${clientName} ${outcome?.cooldown ? "cooldown" : "con errores"}`;
+          : outcome?.unconfigured
+            ? "Sin token de Meta conectado para este flavor"
+            : `Manual: ${clientName} ${outcome?.cooldown ? "cooldown" : "con errores"}`;
         dispatch({ type: "finish" });
-        invalidateMetaCache(clientId);
+        if (outcome?.ok) invalidateMetaCache(clientId);
         runningRef.current = false;
         void refreshLinkedCount();
         await releaseLock(summary);
+      }
+      if (outcome?.unconfigured) {
+        throw new Error(outcome.message || "Sin token de Meta conectado para este flavor.");
       }
       if (outcome?.cooldown) {
         throw new Error(
@@ -497,6 +519,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       let okCount = 0;
       let completed = 0;
       let stoppedForRateLimit = false;
+      let stoppedForUnconfigured = false;
       try {
         await acquireLock(mode, accounts.length);
         for (let i = 0; i < accounts.length; i++) {
@@ -504,15 +527,21 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
           const outcome = await runSingle(acc.clientId, acc.clientName, 7, i, accounts.length, mode);
           completed += 1;
           if (outcome.ok) okCount += 1;
+          if (outcome.unconfigured) {
+            stoppedForUnconfigured = true;
+            break;
+          }
           if (outcome.rateLimited) {
             stoppedForRateLimit = true;
             break;
           }
         }
       } finally {
-        const summary = stoppedForRateLimit
-          ? `Frenado por límite de Meta tras ${completed}/${accounts.length} cuentas`
-          : `Manual: ${okCount}/${accounts.length} ok`;
+        const summary = stoppedForUnconfigured
+          ? "Sin token de Meta conectado para este flavor"
+          : stoppedForRateLimit
+            ? `Frenado por límite de Meta tras ${completed}/${accounts.length} cuentas`
+            : `Manual: ${okCount}/${accounts.length} ok`;
         dispatch({ type: "finish" });
         invalidateMetaCache();
         runningRef.current = false;
@@ -620,6 +649,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       teamSyncBlocked,
       teamSyncBlockedMessage,
       lastSyncLabel,
+      metaConfigured,
       linkedCount,
       loadingLinks,
       syncClient,
@@ -650,6 +680,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       teamSyncBlocked,
       teamSyncBlockedMessage,
       lastSyncLabel,
+      metaConfigured,
       linkedCount,
       loadingLinks,
       syncClient,

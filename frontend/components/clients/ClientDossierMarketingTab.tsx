@@ -29,6 +29,7 @@ import { useAppStore } from "@/lib/store";
 import { META_SYNCED_EVENT } from "@/lib/meta/metaCache";
 import { fetchClientDossier } from "@/lib/clients/refreshClientDossier";
 import { useClientMetaOverview } from "@/lib/meta/useClientMetaOverview";
+import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
 import { detectClientConversionFocus } from "@/lib/meta/clientConversionFocus";
 import { formatDeltaBadge } from "@/lib/meta/metricsCompare";
 import { isMetaCampaignCompleted } from "@/lib/meta/campaignDeliveryFilters";
@@ -154,6 +155,8 @@ export function ClientDossierMarketingTab({
   const analysisRef = useRef<HTMLElement | null>(null);
 
   const overview = useClientMetaOverview(client.id, dossier, windowDays);
+  const metaSync = useMetaSyncOptional();
+  const metaUnconfigured = metaSync?.metaConfigured === false;
 
   // Bitácora rápida de Ads
   const [adChannel, setAdChannel] = useState<AdsTrackingEntry["channel"]>("Meta Ads");
@@ -419,6 +422,15 @@ export function ClientDossierMarketingTab({
             <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] tabular-nums">
               {activeCampaignsCount} activa{activeCampaignsCount === 1 ? "" : "s"} / {campaigns.length}
             </span>
+            {metaUnconfigured && (
+              <span
+                title="Falta conectar el token de Meta para este flavor. Los datos mostrados son caché histórica."
+                className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-amber-200"
+              >
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                Sin token de Meta
+              </span>
+            )}
             <span
               title={conversionFocus.reason}
               className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold"
