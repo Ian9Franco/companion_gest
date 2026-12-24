@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isMetaAdsConfigured } from "@/lib/meta/credentials";
+import { loadMetaCredentialState } from "@/lib/meta/credentials";
 import { loadFlavorMetaSyncRow } from "@/lib/meta/flavorSyncStatus";
 import { loadFlavorSyncSwitches } from "@/lib/meta/flavorSyncConfig";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
@@ -18,7 +18,8 @@ export async function GET() {
     const switches = await loadFlavorSyncSwitches(db, flavor);
     const { data: isFlavorAdmin } = await supabase.rpc("is_flavor_admin", { p_flavor: flavor });
 
-    if (!isMetaAdsConfigured(flavor)) {
+    const cred = await loadMetaCredentialState(db, flavor);
+    if (cred.tokens.length === 0) {
       return NextResponse.json({
         configured: false,
         accounts: [] as MetaLinkedClientRow[],

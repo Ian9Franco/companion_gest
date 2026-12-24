@@ -312,21 +312,21 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
           exit={{ opacity: 0, scale: 0.96 }}
           transition={MOTION_SPRINGS.gentle}
           onClick={(event) => event.stopPropagation()}
-          className="keep-light w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-[24px] bg-white text-[#141413] border border-[#E6E2D8] shadow-[var(--shadow-float)]"
+          className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-[24px] bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-[var(--shadow-float)]"
         >
-          <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-white/95 backdrop-blur-xs px-5 py-3.5 border-b border-[#E6E2D8]">
+          <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-surface)]/95 backdrop-blur-xs px-5 py-3.5 border-b border-[var(--border-subtle)]">
             <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#5C5A55]">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
                 Meta Ads
               </p>
-              <h2 className="font-editorial text-lg font-bold text-[#141413]">
-                Importar desde Meta
+              <h2 className="font-editorial text-lg font-bold text-[var(--text-primary)]">
+                Sincronizar portfolio completo
               </h2>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full p-2 text-[#5C5A55] hover:bg-[#F2EEE4] cursor-pointer"
+              className="rounded-full p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               aria-label="Cerrar"
             >
               <X className="w-4 h-4" />
@@ -334,9 +334,9 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
           </div>
 
           <div className="space-y-4 px-5 py-4">
-            <p className="text-xs text-[#5C5A55]">
-              Traé las cuentas publicitarias visibles para esta agencia. Podés crear un cliente
-              nuevo por cuenta o vincularla a un cliente existente.
+            <p className="text-xs text-[var(--text-secondary)]">
+              Traé las cuentas publicitarias visibles en el Business Portfolio de esta agencia. Podés
+              crear un cliente nuevo por cuenta o vincularla a un cliente existente.
             </p>
 
             {!configured && (
@@ -380,19 +380,19 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[200px] flex-1">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#9A968E]" />
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder="Buscar por nombre o act_..."
-                  className="w-full rounded-xl border border-[#E6E2D8] bg-[#FAF8F3] pl-9 pr-3 py-2 text-xs font-semibold text-[#141413] focus:outline-none focus:border-[#141413]"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pl-9 pr-3 py-2 text-xs font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--ui-accent)]"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => toggleAll(true)}
                 disabled={selectableAccounts.length === 0}
-                className="rounded-full border border-[#E6E2D8] bg-white px-3 py-2 text-[11px] font-bold text-[#5C5A55] hover:border-[#141413] disabled:opacity-40 cursor-pointer"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] font-bold text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-45 cursor-pointer"
               >
                 Seleccionar todas
               </button>
@@ -400,18 +400,18 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
                 type="button"
                 onClick={() => toggleAll(false)}
                 disabled={selectedCount === 0}
-                className="rounded-full border border-[#E6E2D8] bg-white px-3 py-2 text-[11px] font-bold text-[#5C5A55] hover:border-[#141413] disabled:opacity-40 cursor-pointer"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] font-bold text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-45 cursor-pointer"
               >
                 Limpiar
               </button>
             </div>
 
             {loading ? (
-              <p className="flex items-center gap-2 text-xs text-[#9A968E]">
+              <p className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" /> Consultando cuentas de Meta…
               </p>
             ) : filteredAccounts.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-[#E6E2D8] px-4 py-6 text-center text-xs text-[#9A968E]">
+              <p className="rounded-2xl border border-dashed border-[var(--border-subtle)] px-4 py-6 text-center text-xs text-[var(--text-muted)]">
                 No hay cuentas para mostrar. Revisá los tokens de Meta o la búsqueda.
               </p>
             ) : (
@@ -424,12 +424,12 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
                   return (
                     <div
                       key={id}
-                      className={`rounded-2xl border px-3.5 py-3 ${
+                      className={`rounded-2xl border px-3.5 py-3 transition-colors ${
                         disabled
-                          ? "border-[#E6E2D8] bg-[#F7F4EC] opacity-80"
+                          ? "border-[var(--border-subtle)] bg-[var(--bg-muted)]/45 opacity-85"
                           : row?.selected
-                            ? "border-[#141413] bg-[#FAF8F3]"
-                            : "border-[#E6E2D8] bg-white"
+                            ? "border-[var(--ui-accent)] bg-[var(--bg-canvas)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
                       }`}
                     >
                       <div className="flex flex-wrap items-start gap-2">
@@ -439,13 +439,13 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
                             checked={Boolean(row?.selected)}
                             disabled={disabled}
                             onChange={(event) => patchRow(id, { selected: event.target.checked })}
-                            className="mt-0.5 h-4 w-4 accent-[#141413]"
+                            className="mt-0.5 h-4 w-4 accent-[var(--ui-accent)]"
                           />
                           <span className="min-w-0">
-                            <span className="block truncate text-xs font-bold text-[#141413]">
+                            <span className="block truncate text-xs font-bold text-[var(--text-primary)]">
                               {account.name || id}
                             </span>
-                            <span className="block text-[10px] font-mono text-[#5C5A55]">
+                            <span className="block text-[10px] font-mono text-[var(--text-secondary)]">
                               {id}
                               {account.currency ? ` · ${account.currency}` : ""}
                               {account.account_status != null
@@ -455,7 +455,7 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
                           </span>
                         </label>
                         {existing && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-800">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold text-amber-800 dark:text-amber-200">
                             <Link2 className="w-3 h-3" />
                             Ya vinculada a {existing.clientName}
                           </span>
@@ -463,15 +463,15 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
                       </div>
 
                       {!disabled && row?.selected && (
-                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E6E2D8] pt-2.5">
-                          <div className="inline-flex rounded-full border border-[#E6E2D8] bg-white p-0.5">
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-2.5">
+                          <div className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
                             <button
                               type="button"
                               onClick={() => patchRow(id, { mode: "create" })}
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold cursor-pointer ${
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold cursor-pointer transition-colors ${
                                 row.mode === "create"
-                                  ? "bg-[#141413] text-white"
-                                  : "text-[#5C5A55]"
+                                  ? "bg-[var(--ui-action-bg)] text-[var(--ui-action-text)]"
+                                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                               }`}
                             >
                               <UserPlus className="w-3 h-3" /> Crear cliente
@@ -484,10 +484,10 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
                                   clientId: row.clientId || activeClients[0]?.id || "",
                                 })
                               }
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold cursor-pointer ${
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold cursor-pointer transition-colors ${
                                 row.mode === "link"
-                                  ? "bg-[#141413] text-white"
-                                  : "text-[#5C5A55]"
+                                  ? "bg-[var(--ui-action-bg)] text-[var(--ui-action-text)]"
+                                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                               }`}
                             >
                               <Link2 className="w-3 h-3" /> Vincular existente
@@ -500,7 +500,7 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
                                 value={row.name}
                                 onChange={(event) => patchRow(id, { name: event.target.value })}
                                 placeholder="Nombre del cliente"
-                                className="min-w-[180px] flex-1 rounded-xl border border-[#E6E2D8] bg-white px-2.5 py-1.5 text-[11px] font-semibold"
+                                className="min-w-[180px] flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--ui-accent)]"
                               />
                               <select
                                 value={row.industryCategory}
@@ -508,7 +508,7 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
                                   patchRow(id, { industryCategory: event.target.value })
                                 }
                                 aria-label="Rubro del cliente"
-                                className="rounded-xl border border-[#E6E2D8] bg-white px-2.5 py-1.5 text-[11px] font-semibold"
+                                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-primary)] focus:outline-none focus:border-[var(--ui-accent)]"
                               >
                                 {categories.map((category) => (
                                   <option key={category} value={category}>
@@ -522,7 +522,7 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
                               value={row.clientId}
                               onChange={(event) => patchRow(id, { clientId: event.target.value })}
                               aria-label="Cliente existente"
-                              className="min-w-[220px] flex-1 rounded-xl border border-[#E6E2D8] bg-white px-2.5 py-1.5 text-[11px] font-semibold"
+                              className="min-w-[220px] flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-primary)] focus:outline-none focus:border-[var(--ui-accent)]"
                             >
                               <option value="">Elegir cliente…</option>
                               {activeClients.map((client) => (
@@ -541,14 +541,14 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
             )}
 
             {activeClients.length === 0 && (
-              <p className="text-[11px] text-[#9A968E]">
+              <p className="text-[11px] text-[var(--text-muted)]">
                 Todavía no hay clientes activos: usá “Crear cliente” para dar de alta uno nuevo.
               </p>
             )}
           </div>
 
-          <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E2D8] bg-white/95 px-5 py-3 backdrop-blur-xs">
-            <p className="text-[11px] font-bold text-[#5C5A55]">
+          <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-5 py-3 backdrop-blur-xs">
+            <p className="text-[11px] font-bold text-[var(--text-secondary)]">
               {selectedCount} cuenta{selectedCount === 1 ? "" : "s"} seleccionada
               {selectedCount === 1 ? "" : "s"}
             </p>
@@ -556,7 +556,7 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-full border border-[#E6E2D8] bg-white px-4 py-2 text-xs font-bold text-[#5C5A55] hover:border-[#141413] cursor-pointer"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] cursor-pointer"
               >
                 Cerrar
               </button>
@@ -564,7 +564,7 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
                 type="button"
                 onClick={() => void submit()}
                 disabled={submitting || selectedCount === 0 || loading}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] px-4 py-2 text-xs font-bold text-white hover:bg-[#2A2A28] disabled:opacity-40 disabled:cursor-default cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ui-accent)] px-4 py-2 text-xs font-bold text-[var(--ui-on-accent)] hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {submitting ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -573,7 +573,7 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
                 ) : (
                   <Download className="w-3.5 h-3.5" />
                 )}
-                {submitting ? "Importando…" : "Importar seleccionadas"}
+                {submitting ? "Sincronizando…" : "Sincronizar seleccionadas"}
               </button>
             </div>
           </div>

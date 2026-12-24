@@ -435,9 +435,9 @@ export function ClientDossierMarketingTab({
               title={conversionFocus.reason}
               className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold"
               style={{
-                borderColor: `color-mix(in srgb, ${conversionFocus.accent} 40%, transparent)`,
-                backgroundColor: `color-mix(in srgb, ${conversionFocus.accent} 12%, transparent)`,
-                color: conversionFocus.accent,
+                borderColor: `color-mix(in srgb, ${conversionFocus.accent} 45%, transparent)`,
+                backgroundColor: `color-mix(in srgb, ${conversionFocus.accent} 14%, transparent)`,
+                color: `color-mix(in srgb, ${conversionFocus.accent} 78%, var(--text-primary))`,
               }}
             >
               <span

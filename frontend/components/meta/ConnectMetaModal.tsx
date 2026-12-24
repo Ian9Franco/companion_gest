@@ -131,10 +131,18 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
   const [saving, setSaving] = useState(false);
   const [runBackfill30, setRunBackfill30] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [replacingToken, setReplacingToken] = useState(false);
   const [testedToken, setTestedToken] = useState<string | null>(null);
   const [testedAccounts, setTestedAccounts] = useState<DetectedAccount[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const closeTimerRef = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   const loadStatus = useCallback(async () => {
     setLoadingStatus(true);
@@ -208,14 +216,20 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
       setToken("");
       setTestedToken(null);
       setTestedAccounts(null);
+      setReplacingToken(false);
+      const count = data.accountsCount ?? 0;
       setNotice(
         runBackfill30
-          ? `Token encriptado y guardado (${data.accountsCount ?? 0} cuenta(s)). Carga inicial de 30 días marcada como recomendada.`
-          : `Token encriptado y guardado (${data.accountsCount ?? 0} cuenta(s)).`,
+          ? `¡Conexión confirmada! Token encriptado y guardado (${count} cuenta(s)). Carga inicial de 30 días recomendada. Cerrando…`
+          : `¡Conexión confirmada! Token encriptado y guardado (${count} cuenta(s)). Cerrando…`,
       );
       setRunBackfill30(false);
       await loadStatus();
       onChanged?.();
+      if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = window.setTimeout(() => {
+        onClose();
+      }, 1100);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error guardando el token.");
     } finally {
@@ -247,6 +261,9 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
       setDisconnecting(false);
     }
   };
+
+  const hasActiveDbToken = status?.source === "db" && status?.status !== "invalid";
+  const showTokenForm = !hasActiveDbToken || replacingToken;
 
   const canSave =
     Boolean(testedAccounts) &&
@@ -309,36 +326,65 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                 </div>
               ) : status ? (
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="space-y-0.5">
-                    <p className="font-bold text-[var(--text-primary)]">
-                      {status.status === "invalid"
-                        ? "Token inválido o revocado — Reconectar"
-                        : status.source === "db"
-                          ? `Conectado por workspace${status.tokenLast4 ? ` (••••${status.tokenLast4})` : ""}`
-                          : status.source === "env" || status.source === "legacy"
-                            ? "Conectado por variable de entorno"
-                            : "Sin token configurado para esta agencia"}
-                    </p>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-[var(--text-primary)]">
+                        {status.status === "invalid"
+                          ? "Token inválido o revocado — Reconectar"
+                          : status.source === "db"
+                            ? `Conectado por workspace${status.tokenLast4 ? ` (••••${status.tokenLast4})` : ""}`
+                            : status.source === "env" || status.source === "legacy"
+                              ? "Conectado por variable de entorno"
+                              : "Sin token configurado para esta agencia"}
+                      </p>
+                      {hasActiveDbToken && (
+                        <span className="inline-flex items-center rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                          Encriptado
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[11px] text-[var(--text-secondary)]">
                       {status.accountsCount > 0
                         ? `${status.accountsCount} cuenta(s) publicitaria(s) en caché`
                         : "Probá tu token para ver las cuentas autorizadas"}
                     </p>
+                    {hasActiveDbToken && (
+                      <p className="text-[10.5px] text-[var(--text-muted)]">
+                        Solo se mantiene 1 token de Business Portfolio activo por agencia para evitar solapamientos.
+                      </p>
+                    )}
                   </div>
                   {status.source === "db" && (
-                    <button
-                      type="button"
-                      disabled={disconnecting}
-                      onClick={() => void handleDisconnect()}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
-                    >
-                      {disconnecting ? (
-                        <Loader2 className="size-3 animate-spin" />
-                      ) : (
-                        <Trash2 className="size-3" />
-                      )}
-                      <span>Desconectar</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplacingToken((v) => !v);
+                          setError(null);
+                          setNotice(null);
+                          setToken("");
+                          setTestedToken(null);
+                          setTestedAccounts(null);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] cursor-pointer"
+                      >
+                        <KeyRound className="size-3" />
+                        <span>{replacingToken ? "Cancelar reemplazo" : "Nuevo token"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={disconnecting}
+                        onClick={() => void handleDisconnect()}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
+                      >
+                        {disconnecting ? (
+                          <Loader2 className="size-3 animate-spin" />
+                        ) : (
+                          <Trash2 className="size-3" />
+                        )}
+                        <span>Desconectar</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               ) : null}
@@ -354,36 +400,45 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
               )}
             </div>
 
-            {/* 3-step isolation guide */}
-            <div className="mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 p-3.5">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
-                Guía rápida (aislamiento obligatorio)
-              </p>
-              <ol className="mt-2 space-y-1.5 text-xs text-[var(--text-secondary)] list-decimal list-inside">
-                <li>
-                  Creá tu <strong className="text-[var(--text-primary)]">propio Business Portfolio</strong> y
-                  tu <strong className="text-[var(--text-primary)]">propia Meta App</strong> en Meta Developers
-                  (nunca uses tokens ni apps de otra agencia).
-                </li>
-                <li>
-                  En el portfolio, creá un <strong className="text-[var(--text-primary)]">System User (Empleado)</strong> y
-                  asignale acceso parcial (&ldquo;Ver rendimiento&rdquo;) solo a tus cuentas publicitarias.
-                </li>
-                <li>
-                  Generá un token con permiso exclusivo <code className="rounded bg-[var(--bg-muted)] px-1 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">ads_read</code> y
-                  probalo abajo antes de guardar.
-                </li>
-              </ol>
-            </div>
+            {/* 3-step isolation guide + Token input (oculto si ya está conectado salvo que elija reemplazar) */}
+            {showTokenForm && (
+              <>
+                <div className="mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 p-3.5">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Guía rápida (aislamiento obligatorio)
+                  </p>
+                  <ol className="mt-2 space-y-1.5 text-xs text-[var(--text-secondary)] list-decimal list-inside">
+                    <li>
+                      Creá tu <strong className="text-[var(--text-primary)]">propio Business Portfolio</strong> y
+                      tu <strong className="text-[var(--text-primary)]">propia Meta App</strong> en Meta Developers
+                      (nunca uses tokens ni apps de otra agencia).
+                    </li>
+                    <li>
+                      En el portfolio, creá un <strong className="text-[var(--text-primary)]">System User (Empleado)</strong> y
+                      asignale acceso parcial (&ldquo;Ver rendimiento&rdquo;) solo a tus cuentas publicitarias.
+                    </li>
+                    <li>
+                      Generá un token con permiso exclusivo <code className="rounded bg-[var(--bg-muted)] px-1 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">ads_read</code> y
+                      probalo abajo antes de guardar.
+                    </li>
+                  </ol>
+                  {hasActiveDbToken && (
+                    <p className="mt-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                      Al guardar, este nuevo token reemplazará al actual (••••{status?.tokenLast4}) sin dejar tokens duplicados.
+                    </p>
+                  )}
+                </div>
 
-            {/* Token input */}
-            <div className="mt-4 space-y-2">
-              <label
-                htmlFor="meta-system-token-input"
-                className="block text-xs font-bold text-[var(--text-primary)]"
-              >
-                Token de Usuario del Sistema (solo lectura)
-              </label>
+                {/* Token input */}
+                <div className="mt-4 space-y-2">
+                  <label
+                    htmlFor="meta-system-token-input"
+                    className="block text-xs font-bold text-[var(--text-primary)]"
+                  >
+                    {hasActiveDbToken
+                      ? "Nuevo token de Business Portfolio (solo lectura)"
+                      : "Token de Usuario del Sistema (solo lectura)"}
+                  </label>
               <div className="relative flex items-center">
                 <input
                   id="meta-system-token-input"
@@ -410,6 +465,8 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                 </button>
               </div>
             </div>
+            </>
+            )}
 
             {error && (
               <div className="mt-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300">
@@ -453,6 +510,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
             )}
 
             {/* Optional 30-day initial backfill preference */}
+            {showTokenForm && (
             <label className="mt-4 flex items-start gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs cursor-pointer">
               <input
                 type="checkbox"
@@ -465,6 +523,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                 al sincronizar cuentas nuevas (misma cantidad de requests para comparativas semanales y mensuales; luego vuelve a 7 días).
               </span>
             </label>
+            )}
 
             {/* Actions */}
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
@@ -475,24 +534,29 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
               >
                 Cerrar
               </button>
-              <button
-                type="button"
-                disabled={testing || token.trim().length < 20}
-                onClick={() => void handleTest()}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] disabled:opacity-45 cursor-pointer"
-              >
-                {testing && <Loader2 className="size-3.5 animate-spin" />}
-                <span>Probar conexión</span>
-              </button>
-              <button
-                type="button"
-                disabled={!canSave}
-                onClick={() => void handleSave()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ui-accent)] px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-45 cursor-pointer"
-              >
-                {saving && <Loader2 className="size-3.5 animate-spin" />}
-                <span>Guardar conexión</span>
-              </button>
+              {showTokenForm && (
+                <>
+                  <button
+                    type="button"
+                    disabled={testing || token.trim().length < 20}
+                    onClick={() => void handleTest()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] disabled:opacity-45 cursor-pointer"
+                  >
+                    {testing && <Loader2 className="size-3.5 animate-spin" />}
+                    <span>Probar conexión</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canSave}
+                    title={!canSave ? "Primero tocá «Probar conexión» para validar el token" : undefined}
+                    onClick={() => void handleSave()}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ui-accent)] px-4 py-2 text-xs font-bold text-[var(--ui-on-accent)] hover:opacity-90 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    {saving && <Loader2 className="size-3.5 animate-spin" />}
+                    <span>{hasActiveDbToken ? "Reemplazar y encriptar" : "Encriptar y guardar"}</span>
+                  </button>
+                </>
+              )}
             </div>
           </motion.div>
         </motion.div>
