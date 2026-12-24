@@ -152,6 +152,7 @@ export function IslandMenuPanel({
       ariaLabel="Centro de acceso rápido"
       ui={ui}
       title="Acceso rápido"
+      icon={<Compass className="size-4" aria-hidden />}
       subtitle={
         <span className="inline-flex flex-wrap items-center gap-1.5">
           <span

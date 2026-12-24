@@ -672,6 +672,8 @@ export interface ClientDossier {
   trackingLinks?: ClientTrackingLink[];
   /** IDs técnicos e integraciones (Meta Business, Pixel, Catálogo, Tiendanube) */
   integrations?: ClientIntegrations;
+  /** URL de foto de perfil del cliente (traída desde Meta/Instagram o cargada manualmente). */
+  avatarUrl?: string;
   /** Última vez que el cron de Meta actualizó campañas/conjuntos/anuncios en este dossier */
   metaCampaignsLastSyncedAt?: string;
   activeCampaigns: ClientCampaign[];

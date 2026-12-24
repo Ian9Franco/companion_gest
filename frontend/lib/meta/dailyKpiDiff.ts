@@ -271,6 +271,92 @@ export function buildClientPeriodDiffs(
   });
 }
 
+export interface MetaDailyRibbonPoint {
+  date: string;
+  label: string;
+  currency: string;
+  values: DailyKpiValues;
+  changeCount: number;
+}
+
+/**
+ * Serie diaria agregada (por cliente o todos los clientes) para el gráfico ActivityRibbon en Dashboard.
+ * Incluye el conteo de cambios estructurales del dossier/Meta por día.
+ */
+export async function fetchMetaDailyRibbonSeries(options: {
+  clientFilter?: string;
+  flavorId?: string | null;
+  period?: KpiComparePeriod;
+}): Promise<MetaDailyRibbonPoint[]> {
+  if (!isSupabaseConfigured()) return [];
+  const supabase = getSupabaseClient();
+  if (!supabase) return [];
+
+  const period = options.period ?? "day";
+  const daysBack = period === "month" ? 59 : period === "week" ? 13 : 6;
+  const since = getArtDateString(-daysBack);
+
+  let metricsQuery = supabase
+    .from("client_ad_metrics_daily")
+    .select(
+      "client_id, metric_date, spend, currency, impressions, reach, clicks, conversions, actions",
+    )
+    .eq("source", "meta")
+    .gte("metric_date", since)
+    .order("metric_date", { ascending: true });
+
+  let changesQuery = supabase
+    .from("client_ad_structure_changes")
+    .select("sync_date")
+    .eq("source", "meta")
+    .gte("sync_date", since);
+
+  if (options.flavorId) {
+    metricsQuery = metricsQuery.eq("flavor_id", options.flavorId);
+    changesQuery = changesQuery.eq("flavor_id", options.flavorId);
+  }
+  if (options.clientFilter && options.clientFilter !== "all") {
+    metricsQuery = metricsQuery.eq("client_id", options.clientFilter);
+    changesQuery = changesQuery.eq("client_id", options.clientFilter);
+  }
+
+  const [{ data: metrics, error }, { data: changes }] = await Promise.all([
+    metricsQuery,
+    changesQuery,
+  ]);
+
+  if (error) {
+    console.error("[fetchMetaDailyRibbonSeries]", error);
+    return [];
+  }
+
+  const changeCounts = new Map<string, number>();
+  for (const row of changes ?? []) {
+    const key = String((row as { sync_date?: string }).sync_date ?? "");
+    if (key) changeCounts.set(key, (changeCounts.get(key) ?? 0) + 1);
+  }
+
+  const byDate = new Map<string, { values: DailyKpiValues; currency: string }>();
+  for (const raw of (metrics ?? []) as MetricRow[]) {
+    const bucket = byDate.get(raw.metric_date) ?? {
+      values: emptyValues(),
+      currency: raw.currency || "ARS",
+    };
+    addRow(bucket.values, raw);
+    byDate.set(raw.metric_date, bucket);
+  }
+
+  return [...byDate.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, bucket]) => ({
+      date,
+      label: formatDayLabel(date),
+      currency: bucket.currency,
+      values: bucket.values,
+      changeCount: changeCounts.get(date) ?? 0,
+    }));
+}
+
 /**
  * Compara métricas diarias del dossier.
  * Día: último día contra el anterior. Semana: 7 días contra los 7 previos.

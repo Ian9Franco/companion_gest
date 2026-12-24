@@ -921,6 +921,7 @@ function PlannerViewInner() {
                     <UpcomingInspector
                       task={selectedTask}
                       flavorId={selectedFlavorId}
+                      fixedClientId={!isAllClients && selectedClientId ? selectedClientId : undefined}
                       lockedBy={
                         selectedTask ? (taskEditors[selectedTask.id] ?? null) : null
                       }
@@ -978,6 +979,7 @@ function PlannerViewInner() {
                   <UpcomingInspector
                     task={selectedTask}
                     flavorId={selectedFlavorId}
+                    fixedClientId={!isAllClients && selectedClientId ? selectedClientId : undefined}
                     lockedBy={selectedTask ? (taskEditors[selectedTask.id] ?? null) : null}
                     pickerDay={pickerDay}
                     dayTasks={dayTasksForPicker}

@@ -4,7 +4,7 @@ import { channelPatch, hasPublication, isPlannerEntryComplete } from "@/lib/task
 
 import { DriveLinks } from "@/components/team/DriveLinks";
 
-import { sparkleOnCompletion } from "@/lib/seasonalEvents";
+import { ListboxSelect } from "@/components/ui/ListboxSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { openLocalPath } from "@/lib/openLocalPath";
@@ -57,6 +57,7 @@ import {
 export function UpcomingInspector({
   task,
   flavorId,
+  fixedClientId,
   lockedBy,
   pickerDay,
   dayTasks = [],
@@ -64,6 +65,8 @@ export function UpcomingInspector({
 }: {
   task?: TaskItem;
   flavorId?: string | null;
+  /** Si el planificador está filtrado a un solo cliente, se muestra fijo (sin selector). */
+  fixedClientId?: string;
   lockedBy?: PresencePeer | null;
   pickerDay?: number | null;
   dayTasks?: TaskItem[];
@@ -346,26 +349,37 @@ export function UpcomingInspector({
           }}
         />
         <div className="flex items-center justify-between gap-2">
-          <select
-            aria-label="Cliente de la planificación"
-            title="Asignar o cambiar cliente (o dejar como Planificación interna)"
-            value={view.clientId || ""}
-            onChange={(e) => patchDraft({ clientId: e.target.value })}
-            className="keep-light rounded-lg px-2.5 py-1 text-[11px] font-bold text-[#141413] border border-black/10 cursor-pointer focus:outline-none max-w-[190px] truncate"
-            style={{
-              backgroundColor: client ? palette.bg : "#F2EFE9",
-            }}
-          >
-            <option value="">Planificación interna (Agencia)</option>
-            {clients
-              .filter((c) => !c.archivedAt || c.id === view.clientId)
-              .sort((a, b) => a.name.localeCompare(b.name, "es"))
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-          </select>
+          {fixedClientId ? (
+            <span
+              title="Cliente fijado por el filtro del planificador"
+              className="keep-light inline-flex max-w-[190px] items-center rounded-lg border border-black/10 px-2.5 py-1 text-[11px] font-bold text-[#141413] truncate"
+              style={{
+                backgroundColor: client ? palette.bg : "#F2EFE9",
+              }}
+            >
+              {client?.name ?? "Planificación interna (Agencia)"}
+            </span>
+          ) : (
+            <ListboxSelect
+              ariaLabel="Cliente de la planificación"
+              value={view.clientId || ""}
+              fullLabel
+              className="max-w-[195px] flex-1"
+              triggerStyle={{
+                backgroundColor: client ? palette.bg : "#F2EFE9",
+                color: "#141413",
+              }}
+              triggerClassName="keep-light rounded-lg border border-black/12 px-2.5 py-1 text-[11px] font-bold shadow-none"
+              options={[
+                { value: "", label: "Planificación interna (Agencia)" },
+                ...clients
+                  .filter((c) => !c.archivedAt || c.id === view.clientId)
+                  .sort((a, b) => a.name.localeCompare(b.name, "es"))
+                  .map((c) => ({ value: c.id, label: c.name })),
+              ]}
+              onChange={(nextClientId) => patchDraft({ clientId: nextClientId })}
+            />
+          )}
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -526,42 +540,37 @@ export function UpcomingInspector({
             <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
               Tipo
             </label>
-            <select
+            <ListboxSelect
               value={view.contentType}
-              onChange={(e) =>
+              ariaLabel="Tipo de contenido"
+              fullLabel
+              className="w-full"
+              triggerClassName="rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-bold text-[var(--text-primary)] shadow-none"
+              options={CONTENT_TYPES.map((ct) => ({ value: ct, label: ct }))}
+              onChange={(ct) =>
                 patchDraft({
-                  contentType: e.target.value as ContentType,
+                  contentType: ct as ContentType,
                 })
               }
-              className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-2 text-xs font-bold focus:outline-none cursor-pointer"
-            >
-              {CONTENT_TYPES.map((ct) => (
-                <option key={ct} value={ct}>
-                  {ct}
-                </option>
-              ))}
-            </select>
+            />
           </div>
           {!hasPublication(view) && (
           <div>
             <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
               Estado
             </label>
-            <select
+            <ListboxSelect
               value={view.status}
-              onChange={(e) => {
-                const status = e.target.value as TaskStatus;
-                patchDraft({ status });
-                sparkleOnCompletion(e.currentTarget, status);
-              }}
-              className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-2 text-xs font-bold focus:outline-none cursor-pointer"
-            >
-              {(Object.keys(TASK_STATUS_META) as TaskStatus[]).map((st) => (
-                <option key={st} value={st}>
-                  {TASK_STATUS_META[st].label}
-                </option>
-              ))}
-            </select>
+              ariaLabel="Estado de la tarea"
+              fullLabel
+              className="w-full"
+              triggerClassName="rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-bold text-[var(--text-primary)] shadow-none"
+              options={(Object.keys(TASK_STATUS_META) as TaskStatus[]).map((st) => ({
+                value: st,
+                label: TASK_STATUS_META[st].label,
+              }))}
+              onChange={(st) => patchDraft({ status: st as TaskStatus })}
+            />
           </div>
           )}
         </div>

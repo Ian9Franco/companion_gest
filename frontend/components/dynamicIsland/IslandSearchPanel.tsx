@@ -75,6 +75,7 @@ export function IslandSearchPanel({ ui, state, contentVariants }: Props) {
       ariaLabel="Buscar"
       ui={ui}
       title="Buscar"
+      icon={<Search className="size-4" aria-hidden />}
       subtitle="Clientes, tareas, recursos o mensajes"
       onCollapse={collapseIsland}
       reducedMotion={Boolean(reducedMotion)}

@@ -19,7 +19,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
-import { SpendAreaLineChart } from "@/components/ui/SpendAreaLineChart";
+import { ActivityRibbon } from "@/components/ui/ActivityRibbon";
 
 type MetricRow = {
   metric_date: string;
@@ -32,6 +32,31 @@ type MetricRow = {
   cpc: number | null;
   results: number | null;
 };
+
+type RibbonMetricKey = "spend" | "impressions" | "reach" | "clicks" | "results";
+
+const RIBBON_METRICS: {
+  key: RibbonMetricKey;
+  label: string;
+  unit: string;
+  accent: string;
+}[] = [
+  { key: "spend", label: "Gasto diario", unit: "", accent: "#3B82F6" },
+  { key: "impressions", label: "Impresiones", unit: "imp.", accent: "#6366F1" },
+  { key: "reach", label: "Alcance", unit: "personas", accent: "#8B5CF6" },
+  { key: "clicks", label: "Clics", unit: "clics", accent: "#0EA5E9" },
+  { key: "results", label: "Resultados", unit: "res.", accent: "#22C55E" },
+];
+
+function formatShortDate(iso: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("es-AR", {
+    day: "2-digit",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
 
 function formatMoney(amount: number, currency: string) {
   try {
@@ -55,8 +80,9 @@ interface ClientMetaAdsMetricsPanelProps {
 
 export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPanelProps) {
   const [windowDays, setWindowDays] = useState<7 | 30>(7);
-  const [chartMode, setChartMode] = useState<"area" | "line">("area");
+  const [selectedMetric, setSelectedMetric] = useState<RibbonMetricKey>("spend");
   const [rows, setRows] = useState<MetricRow[]>([]);
+  const [changesByDate, setChangesByDate] = useState<Record<string, number>>({});
   const [hasLinks, setHasLinks] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadIssue, setLoadIssue] = useState<string | null>(null);
@@ -65,10 +91,15 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
     setLoadIssue(null);
     const cacheKey = `metrics:${clientId}:${windowDays}`;
     if (!forceRefresh) {
-      const cached = readMetaCache<{ hasLinks: boolean; rows: MetricRow[] }>(cacheKey);
+      const cached = readMetaCache<{
+        hasLinks: boolean;
+        rows: MetricRow[];
+        changesByDate?: Record<string, number>;
+      }>(cacheKey);
       if (cached) {
         setHasLinks(cached.hasLinks);
         setRows(cached.rows);
+        setChangesByDate(cached.changesByDate ?? {});
         setLoading(false);
         return;
       }
@@ -113,23 +144,39 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
     setHasLinks((links?.length ?? 0) > 0);
     if (!links?.length) {
       setRows([]);
-      writeMetaCache(cacheKey, { hasLinks: false, rows: [] });
+      setChangesByDate({});
+      writeMetaCache(cacheKey, { hasLinks: false, rows: [], changesByDate: {} });
       return;
     }
 
-    const { data: metrics, error } = await supabase
-      .from("client_ad_metrics_daily")
-      .select(
-        "metric_date,spend,currency,impressions,reach,clicks,ctr,cpc,results",
-      )
-      .eq("client_id", clientId)
-      .eq("source", "meta")
-      .gte("metric_date", sinceStr)
-      .order("metric_date", { ascending: true });
+    const [{ data: metrics, error }, { data: changeRows }] = await Promise.all([
+      supabase
+        .from("client_ad_metrics_daily")
+        .select(
+          "metric_date,spend,currency,impressions,reach,clicks,ctr,cpc,results",
+        )
+        .eq("client_id", clientId)
+        .eq("source", "meta")
+        .gte("metric_date", sinceStr)
+        .order("metric_date", { ascending: true }),
+      supabase
+        .from("client_ad_structure_changes")
+        .select("sync_date")
+        .eq("client_id", clientId)
+        .eq("source", "meta")
+        .gte("sync_date", sinceStr),
+    ]);
+
+    const nextChanges: Record<string, number> = {};
+    for (const c of changeRows ?? []) {
+      const key = String(c.sync_date ?? "");
+      if (key) nextChanges[key] = (nextChanges[key] ?? 0) + 1;
+    }
 
     if (error) {
       console.error(error);
       setRows([]);
+      setChangesByDate({});
       setLoadIssue("Sin datos de Meta Ads (métricas no disponibles).");
     } else {
       const byDate = new Map<string, MetricRow>();
@@ -168,7 +215,8 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
         row.cpc = row.clicks > 0 ? row.spend / row.clicks : row.cpc;
       }
       setRows(merged);
-      writeMetaCache(cacheKey, { hasLinks: true, rows: merged });
+      setChangesByDate(nextChanges);
+      writeMetaCache(cacheKey, { hasLinks: true, rows: merged, changesByDate: nextChanges });
     }
     } catch (e) {
       console.error(e);
@@ -209,7 +257,31 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
     );
   }, [rows]);
 
-  const maxSpend = Math.max(1, ...rows.map((r) => r.spend));
+  const activeMetric =
+    RIBBON_METRICS.find((m) => m.key === selectedMetric) ?? RIBBON_METRICS[0];
+
+  const ribbonData = useMemo(
+    () =>
+      rows.map((r) => ({
+        label: formatShortDate(r.metric_date),
+        value:
+          selectedMetric === "spend"
+            ? r.spend
+            : selectedMetric === "impressions"
+              ? r.impressions
+              : selectedMetric === "reach"
+                ? (r.reach ?? 0)
+                : selectedMetric === "clicks"
+                  ? r.clicks
+                  : (r.results ?? 0),
+        subtitle:
+          selectedMetric === "spend"
+            ? `${formatNum(r.impressions)} imp · ${formatNum(r.clicks)} clics`
+            : `${formatMoney(r.spend, totals.currency)} invertidos`,
+        changeCount: changesByDate[r.metric_date] ?? 0,
+      })),
+    [rows, selectedMetric, totals.currency, changesByDate],
+  );
 
   const avgCtr = totals.impressions > 0 ? (totals.clicks / totals.impressions) * 100 : 0;
   const avgCpc = totals.clicks > 0 ? totals.spend / totals.clicks : 0;
@@ -347,46 +419,55 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
             </p>
           ) : (
             <div className="space-y-2.5 pt-1">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                <span>Tendencia diaria (gasto)</span>
-                <div className="flex items-center gap-2">
-                  <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-                    Máx {formatMoney(maxSpend, totals.currency)}
-                  </span>
-                  <SlidingGroup
-                    role="group"
-                    aria-label="Tipo de gráfico"
-                    className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 text-[10px] font-bold normal-case"
-                  >
-                    <button
-                      type="button"
-                      aria-pressed={chartMode === "area"}
-                      onClick={() => setChartMode("area")}
-                      className="ui-option rounded-md px-2 py-0.5 cursor-pointer"
-                    >
-                      Área
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={chartMode === "line"}
-                      onClick={() => setChartMode("line")}
-                      className="ui-option rounded-md px-2 py-0.5 cursor-pointer"
-                    >
-                      Línea
-                    </button>
-                  </SlidingGroup>
-                </div>
-              </div>
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 backdrop-blur-md p-4">
-                <SpendAreaLineChart
-                  mode={chartMode}
-                  accent="#3B82F6"
-                  formatValue={(n) => formatMoney(n, totals.currency)}
-                  points={rows.map((r) => ({
-                    date: r.metric_date,
-                    value: r.spend,
-                    subtitle: `${formatNum(r.impressions)} imp · ${formatNum(r.clicks)} clics`,
-                  }))}
+                <ActivityRibbon
+                  embedded
+                  data={ribbonData}
+                  label={`${activeMetric.label} (${windowDays}d)`}
+                  unit={selectedMetric === "spend" ? totals.currency : activeMetric.unit}
+                  color={activeMetric.accent}
+                  height={132}
+                  formatValue={
+                    selectedMetric === "spend"
+                      ? (n) => formatMoney(n, totals.currency)
+                      : formatNum
+                  }
+                  formatScaleValue={
+                    selectedMetric === "spend"
+                      ? (n) =>
+                          new Intl.NumberFormat("es-AR", {
+                            notation: "compact",
+                            maximumFractionDigits: 1,
+                          }).format(n)
+                      : undefined
+                  }
+                  headerRight={
+                    <SlidingGroup
+                      role="group"
+                      aria-label="Métrica del gráfico"
+                      className="inline-flex flex-wrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 text-[10px] font-bold"
+                    >
+                      {RIBBON_METRICS.map((m) => (
+                        <button
+                          key={m.key}
+                          type="button"
+                          aria-pressed={selectedMetric === m.key}
+                          onClick={() => setSelectedMetric(m.key)}
+                          className="ui-option rounded-md px-2 py-0.5 cursor-pointer"
+                        >
+                          {m.key === "spend"
+                            ? "Gasto"
+                            : m.key === "impressions"
+                              ? "Imp."
+                              : m.key === "reach"
+                                ? "Alcance"
+                                : m.key === "clicks"
+                                  ? "Clics"
+                                  : "Res."}
+                        </button>
+                      ))}
+                    </SlidingGroup>
+                  }
                 />
               </div>
             </div>

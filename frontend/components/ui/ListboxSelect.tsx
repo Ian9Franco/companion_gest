@@ -194,7 +194,7 @@ export function ListboxSelect<T extends string | number>({
               aria-label={ariaLabel}
               tabIndex={-1}
               onKeyDown={onListKeyDown}
-              className="ui-panel max-h-60 overflow-y-auto overscroll-contain rounded-xl border border-[#E6E2D8] bg-white p-1 shadow-[var(--shadow-float)] outline-none"
+              className="ui-panel max-h-60 overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)] outline-none"
             >
               {options.map((opt, index) => {
                 const isSelected = opt.value === value;
@@ -208,12 +208,12 @@ export function ListboxSelect<T extends string | number>({
                       data-index={index}
                       onMouseEnter={() => setActiveIndex(index)}
                       onClick={() => choose(index)}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-bold transition-colors ${
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold transition-colors ${
                         isSelected
-                          ? "ui-accent"
+                          ? "bg-[var(--ui-action-bg)] hover:bg-[var(--bg-sidebar-hover)] text-[var(--ui-action-text)]"
                           : isActive
-                            ? "bg-[var(--bg-canvas)] text-[#141413]"
-                            : "text-[#141413] hover:bg-[var(--bg-canvas)]"
+                            ? "bg-[color-mix(in_srgb,var(--bg-sidebar-hover)_12%,transparent)] text-[var(--text-primary)]"
+                            : "text-[var(--text-primary)] hover:bg-[color-mix(in_srgb,var(--bg-sidebar-hover)_12%,transparent)]"
                       }`}
                     >
                       <span className={mono ? "font-mono tabular-nums" : ""}>{opt.label}</span>
@@ -243,7 +243,9 @@ export function ListboxSelect<T extends string | number>({
         }}
         onKeyDown={onTriggerKeyDown}
         style={triggerStyle}
-        className={`inline-flex min-h-7 items-center gap-0.5 rounded-lg border-2 px-2 py-1 text-[10.5px] font-extrabold shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent-ink)]/35 cursor-pointer ${
+        className={`inline-flex min-h-7 items-center gap-0.5 rounded-lg border-2 px-2 py-1 text-[10.5px] font-extrabold shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] transition-[border-color,background-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--bg-sidebar-hover)]/35 hover:border-[var(--bg-sidebar-hover)] cursor-pointer ${
+          open ? "border-[var(--ui-action-bg)] ring-2 ring-[var(--bg-sidebar-hover)]/20" : ""
+        } ${
           fullLabel ? "w-full min-w-0 max-w-full justify-between" : "max-w-[9.5rem]"
         } ${mono ? "font-mono tabular-nums" : ""} ${triggerClassName}`}
       >
@@ -256,7 +258,7 @@ export function ListboxSelect<T extends string | number>({
           {selected?.label}
         </span>
         <ChevronDown
-          className={`size-3 shrink-0 text-[#5C5A55] transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          className={`size-3 shrink-0 transition-transform duration-200 ${open ? "rotate-180 opacity-100" : "opacity-65"}`}
           aria-hidden
         />
       </button>

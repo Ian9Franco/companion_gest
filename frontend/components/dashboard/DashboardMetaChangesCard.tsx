@@ -21,17 +21,21 @@ import {
   buildDailyKpiDeltas,
   diffsOnDate,
   fetchClientDailyKpiDiffs,
+  fetchMetaDailyRibbonSeries,
   newestKpiDate,
   sumDailyKpiValues,
   type ClientDailyKpiDiff,
   type DailyKpiDelta,
+  type DailyKpiKey,
   type KpiComparePeriod,
+  type MetaDailyRibbonPoint,
 } from "@/lib/meta/dailyKpiDiff";
 import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
 import { getMetaChangeEventIso, groupMetaChangesByClientSorted } from "@/lib/meta/structureChangeSort";
 import { fetchMetaStructureChangesForToday } from "@/lib/meta/metaStructureChangesQuery";
 import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
 import { CollapsibleGrid } from "@/components/ui/CollapsibleGrid";
+import { ActivityRibbon } from "@/components/ui/ActivityRibbon";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { TiltHoverCard } from "@/components/ui/TiltHoverCard";
 
@@ -61,6 +65,21 @@ interface DashboardMetaChangesCardProps {
   selectedFlavorId: string | null;
 }
 
+const DASHBOARD_RIBBON_METRICS: {
+  key: DailyKpiKey;
+  label: string;
+  short: string;
+  unit: string;
+  accent: string;
+}[] = [
+  { key: "spend", label: "Gasto Meta", short: "Gasto", unit: "", accent: "#3B82F6" },
+  { key: "purchases", label: "Ventas", short: "Ventas", unit: "ventas", accent: "#22C55E" },
+  { key: "messages", label: "Mensajes", short: "Msj.", unit: "msj.", accent: "#8B5CF6" },
+  { key: "clicks", label: "Tráfico / Clics", short: "Tráfico", unit: "clics", accent: "#0EA5E9" },
+  { key: "impressions", label: "Impresiones", short: "Imp.", unit: "imp.", accent: "#6366F1" },
+  { key: "reach", label: "Alcance", short: "Alcance", unit: "personas", accent: "#F59E0B" },
+];
+
 export function DashboardMetaChangesCard({
   clients,
   clientFilter,
@@ -68,6 +87,8 @@ export function DashboardMetaChangesCard({
 }: DashboardMetaChangesCardProps) {
   const [rows, setRows] = useState<MetaStructureChangeRow[]>([]);
   const [kpiDiffs, setKpiDiffs] = useState<ClientDailyKpiDiff[]>([]);
+  const [ribbonSeries, setRibbonSeries] = useState<MetaDailyRibbonPoint[]>([]);
+  const [ribbonMetric, setRibbonMetric] = useState<DailyKpiKey>("spend");
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(true);
   const [changesOpen, setChangesOpen] = useState(false);
@@ -81,32 +102,43 @@ export function DashboardMetaChangesCard({
         const cached = readMetaCache<MetaStructureChangeRow[]>(cacheKey);
         if (cached) {
           setRows(cached);
-          const diffs = await           fetchClientDailyKpiDiffs({
-            clientFilter,
-            flavorId: selectedFlavorId,
-            period,
-          });
+          const [diffs, series] = await Promise.all([
+            fetchClientDailyKpiDiffs({
+              clientFilter,
+              flavorId: selectedFlavorId,
+              period,
+            }),
+            fetchMetaDailyRibbonSeries({
+              clientFilter,
+              flavorId: selectedFlavorId,
+              period,
+            }),
+          ]);
           setKpiDiffs(diffs);
+          setRibbonSeries(series);
           setLoading(false);
           return;
         }
       }
       if (!isSupabaseConfigured()) {
         setRows([]);
+        setRibbonSeries([]);
         setLoading(false);
         return;
       }
       setLoading(true);
       try {
-        const [nextRows, nextDiffs] = await Promise.all([
+        const [nextRows, nextDiffs, nextSeries] = await Promise.all([
           fetchMetaStructureChangesForToday({
             clientFilter,
             limit: 200,
           }),
           fetchClientDailyKpiDiffs({ clientFilter, flavorId: selectedFlavorId, period }),
+          fetchMetaDailyRibbonSeries({ clientFilter, flavorId: selectedFlavorId, period }),
         ]);
         setRows(nextRows);
         setKpiDiffs(nextDiffs);
+        setRibbonSeries(nextSeries);
         writeMetaCache(cacheKey, nextRows);
       } finally {
         setLoading(false);
@@ -116,7 +148,9 @@ export function DashboardMetaChangesCard({
   );
 
   useEffect(() => {
-    void load();
+    queueMicrotask(() => {
+      void load();
+    });
     const onSynced = () => {
       void load(true);
     };
@@ -185,6 +219,23 @@ export function DashboardMetaChangesCard({
       staleCount: kpiDiffs.length - diffsOnDate(kpiDiffs, currentDate).length,
     };
   }, [kpiDiffs]);
+
+  const activeRibbonMetric =
+    DASHBOARD_RIBBON_METRICS.find((m) => m.key === ribbonMetric) ?? DASHBOARD_RIBBON_METRICS[0];
+  const ribbonCurrency = ribbonSeries[ribbonSeries.length - 1]?.currency ?? kpiSummary?.currency ?? "ARS";
+  const ribbonData = useMemo(
+    () =>
+      ribbonSeries.map((pt) => ({
+        label: pt.label,
+        value: pt.values[ribbonMetric],
+        subtitle:
+          ribbonMetric === "spend"
+            ? `${pt.values.clicks.toLocaleString("es-AR")} clics · ${pt.values.purchases.toLocaleString("es-AR")} ventas`
+            : `${formatKpiValue("spend", pt.values.spend, pt.currency)} invertidos`,
+        changeCount: pt.changeCount,
+      })),
+    [ribbonSeries, ribbonMetric],
+  );
 
   const scopeLabel = useMemo(() => {
     if (clientFilter !== "all") {
@@ -314,6 +365,38 @@ export function DashboardMetaChangesCard({
                     currency={kpiSummary.currency}
                     previousMissing={kpiDiffs.length === 1 && kpiDiffs[0].previousMissing}
                   />
+                  {ribbonData.length > 0 && (
+                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55 p-3.5">
+                      <ActivityRibbon
+                        embedded
+                        data={ribbonData}
+                        label={`${activeRibbonMetric.label} · ${scopeLabel}`}
+                        unit={ribbonMetric === "spend" ? ribbonCurrency : activeRibbonMetric.unit}
+                        color={activeRibbonMetric.accent}
+                        height={118}
+                        formatValue={(n) => formatKpiValue(ribbonMetric, n, ribbonCurrency)}
+                        headerRight={
+                          <div className="inline-flex flex-wrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 text-[10px] font-bold">
+                            {DASHBOARD_RIBBON_METRICS.map((m) => (
+                              <button
+                                key={m.key}
+                                type="button"
+                                aria-pressed={ribbonMetric === m.key}
+                                onClick={() => setRibbonMetric(m.key)}
+                                className={`rounded-md px-2 py-0.5 cursor-pointer transition-colors ${
+                                  ribbonMetric === m.key
+                                    ? "bg-[var(--text-primary)] text-[var(--bg-surface)]"
+                                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                }`}
+                              >
+                                {m.short}
+                              </button>
+                            ))}
+                          </div>
+                        }
+                      />
+                    </div>
+                  )}
                   {clientFilter === "all" && kpiDiffs.length > 1 ? (
                     <ClientKpiTable diffs={kpiDiffs} clientMap={clientMap} />
                   ) : null}

@@ -7,6 +7,8 @@ import { warmClientDossierRoute } from "@/lib/sectionPreload";
 import { AnimatePresence, motion } from "framer-motion";
 import { ExternalLink, Download, FileDown, FolderOpen, KeyRound, Layers, Plus, Settings2, X } from "lucide-react";
 import { getIndustryMotifIcon } from "@/lib/industryMotif";
+import { ClientAvatar } from "@/components/clients/ClientAvatar";
+import { DossierHeaderSelect } from "@/components/clients/DossierHeaderSelect";
 import { ClientAccessPanel } from "@/components/team/ClientAccessPanel";
 import { MonthlyReportModal } from "@/components/planner/MonthlyReportModal";
 import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
@@ -584,14 +586,19 @@ export function ClientsView() {
             >
               <div>
                 <div
-                  className="pastel-surface relative h-28 rounded-[18px] p-3.5 overflow-hidden flex flex-col justify-between"
+                  className="pastel-surface relative h-28 rounded-[18px] p-3.5 flex flex-col justify-between"
                   style={{
                     background: `linear-gradient(135deg, ${palette.bg} 0%, ${palette.motif} 100%)`,
                   }}
                 >
-                  <Motif aria-hidden="true" strokeWidth={1.4}
-                    className="client-industry-motif pointer-events-none absolute -bottom-4 right-0 size-28"
-                    style={{ color: palette.textOnPastel }} />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 overflow-hidden rounded-[18px]"
+                  >
+                    <Motif aria-hidden="true" strokeWidth={1.4}
+                      className="client-industry-motif pointer-events-none absolute -bottom-4 right-0 size-28"
+                      style={{ color: palette.textOnPastel }} />
+                  </div>
                   <div className="relative z-10 flex items-start justify-between gap-2">
                     <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#141413]">
                       {client.nextMilestone}
@@ -613,41 +620,46 @@ export function ClientsView() {
                       />
                     </div>
                   </div>
-                  <div className="relative z-10 flex items-center">
-                    <select
-                      aria-label={`Cambiar rubro de ${client.name}`}
-                      title="Cambiar rubro del cliente"
+                  <div
+                    className="relative z-20 flex items-center"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <DossierHeaderSelect
+                      ariaLabel={`Cambiar rubro de ${client.name}`}
                       value={client.industryCategory}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => {
-                        const next = e.target.value as IndustryCategory;
+                      maxWidthClass="max-w-[11rem]"
+                      options={[
+                        ...(!industryCategories.includes(client.industryCategory)
+                          ? [{ value: client.industryCategory, label: client.industryCategory }]
+                          : []),
+                        ...industryCategories.map((cat) => ({ value: cat, label: cat })),
+                      ]}
+                      onChange={(nextVal) => {
+                        const next = nextVal as IndustryCategory;
                         updateClientFields(client.id, {
                           industryCategory: next,
                           industry: next,
                           palette: getPaletteForIndustry(next),
                         });
                       }}
-                      className="keep-light max-w-full rounded-full bg-white/75 hover:bg-white border border-black/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#141413] focus:outline-none focus:border-[#141413] cursor-pointer transition-colors"
-                    >
-                      {!industryCategories.includes(client.industryCategory) && (
-                        <option value={client.industryCategory}>
-                          {client.industryCategory}
-                        </option>
-                      )}
-                      {industryCategories.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                 </div>
 
                 <div className="px-1.5 pt-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-editorial text-xl font-bold text-[#141413] truncate">
-                      {client.name}
-                    </h2>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ClientAvatar
+                        name={client.name}
+                        avatarUrl={client.dossier?.avatarUrl}
+                        accent={palette.accent}
+                        textColor={palette.textOnPastel}
+                        size="sm"
+                      />
+                      <h2 className="font-editorial text-xl font-bold text-[#141413] truncate">
+                        {client.name}
+                      </h2>
+                    </div>
                     {client.websiteUrl && (
                       <a
                         href={client.websiteUrl}

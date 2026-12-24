@@ -14,6 +14,7 @@ type Props = {
   ui: IslandUi;
   title: string;
   onCollapse: () => void;
+  icon?: ReactNode;
   subtitle?: ReactNode;
   trailing?: ReactNode;
   reducedMotion: boolean;
@@ -32,6 +33,7 @@ export function IslandExpandedPanel({
   ui,
   title,
   onCollapse,
+  icon,
   subtitle,
   trailing,
   reducedMotion,
@@ -62,6 +64,7 @@ export function IslandExpandedPanel({
       <IslandPanelChrome
         ui={ui}
         title={title}
+        icon={icon}
         subtitle={subtitle}
         trailing={trailing}
         onCollapse={onCollapse}
