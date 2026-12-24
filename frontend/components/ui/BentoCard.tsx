@@ -89,7 +89,7 @@ export function BentoCard({
   );
 }
 
-function MotifShape({ type }: { type: MotifType }) {
+export function MotifShape({ type }: { type: MotifType }) {
   switch (type) {
     case "cross":
       return (

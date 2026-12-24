@@ -66,9 +66,9 @@ function computeProductionMonthAnalytics(monthTasks: TaskItem[]): ProductionMont
   const prodSum = pubTotal + disTotal + vidTotal;
 
   const slices = [
-    { label: "Publicaciones", value: pubTotal, color: "#3B82F6", bg: "#DBEAFE", ink: "#153769" },
-    { label: "Diseños", value: disTotal, color: "var(--ui-accent)", bg: "var(--ui-accent-soft)", ink: "var(--ui-accent-ink)" },
-    { label: "Videos", value: vidTotal, color: "#F59E0B", bg: "#FEF3C7", ink: "#643804" },
+    { label: "Publicaciones", value: pubTotal, color: "#193f78", bg: "#DCE6F5", ink: "#122C54" },
+    { label: "Diseños", value: disTotal, color: "var(--ui-action-bg)", bg: "color-mix(in srgb, var(--ui-action-bg) 14%, var(--bg-surface))", ink: "var(--text-primary)" },
+    { label: "Videos", value: vidTotal, color: "#8B6914", bg: "#F6E9C3", ink: "#5C4408" },
   ];
 
   return {
@@ -80,6 +80,143 @@ function computeProductionMonthAnalytics(monthTasks: TaskItem[]): ProductionMont
     prodSum,
     slices,
   };
+}
+
+export function ProductionSummaryCard({
+  monthTasks,
+  monthLabel,
+  year,
+  className = "",
+}: ProductionMonthContext & { className?: string }) {
+  const { platformCounts, maxPlatform, prodSum, slices } = useMemo(
+    () => computeProductionMonthAnalytics(monthTasks),
+    [monthTasks]
+  );
+  const activePlatforms = platformCounts.filter((p) => p.count > 0);
+  const emptyCount = platformCounts.length - activePlatforms.length;
+
+  return (
+    <div
+      className={`rounded-[24px] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)] ${className}`}
+    >
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-12 md:items-center">
+        {/* Plataformas con actividad (sin 7 barras en cero) */}
+        <div className="md:col-span-6 space-y-2.5">
+          {activePlatforms.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)]">
+              Sin piezas programadas en {monthLabel.toLowerCase()} {year}.
+            </p>
+          ) : (
+            <>
+              <div className="space-y-2">
+                {activePlatforms.map((p, index) => {
+                  const pct = Math.round((p.count / maxPlatform) * 100);
+                  const pubPct = p.count > 0 ? Math.round((p.published / p.count) * 100) : 0;
+                  return (
+                    <div key={p.id} className="flex items-center gap-3 text-xs">
+                      <span
+                        title={p.label}
+                        className="w-7 font-mono text-[11px] font-extrabold text-[var(--text-primary)] shrink-0"
+                      >
+                        {p.id}
+                      </span>
+                      <div className="flex-1 h-2.5 rounded-full bg-[var(--bg-canvas-alt)] overflow-hidden">
+                        <motion.div
+                          className="h-full rounded-full bg-[#C3D2E8] relative overflow-hidden"
+                          initial={{ width: 0 }}
+                          animate={{ width: `${Math.max(10, pct)}%` }}
+                          transition={{
+                            duration: 0.5,
+                            delay: index * 0.04,
+                            ease: MOTION_EASING.editorial,
+                          }}
+                        >
+                          <motion.div
+                            className="h-full rounded-full bg-[#193f78]"
+                            initial={{ width: 0 }}
+                            animate={{ width: `${pubPct}%` }}
+                            transition={{
+                              duration: 0.4,
+                              delay: 0.1 + index * 0.04,
+                              ease: MOTION_EASING.editorial,
+                            }}
+                          />
+                        </motion.div>
+                      </div>
+                      <span className="w-6 text-right font-mono text-xs font-extrabold tabular-nums text-[var(--text-primary)]">
+                        {p.count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              {emptyCount > 0 && (
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Sin piezas en {emptyCount === 1 ? "la otra plataforma" : `las otras ${emptyCount}`}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Distribución compacta: Publicaciones · Diseños · Videos */}
+        <div className="md:col-span-6 space-y-2.5 md:border-l md:border-[var(--border-subtle)] md:pl-5">
+          <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-[var(--text-muted)]">
+            <span>Publicaciones · Diseños · Videos</span>
+            <span className="font-mono tabular-nums text-[var(--text-primary)]">
+              {monthTasks.length} {monthTasks.length === 1 ? "pieza" : "piezas"}
+            </span>
+          </div>
+
+          <div className="h-2.5 w-full rounded-full bg-[var(--bg-canvas-alt)] overflow-hidden flex">
+            {prodSum > 0 &&
+              slices.map((s, index) =>
+                s.value > 0 ? (
+                  <motion.div
+                    key={s.label}
+                    title={`${s.label}: ${s.value}`}
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{
+                      duration: 0.45,
+                      delay: index * 0.06,
+                      ease: MOTION_EASING.editorial,
+                    }}
+                    style={{
+                      width: `${(s.value / prodSum) * 100}%`,
+                      backgroundColor: s.color,
+                      transformOrigin: "left center",
+                    }}
+                    className="h-full"
+                  />
+                ) : null
+              )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {slices.map((s) => {
+              const pct = prodSum > 0 ? Math.round((s.value / prodSum) * 100) : 0;
+              return (
+                <div
+                  key={s.label}
+                  className="rounded-xl px-2.5 py-2 text-center"
+                  style={{ backgroundColor: s.bg, color: s.ink }}
+                >
+                  <p className="text-[9.5px] font-extrabold uppercase tracking-wide truncate">
+                    {s.label}
+                  </p>
+                  <p className="font-editorial text-lg font-bold tabular-nums leading-tight mt-0.5">
+                    {s.value}
+                  </p>
+                  <p className="text-[10px] font-semibold tabular-nums opacity-80">{pct}%</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function PublicacionesPorPlataformaCard({

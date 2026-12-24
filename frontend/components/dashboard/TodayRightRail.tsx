@@ -136,6 +136,8 @@ function formatClock(now: Date): string {
 interface TodayRightRailProps {
   tasks?: TaskItem[];
   onSelectTask?: (taskId: string) => void;
+  /** Notifica cuando hay texto sin guardar en el alta rápida. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /**
@@ -144,7 +146,7 @@ interface TodayRightRailProps {
  * - Botón "Añadir evento" vinculado al día seleccionado + creación rápida inline para ese día.
  * - Filtro del Dashboard y check rápido de estado en cada tarjeta del timeline.
  */
-export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRailProps) {
+export function TodayRightRail({ tasks: propTasks, onSelectTask, onDirtyChange }: TodayRightRailProps) {
   const {
     tasks: storeTasks,
     clients,
@@ -168,6 +170,16 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
   });
   const [clockLabel, setClockLabel] = useState("");
   const [quickTitle, setQuickTitle] = useState("");
+
+  useEffect(() => {
+    onDirtyChange?.(quickTitle.trim().length > 0);
+  }, [quickTitle, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   useEffect(() => {
     const syncToNow = (jumpSelection: boolean) => {
@@ -315,9 +327,9 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
     : `${selectedDate.day} de ${MONTH_NAMES[selectedDate.month]} ${selectedDate.year}`;
 
   return (
-    <aside className="rounded-[24px] ui-panel min-w-0 w-full p-3 sm:p-4 space-y-5">
-      {/* Mini-Calendario real */}
-      <div className="rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-2.5 sm:p-3">
+    <aside className="rounded-[24px] ui-panel min-w-0 w-full p-3 sm:p-4 flex flex-col gap-4 xl:h-[calc(100dvh-9rem)] xl:max-h-[calc(100dvh-9rem)] xl:overflow-hidden">
+      {/* Mini-Calendario real (fijo) */}
+      <div className="shrink-0 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-2.5 sm:p-3">
         <div className="flex items-center justify-between gap-1 mb-3">
           <button
             type="button"
@@ -392,6 +404,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
                     title={titleParts.join(" · ")}
                     aria-pressed={active}
                     aria-current={isTodayCell ? "date" : undefined}
+                    data-showcase-today={isTodayCell ? "true" : undefined}
                     data-outside={!cell.inMonth}
                     data-ar-holiday={arHoliday ? "true" : undefined}
                     className="calendar-day relative h-8 w-full max-w-8 mx-auto rounded-full text-xs font-semibold tabular-nums cursor-pointer flex items-center justify-center"
@@ -430,9 +443,9 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
         </motion.button>
       </div>
 
-      {/* Mini-Planificador del día seleccionado */}
-      <div className="pt-3 border-t border-[#E6E2D8] space-y-3">
-        <div className="flex items-start justify-between gap-2">
+      {/* Mini-Planificador del día seleccionado (header y alta rápida fijos, solo scrollean las tareas) */}
+      <div className="flex flex-col flex-1 min-h-0 pt-3 border-t border-[#E6E2D8] gap-3">
+        <div className="shrink-0 flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <h3 className="text-sm font-bold text-[#141413]">
@@ -465,7 +478,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
         </div>
 
         {/* Alta rápida estilo mini-planificador para el día elegido */}
-        <form onSubmit={handleQuickCreate} className="flex gap-1.5">
+        <form onSubmit={handleQuickCreate} className="shrink-0 flex gap-1.5">
           <input
             type="text"
             value={quickTitle}
@@ -483,7 +496,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask }: TodayRightRai
           </button>
         </form>
 
-        <div className="relative min-w-0 space-y-2.5 max-h-[420px] overflow-y-auto overflow-x-hidden p-1">
+        <div className="relative min-w-0 flex-1 min-h-0 space-y-2.5 overflow-y-auto overscroll-contain overflow-x-hidden p-1">
           {isSelectedToday && clockLabel && (
             <div className="flex items-center gap-2 my-1">
               <span className="ui-accent-soft inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold tabular-nums">

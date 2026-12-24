@@ -1601,6 +1601,57 @@ html[data-island-expanded="1"] .responsive-topbar {
 .dashboard-kpi-delta--up { color: #047857; }
 .dashboard-kpi-delta--down { color: #be123c; }
 
+/* Tarjetas pastel planas sin bordes para "Meta: día vs anterior" (liquid morph) */
+.meta-kpi-card {
+  border: 0;
+  color: #1c1917;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease, opacity 0.22s ease;
+}
+.meta-kpi-card--spend {
+  background-color: #f5e09d;
+  --meta-card-bg: #f5e09d;
+  --meta-motif-color: #c49a1a;
+}
+.meta-kpi-card--messages {
+  background-color: #f3c9d9;
+  --meta-card-bg: #f3c9d9;
+  --meta-motif-color: #c85a82;
+}
+.meta-kpi-card--purchases {
+  background-color: #cfe1be;
+  --meta-card-bg: #cfe1be;
+  --meta-motif-color: #4f8f46;
+}
+.meta-kpi-card--clicks {
+  background-color: #c8ddf0;
+  --meta-card-bg: #c8ddf0;
+  --meta-motif-color: #2f70b8;
+}
+
+.meta-kpi-card-muted {
+  color: color-mix(in srgb, #1c1917 68%, transparent);
+}
+.meta-kpi-motif {
+  color: var(--meta-motif-color);
+  opacity: 0.28;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+}
+.meta-kpi-card:hover .meta-kpi-motif {
+  transform: scale(1.12) rotate(10deg) translate(-4px, -2px);
+  opacity: 0.38;
+}
+.meta-kpi-delta--alert { color: #9f1239; }
+.meta-kpi-delta--good { color: #166534; }
+.meta-kpi-delta--neutral { color: color-mix(in srgb, #1c1917 65%, transparent); }
+
+.meta-kpi-chart-shell {
+  transition: background-color 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.meta-kpi-chart-shell--spend { background: linear-gradient(180deg, #f5e09d 0%, color-mix(in srgb, #f5e09d 42%, var(--bg-canvas)) 100%); }
+.meta-kpi-chart-shell--messages { background: linear-gradient(180deg, #f3c9d9 0%, color-mix(in srgb, #f3c9d9 42%, var(--bg-canvas)) 100%); }
+.meta-kpi-chart-shell--purchases { background: linear-gradient(180deg, #cfe1be 0%, color-mix(in srgb, #cfe1be 42%, var(--bg-canvas)) 100%); }
+.meta-kpi-chart-shell--clicks { background: linear-gradient(180deg, #c8ddf0 0%, color-mix(in srgb, #c8ddf0 42%, var(--bg-canvas)) 100%); }
+
 [data-theme="night"] .dashboard-kpi-tile {
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--text-primary) 8%, var(--bg-surface)) 0%, color-mix(in srgb, var(--bg-canvas) 35%, var(--bg-surface)) 100%);
@@ -1609,23 +1660,74 @@ html[data-island-expanded="1"] .responsive-topbar {
     inset 0 1px 0 color-mix(in srgb, white 12%, transparent),
     0 10px 22px -16px rgba(0, 0, 0, 0.85);
 }
-
-[data-theme="night"] .dashboard-kpi-tile--up {
-  border-color: color-mix(in srgb, #34d399 38%, transparent);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, #6ee7b7 18%, transparent),
-    0 10px 22px -16px rgba(0, 0, 0, 0.85);
-}
-
+[data-theme="night"] .dashboard-kpi-tile--up,
 [data-theme="night"] .dashboard-kpi-tile--down {
-  border-color: color-mix(in srgb, #fb7185 36%, transparent);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, #fda4af 16%, transparent),
-    0 10px 22px -16px rgba(0, 0, 0, 0.85);
+  border-color: color-mix(in srgb, var(--text-primary) 18%, transparent);
+  box-shadow: 0 10px 22px -16px rgba(0, 0, 0, 0.85);
+}
+[data-theme="night"] .dashboard-kpi-delta--up { color: #6ee7b7; }
+[data-theme="night"] .dashboard-kpi-delta--down { color: #fca5a5; }
+
+[data-theme="night"] .meta-kpi-card {
+  color: #f5f3ef;
+}
+[data-theme="night"] .meta-kpi-card--spend {
+  background-color: #362f1c;
+  --meta-card-bg: #362f1c;
+  --meta-motif-color: #e2b84b;
+}
+[data-theme="night"] .meta-kpi-card--messages {
+  background-color: #36202b;
+  --meta-card-bg: #36202b;
+  --meta-motif-color: #e07ca0;
+}
+[data-theme="night"] .meta-kpi-card--purchases {
+  background-color: #212e1d;
+  --meta-card-bg: #212e1d;
+  --meta-motif-color: #79b86c;
+}
+[data-theme="night"] .meta-kpi-card--clicks {
+  background-color: #1b2836;
+  --meta-card-bg: #1b2836;
+  --meta-motif-color: #69a6e8;
 }
 
-[data-theme="night"] .dashboard-kpi-delta--up { color: #6ee7b7; }
-[data-theme="night"] .dashboard-kpi-delta--down { color: #fda4af; }
+[data-theme="night"] .meta-kpi-card--active.meta-kpi-card--spend {
+  background-color: #4a3f22;
+  --meta-card-bg: #4a3f22;
+}
+[data-theme="night"] .meta-kpi-card--active.meta-kpi-card--messages {
+  background-color: #4b2b3b;
+  --meta-card-bg: #4b2b3b;
+}
+[data-theme="night"] .meta-kpi-card--active.meta-kpi-card--purchases {
+  background-color: #2c4026;
+  --meta-card-bg: #2c4026;
+}
+[data-theme="night"] .meta-kpi-card--active.meta-kpi-card--clicks {
+  background-color: #23384d;
+  --meta-card-bg: #23384d;
+}
+
+[data-theme="night"] .meta-kpi-card-muted {
+  color: color-mix(in srgb, #f5f3ef 72%, transparent);
+}
+[data-theme="night"] .meta-kpi-motif {
+  opacity: 0.24;
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--meta-motif-color) 55%, transparent));
+}
+[data-theme="night"] .meta-kpi-card:hover .meta-kpi-motif,
+[data-theme="night"] .meta-kpi-card--active .meta-kpi-motif {
+  opacity: 0.36;
+}
+[data-theme="night"] .meta-kpi-delta--alert { color: #fca5a5; }
+[data-theme="night"] .meta-kpi-delta--good { color: #86efac; }
+[data-theme="night"] .meta-kpi-delta--neutral { color: color-mix(in srgb, #f5f3ef 72%, transparent); }
+
+[data-theme="night"] .meta-kpi-chart-shell--spend { background: linear-gradient(180deg, #4a3f22 0%, color-mix(in srgb, #4a3f22 45%, var(--bg-surface)) 100%); }
+[data-theme="night"] .meta-kpi-chart-shell--messages { background: linear-gradient(180deg, #4b2b3b 0%, color-mix(in srgb, #4b2b3b 45%, var(--bg-surface)) 100%); }
+[data-theme="night"] .meta-kpi-chart-shell--purchases { background: linear-gradient(180deg, #2c4026 0%, color-mix(in srgb, #2c4026 45%, var(--bg-surface)) 100%); }
+[data-theme="night"] .meta-kpi-chart-shell--clicks { background: linear-gradient(180deg, #23384d 0%, color-mix(in srgb, #23384d 45%, var(--bg-surface)) 100%); }
 
 @keyframes dashboard-motif-drift {
   from { transform: translate(0, 0) rotate(0); }
