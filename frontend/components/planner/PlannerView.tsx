@@ -4,7 +4,7 @@ import { useViewedClients } from "@/lib/useViewedClients";
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import { ListboxSelect } from "@/components/ui/ListboxSelect";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -20,8 +20,10 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Search,
+  SlidersHorizontal,
   Undo2,
   UserPlus,
+  X,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES } from "@/lib/types";
@@ -46,6 +48,16 @@ import { useAnchoredFloatingPanel } from "@/lib/useAnchoredFloatingPanel";
 import { usePlannerDraftAutoSave } from "@/lib/usePlannerDraftAutoSave";
 
 type PlannerMode = "agenda" | "week" | "month";
+
+const PLANNER_MOBILE_QUERY = "(max-width: 1023px)";
+function subscribePlannerViewport(cb: () => void) {
+  const mql = window.matchMedia(PLANNER_MOBILE_QUERY);
+  mql.addEventListener("change", cb);
+  return () => mql.removeEventListener("change", cb);
+}
+function getPlannerIsMobile() {
+  return typeof window !== "undefined" && window.matchMedia(PLANNER_MOBILE_QUERY).matches;
+}
 
 export interface SimpleDate {
   year: number;
@@ -101,6 +113,12 @@ function PlannerViewInner() {
     undoLastTaskAction,
   } = useAppStore();
   const [undoToast, setUndoToast] = useState<string | null>(null);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const isMobileViewport = useSyncExternalStore(
+    subscribePlannerViewport,
+    getPlannerIsMobile,
+    () => false,
+  );
   const undoToastTimerRef = useRef<number | null>(null);
 
   const handleUndo = React.useCallback(() => {
@@ -517,6 +535,13 @@ function PlannerViewInner() {
     return map;
   }, [plannerPeers]);
 
+  // En mobile (< lg) ocultamos la vista Agenda y usamos Semana automáticamente; desktop intacto.
+  const effectiveMode: PlannerMode = isMobileViewport && mode === "agenda" ? "week" : mode;
+  const visibleModes = useMemo(
+    () => (isMobileViewport ? MODES.filter((m) => m.id !== "agenda") : MODES),
+    [isMobileViewport],
+  );
+
   return (
     <>
     <RevealStack
@@ -647,7 +672,7 @@ function PlannerViewInner() {
         </div>
 
         {shortcuts.length>0 && (
-          <nav aria-label="Últimos clientes vistos" className="flex min-w-0 items-center gap-1.5 overflow-x-auto py-0.5 sm:flex-1 sm:max-w-full">
+          <nav aria-label="Últimos clientes vistos" className="hidden lg:flex min-w-0 items-center gap-1.5 overflow-x-auto py-0.5 sm:flex-1 sm:max-w-full">
             {shortcuts.map(c=>(
               <motion.button key={c.id} type="button" transition={MOTION_SPRINGS.snappy}
                 aria-pressed={selectedClientId===c.id} title={c.name} onClick={()=>chooseClient(c.id)}
@@ -659,14 +684,14 @@ function PlannerViewInner() {
           </nav>
         )}
         </div>
-        {/* Mes/Año + Botón Hoy + PDF */}
-        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
-          <div className="inline-flex items-center gap-1 rounded-xl bg-white border border-[#E6E2D8] p-1">
+        {/* Fila 2 compacta: Mes/Año + Hoy (+ Más en mobile; Deshacer y PDF en desktop) */}
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 lg:gap-2 lg:justify-end">
+          <div className="inline-flex flex-1 lg:flex-none items-center justify-between gap-0.5 lg:gap-1 rounded-xl bg-white border border-[#E6E2D8] p-1">
             <button
               type="button"
               onClick={prevMonth}
               aria-label="Mes anterior"
-              className="w-7 h-7 rounded-lg hover:bg-[var(--bg-canvas-alt)] flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-lg hover:bg-[var(--bg-canvas-alt)] flex items-center justify-center cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -689,7 +714,7 @@ function PlannerViewInner() {
               type="button"
               onClick={nextMonth}
               aria-label="Mes siguiente"
-              className="w-7 h-7 rounded-lg hover:bg-[var(--bg-canvas-alt)] flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-lg hover:bg-[var(--bg-canvas-alt)] flex items-center justify-center cursor-pointer shrink-0"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -704,14 +729,14 @@ function PlannerViewInner() {
                 ? `Deshacer: ${lastUndoTaskLabel} (Ctrl+Z)`
                 : "No hay acciones para deshacer (Ctrl+Z)"
             }
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+            className={`hidden lg:inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
               canUndoTask
                 ? "bg-white border-[#E6E2D8] hover:border-[#141413] text-[#141413] cursor-pointer"
                 : "bg-[var(--bg-canvas)] border-[#E6E2D8]/70 text-[#9A968E] opacity-55 cursor-not-allowed"
             }`}
           >
             <Undo2 className="w-3.5 h-3.5" />
-            <span className="max-lg:sr-only">Deshacer</span>
+            <span>Deshacer</span>
             {undoTaskCount > 0 && (
               <span className="rounded-md bg-[var(--bg-canvas-alt)] px-1.5 py-0.2 text-[10px] font-mono tabular-nums">
                 {undoTaskCount}
@@ -723,7 +748,7 @@ function PlannerViewInner() {
             type="button"
             onClick={goToToday}
             title="Ir al día de hoy"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-3 py-2 text-xs font-bold text-[#141413] cursor-pointer transition-colors"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-white border border-[#E6E2D8] hover:border-[#141413] px-2.5 lg:px-3 py-2 text-xs font-bold text-[#141413] cursor-pointer transition-colors shrink-0"
           >
             <CalendarCheck2 className="w-3.5 h-3.5 text-[var(--ui-accent-ink)]" />
             <span>Hoy</span>
@@ -732,13 +757,87 @@ function PlannerViewInner() {
           <button
             type="button"
             onClick={() => setReportOpen(true)}
-            className="keep-light inline-flex items-center gap-1.5 rounded-xl bg-[#FCE694] hover:bg-[#EED06B] text-[#452E04] px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors"
+            className="keep-light hidden lg:inline-flex items-center gap-1.5 rounded-xl bg-[#FCE694] hover:bg-[#EED06B] text-[#452E04] px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors"
           >
             <FileDown className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Informe PDF</span><span className="lg:hidden">PDF</span>
+            <span>Informe PDF</span>
+          </button>
+
+          <button
+            type="button"
+            aria-expanded={mobileToolsOpen}
+            onClick={() => setMobileToolsOpen((v) => !v)}
+            className={`lg:hidden inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold cursor-pointer shrink-0 transition-colors ${
+              mobileToolsOpen || onlyUnassigned
+                ? "ui-accent border-transparent"
+                : "bg-white border-[#E6E2D8] text-[#141413]"
+            }`}
+          >
+            {mobileToolsOpen ? (
+              <X className="w-3.5 h-3.5" />
+            ) : (
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+            )}
+            <span>Más</span>
           </button>
         </div>
       </div>
+
+      {/* Mobile: panel colapsable con PDF, Sin asignar, Deshacer y resumen numérico */}
+      {mobileToolsOpen && (
+        <div className="lg:hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setReportOpen(true)}
+              className="keep-light inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#FCE694] text-[#452E04] px-3 py-1.5 text-xs font-bold cursor-pointer"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>Informe PDF</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={onlyUnassigned}
+              onClick={() => setOnlyUnassigned((value) => !value)}
+              className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                onlyUnassigned
+                  ? "bg-[#141413] border-[#141413] text-white"
+                  : "bg-white border-[#E6E2D8] text-[#141413]"
+              }`}
+            >
+              <UserPlus className="w-3.5 h-3.5 shrink-0" />
+              <span>Sin asignar</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={!canUndoTask}
+              className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${
+                canUndoTask
+                  ? "bg-white border-[#E6E2D8] text-[#141413] cursor-pointer"
+                  : "bg-[var(--bg-canvas)] border-[#E6E2D8]/70 text-[#9A968E] opacity-55 cursor-not-allowed"
+              }`}
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+              <span>Deshacer{undoTaskCount > 0 ? ` (${undoTaskCount})` : ""}</span>
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+            <span className="keep-light rounded-lg bg-[#DBEAFE] text-[#1E3A8A] border border-[#BFDBFE] px-2.5 py-1 tabular-nums">
+              PUB: {pubCount}
+            </span>
+            <span className="ui-accent-soft rounded-lg border px-2.5 py-1 tabular-nums">
+              DIS: {designCount}
+            </span>
+            <span className="keep-light rounded-lg bg-[#FEF3C7] text-[#78350F] border border-[#FDE68A] px-2.5 py-1 tabular-nums">
+              VID: {videoCount}
+            </span>
+            <span className="rounded-lg bg-white border border-[#E6E2D8] px-2.5 py-1 tabular-nums">
+              Completadas: {doneCount}/{clientMonthTasks.length}
+            </span>
+          </div>
+        </div>
+      )}
 
       <AnimatePresence>
         {undoToast && (
@@ -755,9 +854,9 @@ function PlannerViewInner() {
         )}
       </AnimatePresence>
 
-      {/* Contadores + Selector de Vista (vistas siempre a la derecha; en Agenda va con Editor) */}
-      <div className="flex min-w-0 w-full flex-wrap items-center gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-[11px] font-bold lg:gap-2 lg:text-xs">
+      {/* Contadores (solo desktop; en mobile viven en "Más") + Selector de Vista (mobile: Semana|Mes; desktop: Agenda|Semana|Mes) */}
+      <div className="flex min-w-0 w-full flex-wrap items-center gap-2 lg:gap-3">
+        <div className="hidden lg:flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs font-bold">
           <span className="keep-light rounded-lg bg-[#DBEAFE] text-[#1E3A8A] border border-[#BFDBFE] px-3 py-1.5 tabular-nums">
             PUB: {pubCount}
           </span>
@@ -807,10 +906,10 @@ function PlannerViewInner() {
           </button>
         </div>
 
-        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
-          <SlidingGroup className="inline-flex w-auto max-w-full items-center rounded-xl bg-white border border-[#E6E2D8] p-1 max-sm:grid max-sm:w-full max-sm:grid-cols-3">
-            {MODES.map((m) => {
-              const active = mode === m.id;
+        <div className="ml-auto flex w-full lg:w-auto shrink-0 flex-wrap items-center justify-end gap-2">
+          <SlidingGroup className="grid w-full grid-cols-2 lg:inline-flex lg:w-auto max-w-full items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
+            {visibleModes.map((m) => {
+              const active = effectiveMode === m.id;
               return (
                 <button
                   key={m.id}
@@ -825,7 +924,7 @@ function PlannerViewInner() {
               );
             })}
           </SlidingGroup>
-          {mode === "agenda" ? (
+          {effectiveMode === "agenda" ? (
             <button
               type="button"
               aria-pressed={agendaInspectorOpen}
@@ -883,13 +982,13 @@ function PlannerViewInner() {
           </div>
         ) : (
           <motion.div
-            key={`${mode}-${isAllClients ? "all" : selectedClient?.id}-${month}-${year}`}
+            key={`${effectiveMode}-${isAllClients ? "all" : selectedClient?.id}-${month}-${year}`}
             initial={false}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.12, ease: [0.22, 1, 0.36, 1] }}
             className="flex min-h-0 min-w-0 flex-1 flex-col"
           >
-            {mode === "agenda" && (
+            {effectiveMode === "agenda" && (
               <div className={PLANNER_SPLIT}>
                 <div className={PLANNER_MAIN_COL(!agendaInspectorOpen)}>
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-full lg:overflow-hidden">
@@ -931,11 +1030,11 @@ function PlannerViewInner() {
               </div>
             )}
 
-            {mode !== "agenda" && (
+            {effectiveMode !== "agenda" && (
               <div className={PLANNER_SPLIT}>
                 <div className={PLANNER_MAIN_COL(false)}>
                   <div className={PLANNER_SCROLL}>
-                    {mode === "week" && (
+                    {effectiveMode === "week" && (
                       <WeekGrid
                         clientId={selectedClient?.id ?? ""}
                         weekAnchor={weekAnchor}
@@ -950,7 +1049,7 @@ function PlannerViewInner() {
                         }}
                       />
                     )}
-                    {mode === "month" && (
+                    {effectiveMode === "month" && (
                       <MonthGrid
                         clientId={selectedClient?.id ?? ""}
                         tasks={clientMonthTasks}

@@ -6,7 +6,7 @@ import React, { startTransition, useCallback, useEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronDown, Eye, Search, UserCheck, UserPlus } from "lucide-react";
+import { Check, ChevronDown, Eye, Search, SlidersHorizontal, UserCheck, UserPlus, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { type TasksMode, type TasksViewState, usePersistView } from "@/lib/viewCache";
 import {
@@ -160,6 +160,7 @@ export function TasksView() {
   const [pendingOnly, setPendingOnly] = useState(false);
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const clientDropdownRef = useRef<HTMLDivElement>(null);
   const clientPickerTriggerRef = useRef<HTMLButtonElement>(null);
   const clientPickerPanelRef = useRef<HTMLDivElement>(null);
@@ -486,6 +487,27 @@ export function TasksView() {
     return map;
   }, [presencePeers]);
 
+  const activeMobileFilterCount =
+    Number(sortBy !== "recent") +
+    Number(onlyToday) +
+    Number(typeFilter !== "task") +
+    Number(priorityFilter !== "all") +
+    Number(pendingOnly) +
+    Number(unreadFirst) +
+    Number(selectedClientIds.length > 0);
+
+  const resetMobileFilters = () => {
+    changeFilter(() => {
+      setSortBy("recent");
+      setOnlyToday(false);
+      setTypeFilter("task");
+      setPriorityFilter("all");
+      setPendingOnly(false);
+      setUnreadFirst(false);
+      setSelectedClientIds([]);
+    });
+  };
+
   return (
     <RevealStack
       className="flex w-full min-w-0 flex-col gap-2 lg:min-h-0 lg:flex-1 lg:gap-4"
@@ -496,7 +518,7 @@ export function TasksView() {
       <div className="space-y-2">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <h1 className="font-editorial text-xl md:text-3xl font-bold text-[#141413]">
+            <h1 className="font-editorial text-xl md:text-3xl font-bold text-[#141413] truncate">
               Tareas & Publicaciones
             </h1>
             {presencePeers.length > 0 && (
@@ -522,9 +544,11 @@ export function TasksView() {
               </span>
             )}
           </div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+
+          {/* Desktop: orden + vista (intacto). Mobile: solo vista + botón Filtros */}
+          <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
             <SlidingGroup role="group" aria-label="Orden de tareas"
-              className="grid flex-1 grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1 sm:inline-grid sm:flex-none sm:w-auto">
+              className="hidden lg:inline-grid grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1">
               {TASK_SORTS.map((option) => (
                 <button key={option.id} type="button" aria-pressed={sortBy === option.id}
                   onClick={() => changeFilter(() => setSortBy(option.id))}
@@ -534,7 +558,7 @@ export function TasksView() {
               ))}
             </SlidingGroup>
             <SlidingGroup role="group" aria-label="Vista de tareas"
-              className="grid flex-1 grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1 sm:inline-grid sm:flex-none sm:w-auto">
+              className="inline-grid grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1">
               {TASK_MODES.map((option) => (
                 <button key={option.id} type="button" aria-pressed={mode === option.id}
                   onClick={() => changeFilter(() => setPreferredMode(option.id))}
@@ -543,9 +567,95 @@ export function TasksView() {
                 </button>
               ))}
             </SlidingGroup>
+            <button
+              type="button"
+              aria-expanded={mobileFiltersOpen}
+              onClick={() => setMobileFiltersOpen((v) => !v)}
+              className={`lg:hidden inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                mobileFiltersOpen || activeMobileFilterCount > 0
+                  ? "ui-accent border-transparent"
+                  : "bg-white border-[#E6E2D8] text-[#141413]"
+              }`}
+            >
+              {mobileFiltersOpen ? (
+                <X className="w-3.5 h-3.5" />
+              ) : (
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+              )}
+              <span>Filtros</span>
+              {activeMobileFilterCount > 0 && (
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-black/20 px-1 text-[10px] font-extrabold tabular-nums">
+                  {activeMobileFilterCount}
+                </span>
+              )}
+            </button>
           </div>
         </div>
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5 lg:gap-2">
+
+        {/* Mobile: tira compacta de 1 línea con el filtro más usado */}
+        <SlidingGroup className="grid grid-cols-3 rounded-xl bg-white border border-[#E6E2D8] p-1 lg:hidden">
+          <button
+            type="button"
+            aria-pressed={assigneeScope === "team"}
+            onClick={() => changeFilter(() => setAssigneeScope("team"))}
+            className="ui-option inline-flex min-h-8 items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs font-bold cursor-pointer"
+          >
+            <span className="relative z-10 truncate">Equipo</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={assigneeScope === "mine"}
+            onClick={() => changeFilter(() => setAssigneeScope("mine"))}
+            className="ui-option inline-flex min-h-8 items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs font-bold cursor-pointer"
+          >
+            <UserCheck className="relative z-10 w-3 h-3 shrink-0" />
+            <span className="relative z-10 truncate">Mis tareas</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={assigneeScope === "unassigned"}
+            onClick={() =>
+              changeFilter(() => {
+                setAssigneeScope("unassigned");
+                setOnlyToday(false);
+              })
+            }
+            className="ui-option inline-flex min-h-8 items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs font-bold cursor-pointer"
+          >
+            <UserPlus className="relative z-10 w-3 h-3 shrink-0" />
+            <span className="relative z-10 truncate">Sin asignar</span>
+          </button>
+        </SlidingGroup>
+
+        {/* Desktop: siempre visible. Mobile: solo al desplegar el botón "Filtros" */}
+        <div
+          className={`${
+            mobileFiltersOpen
+              ? "flex max-lg:rounded-2xl max-lg:border max-lg:border-[var(--border-subtle)] max-lg:bg-[var(--bg-surface)] max-lg:p-2.5"
+              : "hidden"
+          } lg:flex w-full min-w-0 flex-wrap items-center gap-1.5 lg:gap-2`}
+        >
+          <div className="flex w-full items-center justify-between gap-2 pb-1 lg:hidden">
+            <SlidingGroup role="group" aria-label="Orden de tareas móvil"
+              className="grid flex-1 grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1">
+              {TASK_SORTS.map((option) => (
+                <button key={option.id} type="button" aria-pressed={sortBy === option.id}
+                  onClick={() => changeFilter(() => setSortBy(option.id))}
+                  className="ui-option min-h-8 rounded-lg px-2.5 text-xs font-bold cursor-pointer">
+                  {option.label}
+                </button>
+              ))}
+            </SlidingGroup>
+            {activeMobileFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={resetMobileFilters}
+                className="shrink-0 rounded-xl border border-[var(--border-subtle)] px-2.5 py-2 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                Limpiar
+              </button>
+            )}
+          </div>
           <SlidingGroup className="inline-flex min-h-10 items-center rounded-xl border border-[#E6E2D8] bg-white p-1" aria-label="Fecha">
             {[true, false].map((todayOnly) => (
               <button
@@ -630,7 +740,7 @@ export function TasksView() {
             <span className="relative z-10 hidden sm:inline">No leídos primero</span>
           </motion.button>
 
-          <SlidingGroup className="inline-flex min-h-10 flex-wrap items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
+          <SlidingGroup className="hidden lg:inline-flex min-h-10 flex-wrap items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
             <button
               type="button"
               aria-pressed={assigneeScope === "team"}
