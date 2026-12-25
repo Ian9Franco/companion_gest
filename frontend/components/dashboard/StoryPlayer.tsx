@@ -359,23 +359,20 @@ export function StoryPlayer({
   const goNextStory = useCallback(() => {
     resetTimer();
     setIndex((prev) => {
-      if (activeStories.length <= 1) {
-        setMode("feed");
-        return 0;
+      if (activeStories.length === 0) return 0;
+      if (prev + 1 < activeStories.length) {
+        return prev + 1;
       }
-      if (prev + 1 >= activeStories.length) {
-        if (storyClients.length > 1) {
-          const curClientIdx = storyClients.findIndex((c) => c.clientId === currentStory?.clientId);
-          const nextClient = storyClients[(curClientIdx + 1) % storyClients.length];
-          if (nextClient && nextClient.clientId !== currentStory?.clientId) {
-            setStoryQueue(nextClient.stories);
-            return 0;
-          }
+      if (storyClients.length > 1) {
+        const curClientIdx = storyClients.findIndex((c) => c.clientId === currentStory?.clientId);
+        const nextClient = storyClients[(curClientIdx + 1) % storyClients.length];
+        if (nextClient && nextClient.clientId !== currentStory?.clientId) {
+          setStoryQueue(nextClient.stories);
+          return 0;
         }
-        setMode("feed");
-        return 0;
       }
-      return prev + 1;
+      // Nunca saltar al Feed ni mezclar posts: vuelve a la primera historia
+      return 0;
     });
   }, [activeStories.length, storyClients, currentStory?.clientId, resetTimer]);
 
@@ -1348,183 +1345,158 @@ export function StoryPlayer({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      {/* Barras de progreso superiores */}
-      <div className="absolute top-0 inset-x-0 z-30 px-2.5 pt-2 flex items-center gap-1">
-        {activeStories.map((item, i) => {
-          const fill = i < safeIndex ? 1 : i === safeIndex ? progress : 0;
-          return (
-            <div key={item.id} className="h-[2.5px] flex-1 rounded-full bg-white/30 overflow-hidden">
-              <div className="h-full bg-white rounded-full" style={{ width: `${fill * 100}%` }} />
-            </div>
-          );
-        })}
-      </div>
+      <div className="relative flex-1 min-h-0 w-full flex flex-col overflow-hidden">
+        {/* Barras de progreso superiores */}
+        <div className="absolute top-0 inset-x-0 z-30 px-2.5 pt-2 flex items-center gap-1">
+          {activeStories.map((item, i) => {
+            const fill = i < safeIndex ? 1 : i === safeIndex ? progress : 0;
+            return (
+              <div key={item.id} className="h-[2.5px] flex-1 rounded-full bg-white/30 overflow-hidden">
+                <div className="h-full bg-white rounded-full" style={{ width: `${fill * 100}%` }} />
+              </div>
+            );
+          })}
+        </div>
 
-      {/* Header */}
-      <div className="absolute top-4 inset-x-0 z-30 px-2.5 pt-0.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="p-[1.5px] rounded-full bg-gradient-to-tr from-[#f59e0b] via-[#ec4899] to-[#8b5cf6] shrink-0">
-            <span
-              className="keep-light size-7 rounded-full flex items-center justify-center text-[10px] font-extrabold text-[#141413] border border-[#141210]"
-              style={{ backgroundColor: palette.bg }}
-            >
-              {currentStory.clientInitials}
+        {/* Header */}
+        <div className="absolute top-4 inset-x-0 z-30 px-2.5 pt-0.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="p-[1.5px] rounded-full bg-gradient-to-tr from-[#f59e0b] via-[#ec4899] to-[#8b5cf6] shrink-0">
+              <span
+                className="keep-light size-7 rounded-full flex items-center justify-center text-[10px] font-extrabold text-[#141413] border border-[#141210]"
+                style={{ backgroundColor: palette.bg }}
+              >
+                {currentStory.clientInitials}
+              </span>
             </span>
-          </span>
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold text-white truncate drop-shadow-sm">
-              {currentStory.clientName}
-            </p>
-            <p className="text-[9px] font-medium text-white/85 truncate drop-shadow-sm">
-              {currentStory.publishedLabel} · Historia
-            </p>
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-white truncate drop-shadow-sm">
+                {currentStory.clientName}
+              </p>
+              <p className="text-[9px] font-medium text-white/85 truncate drop-shadow-sm">
+                {currentStory.publishedLabel} · Historia
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setManualPaused((p) => !p)}
+              aria-label={manualPaused ? "Reanudar" : "Pausar"}
+              className="size-6 rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center cursor-pointer backdrop-blur-xs"
+            >
+              {manualPaused ? <Play className="size-3" /> : <Pause className="size-3" />}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar vista de publicaciones"
+              className="size-6 rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center cursor-pointer backdrop-blur-xs"
+            >
+              <X className="size-3" />
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => setManualPaused((p) => !p)}
-            aria-label={manualPaused ? "Reanudar" : "Pausar"}
-            className="size-6 rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center cursor-pointer backdrop-blur-xs"
-          >
-            {manualPaused ? <Play className="size-3" /> : <Pause className="size-3" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("feed")}
-            aria-label="Ir al feed"
-            title="Ir al feed"
-            className="size-6 rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center cursor-pointer backdrop-blur-xs"
-          >
-            <Home className="size-3" />
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar vista de publicaciones"
-            className="size-6 rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center cursor-pointer backdrop-blur-xs"
-          >
-            <X className="size-3" />
-          </button>
-        </div>
-      </div>
+        {/* Gradiente superior */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 h-20 z-20 bg-gradient-to-b from-black/65 to-transparent"
+        />
 
-      {/* Gradiente superior */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute top-0 inset-x-0 h-20 z-20 bg-gradient-to-b from-black/65 to-transparent"
-      />
-
-      {/* Área media con flex 3D + squeeze */}
-      <div
-        onPointerDown={onStoryPointerDown}
-        onPointerMove={onStoryPointerMove}
-        onPointerUp={onStoryPointerUp}
-        onPointerCancel={() => {
-          swipeStartRef.current.active = false;
-          setDragOffsetX(0);
-        }}
-        className="relative flex-1 min-h-0 w-full overflow-hidden cursor-grab active:cursor-grabbing touch-pan-y [perspective:900px]"
-      >
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={currentStory.id}
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, rotateY: 8 }}
-            animate={{
-              opacity: 1,
-              scale: liquidScale,
-              rotateY: liquidRotateY,
-              x: dragOffsetX,
-            }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, rotateY: -8 }}
-            transition={{
-              duration: dragOffsetX ? 0 : reducedMotion ? 0.16 : 0.34,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            style={{ transformStyle: "preserve-3d" }}
-            className="absolute inset-0 overflow-hidden"
-          >
-            {currentStory.mediaType === "video" ? (
-              <video
-                src={currentStory.mediaUrl}
-                poster={currentStory.posterUrl}
-                muted
-                playsInline
-                autoPlay
-                onError={() => handleMediaError(currentStory.id)}
-                className="h-full w-full object-cover pointer-events-none"
-              />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={currentStory.mediaUrl}
-                alt={`${currentStory.clientName} — ${currentStory.caption ?? currentStory.publishedLabel}`}
-                onError={() => handleMediaError(currentStory.id)}
-                draggable={false}
-                className="h-full w-full object-cover pointer-events-none"
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-
-      {/* Footer de Historias */}
-      <div className="absolute bottom-0 inset-x-0 z-30 pt-10 bg-gradient-to-t from-black/90 via-black/60 to-transparent">
-        <div className="px-3 pb-1.5 space-y-1.5">
-          {currentStory.caption &&
-            (() => {
-              const isExpanded = Boolean(expandedCaptions[currentStory.id]);
-              const isLong = currentStory.caption.length > 82;
-              return (
-                <div className="text-[10.5px] leading-snug text-white/95">
-                  <p
-                    className={
-                      isExpanded
-                        ? "max-h-28 overflow-y-auto whitespace-pre-wrap pr-1"
-                        : "line-clamp-2"
-                    }
-                  >
-                    {currentStory.caption}
-                  </p>
-                  {isLong && (
-                    <button
-                      type="button"
-                      onClick={() => toggleCaption(currentStory.id)}
-                      className="mt-0.5 text-[10px] font-bold text-white/80 hover:text-white cursor-pointer"
-                    >
-                      {isExpanded ? "ver menos" : "más"}
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
-
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-white/75">
-              <RollingDigits value={safeIndex + 1} />
-              <span className="opacity-60">/</span>
-              <span className="tabular-nums">
-                {String(activeStories.length).padStart(2, "0")}
-              </span>
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setMode("feed")}
-                className="rounded-full bg-white/20 hover:bg-white/30 text-white px-2.5 py-1 text-[10px] font-semibold cursor-pointer backdrop-blur-xs"
-              >
-                Feed
-              </button>
-              {allValidReels.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setMode("reels")}
-                  className="rounded-full bg-white/20 hover:bg-white/30 text-white px-2.5 py-1 text-[10px] font-semibold cursor-pointer backdrop-blur-xs"
-                >
-                  Reels
-                </button>
+        {/* Área media con flex 3D + squeeze */}
+        <div
+          onPointerDown={onStoryPointerDown}
+          onPointerMove={onStoryPointerMove}
+          onPointerUp={onStoryPointerUp}
+          onPointerCancel={() => {
+            swipeStartRef.current.active = false;
+            setDragOffsetX(0);
+          }}
+          className="relative flex-1 min-h-0 w-full overflow-hidden cursor-grab active:cursor-grabbing touch-pan-y [perspective:900px]"
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={currentStory.id}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, rotateY: 8 }}
+              animate={{
+                opacity: 1,
+                scale: liquidScale,
+                rotateY: liquidRotateY,
+                x: dragOffsetX,
+              }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, rotateY: -8 }}
+              transition={{
+                duration: dragOffsetX ? 0 : reducedMotion ? 0.16 : 0.34,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              style={{ transformStyle: "preserve-3d" }}
+              className="absolute inset-0 overflow-hidden"
+            >
+              {currentStory.mediaType === "video" ? (
+                <video
+                  src={currentStory.mediaUrl}
+                  poster={currentStory.posterUrl}
+                  muted
+                  playsInline
+                  autoPlay
+                  onError={() => handleMediaError(currentStory.id)}
+                  className="h-full w-full object-cover pointer-events-none"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={currentStory.mediaUrl}
+                  alt={`${currentStory.clientName} — ${currentStory.caption ?? currentStory.publishedLabel}`}
+                  onError={() => handleMediaError(currentStory.id)}
+                  draggable={false}
+                  className="h-full w-full object-cover pointer-events-none"
+                />
               )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        {/* Footer de Historias */}
+        <div className="absolute bottom-0 inset-x-0 z-30 pt-10 bg-gradient-to-t from-black/90 via-black/60 to-transparent">
+          <div className="px-3 pb-2 space-y-1.5">
+            {currentStory.caption &&
+              (() => {
+                const isExpanded = Boolean(expandedCaptions[currentStory.id]);
+                const isLong = currentStory.caption.length > 82;
+                return (
+                  <div className="text-[10.5px] leading-snug text-white/95">
+                    <p
+                      className={
+                        isExpanded
+                          ? "max-h-28 overflow-y-auto whitespace-pre-wrap pr-1"
+                          : "line-clamp-2"
+                      }
+                    >
+                      {currentStory.caption}
+                    </p>
+                    {isLong && (
+                      <button
+                        type="button"
+                        onClick={() => toggleCaption(currentStory.id)}
+                        className="mt-0.5 text-[10px] font-bold text-white/80 hover:text-white cursor-pointer"
+                      >
+                        {isExpanded ? "ver menos" : "más"}
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-white/75">
+                <RollingDigits value={safeIndex + 1} />
+                <span className="opacity-60">/</span>
+                <span className="tabular-nums">
+                  {String(activeStories.length).padStart(2, "0")}
+                </span>
+              </span>
               <Link
                 href={currentStory.href}
                 className="inline-flex items-center gap-1 rounded-full bg-white text-[#141413] hover:bg-white/90 px-2.5 py-1 text-[10px] font-bold transition-colors"
@@ -1534,11 +1506,13 @@ export function StoryPlayer({
               </Link>
             </div>
           </div>
-        </div>
 
-        {/* Bandeja rápida solo de clientes con historias activas */}
-        {storyClients.length > 1 && renderStoriesTray("dark")}
+          {/* Bandeja rápida solo de clientes con historias activas */}
+          {storyClients.length > 1 && renderStoriesTray("dark")}
+        </div>
       </div>
+
+      {renderBottomNav(true)}
     </div>
   );
 }
