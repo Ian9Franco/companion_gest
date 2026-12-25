@@ -232,6 +232,30 @@ export function ClientAgendaPlanner({
   const agendaLayoutGrid = agendaLayoutGridClass(showClientCol, showAgendaCounters);
 
   const [plannerDraftTick, setPlannerDraftTick] = useState(0);
+  const [enteringIds, setEnteringIds] = useState<Record<string, true>>({});
+  const markEntering = (taskId: string) => {
+    setEnteringIds((prev) => ({ ...prev, [taskId]: true }));
+    window.setTimeout(() => {
+      setEnteringIds((prev) => {
+        const next = { ...prev };
+        delete next[taskId];
+        return next;
+      });
+    }, 340);
+  };
+  const [deletingIds, setDeletingIds] = useState<Record<string, true>>({});
+  const handleDeleteWithSwipe = (taskId: string) => {
+    if (deletingIds[taskId]) return;
+    setDeletingIds((prev) => ({ ...prev, [taskId]: true }));
+    window.setTimeout(() => {
+      deleteTask(taskId);
+      setDeletingIds((prev) => {
+        const next = { ...prev };
+        delete next[taskId];
+        return next;
+      });
+    }, 220);
+  };
 
   useEffect(() => {
     const onDraft = () => setPlannerDraftTick((n) => n + 1);
@@ -394,6 +418,7 @@ export function ClientAgendaPlanner({
       subtasks: [],
       ...presetFields,
     });
+    markEntering(taskId);
     onSelectTask(taskId);
     setPresetPicker(null);
   };
@@ -444,6 +469,7 @@ export function ClientAgendaPlanner({
       tags: Array.from(new Set(["nota_interna", ...(presetFields.tags ?? [])])),
       startTime: presetFields.startTime ?? "10:00",
     });
+    markEntering(taskId);
     onSelectTask(taskId);
     setPresetPicker(null);
   };
@@ -646,7 +672,22 @@ export function ClientAgendaPlanner({
                           }}
                           onClick={() => onSelectTask(task.id)}
                           {...(isSelected ? edgeLightProps() : {})}
+                          style={
+                            deletingIds[task.id]
+                              ? {
+                                  ...(isSelected ? edgeLightProps().style : undefined),
+                                  transform: "translateX(-36px)",
+                                  opacity: 0,
+                                  transition: "transform 220ms cubic-bezier(0.23,1,0.32,1), opacity 200ms ease-out",
+                                  pointerEvents: "none",
+                                }
+                              : isSelected
+                                ? edgeLightProps().style
+                                : undefined
+                          }
                           className={`relative rounded-xl [--task-detail-radius:0.75rem] px-2.5 py-2 flex flex-wrap items-center gap-2 border border-[#D97706]/35 border-l-[3px] border-l-[#D97706] max-w-full transition-colors hover:border-[#D97706]/65 task-detail-card ${
+                            enteringIds[task.id] ? "agenda-enter-from-left " : ""
+                          }${
                             rowToneClass || "bg-[var(--bg-canvas)]"
                           } ${isSelected ? "ui-edge-light" : ""}`}
                         >
@@ -741,7 +782,7 @@ export function ClientAgendaPlanner({
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  deleteTask(task.id);
+                                  handleDeleteWithSwipe(task.id);
                                 }}
                                 title="Eliminar nota interna"
                                 className="w-7 h-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:bg-[#EF4444]/15 hover:border-[#EF4444]/45 text-[#EF4444] flex items-center justify-center transition-colors cursor-pointer"
@@ -778,12 +819,27 @@ export function ClientAgendaPlanner({
                         }}
                         onClick={() => onSelectTask(task.id)}
                         {...(isSelected ? edgeLightProps() : {})}
+                        style={
+                          deletingIds[task.id]
+                            ? {
+                                ...(isSelected ? edgeLightProps().style : undefined),
+                                transform: "translateX(-36px)",
+                                opacity: 0,
+                                transition: "transform 220ms cubic-bezier(0.23,1,0.32,1), opacity 200ms ease-out",
+                                pointerEvents: "none",
+                              }
+                            : isSelected
+                              ? edgeLightProps().style
+                              : undefined
+                        }
                         title={
                           allCountsZero
                             ? "Atención: Publicaciones, Diseños y Videos están todos en 0"
                             : undefined
                         }
-                        className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex flex-wrap items-center gap-2.5 max-md:gap-2 border max-w-full transition-colors cursor-pointer task-detail-card ${agendaLayoutGrid} ${
+                        className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex flex-wrap items-center gap-2.5 max-md:gap-2 border max-w-full transition-colors cursor-pointer task-detail-card ${
+                          enteringIds[task.id] ? "agenda-enter-from-left " : ""
+                        }${agendaLayoutGrid} ${
                           isSelected
                             ? "ring-1 ring-[var(--accent-primary)]/40 z-[1]"
                             : "hover:border-[var(--border-strong)]"
@@ -1006,7 +1062,7 @@ export function ClientAgendaPlanner({
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  deleteTask(task.id);
+                                  handleDeleteWithSwipe(task.id);
                                 }}
                                 title="Eliminar (solo creador)"
                                 className="w-6 h-6 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:bg-rose-500/15 hover:border-rose-500/40 text-rose-500 flex items-center justify-center cursor-pointer"

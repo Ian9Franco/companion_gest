@@ -153,6 +153,18 @@ function pickValidMediaCandidate(
   return hadAnyUrl ? { url: "", mediaType: "image", hadAnyUrl: true } : null;
 }
 
+function readOptionalCount(obj: Record<string, unknown>, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const raw = obj[key];
+    if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) return raw;
+    if (typeof raw === "string" && raw.trim() !== "") {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+    }
+  }
+  return undefined;
+}
+
 export interface ShowcaseCacheRowInput {
   client_id: string;
   client_name: string;
@@ -254,6 +266,11 @@ export function buildShowcaseItemsFromCacheRows(
         continue;
       }
 
+      const rawPost = post as unknown as Record<string, unknown>;
+      const likeCount = readOptionalCount(rawPost, ["like_count", "likesCount", "likes"]);
+      const commentsCount = readOptionalCount(rawPost, ["comments_count", "commentsCount", "comments"]);
+      const sharesCount = readOptionalCount(rawPost, ["shares_count", "sharesCount", "shares"]);
+
       const { label, isToday } = formatArgentinaPublishedLabel(publishedAt, now);
       items.push({
         id: `post-${row.client_id}-${post.id}`,
@@ -269,6 +286,9 @@ export function buildShowcaseItemsFromCacheRows(
         publishedLabel: label,
         isToday,
         href,
+        ...(likeCount !== undefined ? { likeCount } : {}),
+        ...(commentsCount !== undefined ? { commentsCount } : {}),
+        ...(sharesCount !== undefined ? { sharesCount } : {}),
       });
     }
   }

@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
-import { ArrowUpRight, Check, ChevronDown, Layers, Lightbulb, Search, SlidersHorizontal, UserCheck, UserPlus } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Layers, Lightbulb, Search, SlidersHorizontal, Smartphone, UserCheck, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
 import {
@@ -294,6 +294,8 @@ export function DashboardView() {
   const [tasksAutoRotatePinned, setTasksAutoRotatePinned] = useState(false);
   const [metaOpen, setMetaOpen] = useState(false);
   const [tasksOpen, setTasksOpen] = useState(true);
+  const [mobileShowcaseSignal, setMobileShowcaseSignal] = useState(0);
+  const [showcaseHasItems, setShowcaseHasItems] = useState(false);
   const handleSelectTask = useCallback((id: string) => {
     setSelectedTaskId(id);
     setTasksAutoRotatePinned(true);
@@ -475,6 +477,16 @@ export function DashboardView() {
           </div>
 
           <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+          {showcaseHasItems && (
+            <button
+              type="button"
+              onClick={() => setMobileShowcaseSignal((n) => n + 1)}
+              className="xl:hidden inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-bold text-[var(--text-primary)] cursor-pointer"
+            >
+              <Smartphone className="w-3.5 h-3.5 text-[var(--ui-accent-ink)]" />
+              Publicados
+            </button>
+          )}
           <button
             type="button"
             aria-expanded={customizeOpen}
@@ -982,6 +994,8 @@ export function DashboardView() {
           tasks={filteredTasks}
           onSelectTask={handleSelectTask}
           onOpenChange={handleShowcaseOpenChange}
+          externalOpenSignal={mobileShowcaseSignal}
+          onHasItemsChange={setShowcaseHasItems}
         />
       </motion.div>
       ) : null}

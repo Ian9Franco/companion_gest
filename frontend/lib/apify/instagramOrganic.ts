@@ -107,6 +107,15 @@ export function mapApifyPostRow(row: ApifyRow): OrganicMediaItem | null {
     }
   }
 
+  const likeCount =
+    typeof row.likesCount === "number" && Number.isFinite(row.likesCount) && row.likesCount >= 0
+      ? row.likesCount
+      : undefined;
+  const commentsCount =
+    typeof row.commentsCount === "number" && Number.isFinite(row.commentsCount) && row.commentsCount >= 0
+      ? row.commentsCount
+      : undefined;
+
   return {
     id,
     media_type: type,
@@ -116,6 +125,8 @@ export function mapApifyPostRow(row: ApifyRow): OrganicMediaItem | null {
     media_urls: mediaUrls.length > 1 ? mediaUrls : undefined,
     timestamp: typeof row.timestamp === "string" ? row.timestamp : undefined,
     caption: typeof row.caption === "string" ? row.caption : undefined,
+    ...(likeCount !== undefined ? { like_count: likeCount } : {}),
+    ...(commentsCount !== undefined ? { comments_count: commentsCount } : {}),
   };
 }
 

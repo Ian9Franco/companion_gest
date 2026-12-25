@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Smartphone } from "lucide-react";
 import { TodayRightRail } from "@/components/dashboard/TodayRightRail";
@@ -32,12 +33,16 @@ interface ShowcaseColumnProps {
   idleMs?: number;
   /** Notifica cuando el celular se abre o cierra (para coordinar Meta / Tareas activas). */
   onOpenChange?: (open: boolean) => void;
+  /** Señal externa (ej. botón superior en mobile) para abrir y fijar el celular al instante. */
+  externalOpenSignal?: number;
+  /** Notifica si hay piezas disponibles para mostrar el acceso rápido en mobile. */
+  onHasItemsChange?: (hasItems: boolean) => void;
 }
 
 /**
  * Envuelve `TodayRightRail` sin desmontarlo nunca (queda `inert` cuando el celular está activo)
  * y alterna entre el calendario y el celular cada 7 s hasta que el usuario haga clic en alguno.
- * Si HOY no está visible (otro mes) o hay `prefers-reduced-motion`, usa fundido simple.
+ * En pantallas `< xl` (mobile/tablet), el celular se abre centrado en un overlay sin necesidad de ir al fondo.
  */
 export function ShowcaseColumn({
   tasks,
@@ -45,6 +50,8 @@ export function ShowcaseColumn({
   items: itemsOverride,
   idleMs = DEFAULT_ALTERNATE_MS,
   onOpenChange,
+  externalOpenSignal = 0,
+  onHasItemsChange,
 }: ShowcaseColumnProps) {
   const { activeFlavor } = useAppStore();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -60,6 +67,7 @@ export function ShowcaseColumn({
   const [queue, setQueue] = useState<ShowcaseItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [isCompactViewport, setIsCompactViewport] = useState(false);
   const [queryIdleMs, setQueryIdleMs] = useState<number | null>(null);
   const effectiveAlternateMs = queryIdleMs ?? idleMs;
   const [origin, setOrigin] = useState<OriginRect | null>(null);
@@ -106,13 +114,24 @@ export function ShowcaseColumn({
     [items]
   );
 
-  // Detectar prefers-reduced-motion
+  useEffect(() => {
+    onHasItemsChange?.(hasAnyItems);
+  }, [hasAnyItems, onHasItemsChange]);
+
+  // Detectar prefers-reduced-motion y viewport mobile/tablet (< xl)
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const mqCompact = window.matchMedia("(max-width: 1279px)");
     const sync = () => setReducedMotion(mq.matches);
+    const syncCompact = () => setIsCompactViewport(mqCompact.matches);
     sync();
+    syncCompact();
     mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
+    mqCompact.addEventListener("change", syncCompact);
+    return () => {
+      mq.removeEventListener("change", sync);
+      mqCompact.removeEventListener("change", syncCompact);
+    };
   }, []);
 
   // Permitir probar rápido sin esperar 60 s vía query param ?showcaseIdle=3000
@@ -196,9 +215,21 @@ export function ShowcaseColumn({
     }
   }, [measureTodayOrigin, reducedMotion, triggerMorphWindow]);
 
-  // Alternar automáticamente entre calendario y celular cada 7 s hasta que el usuario haga clic en alguno
+  // Abrir desde el botón superior en mobile/tablet
+  const lastSignalRef = useRef(externalOpenSignal);
   useEffect(() => {
-    if (pinned || reducedMotion || !hasAnyItems || isDirty) return;
+    if (externalOpenSignal === lastSignalRef.current) return;
+    lastSignalRef.current = externalOpenSignal;
+    const t = window.setTimeout(() => {
+      setPinned(true);
+      openShowcase();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [externalOpenSignal, openShowcase]);
+
+  // Alternar automáticamente entre calendario y celular cada 7 s solo en desktop (xl+)
+  useEffect(() => {
+    if (isCompactViewport || pinned || reducedMotion || !hasAnyItems || isDirty) return;
     if (!Number.isFinite(effectiveAlternateMs) || effectiveAlternateMs <= 0) return;
 
     const timer = window.setTimeout(() => {
@@ -213,6 +244,7 @@ export function ShowcaseColumn({
 
     return () => window.clearTimeout(timer);
   }, [
+    isCompactViewport,
     pinned,
     reducedMotion,
     hasAnyItems,
@@ -273,7 +305,10 @@ export function ShowcaseColumn({
   const useGoo = Boolean(origin) && !reducedMotion;
 
   return (
-    <div ref={containerRef} className="relative min-w-0 w-full">
+    <div
+      ref={containerRef}
+      className="relative min-w-0 w-full [perspective:1200px]"
+    >
       {/* Filtro SVG goo montado SOLO durante la transición */}
       {isMorphing && useGoo && (
         <svg
@@ -319,7 +354,7 @@ export function ShowcaseColumn({
         </div>
       )}
 
-      {/* Capa de fondo "goo" (solo formas planas, solo durante la transición) */}
+      {/* Capa de fondo "goo" liquid lens (solo formas planas, solo durante la transición) */}
       {isMorphing && useGoo && origin && (
         <div
           aria-hidden="true"
@@ -335,7 +370,9 @@ export function ShowcaseColumn({
                     width: origin.size,
                     height: origin.size,
                     borderRadius: 999,
-                    opacity: 1,
+                    scaleX: 1,
+                    scaleY: 1,
+                    opacity: 0.95,
                   }
                 : {
                     x: 16,
@@ -343,7 +380,9 @@ export function ShowcaseColumn({
                     width: "calc(100% - 32px)",
                     height: "min(640px, calc(100dvh - 7.5rem))",
                     borderRadius: 34,
-                    opacity: 1,
+                    scaleX: 0.96,
+                    scaleY: 1.03,
+                    opacity: 0.9,
                   }
             }
             animate={
@@ -354,6 +393,8 @@ export function ShowcaseColumn({
                     width: "calc(100% - 32px)",
                     height: "min(640px, calc(100dvh - 7.5rem))",
                     borderRadius: 34,
+                    scaleX: 1,
+                    scaleY: 1,
                     opacity: 0,
                   }
                 : {
@@ -362,44 +403,81 @@ export function ShowcaseColumn({
                     width: origin.size,
                     height: origin.size,
                     borderRadius: 999,
+                    scaleX: 0.85,
+                    scaleY: 1.12,
                     opacity: 0,
                   }
             }
             transition={{
               duration: GOO_DURATION_MS / 1000,
               ease: [0.22, 1, 0.36, 1],
-              opacity: { duration: 0.2, delay: (GOO_DURATION_MS - 200) / 1000 },
+              opacity: { duration: 0.24, delay: (GOO_DURATION_MS - 240) / 1000 },
             }}
             className="absolute block bg-[var(--ui-accent-soft)]"
           />
           <motion.span
-            initial={open ? { opacity: 0.9, scale: 1 } : { opacity: 0, scale: 0.9 }}
-            animate={open ? { opacity: 0, scale: 0.94 } : { opacity: 0, scale: 1 }}
-            transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute inset-x-0 top-0 h-[280px] rounded-[24px] bg-[var(--bg-surface)]"
+            initial={
+              open
+                ? { opacity: 0.85, scaleX: 1, scaleY: 1, y: 0 }
+                : { opacity: 0, scaleX: 0.92, scaleY: 0.96, y: 20 }
+            }
+            animate={
+              open
+                ? { opacity: 0, scaleX: 0.88, scaleY: 0.94, y: -16 }
+                : { opacity: 0, scaleX: 1, scaleY: 1, y: 0 }
+            }
+            transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute inset-x-0 top-0 h-[300px] rounded-[24px] bg-[var(--bg-surface)]"
           />
         </div>
       )}
 
-      {/* TodayRightRail nunca se desmonta: queda oculto e `inert` al abrir el celular */}
+      {/* TodayRightRail nunca se desmonta: en desktop se curva y cede; en mobile queda visible debajo del overlay */}
       <motion.div
         ref={railWrapperRef}
-        aria-hidden={open}
+        aria-hidden={open && !isCompactViewport}
         onPointerDownCapture={() => {
           if (!open) setPinned(true);
         }}
         animate={
-          open
+          open && !isCompactViewport
             ? reducedMotion
               ? { opacity: 0 }
-              : { opacity: 0, scale: 0.96 }
-            : { opacity: 1, scale: 1 }
+              : {
+                  opacity: 0,
+                  scale: 0.9,
+                  scaleX: 0.94,
+                  y: -18,
+                  rotateY: -14,
+                  rotateX: 4,
+                  filter: "blur(5px)",
+                }
+            : reducedMotion
+              ? { opacity: 1 }
+              : {
+                  opacity: 1,
+                  scale: 1,
+                  scaleX: 1,
+                  y: 0,
+                  rotateY: 0,
+                  rotateX: 0,
+                  filter: "blur(0px)",
+                }
         }
-        transition={{
-          duration: reducedMotion ? 0.2 : open ? 0.32 : 0.42,
-          ease: [0.22, 1, 0.36, 1],
-        }}
-        className={open ? "pointer-events-none select-none" : undefined}
+        transition={
+          reducedMotion
+            ? { duration: 0.2 }
+            : {
+                type: "spring",
+                stiffness: 185,
+                damping: 24,
+                mass: 0.95,
+                opacity: { duration: open ? 0.32 : 0.44, ease: [0.22, 1, 0.36, 1] },
+                filter: { duration: open ? 0.28 : 0.42 },
+              }
+        }
+        style={{ transformStyle: "preserve-3d", transformOrigin: "center top" }}
+        className={open && !isCompactViewport ? "pointer-events-none select-none" : undefined}
       >
         <TodayRightRail
           tasks={tasks}
@@ -408,52 +486,159 @@ export function ShowcaseColumn({
         />
       </motion.div>
 
-      {/* Celular superpuesto en el mismo ancho de columna (sin mover el layout y sin generar scroll) */}
-      <AnimatePresence>
-        {open && queue.length > 0 && (
-          <motion.div
-            key="showcase-phone"
-            initial={
-              useGoo && origin
-                ? {
-                    opacity: 0,
-                    scale: 0.28,
-                    x: 0,
-                    y: Math.max(-120, Math.min(220, origin.y - 260)),
+      {/* Desktop (xl+): celular superpuesto en la columna con liquid rise + curl + squeeze */}
+      {!isCompactViewport && (
+        <AnimatePresence>
+          {open && queue.length > 0 && (
+            <motion.div
+              key="showcase-phone"
+              initial={
+                reducedMotion
+                  ? { opacity: 0 }
+                  : useGoo && origin
+                    ? {
+                        opacity: 0,
+                        scale: 0.42,
+                        scaleX: 0.84,
+                        scaleY: 0.92,
+                        rotateY: 18,
+                        rotateX: -8,
+                        y: Math.max(-80, Math.min(200, origin.y - 220)),
+                        filter: "blur(6px)",
+                      }
+                    : {
+                        opacity: 0,
+                        scale: 0.88,
+                        scaleX: 0.92,
+                        rotateY: 14,
+                        rotateX: -6,
+                        y: 44,
+                        filter: "blur(5px)",
+                      }
+              }
+              animate={
+                reducedMotion
+                  ? { opacity: 1 }
+                  : {
+                      opacity: 1,
+                      scale: 1,
+                      scaleX: 1,
+                      scaleY: 1,
+                      rotateY: 0,
+                      rotateX: 0,
+                      y: 0,
+                      filter: "blur(0px)",
+                    }
+              }
+              exit={
+                reducedMotion
+                  ? { opacity: 0 }
+                  : useGoo && origin
+                    ? {
+                        opacity: 0,
+                        scale: 0.44,
+                        scaleX: 0.86,
+                        rotateY: -16,
+                        rotateX: 6,
+                        y: Math.max(-80, Math.min(200, origin.y - 220)),
+                        filter: "blur(5px)",
+                      }
+                    : {
+                        opacity: 0,
+                        scale: 0.9,
+                        rotateY: -12,
+                        rotateX: 5,
+                        y: 32,
+                        filter: "blur(4px)",
+                      }
+              }
+              transition={
+                reducedMotion
+                  ? { duration: 0.22 }
+                  : {
+                      type: "spring",
+                      stiffness: 175,
+                      damping: 22,
+                      mass: 1.02,
+                      opacity: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
+                      filter: { duration: 0.34 },
+                    }
+              }
+              style={{ transformStyle: "preserve-3d", transformOrigin: "center top" }}
+              className="absolute inset-x-0 top-0 z-20 flex justify-center"
+            >
+              <div ref={phoneSlotRef} className="w-full">
+                <PhoneFrame>
+                  <StoryPlayer
+                    items={queue}
+                    allItems={items}
+                    onClose={() => {
+                      setPinned(true);
+                      closeShowcase();
+                    }}
+                    reducedMotion={reducedMotion}
+                  />
+                </PhoneFrame>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      )}
+
+      {/* Mobile / Tablet (< xl): overlay centrado en viewport sin bajar al fondo */}
+      {isCompactViewport &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {open && queue.length > 0 && (
+              <motion.div
+                key="showcase-phone-mobile-overlay"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Publicaciones recientes"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.24 }}
+                className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+              >
+                <motion.div
+                  ref={phoneSlotRef}
+                  initial={
+                    reducedMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, y: 28, scale: 0.92 }
                   }
-                : { opacity: 0 }
-            }
-            animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
-            exit={
-              useGoo && origin
-                ? {
-                    opacity: 0,
-                    scale: 0.32,
-                    y: Math.max(-120, Math.min(220, origin.y - 260)),
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={
+                    reducedMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, y: 24, scale: 0.94 }
                   }
-                : { opacity: 0 }
-            }
-            transition={{
-              duration: reducedMotion ? 0.22 : GOO_DURATION_MS / 1000,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            className="absolute inset-x-0 top-0 z-20 flex justify-center"
-          >
-            <div ref={phoneSlotRef} className="w-full">
-              <PhoneFrame>
-                <StoryPlayer
-                  items={queue}
-                  onClose={() => {
-                    setPinned(true);
-                    closeShowcase();
-                  }}
-                  reducedMotion={reducedMotion}
-                />
-              </PhoneFrame>
-            </div>
-          </motion.div>
+                  transition={
+                    reducedMotion
+                      ? { duration: 0.18 }
+                      : { type: "spring", stiffness: 220, damping: 24 }
+                  }
+                  className="w-full max-w-[330px]"
+                >
+                  <PhoneFrame className="h-[min(620px,calc(100dvh-3.5rem))] max-h-[calc(100dvh-3.5rem)]">
+                    <StoryPlayer
+                      items={queue}
+                      allItems={items}
+                      onClose={() => {
+                        setPinned(true);
+                        closeShowcase();
+                      }}
+                      reducedMotion={reducedMotion}
+                    />
+                  </PhoneFrame>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
         )}
-      </AnimatePresence>
     </div>
   );
 }

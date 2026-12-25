@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, History, LayoutGrid, Moon, Sun, Sunset } from "lucide-react";
+import { Bell, Droplets, History, LayoutGrid, Moon, Sun, Sunset } from "lucide-react";
+import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
 import { MENU_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -82,6 +83,7 @@ export function IslandQuickActions({
     reducedMotion,
   } = state;
 
+  const { enabled: liquidGlass, toggle: toggleLiquidGlass } = useLiquidGlassTheme();
   const ThemeIcon =
     resolvedTheme === "night" ? Moon : resolvedTheme === "afternoon" ? Sunset : Sun;
 
@@ -143,6 +145,29 @@ export function IslandQuickActions({
           } shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
         >
           <ThemeIcon className="size-3.5" aria-hidden />
+        </motion.button>
+      </DockTooltipButton>
+
+      <DockTooltipButton
+        label={liquidGlass ? "Liquid Glass: Activo" : "Activar Liquid Glass"}
+        reducedMotion={Boolean(reducedMotion)}
+        ui={ui}
+      >
+        <motion.button
+          type="button"
+          onClick={toggleLiquidGlass}
+          aria-pressed={liquidGlass}
+          aria-label={liquidGlass ? "Desactivar Liquid Glass" : "Activar Liquid Glass"}
+          whileHover={reducedMotion ? undefined : { scale: 1.07 }}
+          whileTap={reducedMotion ? undefined : { scale: 0.92 }}
+          transition={MOTION_SPRINGS.snappy}
+          className={`${extraDisplayClass} ${
+            size === "panel" ? "size-9" : "size-8"
+          } shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation ${
+            liquidGlass ? ui.menuTileActive : ghost
+          } ${focusRing}`}
+        >
+          <Droplets className="size-3.5" aria-hidden />
         </motion.button>
       </DockTooltipButton>
 

@@ -16,6 +16,8 @@ import { CompanionTourProvider } from "@/components/tour/CompanionTourProvider";
 import { GlobalThemedTooltip } from "@/components/ui/GlobalThemedTooltip";
 import { RouteBody } from "./RouteBody";
 import { SectionPreloadEffect } from "./SectionPreloadEffect";
+import { ThemeFerrofluidBackground } from "./ThemeFerrofluidBackground";
+import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
 import { MobileScrollChromeProvider } from "./MobileScrollChromeContext";
 import { applyFlavorFavicon, flavorFaviconHref } from "@/lib/flavorFavicon";
 import { type SidebarSide, useSidebarSide } from "@/lib/sidebarDock";
@@ -49,6 +51,8 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   const [paused, setPaused] = React.useState(false);
   const [sidebarSide, setSidebarSide] = useSidebarSide();
   const [dragPreviewSide, setDragPreviewSide] = React.useState<SidebarSide | null>(null);
+  // Aplica `data-glass-theme="on"` al montar si el usuario activó el theme Liquid Glass
+  useLiquidGlassTheme();
   const fillsViewport =
     pathname === "/tasks" || pathname === "/team" || pathname === "/planner";
 
@@ -125,6 +129,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
           sidebarSide === "right" ? "lg:flex-row-reverse" : "lg:flex-row"
         }`}
       >
+        <ThemeFerrofluidBackground paused={paused} />
         <AnimatePresence>
           {dragPreviewSide && (
             <motion.div
@@ -154,7 +159,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
         />
         <div
           id="app-scroll-capture-root"
-          className="app-main-column relative flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden [contain:layout]"
+          className="app-main-column relative z-10 flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden [contain:layout]"
         >
           <ResponsiveTopbar paused={paused} onPause={setPaused} />
 

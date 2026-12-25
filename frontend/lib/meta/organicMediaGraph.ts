@@ -4,7 +4,7 @@ import { graphFetch, graphFetchObject } from "@/lib/meta/graph";
 const GRAPH = "https://graph.facebook.com";
 
 const MEDIA_FIELDS =
-  "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp";
+  "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count";
 const DIRECT_MEDIA_FIELDS = `${MEDIA_FIELDS},children{id,media_type,media_url,thumbnail_url}`;
 
 type RawOrganicMediaChild = {
@@ -57,6 +57,9 @@ export type OrganicMediaItem = {
   media_urls?: string[];
   timestamp?: string;
   caption?: string;
+  like_count?: number;
+  comments_count?: number;
+  shares_count?: number;
 };
 
 export type OrganicMediaPilotResult = {

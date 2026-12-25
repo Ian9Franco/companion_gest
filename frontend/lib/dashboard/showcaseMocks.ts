@@ -16,6 +16,10 @@ export interface ShowcaseItem {
   publishedLabel: string;
   isToday: boolean;
   href: string;
+  /** Conteos opcionales si Meta o Apify los incluyen en el cache. */
+  likeCount?: number;
+  commentsCount?: number;
+  sharesCount?: number;
 }
 
 function makeCardSvg(opts: {

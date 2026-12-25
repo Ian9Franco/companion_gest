@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   CalendarDays,
@@ -12,13 +12,11 @@ import {
   ClipboardList,
   Coins,
   Cloud,
-  FolderOpen,
   LayoutDashboard,
   LogOut,
   Megaphone,
   MessageSquareHeart,
   UserCog,
-  Users,
 } from "lucide-react";
 import { getFluidShellTransition, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { APP_BUILD_REF, APP_VERSION, useAppStore } from "@/lib/store";
@@ -35,16 +33,24 @@ import { HolidayHat, NewYearSky, SidebarSeason } from "./SidebarSeason";
 import { SeasonPicker } from "./SeasonPicker";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
 import { SectionNavLink } from "./SectionNavLink";
+import { LiquidNavbar, type LiquidNavItem, type NimbusFx } from "@/components/ui/liquid-glass-navbar";
+import { useLiquidGlassRefraction } from "@/components/ui/liquid-glass-expandable-sidebar";
+import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
 import type { SidebarSide } from "@/lib/sidebarDock";
 
-const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", Icon: LayoutDashboard },
-  { href: "/planner", label: "Planificador", Icon: CalendarDays },
-  { href: "/pauta", label: "Pauta", Icon: Megaphone },
-  { href: "/clients", label: "Clientes", Icon: RotatingClientsIcon },
-  { href: "/tasks", label: "Tareas", Icon: CheckSquare },
-  { href: "/resources", label: "Recursos", Icon: RotatingResourcesIcon },
-  { href: "/team", label: "Equipo", Icon: MessageSquareHeart },
+const NAV_ITEMS: {
+  href: string;
+  label: string;
+  Icon: React.ComponentType<{ className?: string }>;
+  fx: NimbusFx;
+}[] = [
+  { href: "/", label: "Dashboard", Icon: LayoutDashboard, fx: "glow" },
+  { href: "/planner", label: "Planificador", Icon: CalendarDays, fx: "pop" },
+  { href: "/pauta", label: "Pauta", Icon: Megaphone, fx: "plane" },
+  { href: "/clients", label: "Clientes", Icon: RotatingClientsIcon, fx: "spin" },
+  { href: "/tasks", label: "Tareas", Icon: CheckSquare, fx: "drop" },
+  { href: "/resources", label: "Recursos", Icon: RotatingResourcesIcon, fx: "spin" },
+  { href: "/team", label: "Equipo", Icon: MessageSquareHeart, fx: "wave" },
 ];
 
 /**
@@ -67,7 +73,8 @@ export function SidebarIsland({
   onDragPreviewSide?: (preview: SidebarSide | null) => void;
 }) {
   const pathname = usePathname();
-  const mobileNavRef = useRef<HTMLElement>(null);
+  const router = useRouter();
+  const [navTone, setNavTone] = useState<"light" | "dark">("light");
   const [expanded, setExpanded] = useState(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -211,16 +218,48 @@ export function SidebarIsland({
           myPendingCount > 0 ? "mine" : "team"
         }&allDates=1&type=all&pendingOnly=1&prioritize=alta`;
 
-  const navItems = activeFlavor.features.commissions
-    ? [...NAV_ITEMS, { href: "/commissions", label: "Comisiones", Icon: Coins }]
-    : NAV_ITEMS;
+  const navItems = useMemo(
+    () =>
+      activeFlavor.features.commissions
+        ? [...NAV_ITEMS, { href: "/commissions", label: "Comisiones", Icon: Coins, fx: "drop" as NimbusFx }]
+        : NAV_ITEMS,
+    [activeFlavor.features.commissions],
+  );
 
   useEffect(() => {
-    const nav = mobileNavRef.current;
-    if (!nav) return;
-    const active = nav.querySelector<HTMLElement>(".mobile-nav-item--active");
-    active?.scrollIntoView({ inline: "center", block: "nearest", behavior: "instant" });
-  }, [pathname, navItems.length]);
+    const syncTone = () => {
+      const theme = document.documentElement.getAttribute("data-theme");
+      setNavTone(theme === "night" ? "dark" : "light");
+    };
+    const t = window.setTimeout(syncTone, 0);
+    const observer = new MutationObserver(syncTone);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => {
+      window.clearTimeout(t);
+      observer.disconnect();
+    };
+  }, []);
+
+  const activeMobileIndex = useMemo(() => {
+    const idx = navItems.findIndex(({ href }) =>
+      href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`),
+    );
+    return idx >= 0 ? idx : 0;
+  }, [navItems, pathname]);
+
+  const liquidMobileItems: LiquidNavItem[] = useMemo(
+    () =>
+      navItems.map(({ href, label, Icon, fx }) => ({
+        href,
+        label,
+        fx,
+        icon: <Icon className="w-[18px] h-[18px]" />,
+      })),
+    [navItems],
+  );
 
   // La colorimetría por flavor y horario vive en `styles/tokens.css`
   // ([data-flavor="palo-alto" | "fanger"][data-theme="morning" | "afternoon" | "night"])
@@ -300,7 +339,7 @@ export function SidebarIsland({
                       <motion.span
                         layoutId="sidebar-active-card"
                         transition={MOTION_SPRINGS.snappy}
-                        className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
+                        className="sidebar-active-pill pointer-events-none absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
                       />
                     )}
                     <motion.span
@@ -591,47 +630,21 @@ export function SidebarIsland({
         </div>
       </SidebarFrame>
 
-      {/* Móvil: barra inferior flotante centrada (vidrio + compresión fluida al scrollear) */}
-      <div className="mobile-bottom-nav-dock lg:hidden fixed inset-x-0 z-40 flex justify-center bottom-[max(0.65rem,env(safe-area-inset-bottom))] px-[max(0.75rem,env(safe-area-inset-left))] pointer-events-none">
-        <nav
-          ref={mobileNavRef}
-          aria-label="Secciones"
-          className="mobile-bottom-nav pointer-events-auto flex text-[var(--text-primary)]"
-        >
-          <div className="mobile-bottom-nav-inner">
-            {navItems.map(({ href, label, Icon }) => (
-              <SectionNavLink
-                key={href}
-                href={href}
-                resolveHref={resolveNavHref}
-                onSectionClick={handleNavSectionClick}
-                aria-label={label}
-                title={label}
-                className="mobile-nav-item touch-manipulation active:scale-95 text-[var(--text-sidebar)]"
-                activeClassName="mobile-nav-item--active"
-              >
-                {({ active }) => (
-                  <>
-                    {active && (
-                      <motion.span
-                        layoutId="mobile-nav-active-pill"
-                        transition={MOTION_SPRINGS.snappy}
-                        className="mobile-nav-active-pill"
-                        aria-hidden
-                      />
-                    )}
-                    <span className="mobile-nav-item-inner">
-                      <Icon className="mobile-nav-icon w-4 h-4 shrink-0" />
-                      <span className="mobile-nav-label leading-none">
-                        <span>{label}</span>
-                      </span>
-                    </span>
-                  </>
-                )}
-              </SectionNavLink>
-            ))}
-          </div>
-        </nav>
+      {/* Móvil: barra inferior flotante centrada con LiquidNavbar (Waterline WebGL) */}
+      <div className="mobile-bottom-nav-dock lg:hidden fixed inset-x-0 z-40 flex justify-center bottom-[max(0.65rem,env(safe-area-inset-bottom))] px-[max(0.5rem,env(safe-area-inset-left))] pointer-events-none">
+        <div className="pointer-events-auto max-w-full">
+          <LiquidNavbar
+            items={liquidMobileItems}
+            active={activeMobileIndex}
+            tone={navTone}
+            compact
+            onChange={(_idx, item) => {
+              if (!item.href) return;
+              handleNavSectionClick(item.href);
+              router.push(resolveNavHref(item.href));
+            }}
+          />
+        </div>
       </div>
       <AvatarEditorModal
         open={avatarModalOpen}
@@ -666,20 +679,61 @@ function SidebarFrame({
 }>) {
   const reducedMotion = useReducedMotion();
   const shellTransition = getFluidShellTransition(reducedMotion);
+  const { enabled: glassEnabled } = useLiquidGlassTheme();
+  const frameRef = useRef<HTMLElement>(null);
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
+
+  useLiquidGlassRefraction(frameRef, 18, glassEnabled);
+
+  useEffect(() => {
+    const list = scrollBodyRef.current;
+    if (!list) return;
+    const updateScrollEdges = () => {
+      const remaining = list.scrollHeight - list.clientHeight;
+      list.dataset.scrollable = String(remaining > 1);
+      list.dataset.scrollStart = String(list.scrollTop > 1);
+      list.dataset.scrollEnd = String(remaining - list.scrollTop > 1);
+    };
+    updateScrollEdges();
+    const ro = new ResizeObserver(updateScrollEdges);
+    ro.observe(list);
+    list.addEventListener("scroll", updateScrollEdges, { passive: true });
+    return () => {
+      ro.disconnect();
+      list.removeEventListener("scroll", updateScrollEdges);
+    };
+  }, [expanded]);
 
   return (
     <motion.aside
+      ref={frameRef}
       aria-expanded={expanded}
+      data-expanded={expanded}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onPointerDown={onPointerDown}
       initial={false}
       animate={{ width: expanded ? SIDEBAR_EXPANDED_W : SIDEBAR_COLLAPSED_W }}
       transition={{ width: shellTransition }}
-      className="relative hidden shrink-0 overflow-hidden will-change-[width] bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none cursor-grab active:cursor-grabbing lg:block lg:h-full"
+      onAnimationComplete={() => {
+        if (glassEnabled) {
+          frameRef.current?.dispatchEvent(new Event("glass:settled"));
+        }
+      }}
+      className="sidebar-island-frame relative hidden shrink-0 overflow-hidden will-change-[width] bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none cursor-grab active:cursor-grabbing lg:block lg:h-full"
     >
+      {glassEnabled && (
+        <div
+          className="sidebar-island-glass-surface pointer-events-none absolute inset-0 rounded-[inherit]"
+          data-gn-lens="sidebar"
+          aria-hidden="true"
+        />
+      )}
       {season && <SidebarSeason key={season} season={season} paused={effectsPaused} />}
-      <div className="relative flex h-full w-full flex-col justify-between overflow-y-auto overflow-x-hidden p-3.5">
+      <div
+        ref={scrollBodyRef}
+        className="sidebar-island-scroll relative z-[1] flex h-full w-full flex-col justify-between overflow-y-auto overflow-x-hidden p-3.5"
+      >
         {children}
       </div>
     </motion.aside>

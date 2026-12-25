@@ -11,6 +11,7 @@ import {
   CircleOff,
   ClipboardPlus,
   Compass,
+  Droplets,
   History,
   LogOut,
   Moon,
@@ -38,6 +39,7 @@ import {
   useSeasonPreference,
   type SeasonPreference,
 } from "@/lib/seasonalEvents";
+import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
 import { IslandAnimatedNumber } from "./IslandAnimatedNumber";
 import { IslandExpandedPanel } from "./IslandExpandedPanel";
 import { IslandMetaTools } from "./IslandMetaTools";
@@ -101,6 +103,7 @@ export function IslandMenuPanel({
 
   const season = useSeasonalEvent();
   const seasonPref = useSeasonPreference();
+  const { enabled: liquidGlass, toggle: toggleLiquidGlass } = useLiquidGlassTheme();
 
   const ThemeIcon =
     resolvedTheme === "night" ? Moon : resolvedTheme === "afternoon" ? Sunset : Sun;
@@ -380,6 +383,30 @@ export function IslandMenuPanel({
                 Tema
               </span>
               <span className={`block truncate text-[10px] ${muted}`}>{themeLabel}</span>
+            </span>
+          </span>
+        </motion.button>
+
+        <motion.button
+          type="button"
+          variants={LIST_ITEM_VARIANTS}
+          whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+          transition={MOTION_SPRINGS.snappy}
+          onClick={toggleLiquidGlass}
+          aria-pressed={liquidGlass}
+          className={`flex min-h-12 cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-left transition-colors touch-manipulation ${
+            liquidGlass ? menuTileActive : menuTile
+          } ${focusRing}`}
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <Droplets className="size-4 shrink-0 opacity-85" aria-hidden />
+            <span className="min-w-0">
+              <span className="block truncate text-xs font-extrabold">
+                Liquid Glass
+              </span>
+              <span className={`block truncate text-[10px] ${liquidGlass ? "opacity-85" : muted}`}>
+                {liquidGlass ? "Translúcido activo" : "Acabado sólido"}
+              </span>
             </span>
           </span>
         </motion.button>
