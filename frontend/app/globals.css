@@ -1911,16 +1911,145 @@ html[data-island-expanded="1"] .responsive-topbar {
     0 4px 12px -6px rgb(0 0 0 / 24%);
 }
 
+/* Liquid Glass Navbar / Topbar (desktop) */
+@media (min-width: 1024px) {
+  [data-glass-theme="on"] .global-topbar-bar {
+    padding: 0.55rem 0.75rem;
+    border-radius: 24px;
+    border: 1px solid rgb(255 253 247 / 56%);
+    background:
+      linear-gradient(155deg, rgb(255 253 247 / 44%), transparent 38% 72%, rgb(255 253 247 / 24%)),
+      rgb(248 240 230 / 48%);
+    backdrop-filter: blur(18px) saturate(1.38);
+    -webkit-backdrop-filter: blur(18px) saturate(1.38);
+    box-shadow:
+      inset 1px 1px 1px rgb(255 254 248 / 82%),
+      inset -1px -1px 1px rgb(57 40 28 / 14%),
+      0 12px 30px -18px rgb(35 21 14 / 26%);
+  }
+
+  [data-glass-theme="on"][data-theme="night"] .global-topbar-bar {
+    border-color: rgb(255 240 224 / 22%);
+    background:
+      linear-gradient(155deg, rgb(255 242 225 / 14%), transparent 38% 74%, rgb(255 242 225 / 8%)),
+      rgb(28 24 27 / 52%);
+    box-shadow:
+      inset 1px 1px 1px rgb(255 242 225 / 26%),
+      inset -1px -1px 1px rgb(0 0 0 / 38%),
+      0 14px 36px -18px rgb(0 0 0 / 56%);
+  }
+}
+
+[data-glass-theme="on"] .global-topbar-bar .season-search.ui-field {
+  background: rgb(255 252 246 / 42%);
+  border-color: rgb(255 254 249 / 58%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 64%),
+    0 2px 10px -6px rgb(35 21 14 / 16%);
+  backdrop-filter: blur(12px) saturate(1.25);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+}
+
+[data-glass-theme="on"][data-theme="night"] .global-topbar-bar .season-search.ui-field {
+  background: rgb(255 244 232 / 8%);
+  border-color: rgb(255 242 225 / 20%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 242 225 / 16%),
+    0 4px 12px -6px rgb(0 0 0 / 45%);
+}
+
+[data-glass-theme="on"] .global-topbar-search-results {
+  backdrop-filter: blur(22px) saturate(1.42);
+  -webkit-backdrop-filter: blur(22px) saturate(1.42);
+  box-shadow:
+    inset 1px 1px 1px rgb(255 254 248 / 68%),
+    0 18px 42px -18px rgb(15 10 8 / 38%);
+}
+
+[data-glass-theme="on"] .global-topbar-bar .topbar-action-strip button:not(.ui-action) {
+  backdrop-filter: blur(12px) saturate(1.28);
+  -webkit-backdrop-filter: blur(12px) saturate(1.28);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 42%);
+}
+
+/* Liquid Glass Dynamic Island (compacta, expandida y satélite Spotify) */
+[data-glass-theme="on"] .dynamic-island-shell-glass {
+  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 56%, transparent);
+  --island-glass-border: rgb(255 255 255 / 36%);
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 26%), transparent 42% 76%, rgb(255 255 255 / 12%)),
+    var(--island-glass-bg);
+  border: 1px solid var(--island-glass-border);
+  backdrop-filter: blur(24px) saturate(1.55) brightness(1.05);
+  -webkit-backdrop-filter: blur(24px) saturate(1.55) brightness(1.05);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 56%),
+    inset 0 -1px 1px rgb(255 255 255 / 20%),
+    0 16px 38px -14px rgb(10 10 14 / 42%);
+}
+
+html[data-island-expanded="1"][data-glass-theme="on"] .dynamic-island-shell-glass {
+  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 72%, transparent);
+}
+
+[data-glass-theme="on"][data-theme="night"] .dynamic-island-shell-glass {
+  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 62%, transparent);
+  --island-glass-border: rgb(255 248 238 / 46%);
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 34%), transparent 44% 76%, rgb(255 255 255 / 14%)),
+    var(--island-glass-bg);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 72%),
+    inset 0 -1px 1px rgb(255 255 255 / 28%),
+    0 18px 42px -14px rgb(0 0 0 / 52%);
+}
+
+html[data-island-expanded="1"][data-glass-theme="on"][data-theme="night"] .dynamic-island-shell-glass {
+  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 76%, transparent);
+}
+
+[data-glass-theme="on"] .dynamic-island-spotify-satellite {
+  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 58%, transparent);
+  --island-glass-border: rgb(255 255 255 / 36%);
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 24%), transparent 46%),
+    var(--island-glass-bg);
+  backdrop-filter: blur(22px) saturate(1.5) brightness(1.05);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5) brightness(1.05);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 54%),
+    inset 0 -1px 1px rgb(255 255 255 / 18%),
+    0 14px 32px -14px rgb(10 10 14 / 38%);
+}
+
+[data-glass-theme="on"] .dynamic-island-agenda-row {
+  background: color-mix(in srgb, var(--bg-sidebar-card) 58%, transparent);
+  border-color: rgb(255 255 255 / 18%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%);
+}
+
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .liquid-glass-surface,
   [data-glass-theme="on"] .ui-panel,
   [data-glass-theme="on"] .dashboard-stat-card,
   [data-glass-theme="on"] .meta-kpi-card,
-  [data-glass-theme="on"] .sidebar-island-glass-surface {
+  [data-glass-theme="on"] .sidebar-island-glass-surface,
+  [data-glass-theme="on"] .global-topbar-bar,
+  [data-glass-theme="on"] .global-topbar-bar .season-search.ui-field,
+  [data-glass-theme="on"] .global-topbar-search-results,
+  [data-glass-theme="on"] .dynamic-island-shell-glass,
+  [data-glass-theme="on"] .dynamic-island-spotify-satellite {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
   [data-glass-theme="on"] .sidebar-island-frame {
+    background: var(--bg-sidebar-island) !important;
+  }
+  [data-glass-theme="on"] .global-topbar-bar {
+    background: var(--bg-surface) !important;
+  }
+  [data-glass-theme="on"] .dynamic-island-shell-glass,
+  [data-glass-theme="on"] .dynamic-island-spotify-satellite {
     background: var(--bg-sidebar-island) !important;
   }
 }

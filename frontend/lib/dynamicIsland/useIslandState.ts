@@ -476,6 +476,7 @@ export function useIslandState() {
     members,
     updateTaskStatus,
     themePreference,
+    setThemePreference,
     resolvedTheme,
     cycleTheme,
     searchQuery,
