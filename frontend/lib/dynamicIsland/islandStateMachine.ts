@@ -1,4 +1,4 @@
-export type ExpandedMode = "agenda" | "spotify" | "search" | "newtask" | "menu";
+export type ExpandedMode = "agenda" | "spotify" | "search" | "newtask" | "menu" | "api";
 
 export type IslandMachineState = {
   expandedMode: ExpandedMode | null;
@@ -18,7 +18,7 @@ export type IslandMachineAction =
   | { type: "TOGGLE_SEARCH" }
   | { type: "TOGGLE_NEWTASK" };
 
-const MODES: ExpandedMode[] = ["agenda", "spotify", "search", "newtask", "menu"];
+const MODES: ExpandedMode[] = ["agenda", "spotify", "search", "newtask", "menu", "api"];
 
 export function isExpandedMode(value: string): value is ExpandedMode {
   return (MODES as string[]).includes(value);

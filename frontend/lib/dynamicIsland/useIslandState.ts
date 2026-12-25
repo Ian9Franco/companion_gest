@@ -11,6 +11,7 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 import { useReducedMotion } from "framer-motion";
+import { useApiActivity } from "@/lib/api/apiActivityTracker";
 import { type ThemePreference, useAppStore } from "@/lib/store";
 import type { TaskItem } from "@/lib/types";
 import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
@@ -73,6 +74,8 @@ export function useIslandState() {
   } = useAppStore();
   const metaSync = useMetaSyncOptional();
   const spotify = useSpotifyMediaOptional();
+  const apiActivity = useApiActivity();
+  const autoOpenedByApiRef = useRef(false);
 
   const [machine, dispatch] = useReducer(reduceIslandMachine, undefined, initialIslandMachineState);
   const [agendaHoverDismissableRaw, setAgendaHoverDismissable] = useState(false);
@@ -383,6 +386,21 @@ export function useIslandState() {
     if (expandedMode === "spotify" && !spotify) dispatch({ type: "CLOSE" });
   }, [spotify, expandedMode]);
 
+  // Auto-abre el panel AgentRelay al consultar APIs/DB reales y lo cierra al terminar
+  useEffect(() => {
+    if (apiActivity.visible) {
+      if (expandedMode === null) {
+        autoOpenedByApiRef.current = true;
+        dispatch({ type: "SET_MODE", mode: "api" });
+      }
+      return;
+    }
+    if (expandedMode === "api" && autoOpenedByApiRef.current) {
+      autoOpenedByApiRef.current = false;
+      dispatch({ type: "CLOSE" });
+    }
+  }, [apiActivity.visible, expandedMode]);
+
   useEffect(() => {
     if (!expandedMode) return;
     const onPointerDown = (e: PointerEvent) => {
@@ -486,6 +504,7 @@ export function useIslandState() {
     messages,
     metaSync,
     spotify,
+    apiActivity,
     activeFlavor,
     selectedFlavorId,
     isBusy,

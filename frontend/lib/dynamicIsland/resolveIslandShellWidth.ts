@@ -35,6 +35,8 @@ export function resolveIslandShellWidth(input: {
       return NEWTASK_WIDTH_PX;
     case "menu":
       return MENU_WIDTH_PX;
+    case "api":
+      return AGENDA_WIDTH_PX;
     default: {
       if (input.hasNotificationActivity) return NOTIFICATION_COMPACT_WIDTH_PX;
       if (input.hoverWidened) return HOVER_WIDTH_PX;

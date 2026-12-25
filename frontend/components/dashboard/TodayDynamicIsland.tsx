@@ -13,6 +13,7 @@ import {
 } from "@/lib/dynamicIsland/islandConstants";
 import { useIslandState } from "@/lib/dynamicIsland/useIslandState";
 import { IslandAgendaPanel } from "@/components/dynamicIsland/IslandAgendaPanel";
+import { IslandApiRelayPanel } from "@/components/dynamicIsland/IslandApiRelayPanel";
 import { IslandCompact } from "@/components/dynamicIsland/IslandCompact";
 import { IslandMenuPanel } from "@/components/dynamicIsland/IslandMenuPanel";
 import { IslandQuickTaskPanel } from "@/components/dynamicIsland/IslandQuickTaskPanel";
@@ -169,6 +170,8 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
                   ) : null}
                 </AnimatePresence>
               </div>
+            ) : expandedMode === "api" ? (
+              <IslandApiRelayPanel ui={ui} state={state} contentVariants={contentVariants} />
             ) : expandedMode === "menu" ? (
               <IslandMenuPanel
                 ui={ui}
