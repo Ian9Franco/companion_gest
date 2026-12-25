@@ -2,22 +2,21 @@
 
 import React, { useEffect, useState } from "react";
 import { motion, useReducedMotion, type Variants } from "framer-motion";
+import { hasPlayedReveal, markRevealPlayed } from "@/lib/motion/animationCache";
 
 const SPATIAL_EASE = [0.22, 1, 0.36, 1] as const;
 
 export const SPATIAL_GRID_CONTAINER_VARIANTS: Variants = {
   hidden: {
-    opacity: 0.58,
-    filter: "blur(5px)",
+    opacity: 0.9,
   },
   visible: {
     opacity: 1,
-    filter: "blur(0px)",
     transition: {
-      duration: 0.34,
+      duration: 0.18,
       ease: SPATIAL_EASE,
-      staggerChildren: 0.045,
-      delayChildren: 0.03,
+      staggerChildren: 0.025,
+      delayChildren: 0.01,
     },
   },
 };
@@ -25,13 +24,13 @@ export const SPATIAL_GRID_CONTAINER_VARIANTS: Variants = {
 export const SPATIAL_GRID_ITEM_VARIANTS: Variants = {
   hidden: {
     opacity: 0,
-    y: 18,
+    y: 10,
   },
   visible: {
     opacity: 1,
     y: 0,
     transition: {
-      duration: 0.48,
+      duration: 0.24,
       ease: SPATIAL_EASE,
     },
   },
@@ -42,24 +41,35 @@ interface SpatialGridRevealProps {
   className?: string;
   /** Cambiando esta clave se re-dispara la animación (ej. cambio de filtro, tab o ruta). */
   revealKey?: string | number;
-  /** Intervalo entre hijos en segundos (default 0.045). */
+  /** Intervalo entre hijos en segundos (default 0.025). */
   stagger?: number;
+  /** Si es true (default), cachea las claves ya animadas para que volver a una vista sea instantáneo. */
+  cacheOnce?: boolean;
 }
 
 /**
- * Animación reutilizable de aparición de grilla (inspirada en GlassyDashboard):
- * desenfoque suave del plano + elevación escalonada (`y: 18 -> 0`) de cada bloque.
- * Funciona en TODOS los themes y respeta `prefers-reduced-motion`.
+ * Animación reutilizable y liviana de aparición de grilla (solo GPU: opacity + transform,
+ * sin `filter: blur` sobre todo el DOM). Cachea claves ya visitadas para evitar retrasos
+ * al navegar entre secciones.
  */
 export function SpatialGridReveal({
   children,
   className = "",
   revealKey,
-  stagger = 0.045,
+  stagger = 0.025,
+  cacheOnce = true,
 }: SpatialGridRevealProps) {
   const reduced = useReducedMotion();
+  const keyStr = revealKey !== undefined ? String(revealKey) : undefined;
+  const alreadyCached = Boolean(cacheOnce && keyStr && hasPlayedReveal(keyStr));
 
-  if (reduced) {
+  useEffect(() => {
+    if (cacheOnce && keyStr) {
+      markRevealPlayed(keyStr);
+    }
+  }, [cacheOnce, keyStr]);
+
+  if (reduced || alreadyCached) {
     return <div className={className}>{children}</div>;
   }
 
@@ -69,15 +79,15 @@ export function SpatialGridReveal({
       initial="hidden"
       animate="visible"
       variants={{
-        hidden: { opacity: 0.6, filter: "blur(4px)" },
+        hidden: { opacity: 0.9, y: 6 },
         visible: {
           opacity: 1,
-          filter: "blur(0px)",
+          y: 0,
           transition: {
-            duration: 0.32,
+            duration: 0.18,
             ease: SPATIAL_EASE,
             staggerChildren: stagger,
-            delayChildren: 0.025,
+            delayChildren: 0.01,
           },
         },
       }}

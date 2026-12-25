@@ -20,6 +20,7 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { getCachedRefractionMap } from "@/lib/motion/animationCache";
 
 /**
  * Liquid Glass Expandable Sidebar. MIT. Troy Lorents / Automate Flows.
@@ -444,6 +445,7 @@ export function useLiquidGlassRefraction(
     root.append(svg);
 
     let frame = 0;
+    let debounceTimer: number | null = null;
     const surfaces = Array.from(root.querySelectorAll<HTMLElement>("[data-gn-lens]"));
     const signatures = new Map<HTMLElement, string>();
 
@@ -467,38 +469,43 @@ export function useLiquidGlassRefraction(
           width / 2,
           height / 2,
         );
-        const signature = `${width}:${height}:${radius}`;
+        const signature = `${width}:${height}:${radius}:${distortion}`;
         if (signatures.get(surface) === signature) continue;
 
-        const map = document.createElement("canvas");
-        map.width = Math.min(224, Math.max(16, Math.ceil(width / 2)));
-        map.height = Math.min(256, Math.max(16, Math.ceil(height / 2)));
-        const ctx = map.getContext("2d");
-        if (!ctx) continue;
+        const dataUrl = getCachedRefractionMap(signature, () => {
+          const map = document.createElement("canvas");
+          map.width = Math.min(112, Math.max(16, Math.ceil(width / 3)));
+          map.height = Math.min(128, Math.max(16, Math.ceil(height / 3)));
+          const ctx = map.getContext("2d");
+          if (!ctx) return null;
 
-        const image = ctx.createImageData(map.width, map.height);
-        const bevel = Math.min(18, height / 4, width / 4);
-        const distance = (x: number, y: number) =>
-          roundedDistance(x - width / 2, y - height / 2, width / 2, height / 2, radius);
+          const image = ctx.createImageData(map.width, map.height);
+          const bevel = Math.min(18, height / 4, width / 4);
+          const distance = (x: number, y: number) =>
+            roundedDistance(x - width / 2, y - height / 2, width / 2, height / 2, radius);
 
-        for (let row = 0; row < map.height; row++) {
-          for (let column = 0; column < map.width; column++) {
-            const x = ((column + 0.5) * width) / map.width;
-            const y = ((row + 0.5) * height) / map.height;
-            const d = distance(x, y);
-            const bend = d < 0 ? Math.sin(Math.min(1, -d / bevel) * Math.PI) : 0;
-            const dx = distance(x + 1, y) - distance(x - 1, y);
-            const dy = distance(x, y + 1) - distance(x, y - 1);
-            const length = Math.hypot(dx, dy) || 1;
-            const pixel = (row * map.width + column) * 4;
-            image.data[pixel] = 128 + (dx / length) * bend * 110;
-            image.data[pixel + 1] = 128 + (dy / length) * bend * 110;
-            image.data[pixel + 2] = 128;
-            image.data[pixel + 3] = 255;
+          for (let row = 0; row < map.height; row++) {
+            for (let column = 0; column < map.width; column++) {
+              const x = ((column + 0.5) * width) / map.width;
+              const y = ((row + 0.5) * height) / map.height;
+              const d = distance(x, y);
+              const bend = d < 0 ? Math.sin(Math.min(1, -d / bevel) * Math.PI) : 0;
+              const dx = distance(x + 1, y) - distance(x - 1, y);
+              const dy = distance(x, y + 1) - distance(x, y - 1);
+              const length = Math.hypot(dx, dy) || 1;
+              const pixel = (row * map.width + column) * 4;
+              image.data[pixel] = 128 + (dx / length) * bend * 110;
+              image.data[pixel + 1] = 128 + (dy / length) * bend * 110;
+              image.data[pixel + 2] = 128;
+              image.data[pixel + 3] = 255;
+            }
           }
-        }
 
-        ctx.putImageData(image, 0, 0);
+          ctx.putImageData(image, 0, 0);
+          return map.toDataURL();
+        });
+        if (!dataUrl) continue;
+
         const filterId = `gn-optics-${id}-${index}`;
         const maskId = `${filterId}-boundary`;
         const filter = document.createElementNS(svgNamespace, "filter");
@@ -518,7 +525,7 @@ export function useLiquidGlassRefraction(
           "color-interpolation-filters": "sRGB",
         });
         setAttrs(lens, {
-          href: map.toDataURL(),
+          href: dataUrl,
           width: "100%",
           height: "100%",
           preserveAspectRatio: "none",
@@ -563,21 +570,34 @@ export function useLiquidGlassRefraction(
       }
     }
 
-    const schedule = () => {
+    const scheduleImmediate = () => {
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+        debounceTimer = null;
+      }
       if (!frame) frame = requestAnimationFrame(build);
     };
 
-    const observer = new ResizeObserver(schedule);
+    const scheduleDebounced = () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        if (!frame) frame = requestAnimationFrame(build);
+      }, 150);
+    };
+
+    const observer = new ResizeObserver(scheduleDebounced);
     surfaces.forEach((surface) => observer.observe(surface));
-    preference.addEventListener("change", schedule);
-    root.addEventListener("glass:settled", schedule);
-    schedule();
+    preference.addEventListener("change", scheduleImmediate);
+    root.addEventListener("glass:settled", scheduleImmediate);
+    scheduleImmediate();
 
     return () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
       cancelAnimationFrame(frame);
       observer.disconnect();
-      preference.removeEventListener("change", schedule);
-      root.removeEventListener("glass:settled", schedule);
+      preference.removeEventListener("change", scheduleImmediate);
+      root.removeEventListener("glass:settled", scheduleImmediate);
       surfaces.forEach(clear);
       svg.remove();
     };

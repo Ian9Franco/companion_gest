@@ -51,9 +51,16 @@ function readThemeConfig(): ThemeFerrofluidConfig {
  */
 export function ThemeFerrofluidBackground({ paused = false }: { paused?: boolean }) {
   const [config, setConfig] = useState<ThemeFerrofluidConfig | null>(null);
+  const [allowWebGl, setAllowWebGl] = useState(false);
+  const [scrolling, setScrolling] = useState(false);
 
   useEffect(() => {
-    const sync = () => setConfig(readThemeConfig());
+    const sync = () => {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
+      setAllowWebGl(isDesktop && !reduced);
+      setConfig(readThemeConfig());
+    };
     const bootTimer = window.setTimeout(sync, 0);
 
     const observer = new MutationObserver(sync);
@@ -62,13 +69,34 @@ export function ThemeFerrofluidBackground({ paused = false }: { paused?: boolean
       attributeFilter: ["data-theme", "data-flavor", "style", "class"],
     });
 
+    const desktopMql = window.matchMedia("(min-width: 1024px)");
+    const motionMql = window.matchMedia("(prefers-reduced-motion: reduce)");
+    desktopMql.addEventListener("change", sync);
+    motionMql.addEventListener("change", sync);
+
+    // Pausa el shader brevemente mientras se hace scroll para priorizar 120fps de UI
+    let scrollTimer: number | null = null;
+    const onScroll = () => {
+      setScrolling(true);
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        scrollTimer = null;
+        setScrolling(false);
+      }, 140);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+
     return () => {
       window.clearTimeout(bootTimer);
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
       observer.disconnect();
+      desktopMql.removeEventListener("change", sync);
+      motionMql.removeEventListener("change", sync);
+      window.removeEventListener("scroll", onScroll, { capture: true });
     };
   }, []);
 
-  if (!config) return null;
+  if (!config || !allowWebGl) return null;
 
   return (
     <div
@@ -93,8 +121,10 @@ export function ThemeFerrofluidBackground({ paused = false }: { paused?: boolean
         mouseStrength={0.65}
         mouseRadius={0.2}
         clickPulse
-        intro
-        paused={paused}
+        intro={false}
+        dpr={1}
+        maxFps={30}
+        paused={paused || scrolling}
       />
     </div>
   );

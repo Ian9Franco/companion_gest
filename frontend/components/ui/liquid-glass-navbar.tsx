@@ -455,14 +455,26 @@ export function LiquidNavbar({
     const s = st.current;
     if (s.raf) return;
     s.last = performance.now();
+    let idleTime = 0;
     const tick = (now: number) => {
       const dt = Math.min((now - s.last) / 1000, 1 / 30);
       s.last = now;
       step(dt, now);
       draw();
-      const busy = s.moving || s.rips.length || s.sats.length || s.mouse.s > 0.01;
-      if (s.visible && (!s.reduce || busy)) s.raf = requestAnimationFrame(tick);
-      else s.raf = 0;
+      const busy = s.moving || s.rips.length > 0 || s.sats.length > 0 || s.mouse.s > 0.01;
+      if (busy) {
+        idleTime = 0;
+      } else {
+        idleTime += dt;
+      }
+      const keepAlive =
+        s.visible &&
+        (busy || (!s.reduce && !solidRef.current && idleTime < 1.2));
+      if (keepAlive) {
+        s.raf = requestAnimationFrame(tick);
+      } else {
+        s.raf = 0;
+      }
     };
     s.raf = requestAnimationFrame(tick);
   }, [draw, step]);
@@ -509,11 +521,17 @@ export function LiquidNavbar({
 
   React.useEffect(() => {
     const bootTimer = window.setTimeout(() => {
-      setRefract(supportsRefraction());
       const s = st.current;
       s.reduce = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+      if (solidRef.current) {
+        loop();
+        return;
+      }
+      setRefract(supportsRefraction());
       const cv = canvasRef.current;
-      s.glc = cv ? initGL(cv) : null;
+      if (!s.glc && cv) {
+        s.glc = initGL(cv);
+      }
       if (!s.glc) setGl("off");
       loop();
     }, 0);
@@ -544,7 +562,7 @@ export function LiquidNavbar({
       cancelAnimationFrame(s.raf);
       s.raf = 0;
     };
-  }, [loop]);
+  }, [loop, solid]);
 
   React.useLayoutEffect(() => {
     measure();

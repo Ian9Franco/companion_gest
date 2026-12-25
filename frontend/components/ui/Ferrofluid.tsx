@@ -464,6 +464,8 @@ export interface FerrofluidProps {
   opacity?: number;
   paused?: boolean;
   dpr?: number;
+  /** Límite de FPS para ahorrar GPU (ej. 30 para fondos ambientales). */
+  maxFps?: number;
   mixBlendMode?: React.CSSProperties["mixBlendMode"];
   className?: string;
   style?: React.CSSProperties;
@@ -494,6 +496,7 @@ export function Ferrofluid({
   opacity = 1,
   paused = false,
   dpr,
+  maxFps = 60,
   mixBlendMode,
   className = "",
   style,
@@ -527,6 +530,7 @@ export function Ferrofluid({
     opacity: clamp(opacity, 0, 1),
     paused,
     dpr,
+    maxFps,
   };
   const settingsRef = useRef(settings);
   useEffect(() => {
@@ -825,11 +829,19 @@ export function Ferrofluid({
     const frame = (now: number) => {
       raf = 0;
       if (!visible || document.hidden) return;
+      const s = settingsRef.current;
+      const minInterval = s.maxFps && s.maxFps < 60 ? 1000 / s.maxFps : 0;
+      if (minInterval > 0 && last && now - last < minInterval) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const dt = last ? clamp((now - last) / 1000, 0.0005, 0.05) : 1 / 60;
       last = now;
       step(dt);
       draw(dt);
-      raf = requestAnimationFrame(frame);
+      if (!s.paused) {
+        raf = requestAnimationFrame(frame);
+      }
     };
 
     const wake = () => {
