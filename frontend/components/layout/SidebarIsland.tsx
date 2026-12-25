@@ -353,7 +353,7 @@ export function SidebarIsland({
                       <span
                         className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
                           active
-                            ? "bg-[var(--text-sidebar-active)] text-[var(--bg-sidebar-active)]"
+                            ? "sidebar-active-icon bg-[var(--text-sidebar-active)] text-[var(--bg-sidebar-active)]"
                             : "bg-[var(--bg-sidebar-card)] text-[var(--text-sidebar-muted)] [@media(hover:hover)]:group-hover:text-[var(--text-sidebar)]"
                         }`}
                       >

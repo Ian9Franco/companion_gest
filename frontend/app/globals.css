@@ -1979,6 +1979,17 @@ html[data-glass-theme="on"][data-flavor][data-theme="night"] {
     0 6px 18px -6px rgba(0, 0, 0, 0.55);
 }
 
+/* Alto contraste para el ícono de la sección activa en sidebar Liquid Glass */
+[data-glass-theme="on"] .sidebar-island-frame .sidebar-active-icon {
+  background-color: #0b132b !important;
+  color: #ffffff !important;
+}
+
+[data-glass-theme="on"][data-theme="night"] .sidebar-island-frame .sidebar-active-icon {
+  background-color: #f8fafc !important;
+  color: #0b132b !important;
+}
+
 /* Liquid Glass Navbar / Topbar (desktop) */
 @media (min-width: 1024px) {
   [data-glass-theme="on"] .global-topbar-bar {
