@@ -5,15 +5,15 @@ import { useEffect, useSyncExternalStore } from "react";
 export type ApiRelayNodeId = "db" | "meta" | "web" | "sync";
 
 export interface ApiActivitySnapshot {
-  /** True cuando hay una consulta relevante en curso (o recién terminada en ventana de linger). */
+  /** True cuando hay una operación activa relevante en curso (o recién terminada en ventana de linger). */
   visible: boolean;
-  /** Cantidad real de requests en vuelo. */
+  /** Cantidad real de requests activas en vuelo. */
   inFlight: number;
   /** Nodo activo hacia el cual viaja la señal en AgentRelay. */
   activeNode: ApiRelayNodeId;
-  /** Descripción breve legible en español de la consulta actual. */
+  /** Descripción breve legible en español de la operación actual. */
   label: string;
-  /** Incrementa en cada request para re-disparar el pulso luminoso. */
+  /** Incrementa en cada operación para re-disparar el pulso luminoso. */
   pulseKey: number;
 }
 
@@ -23,15 +23,38 @@ const IGNORED_PATH_PREFIXES = [
   "/api/meta/sync-status",
   "/api/instagram-providers/quota",
   "/api/health",
+  "/api/auth/",
 ];
 
-function classifyApiPath(pathname: string, method: string): { node: ApiRelayNodeId; label: string } | null {
+const SHOW_DELAY_MS = 350;
+const LINGER_AFTER_DONE_MS = 900;
+const AUTO_REOPEN_COOLDOWN_MS = 4_500;
+
+/**
+ * Solo muestra el relay en la Dynamic Island para operaciones ACTIVAS de API/DB:
+ * - Mutaciones (`POST`, `PUT`, `PATCH`, `DELETE`)
+ * - Refrescos en vivo explícitos (`?refresh=1`, `?force=1`, `?sync=1`)
+ * Ignora lecturas pasivas de caché (`GET`) para no abrir la isla al navegar o leer caché.
+ */
+function classifyActiveApiRequest(
+  url: URL,
+  method: string,
+): { node: ApiRelayNodeId; label: string } | null {
+  const pathname = url.pathname;
   if (!pathname.startsWith("/api/")) return null;
   for (const prefix of IGNORED_PATH_PREFIXES) {
     if (pathname.startsWith(prefix)) return null;
   }
 
-  const isWrite = method !== "GET" && method !== "HEAD";
+  const isMutation = method !== "GET" && method !== "HEAD";
+  const isExplicitLiveRefresh =
+    url.searchParams.get("refresh") === "1" ||
+    url.searchParams.get("force") === "1" ||
+    url.searchParams.get("sync") === "1";
+
+  if (!isMutation && !isExplicitLiveRefresh) {
+    return null;
+  }
 
   if (pathname.startsWith("/api/meta/") || pathname.includes("/instagram-")) {
     return {
@@ -40,36 +63,35 @@ function classifyApiPath(pathname: string, method: string): { node: ApiRelayNode
         ? "Consultando historias IG"
         : pathname.includes("sync")
           ? "Sincronizando Meta Ads"
-          : "Consultando Meta / IG API",
+          : "Actualizando Meta / IG API",
     };
   }
 
   if (pathname.includes("/tiendanube")) {
     return {
       node: "web",
-      label: "Consultando Tiendanube",
+      label: "Sincronizando Tiendanube",
     };
   }
 
   if (
     pathname.startsWith("/api/drive") ||
     pathname.startsWith("/api/pinterest") ||
-    pathname.startsWith("/api/push") ||
-    pathname.startsWith("/api/dashboard/showcase")
+    pathname.startsWith("/api/push")
   ) {
     return {
       node: "sync",
       label: pathname.startsWith("/api/drive")
         ? "Sincronizando Google Drive"
         : pathname.startsWith("/api/pinterest")
-          ? "Consultando Pinterest"
+          ? "Sincronizando Pinterest"
           : "Sincronizando servicios",
     };
   }
 
   return {
     node: "db",
-    label: isWrite ? "Guardando en Supabase DB" : "Consultando Supabase DB",
+    label: "Guardando en Supabase DB",
   };
 }
 
@@ -85,6 +107,7 @@ const listeners = new Set<() => void>();
 let installed = false;
 let showTimer: number | null = null;
 let hideTimer: number | null = null;
+let lastClosedAt = 0;
 
 function emit() {
   for (const listener of listeners) listener();
@@ -109,14 +132,20 @@ function onRequestStart(node: ApiRelayNodeId, label: string) {
     pulseKey: snapshot.pulseKey + 1,
   });
 
-  // Evita parpadeos en respuestas instantáneas (<180ms); abre el relay solo si la consulta se percibe
+  // Cooldown tras cierre para evitar que la isla se abra repetidamente
+  const now = Date.now();
+  if (!snapshot.visible && now - lastClosedAt < AUTO_REOPEN_COOLDOWN_MS) {
+    return;
+  }
+
+  // Solo abre si la operación supera el umbral (evita flashes en operaciones instantáneas)
   if (!snapshot.visible && showTimer === null) {
     showTimer = window.setTimeout(() => {
       showTimer = null;
       if (snapshot.inFlight > 0) {
         updateSnapshot({ visible: true });
       }
-    }, 180);
+    }, SHOW_DELAY_MS);
   }
 }
 
@@ -134,14 +163,18 @@ function onRequestEnd() {
       hideTimer = window.setTimeout(() => {
         hideTimer = null;
         if (snapshot.inFlight === 0) {
+          lastClosedAt = Date.now();
           updateSnapshot({ visible: false });
         }
-      }, 950);
+      }, LINGER_AFTER_DONE_MS);
     }
   }
 }
 
-function extractUrlAndMethod(input: RequestInfo | URL, init?: RequestInit): { pathname: string; method: string } | null {
+function extractUrlAndMethod(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): { url: URL; method: string } | null {
   try {
     const rawUrl =
       typeof input === "string"
@@ -155,7 +188,7 @@ function extractUrlAndMethod(input: RequestInfo | URL, init?: RequestInit): { pa
       init?.method ??
       (typeof input === "object" && "method" in input && input.method ? input.method : "GET")
     ).toUpperCase();
-    return { pathname: url.pathname, method };
+    return { url, method };
   } catch {
     return null;
   }
@@ -168,7 +201,7 @@ export function installApiActivityTracker(): void {
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const meta = extractUrlAndMethod(input, init);
-    const classified = meta ? classifyApiPath(meta.pathname, meta.method) : null;
+    const classified = meta ? classifyActiveApiRequest(meta.url, meta.method) : null;
     if (!classified) {
       return nativeFetch(input, init);
     }
