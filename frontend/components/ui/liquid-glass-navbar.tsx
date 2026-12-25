@@ -29,6 +29,8 @@ export type LiquidNavbarProps = {
   onChange?: (index: number, item: LiquidNavItem) => void;
   /** "light" water for bright backgrounds, "dark" for dark ones */
   tone?: "light" | "dark";
+  /** solid surface mode (no WebGL water / no glass blur) when Liquid Glass theme is off */
+  solid?: boolean;
   /** icons only */
   compact?: boolean;
   /** soft synthesized "plip" on tap (no audio files) */
@@ -134,10 +136,15 @@ const NIMBUS_CSS = `
 @keyframes nvDoor{0%{fill:transparent}30%{fill:#FFF3A8}100%{fill:rgba(126,232,255,.6)}}
 .nv-ico[data-fx="wave"] svg{animation:nvWave .9s ease-in-out both;transform-origin:50% 92%}
 @keyframes nvWave{0%{transform:none}20%{transform:rotate(-15deg)}40%{transform:rotate(12deg)}60%{transform:rotate(-8deg)}80%{transform:rotate(4deg)}100%{transform:translateY(-1px) scale(1.08)}}
-.nimbus-nav[data-compact="true"] .nimbus-item{padding:0 12px}
+.nimbus-nav[data-compact="true"] .nimbus-item{padding:0 13px;height:38px}
 .nimbus-nav[data-compact="true"] .nimbus-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (max-width:640px){.nimbus-nav:not([data-compact="false"]) .nimbus-item{padding:0 11px}.nimbus-nav:not([data-compact="false"]) .nimbus-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
-@media (max-width:400px){.nimbus-nav .nimbus-item{padding:0 9px;height:40px}}
+.nimbus-nav[data-solid="true"]{--n-fg:var(--text-sidebar,#ffffff);--n-fg-soft:var(--text-sidebar-muted,rgba(255,255,255,.65))}
+.nimbus-nav[data-solid="true"] .nimbus-glass{background:var(--bg-sidebar-island,#141413);-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid color-mix(in srgb,var(--text-sidebar,#ffffff) 14%,transparent);box-shadow:0 12px 28px -10px rgba(0,0,0,.38)}
+.nimbus-nav[data-solid="true"] .nimbus-water{display:none}
+.nimbus-nav[data-solid="true"] .nimbus-drop{display:block;top:8px;bottom:8px;background:var(--bg-sidebar-active,rgba(255,255,255,.16));box-shadow:none}
+.nimbus-nav[data-solid="true"] .nimbus-item[aria-current="page"]{color:var(--text-sidebar-active,var(--text-sidebar,#ffffff))}
+@media (max-width:640px){.nimbus-nav:not([data-compact="false"]) .nimbus-item{padding:0 12px;height:38px}.nimbus-nav:not([data-compact="false"]) .nimbus-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@media (max-width:400px){.nimbus-nav .nimbus-item{padding:0 10px;height:36px}}
 @media (prefers-reduced-motion:reduce){.nv-ico svg,.nv-ico::before,.nv-ico::after,.nv-door{animation:none!important;transition:none}}
 `;
 
@@ -285,6 +292,7 @@ export function LiquidNavbar({
   active,
   onChange,
   tone = "light",
+  solid = false,
   compact,
   sound = false,
   className,
@@ -304,10 +312,15 @@ export function LiquidNavbar({
   const [fx, setFx] = React.useState({ i: -1, n: 0 });
   const dark = tone === "dark" ? 1 : 0;
   const darkRef = React.useRef(dark);
+  const solidRef = React.useRef(solid);
 
   React.useEffect(() => {
     darkRef.current = dark;
   }, [dark]);
+
+  React.useEffect(() => {
+    solidRef.current = solid;
+  }, [solid]);
 
   /* ---- drawing ---- */
   const draw = React.useCallback(() => {
@@ -316,7 +329,7 @@ export function LiquidNavbar({
     const sep = Math.abs(s.a.x - s.b.x);
     const thin = Math.min(sep / (2 * (s.q + T.r) || 1), 1);
     const r = T.r * (1 - 0.3 * thin);
-    if (s.glc) {
+    if (s.glc && !solidRef.current) {
       const { gl: g, u } = s.glc;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       g.viewport(0, 0, g.drawingBufferWidth, g.drawingBufferHeight);
@@ -463,8 +476,9 @@ export function LiquidNavbar({
     s.w = nav.offsetWidth;
     s.h = nav.offsetHeight;
     const T = s.t;
-    T.r = el.offsetHeight / 2;
-    T.q = Math.max(0, el.offsetWidth / 2 - T.r);
+    // Forma más ovalada / cápsula horizontal en lugar de círculo alto
+    T.r = Math.min(el.offsetHeight / 2 - 2, 16);
+    T.q = Math.max(7, el.offsetWidth / 2 - T.r + 3);
     T.cy = PAD + el.offsetTop + el.offsetHeight / 2;
     const nx = PAD + el.offsetLeft + el.offsetWidth / 2;
     if (!s.ready) {
@@ -534,7 +548,7 @@ export function LiquidNavbar({
 
   React.useLayoutEffect(() => {
     measure();
-  }, [measure, items.length, compact]);
+  }, [measure, items.length, compact, solid]);
 
   const measureRef = React.useRef(measure);
   React.useEffect(() => {
@@ -634,9 +648,10 @@ export function LiquidNavbar({
       ref={navRef}
       className={["nimbus-nav", className].filter(Boolean).join(" ")}
       data-tone={tone}
-      data-gl={gl}
+      data-solid={solid ? "true" : "false"}
+      data-gl={solid ? "off" : gl}
       data-compact={compact === undefined ? undefined : String(compact)}
-      data-refract={refract ? "on" : "off"}
+      data-refract={solid ? "off" : refract ? "on" : "off"}
       aria-label="Secciones"
       onKeyDown={onKeyDown}
       onPointerMove={onMove}
@@ -710,7 +725,6 @@ export function LiquidNavbar({
             aria-current={i === current ? "page" : undefined}
             href={it.href}
             aria-label={it.label}
-            title={it.label}
             onClick={(e) => {
               if (onChange) {
                 e.preventDefault();
@@ -730,7 +744,6 @@ export function LiquidNavbar({
             aria-current={i === current ? "page" : undefined}
             type="button"
             aria-label={it.label}
-            title={it.label}
             onClick={() => select(i)}
           >
             {content}

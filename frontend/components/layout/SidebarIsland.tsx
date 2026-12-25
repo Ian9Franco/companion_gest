@@ -74,6 +74,7 @@ export function SidebarIsland({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { enabled: liquidGlass } = useLiquidGlassTheme();
   const [navTone, setNavTone] = useState<"light" | "dark">("light");
   const [expanded, setExpanded] = useState(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
@@ -637,6 +638,7 @@ export function SidebarIsland({
             items={liquidMobileItems}
             active={activeMobileIndex}
             tone={navTone}
+            solid={!liquidGlass}
             compact
             onChange={(_idx, item) => {
               if (!item.href) return;
