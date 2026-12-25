@@ -18,7 +18,7 @@ export function RouteBody({
   const pathname = usePathname();
   return (
     <div id="route-slot" className={className}>
-      <SpatialGridReveal revealKey={pathname} className="min-w-0 w-full flex-1 flex flex-col">
+      <SpatialGridReveal revealKey={pathname} className="min-w-0 min-h-0 w-full flex-1 flex flex-col">
         {children}
       </SpatialGridReveal>
     </div>

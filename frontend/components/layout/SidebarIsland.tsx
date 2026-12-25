@@ -32,7 +32,6 @@ import { SeasonPicker } from "./SeasonPicker";
 import { SidebarMediaWidget } from "./SidebarMediaWidget";
 import { SectionNavLink } from "./SectionNavLink";
 import { LiquidNavbar, type LiquidNavItem, type NimbusFx } from "@/components/ui/liquid-glass-navbar";
-import { useLiquidGlassRefraction } from "@/components/ui/liquid-glass-expandable-sidebar";
 import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
 import type { SidebarSide } from "@/lib/sidebarDock";
 
@@ -695,10 +694,7 @@ function SidebarFrame({
   const reducedMotion = useReducedMotion();
   const shellTransition = getFluidShellTransition(reducedMotion);
   const { enabled: glassEnabled } = useLiquidGlassTheme();
-  const frameRef = useRef<HTMLElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
-
-  useLiquidGlassRefraction(frameRef, 18, glassEnabled);
 
   useEffect(() => {
     const list = scrollBodyRef.current;
@@ -721,7 +717,6 @@ function SidebarFrame({
 
   return (
     <motion.aside
-      ref={frameRef}
       aria-expanded={expanded}
       data-expanded={expanded}
       onMouseEnter={onMouseEnter}
@@ -730,17 +725,11 @@ function SidebarFrame({
       initial={false}
       animate={{ width: expanded ? SIDEBAR_EXPANDED_W : SIDEBAR_COLLAPSED_W }}
       transition={{ width: shellTransition }}
-      onAnimationComplete={() => {
-        if (glassEnabled) {
-          frameRef.current?.dispatchEvent(new Event("glass:settled"));
-        }
-      }}
       className="sidebar-island-frame relative hidden shrink-0 overflow-hidden will-change-[width] bg-[var(--bg-sidebar-island)] text-[var(--text-sidebar)] rounded-[24px] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.28)] select-none cursor-grab active:cursor-grabbing lg:block lg:h-full"
     >
       {glassEnabled && (
         <div
           className="sidebar-island-glass-surface pointer-events-none absolute inset-0 rounded-[inherit]"
-          data-gn-lens="sidebar"
           aria-hidden="true"
         />
       )}

@@ -507,7 +507,6 @@ export function useLiquidGlassRefraction(
         if (!dataUrl) continue;
 
         const filterId = `gn-optics-${id}-${index}`;
-        const maskId = `${filterId}-boundary`;
         const filter = document.createElementNS(svgNamespace, "filter");
         const lens = document.createElementNS(svgNamespace, "feImage");
         const displacement = document.createElementNS(svgNamespace, "feDisplacementMap");
@@ -543,28 +542,6 @@ export function useLiquidGlassRefraction(
         definitions.querySelector(`#${filterId}`)?.remove();
         definitions.append(filter);
 
-        definitions.querySelector(`#${maskId}`)?.remove();
-        const bounds = document.createElementNS(svgNamespace, "mask");
-        const shape = document.createElementNS(svgNamespace, "rect");
-        setAttrs(bounds, {
-          id: maskId,
-          maskUnits: "userSpaceOnUse",
-          maskContentUnits: "userSpaceOnUse",
-          x: "0",
-          y: "0",
-          width: String(width),
-          height: String(height),
-        });
-        setAttrs(shape, {
-          width: String(width),
-          height: String(height),
-          rx: String(radius),
-          fill: "white",
-        });
-        bounds.append(shape);
-        definitions.append(bounds);
-
-        surface.style.setProperty("--gn-lens-mask", `url(#${maskId})`);
         surface.style.setProperty("--gn-displacement", `url(#${filterId})`);
         signatures.set(surface, signature);
       }

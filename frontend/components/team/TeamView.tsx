@@ -234,6 +234,7 @@ export function TeamView() {
   const listRef = useRef<HTMLDivElement>(null);
   const loadingOlder = useRef(false);
   const stickToBottom = useRef(true);
+  const [freshMessageIds, setFreshMessageIds] = useState<Set<string>>(() => new Set());
   const seenChannelRef = useRef<string>("");
   const knownMessageIdsRef = useRef<Set<string>>(new Set());
 
@@ -461,14 +462,29 @@ export function TeamView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channelId]);
 
-  // Auto-scroll al fondo al cambiar de canal o llegar un mensaje nuevo (si el usuario estaba abajo)
+  // Auto-scroll al fondo al abrir/cambiar de canal o llegar un mensaje nuevo (si el usuario estaba abajo)
   const lastMsgId = channelMessages[channelMessages.length - 1]?.id ?? "";
+  const msgCount = channelMessages.length;
+
+  useEffect(() => {
+    stickToBottom.current = true;
+  }, [channelId]);
+
   useEffect(() => {
     if (requestedMessage || loadingOlder.current || !stickToBottom.current) return;
-    const node = listRef.current;
-    if (!node) return;
-    node.scrollTop = node.scrollHeight;
-  }, [channelId, lastMsgId, requestedMessage, mobilePanel]);
+    const scrollBottom = () => {
+      const node = listRef.current;
+      if (!node || !stickToBottom.current) return;
+      node.scrollTop = node.scrollHeight;
+    };
+    scrollBottom();
+    const raf = window.requestAnimationFrame(scrollBottom);
+    const t = window.setTimeout(scrollBottom, 70);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+    };
+  }, [channelId, lastMsgId, msgCount, requestedMessage, mobilePanel]);
 
   const deletedHere = chatChannels.some(
     (channel) => channel.id === channelId && channel.deletedAt
@@ -520,21 +536,20 @@ export function TeamView() {
   };
 
   // Controla qué mensajes son nuevos en el canal actual para disparar su popup smooth sin re-animar el historial.
-  const isSameChannel = seenChannelRef.current === channelId;
-  const animatedIdsThisRender = useMemo(() => {
+  useEffect(() => {
+    const sameChannel = seenChannelRef.current === channelId;
     const fresh = new Set<string>();
-    if (!isSameChannel) return fresh;
-    for (const m of channelMessages) {
-      if (!knownMessageIdsRef.current.has(m.id)) {
-        fresh.add(m.id);
+    if (sameChannel) {
+      for (const m of channelMessages) {
+        if (!knownMessageIdsRef.current.has(m.id)) {
+          fresh.add(m.id);
+        }
       }
     }
-    return fresh;
-  }, [isSameChannel, channelMessages]);
-
-  useEffect(() => {
     seenChannelRef.current = channelId;
     knownMessageIdsRef.current = new Set(channelMessages.map((m) => m.id));
+    const t = window.setTimeout(() => setFreshMessageIds(fresh), 0);
+    return () => window.clearTimeout(t);
   }, [channelId, channelMessages]);
 
   const handleInstantMeet = () => {
@@ -623,7 +638,7 @@ export function TeamView() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)]">
-        <aside className={`order-1 min-w-0 space-y-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1 lg:block lg:overscroll-y-contain lg:col-span-5 ${mobilePanel === "directory" ? "block" : "hidden"}`}>
+        <aside className={`order-1 min-w-0 space-y-4 lg:h-[calc(100dvh-10.25rem)] lg:max-h-[calc(100dvh-10.25rem)] lg:min-h-0 lg:overflow-y-auto lg:pr-1 lg:block lg:overscroll-y-contain lg:col-span-5 ${mobilePanel === "directory" ? "block" : "hidden"}`}>
           {/* Canales */}
           <div className="rounded-2xl ui-panel p-4 space-y-3">
             <div>
@@ -991,8 +1006,8 @@ export function TeamView() {
           />
         </aside>
 
-        {/* Hilo */}
-        <section className={`order-2 min-w-0 flex-col overflow-hidden rounded-2xl ui-panel p-3 sm:p-5 max-lg:h-[calc(100dvh-11rem)] max-lg:min-h-[420px] lg:min-h-0 lg:col-span-7 lg:flex ${mobilePanel === "chat" ? "flex" : "hidden"}`}>
+        {/* Hilo: altura fija acotada al viewport con barra de escritura siempre fija abajo */}
+        <section className={`order-2 min-w-0 flex-col overflow-hidden rounded-2xl ui-panel p-3 sm:p-5 h-[calc(100dvh-11.5rem)] min-h-[420px] lg:h-[calc(100dvh-10.25rem)] lg:max-h-[calc(100dvh-10.25rem)] lg:min-h-0 lg:col-span-7 lg:flex ${mobilePanel === "chat" ? "flex" : "hidden"}`}>
           <div className="flex min-h-0 flex-1 flex-col gap-3">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E2D8] pb-3 min-w-0">
               <h2 className="font-editorial text-lg font-bold text-[#141413] min-w-0 truncate">
@@ -1199,7 +1214,7 @@ export function TeamView() {
                       clients={clients}
                       defaultClientId={defaultSaveClientId}
                       isDirect={Boolean(isDirect)}
-                      animatePopup={animatedIdsThisRender.has(msg.id) || msg.sendState === "sending"}
+                      animatePopup={freshMessageIds.has(msg.id) || msg.sendState === "sending"}
                       onReply={setReplyTo}
                       onReplyInDirect={(targetMsg, memberId) =>
                         void openDirectWithMember(memberId, targetMsg)
@@ -1217,9 +1232,9 @@ export function TeamView() {
             </div>
           </div>
 
-          <div className="shrink-0">
+          <div className="shrink-0 pt-2 border-t border-[var(--border-subtle)]/60">
           {toast && (
-            <p className="mt-2 text-[11px] font-semibold text-[#14532D]">{toast}</p>
+            <p className="mb-1.5 text-[11px] font-semibold text-[#14532D]">{toast}</p>
           )}
 
           <MentionComposer
