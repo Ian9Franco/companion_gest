@@ -101,6 +101,49 @@ describe("showcaseData", () => {
     expect(result.items[0].href).toBe("/clients/c1");
 
     expect(result.items[1].id).toBe("post-c1-post-valid");
+    expect(result.items[1].kind).toBe("post");
     expect(result.items[1].isToday).toBe(false);
+  });
+
+  it("separates stories, feed posts, and reels into distinct kinds", () => {
+    const now = new Date("2026-12-24T15:00:00Z");
+    const futureOe = Math.floor((now.getTime() + 3600_000) / 1000).toString(16);
+
+    const result = buildShowcaseItemsFromCacheRows(
+      [
+        {
+          client_id: "c2",
+          client_name: "Mamba",
+          stories: [
+            {
+              id: "s1",
+              media_type: "STORY",
+              media_url: `https://scontent.cdninstagram.com/v/story.jpg?oe=${futureOe}`,
+              timestamp: "2026-12-24T14:50:00Z",
+            },
+          ],
+          posts: [
+            {
+              id: "r1",
+              media_type: "VIDEO",
+              permalink: "https://www.instagram.com/reel/abc123/",
+              media_url: `https://scontent.cdninstagram.com/v/reel.mp4?oe=${futureOe}`,
+              thumbnail_url: `https://scontent.cdninstagram.com/v/reel-thumb.jpg?oe=${futureOe}`,
+              timestamp: "2026-12-24T14:40:00Z",
+            },
+            {
+              id: "p1",
+              media_type: "IMAGE",
+              media_url: `https://scontent.cdninstagram.com/v/feed.jpg?oe=${futureOe}`,
+              timestamp: "2026-12-24T14:30:00Z",
+            },
+          ],
+        },
+      ],
+      now,
+    );
+
+    expect(result.items.map((i) => i.kind)).toEqual(["story", "reel", "post"]);
+    expect(result.items[1].posterUrl).toContain("/api/instagram-organic/media?url=");
   });
 });

@@ -1185,24 +1185,25 @@ select {
   background: var(--bg-muted);
 }
 
-/* Dynamic Island — mismo vidrio que navbar mobile (sidebar island tokens). */
+/* Dynamic Island — sólida por defecto; el acabado Liquid Glass se activa solo con [data-glass-theme="on"]. */
 .dynamic-island-shell-glass {
-  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 94%, transparent);
-  --island-glass-border: color-mix(in srgb, var(--text-sidebar) 18%, transparent);
+  --island-glass-bg: var(--bg-sidebar-island);
+  --island-glass-border: color-mix(in srgb, var(--text-sidebar) 14%, transparent);
   background: var(--island-glass-bg);
   border: 1px solid var(--island-glass-border);
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
 }
 
-/* Satélite Spotify (split compacto): un poco más denso que la píldora principal. */
+/* Satélite Spotify (split compacto): sólido por defecto. */
 .dynamic-island-spotify-satellite {
-  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 90%, var(--text-sidebar) 10%);
-  --island-glass-border: color-mix(in srgb, var(--text-sidebar) 22%, transparent);
+  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 94%, var(--text-sidebar) 6%);
+  --island-glass-border: color-mix(in srgb, var(--text-sidebar) 16%, transparent);
   background: var(--island-glass-bg);
   border: 1px solid var(--island-glass-border);
-  backdrop-filter: blur(22px) saturate(1.45);
-  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+}
+
+/* Brillo especular Liquid Glass oculto fuera del theme Liquid Glass */
+html:not([data-glass-theme="on"]) .dynamic-island-press-shader {
+  opacity: 0 !important;
 }
 
 [data-theme="night"] .dynamic-island-shell-glass,

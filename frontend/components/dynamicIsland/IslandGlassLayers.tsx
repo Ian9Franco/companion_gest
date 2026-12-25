@@ -38,7 +38,7 @@ export function IslandGlassLayers({
       />
       <motion.span
         aria-hidden
-        className={`pointer-events-none absolute inset-0 ${shader}`}
+        className={`dynamic-island-press-shader pointer-events-none absolute inset-0 ${shader}`}
         animate={{
           ...radii,
           opacity: pressActive && !expanded && !reducedMotion ? 1 : 0.75,
