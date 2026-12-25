@@ -5,13 +5,29 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 const STORAGE_KEY = "companion-liquid-glass-theme";
 const CHANGE_EVENT = "companion:liquid-glass-change";
 
+let memoryState: boolean | null = null;
+
 function readStoredGlass(): boolean {
   if (typeof window === "undefined") return false;
+  if (memoryState !== null) return memoryState;
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === "on";
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw === "on") {
+      memoryState = true;
+      return true;
+    }
+    if (raw === "off") {
+      memoryState = false;
+      return false;
+    }
   } catch {
-    return false;
+    /* ignore storage failures */
   }
+  const fromDom =
+    typeof document !== "undefined" &&
+    document.documentElement.getAttribute("data-glass-theme") === "on";
+  memoryState = fromDom;
+  return fromDom;
 }
 
 export function applyLiquidGlassAttribute(enabled: boolean): void {
@@ -26,12 +42,9 @@ export function applyLiquidGlassAttribute(enabled: boolean): void {
 
 export function setLiquidGlassTheme(enabled: boolean): void {
   if (typeof window === "undefined") return;
+  memoryState = enabled;
   try {
-    if (enabled) {
-      window.localStorage.setItem(STORAGE_KEY, "on");
-    } else {
-      window.localStorage.removeItem(STORAGE_KEY);
-    }
+    window.localStorage.setItem(STORAGE_KEY, enabled ? "on" : "off");
   } catch {
     /* ignore storage failures */
   }
@@ -42,7 +55,10 @@ export function setLiquidGlassTheme(enabled: boolean): void {
 function subscribe(cb: () => void): () => void {
   if (typeof window === "undefined") return () => {};
   const onStorage = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) cb();
+    if (e.key === STORAGE_KEY) {
+      memoryState = e.newValue === "on";
+      cb();
+    }
   };
   window.addEventListener(CHANGE_EVENT, cb);
   window.addEventListener("storage", onStorage);

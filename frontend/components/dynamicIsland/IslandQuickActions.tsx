@@ -114,6 +114,17 @@ export function IslandQuickActions({
   const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
   const themeBtnRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const prevExpandedRef = useRef(expandedMode);
+
+  // Cierra el selector de tema automáticamente si la Dynamic Island se contrae o cambia de modo
+  useEffect(() => {
+    const prev = prevExpandedRef.current;
+    prevExpandedRef.current = expandedMode;
+    if (prev !== expandedMode && themeOpen) {
+      const t = window.setTimeout(() => setThemeOpen(false), 0);
+      return () => window.clearTimeout(t);
+    }
+  }, [expandedMode, themeOpen]);
 
   const ThemeIcon =
     resolvedTheme === "night" ? Moon : resolvedTheme === "afternoon" ? Sunset : Sun;
@@ -348,14 +359,12 @@ export function IslandQuickActions({
                         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
                           liquidGlass
                             ? "bg-sky-400/90"
-                            : "bg-white/30 ring-1 ring-white/45"
+                            : "bg-black/20 dark:bg-white/30 ring-1 ring-white/45"
                         }`}
                       >
-                        <motion.span
-                          layout
-                          transition={MOTION_SPRINGS.snappy}
-                          className={`block size-4 rounded-full bg-white shadow-sm ${
-                            liquidGlass ? "ml-auto" : "mr-auto"
+                        <span
+                          className={`keep-light block size-4 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${
+                            liquidGlass ? "translate-x-4" : "translate-x-0"
                           }`}
                         />
                       </span>

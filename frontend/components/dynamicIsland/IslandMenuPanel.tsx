@@ -407,7 +407,7 @@ export function IslandMenuPanel({
                 }`}
               >
                 <span
-                  className={`block size-3 rounded-full bg-white shadow-xs transition-transform ${
+                  className={`keep-light block size-3 rounded-full bg-white shadow-xs transition-transform ${
                     liquidGlass ? "translate-x-3" : "translate-x-0"
                   }`}
                 />

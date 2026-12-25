@@ -7,8 +7,6 @@ import { motion, useReducedMotion } from "framer-motion";
 import {
   CalendarDays,
   CheckSquare,
-  Compass,
-  ShieldCheck,
   ClipboardList,
   Coins,
   Cloud,
@@ -397,9 +395,7 @@ export function SidebarIsland({
                   ? `${myPlannerCount} planificación${myPlannerCount === 1 ? "" : "es"} tuya${myTaskCount > 0 ? ` · ${myTaskCount} tarea${myTaskCount === 1 ? "" : "s"}` : ""}`
                   : `${myPendingCount} tareas pendientes tuyas · ${teamPendingCount} del equipo`
             }
-            className={`flex items-center gap-2.5 rounded-xl bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] px-2.5 py-2 transition-colors ${
-              expanded ? "" : "justify-center"
-            }`}
+            className="flex h-11 items-center gap-3 overflow-hidden rounded-xl bg-[var(--bg-sidebar-card)] hover:bg-[var(--bg-sidebar-hover)] pl-[19px] pr-2.5 transition-colors"
           >
             <span
               className={`w-2.5 h-2.5 rounded-full shrink-0 ${
@@ -416,32 +412,40 @@ export function SidebarIsland({
                     : "bg-[#22C55E]"
               }`}
             />
-            {expanded && (
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-[var(--text-sidebar)] truncate">
-                  {isOffline
-                    ? "Sin conexión"
-                    : isBusy
-                    ? "En llamada · Ocupado"
-                    : pendingMutations > 0
-                    ? "Sincronizando..."
-                    : myPlannerCount > 0
-                      ? `${myPlannerCount} planif. pendiente${myPlannerCount === 1 ? "" : "s"}`
-                      : myPendingCount === 0
-                        ? "Al día"
-                        : `${myPendingCount} ${myPendingCount === 1 ? "pendiente" : "pendientes"}`}
-                </p>
-                <p className="text-[10px] text-[var(--text-sidebar-muted)] truncate tabular-nums">
-                  {isBusy
-                    ? "Avisos silenciados"
-                    : teamPendingCount === 0
-                    ? "Sin tareas pendientes"
-                    : myPendingCount > 0
-                    ? `${teamPendingCount} en total (equipo)`
-                    : `0 tuyas · ${teamPendingCount} equipo`}
-                </p>
-              </div>
-            )}
+            <motion.div
+              initial={false}
+              animate={{ opacity: expanded ? 1 : 0, x: expanded ? 0 : -6 }}
+              transition={{
+                duration: expanded ? 0.22 : 0.12,
+                delay: expanded ? 0.04 : 0,
+                ease: MOTION_EASING.editorial,
+              }}
+              aria-hidden={!expanded}
+              className="min-w-0 whitespace-nowrap"
+            >
+              <p className="text-[11px] font-semibold text-[var(--text-sidebar)] truncate leading-tight">
+                {isOffline
+                  ? "Sin conexión"
+                  : isBusy
+                  ? "En llamada · Ocupado"
+                  : pendingMutations > 0
+                  ? "Sincronizando..."
+                  : myPlannerCount > 0
+                    ? `${myPlannerCount} planif. pendiente${myPlannerCount === 1 ? "" : "s"}`
+                    : myPendingCount === 0
+                      ? "Al día"
+                      : `${myPendingCount} ${myPendingCount === 1 ? "pendiente" : "pendientes"}`}
+              </p>
+              <p className="text-[10px] text-[var(--text-sidebar-muted)] truncate tabular-nums leading-tight mt-0.5">
+                {isBusy
+                  ? "Avisos silenciados"
+                  : teamPendingCount === 0
+                  ? "Sin tareas pendientes"
+                  : myPendingCount > 0
+                  ? `${teamPendingCount} en total (equipo)`
+                  : `0 tuyas · ${teamPendingCount} equipo`}
+              </p>
+            </motion.div>
           </Link>
 
           {currentUser && (
@@ -475,11 +479,7 @@ export function SidebarIsland({
                   </button>
                 </div>
               )}
-              <div
-                className={`flex items-center justify-between gap-2 px-1 ${
-                  expanded ? "" : "justify-center"
-                }`}
-              >
+              <div className="flex h-11 items-center gap-2 overflow-hidden pl-[9px] pr-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -493,75 +493,119 @@ export function SidebarIsland({
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
                   title="Bitácora y perfil"
-                  className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer hover:opacity-85"
+                  className="flex flex-1 items-center gap-2.5 min-w-0 text-left cursor-pointer hover:opacity-85"
                 >
-                <ProfileAvatar
-                  icon={currentUser.icon}
-                  color={currentUser.color}
-                  avatarUrl={currentUser.avatarUrl}
-                  name={currentUser.name}
-                  size="sm"
-                />
-                {expanded && (
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold truncate text-[var(--text-sidebar)]">
+                  <span className="shrink-0">
+                    <ProfileAvatar
+                      icon={currentUser.icon}
+                      color={currentUser.color}
+                      avatarUrl={currentUser.avatarUrl}
+                      name={currentUser.name}
+                      size="sm"
+                    />
+                  </span>
+                  <motion.div
+                    initial={false}
+                    animate={{ opacity: expanded ? 1 : 0, x: expanded ? 0 : -6 }}
+                    transition={{
+                      duration: expanded ? 0.22 : 0.12,
+                      delay: expanded ? 0.05 : 0,
+                      ease: MOTION_EASING.editorial,
+                    }}
+                    aria-hidden={!expanded}
+                    className="min-w-0 whitespace-nowrap"
+                  >
+                    <p className="text-xs font-semibold truncate text-[var(--text-sidebar)] leading-tight">
                       {currentUser.name}
                     </p>
-                    <p className="text-[10px] text-[var(--text-sidebar-muted)] truncate">
+                    <p className="text-[10px] text-[var(--text-sidebar-muted)] truncate leading-tight mt-0.5">
                       {currentUser.role}
                     </p>
-                  </div>
-                )}
-              </button>
+                  </motion.div>
+                </button>
 
-              {expanded && (
-                <Link href="/team?drive=settings" prefetch={false} title="Almacenamiento y conexiones" aria-label="Almacenamiento y conexiones"
-                  className="grid size-8 shrink-0 place-items-center rounded-full text-[var(--text-sidebar-muted)] hover:bg-[var(--bg-sidebar-hover)]">
-                  <Cloud className="size-4" />
-                </Link>
-              )}
-              {expanded && (
-                <motion.button
-                  type="button"
-                  onClick={logout}
-                  title="Cerrar sesión"
-                  aria-label="Cerrar sesión"
-                  initial="rest"
-                  whileHover="hover"
-                  whileTap="tap"
-                  variants={{
-                    rest: { scale: 1 },
-                    hover: { scale: 1.08 },
-                    tap: { scale: 0.9 },
+                <motion.div
+                  initial={false}
+                  animate={{ opacity: expanded ? 1 : 0, x: expanded ? 0 : -4 }}
+                  transition={{
+                    duration: expanded ? 0.2 : 0.1,
+                    delay: expanded ? 0.06 : 0,
+                    ease: MOTION_EASING.editorial,
                   }}
-                  transition={MOTION_SPRINGS.snappy}
-                  className="w-7 h-7 rounded-full hover:bg-[#EF4444]/15 flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[#F87171] cursor-pointer shrink-0 transition-colors"
+                  className={`flex shrink-0 items-center gap-0.5 ${expanded ? "" : "pointer-events-none"}`}
                 >
-                  <motion.span
+                  <Link
+                    href="/team?drive=settings"
+                    prefetch={false}
+                    tabIndex={expanded ? 0 : -1}
+                    title="Almacenamiento y conexiones"
+                    aria-label="Almacenamiento y conexiones"
+                    className="grid size-7 shrink-0 place-items-center rounded-full text-[var(--text-sidebar-muted)] hover:bg-[var(--bg-sidebar-hover)]"
+                  >
+                    <Cloud className="size-3.5" />
+                  </Link>
+                  <motion.button
+                    type="button"
+                    tabIndex={expanded ? 0 : -1}
+                    onClick={logout}
+                    title="Cerrar sesión"
+                    aria-label="Cerrar sesión"
+                    initial="rest"
+                    whileHover="hover"
+                    whileTap="tap"
                     variants={{
-                      rest: { x: 0 },
-                      hover: { x: 2 },
-                      tap: { x: 3.5 },
+                      rest: { scale: 1 },
+                      hover: { scale: 1.08 },
+                      tap: { scale: 0.9 },
                     }}
                     transition={MOTION_SPRINGS.snappy}
-                    className="inline-flex items-center justify-center"
+                    className="w-7 h-7 rounded-full hover:bg-[#EF4444]/15 flex items-center justify-center text-[var(--text-sidebar-muted)] hover:text-[#F87171] cursor-pointer shrink-0 transition-colors"
                   >
-                    <LogOut className="w-3.5 h-3.5" />
-                  </motion.span>
-                </motion.button>
-              )}
+                    <motion.span
+                      variants={{
+                        rest: { x: 0 },
+                        hover: { x: 2 },
+                        tap: { x: 3.5 },
+                      }}
+                      transition={MOTION_SPRINGS.snappy}
+                      className="inline-flex items-center justify-center"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                    </motion.span>
+                  </motion.button>
+                </motion.div>
               </div>
             </div>
           )}
 
-          <div
-            className={`px-1 pt-1 text-[10px] text-[var(--text-sidebar-muted)] ${
-              expanded
-                ? "flex items-center justify-between gap-1"
-                : "flex flex-col items-center gap-1.5"
-            }`}
-          >
-            {expanded && (
+          {/* Pie inferior de altura fija (40px): cero salto vertical al contraer/desplegar */}
+          <div className="flex h-10 items-center gap-2.5 overflow-hidden pl-[8px] pr-1 text-[10px] text-[var(--text-sidebar-muted)]">
+            <a
+              href="https://ian-pontorno-portfolio.vercel.app/"
+              target="_blank"
+              rel="noreferrer"
+              title="Companion · Acerca del autor — Ian Pontorno"
+              className="w-8 h-8 rounded-xl overflow-hidden flex items-center justify-center ring-1 ring-black/10 hover:scale-105 transition-transform shrink-0"
+            >
+              <CompanionLogo
+                alt="Companion · Ian Pontorno"
+                className="w-8 h-8 rounded-xl"
+              />
+            </a>
+
+            <motion.div
+              initial={false}
+              animate={{ opacity: expanded ? 1 : 0, x: expanded ? 0 : -6 }}
+              transition={{
+                duration: expanded ? 0.22 : 0.12,
+                delay: expanded ? 0.05 : 0,
+                ease: MOTION_EASING.editorial,
+              }}
+              aria-hidden={!expanded}
+              className={`flex min-w-0 flex-1 items-center justify-between gap-1 whitespace-nowrap ${
+                expanded ? "" : "pointer-events-none"
+              }`}
+            >
               <div className="min-w-0 flex-1 pr-1 flex flex-col leading-tight">
                 <span
                   title={
@@ -576,6 +620,7 @@ export function SidebarIsland({
                 <div className="flex items-center gap-1.5 text-[9.5px] font-semibold opacity-75">
                   <button
                     type="button"
+                    tabIndex={expanded ? 0 : -1}
                     onClick={() => startCompanionTour()}
                     title="Iniciar tour guiado"
                     className="cursor-pointer hover:opacity-100 hover:underline truncate"
@@ -585,6 +630,7 @@ export function SidebarIsland({
                   <span aria-hidden>·</span>
                   <Link
                     href="/privacy"
+                    tabIndex={expanded ? 0 : -1}
                     title="Política de Privacidad"
                     className="hover:opacity-100 hover:underline truncate"
                   >
@@ -592,41 +638,8 @@ export function SidebarIsland({
                   </Link>
                 </div>
               </div>
-            )}
-            {!expanded && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => startCompanionTour()}
-                  title="Iniciar tour guiado"
-                  aria-label="Iniciar tour guiado"
-                  className="w-7 h-7 rounded-lg grid place-items-center opacity-70 hover:opacity-100 transition-opacity shrink-0 cursor-pointer"
-                >
-                  <Compass className="w-3.5 h-3.5" />
-                </button>
-                <Link
-                  href="/privacy"
-                  title="Política de Privacidad"
-                  aria-label="Política de Privacidad"
-                  className="w-7 h-7 rounded-lg grid place-items-center opacity-70 hover:opacity-100 transition-opacity shrink-0"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                </Link>
-              </>
-            )}
-            {expanded && <SeasonPicker sidebar paused={effectsPaused} onPause={onPause} />}
-            <a
-              href="https://ian-pontorno-portfolio.vercel.app/"
-              target="_blank"
-              rel="noreferrer"
-              title="Companion · Acerca del autor — Ian Pontorno"
-              className="w-8 h-8 rounded-xl overflow-hidden flex items-center justify-center ring-1 ring-black/10 hover:scale-105 transition-transform shrink-0"
-            >
-              <CompanionLogo
-                alt="Companion · Ian Pontorno"
-                className="w-8 h-8 rounded-xl"
-              />
-            </a>
+              <SeasonPicker sidebar paused={effectsPaused} onPause={onPause} />
+            </motion.div>
           </div>
         </div>
       </SidebarFrame>
