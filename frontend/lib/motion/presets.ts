@@ -60,22 +60,23 @@ export const PAGE_TRANSITION_VARIANTS = {
 };
 
 export const BENTO_CONTAINER_VARIANTS = {
-  hidden: { opacity: 0 },
+  hidden: { opacity: 0.6 },
   visible: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.02,
+      staggerChildren: 0.045,
+      delayChildren: 0.03,
     },
   },
 };
 
 export const BENTO_ITEM_VARIANTS = {
-  hidden: { opacity: 0.72, y: 4 },
+  hidden: { opacity: 0, y: 18 },
   visible: {
     opacity: 1,
     y: 0,
     transition: {
-      duration: 0.2,
+      duration: 0.48,
       ease: MOTION_EASING.editorial,
     },
   },
