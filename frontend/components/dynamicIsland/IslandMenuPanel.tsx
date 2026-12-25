@@ -10,6 +10,7 @@ import {
   CircleMinus,
   CircleOff,
   ClipboardPlus,
+  Clock,
   Compass,
   Droplets,
   History,
@@ -40,6 +41,7 @@ import {
   type SeasonPreference,
 } from "@/lib/seasonalEvents";
 import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
+import type { ThemePreference } from "@/lib/store";
 import { IslandAnimatedNumber } from "./IslandAnimatedNumber";
 import { IslandExpandedPanel } from "./IslandExpandedPanel";
 import { IslandMetaTools } from "./IslandMetaTools";
@@ -84,8 +86,8 @@ export function IslandMenuPanel({
   const {
     currentUser,
     themePreference,
+    setThemePreference,
     resolvedTheme,
-    cycleTheme,
     isBusy,
     toggleBusy,
     pendingMutations,
@@ -368,48 +370,76 @@ export function IslandMenuPanel({
           ) : null}
         </motion.button>
 
-        <motion.button
-          type="button"
+        <motion.div
           variants={LIST_ITEM_VARIANTS}
-          whileTap={reducedMotion ? undefined : { scale: 0.98 }}
-          transition={MOTION_SPRINGS.snappy}
-          onClick={cycleTheme}
-          className={`flex min-h-12 cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-left transition-colors touch-manipulation ${menuTile} ${focusRing}`}
+          className={`col-span-2 rounded-2xl p-2.5 space-y-2 ${menuTile}`}
         >
-          <span className="flex min-w-0 items-center gap-2.5">
-            <ThemeIcon className="size-4 shrink-0 opacity-85" aria-hidden />
-            <span className="min-w-0">
-              <span className={`block truncate text-xs font-extrabold ${textPrimary}`}>
-                Tema
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <span className="flex min-w-0 items-center gap-2">
+              <ThemeIcon className="size-4 shrink-0 opacity-85" aria-hidden />
+              <span className="min-w-0">
+                <span className={`block truncate text-xs font-extrabold ${textPrimary}`}>
+                  Tema
+                </span>
+                <span className={`block truncate text-[10px] ${muted}`}>{themeLabel}</span>
               </span>
-              <span className={`block truncate text-[10px] ${muted}`}>{themeLabel}</span>
             </span>
-          </span>
-        </motion.button>
 
-        <motion.button
-          type="button"
-          variants={LIST_ITEM_VARIANTS}
-          whileTap={reducedMotion ? undefined : { scale: 0.98 }}
-          transition={MOTION_SPRINGS.snappy}
-          onClick={toggleLiquidGlass}
-          aria-pressed={liquidGlass}
-          className={`flex min-h-12 cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-left transition-colors touch-manipulation ${
-            liquidGlass ? menuTileActive : menuTile
-          } ${focusRing}`}
-        >
-          <span className="flex min-w-0 items-center gap-2.5">
-            <Droplets className="size-4 shrink-0 opacity-85" aria-hidden />
-            <span className="min-w-0">
-              <span className="block truncate text-xs font-extrabold">
-                Liquid Glass
+            <button
+              type="button"
+              role="switch"
+              aria-checked={liquidGlass}
+              onClick={toggleLiquidGlass}
+              className={`inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-bold transition-colors touch-manipulation ${
+                liquidGlass ? menuTileActive : ghost
+              } ${focusRing}`}
+            >
+              <Droplets className="size-3 shrink-0" aria-hidden />
+              <span>Liquid Glass</span>
+              <span
+                aria-hidden
+                className={`relative ml-0.5 inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${
+                  liquidGlass
+                    ? "bg-sky-400/90"
+                    : "bg-[color-mix(in_srgb,var(--text-sidebar)_22%,transparent)]"
+                }`}
+              >
+                <span
+                  className={`block size-3 rounded-full bg-white shadow-xs transition-transform ${
+                    liquidGlass ? "translate-x-3" : "translate-x-0"
+                  }`}
+                />
               </span>
-              <span className={`block truncate text-[10px] ${liquidGlass ? "opacity-85" : muted}`}>
-                {liquidGlass ? "Translúcido activo" : "Acabado sólido"}
-              </span>
-            </span>
-          </span>
-        </motion.button>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1">
+            {(
+              [
+                { id: "auto", label: "Auto", Icon: Clock },
+                { id: "morning", label: "Mañana", Icon: Sun },
+                { id: "afternoon", label: "Tarde", Icon: Sunset },
+                { id: "night", label: "Noche", Icon: Moon },
+              ] as { id: ThemePreference; label: string; Icon: typeof Sun }[]
+            ).map(({ id, label, Icon }) => {
+              const active = themePreference === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setThemePreference(id)}
+                  aria-pressed={active}
+                  className={`flex min-h-8 cursor-pointer items-center justify-center gap-1 rounded-xl px-1.5 py-1 text-[10.5px] font-bold transition-colors touch-manipulation ${
+                    active ? menuTileActive : ghost
+                  } ${focusRing}`}
+                >
+                  <Icon className="size-3 shrink-0 opacity-85" aria-hidden />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </motion.div>
 
         <motion.button
           type="button"

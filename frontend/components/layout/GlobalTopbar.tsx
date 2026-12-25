@@ -104,7 +104,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
   return (
     <>
       <HeaderMentionToast />
-      <header className="relative z-50 flex min-w-0 flex-col gap-1.5 border-b-0 pb-0 max-lg:pointer-events-none lg:pointer-events-auto lg:flex-row lg:flex-wrap lg:items-center lg:gap-3 lg:border-b lg:border-[var(--border-subtle)] lg:pb-4">
+      <header className="global-topbar-bar relative z-50 flex min-w-0 flex-col gap-1.5 border-b-0 pb-0 max-lg:pointer-events-none lg:pointer-events-auto lg:flex-row lg:flex-wrap lg:items-center lg:gap-3 lg:border-b lg:border-[var(--border-subtle)] lg:pb-4">
         <AnimatePresence>
           {isOffline && (
             <motion.div
@@ -184,7 +184,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 4 }}
                 transition={MOTION_SPRINGS.snappy}
-                className="absolute left-0 right-0 z-50 mt-2 space-y-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-float)]"
+                className="global-topbar-search-results absolute left-0 right-0 z-50 mt-2 space-y-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-float)]"
               >
                 {liveResults.length === 0 ? (
                   <p className="px-3 py-2.5 text-xs text-[var(--text-muted)]">
