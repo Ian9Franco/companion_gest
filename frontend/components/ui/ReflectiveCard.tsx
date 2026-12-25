@@ -348,6 +348,8 @@ export interface ReflectiveCardProps {
   bevel?: number;
   glare?: number;
   enableTilt?: boolean;
+  /** Permite inclinar la tarjeta con touch. Desactivar si contiene contenido scrolleable/interactivo en mobile. */
+  touchTilt?: boolean;
   tiltStrength?: number;
   intro?: boolean;
   width?: number | string;
@@ -371,6 +373,7 @@ function ReflectiveCardImpl({
   bevel = 3,
   glare = 0.5,
   enableTilt = true,
+  touchTilt = true,
   tiltStrength = 10,
   intro = true,
   width = "100%",
@@ -398,6 +401,7 @@ function ReflectiveCardImpl({
     bevel: clamp(bevel, 0, 16),
     glare: clamp(glare, 0, 1),
     enableTilt,
+    touchTilt,
     tiltStrength: clamp(tiltStrength, 0, 30),
     radius: Math.max(0, radius),
     theme: palette === "light" ? 1 : 0,
@@ -552,7 +556,7 @@ function ReflectiveCardImpl({
       if (event.pointerType === "mouse") release();
     };
     const onDown = (event: PointerEvent) => {
-      if (event.pointerType === "mouse") return;
+      if (event.pointerType === "mouse" || !settingsRef.current.touchTilt) return;
       touchId = event.pointerId;
       aimAt(event);
     };

@@ -47,6 +47,7 @@ export function PhoneFrame({ children, className = "" }: PhoneFrameProps) {
         shine={0.95}
         glare={0.45}
         tiltStrength={8}
+        touchTilt={false}
         intro
       >
         {/* Parlante / cámara */}

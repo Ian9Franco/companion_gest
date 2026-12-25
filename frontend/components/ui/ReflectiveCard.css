@@ -6,7 +6,7 @@
   max-width: 100%;
   perspective: 900px;
   color: var(--rc-ink);
-  touch-action: pan-y;
+  touch-action: auto;
   user-select: none;
   -webkit-user-select: none;
 }
