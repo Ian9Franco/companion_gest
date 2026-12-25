@@ -134,6 +134,8 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
   const [storiesFeedback, setStoriesFeedback] = useState<string | null>(null);
   const [externalConfirm, setExternalConfirm] = useState<ExternalConfirm | null>(null);
   const [providerQuota, setProviderQuota] = useState<ProviderQuotaSnapshot | null>(null);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, true>>({});
+  const [storiesNowMs, setStoriesNowMs] = useState<number>(() => Date.now());
   const cacheLoadedKeyRef = useRef<string | null>(null);
 
   const loadProviderQuota = useCallback(async () => {
@@ -225,6 +227,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
   );
 
   const applyResponse = useCallback((json: FeedResponse, resOk: boolean) => {
+    setStoriesNowMs(Date.now());
     setData(json);
     if (!resOk && json.error) {
       setState(json.posts?.length ? "ready" : "error");
@@ -253,16 +256,24 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
   const loadCache = useCallback(async () => {
     if (!profile) return;
     setState((s) => (s === "refreshing" ? s : "loading"));
-    try {
-      const res = await fetch(
-        `/api/clients/${encodeURIComponent(client.id)}/instagram-organic?limit=4`,
-        { credentials: "same-origin" },
-      );
-      const json = (await res.json()) as FeedResponse;
-      applyResponse(json, res.ok);
-    } catch {
-      setState("error");
-      setData({ ok: false, error: "No se pudo leer el caché del feed." });
+    for (let attempt = 0; attempt <= 1; attempt++) {
+      try {
+        const res = await fetch(
+          `/api/clients/${encodeURIComponent(client.id)}/instagram-organic?limit=4`,
+          { credentials: "same-origin", cache: "no-store" },
+        );
+        const json = (await res.json()) as FeedResponse;
+        setFailedThumbIds({});
+        applyResponse(json, res.ok);
+        return;
+      } catch {
+        if (attempt === 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, 900));
+          continue;
+        }
+        setState("error");
+        setData({ ok: false, error: "No se pudo leer el caché del feed." });
+      }
     }
   }, [applyResponse, client.id, profile]);
 
@@ -331,16 +342,15 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
     });
   }, [data?.posts]);
   const stories = useMemo(() => {
-    const nowMs = Date.now();
     const maxAgeMs = 24 * 60 * 60 * 1000;
     return (data?.stories ?? []).filter((s) => {
       if (!s.timestamp) return false;
       const t = new Date(s.timestamp).getTime();
       if (Number.isNaN(t)) return false;
-      const age = nowMs - t;
+      const age = storiesNowMs - t;
       return age >= -60 * 60 * 1000 && age <= maxAgeMs;
     });
-  }, [data?.stories]);
+  }, [data?.stories, storiesNowMs]);
   const isRefreshing = state === "refreshing" || Boolean(data?.syncing);
   const usesMetaGraph = organicUsesMetaGraph(data?.flavor);
 
@@ -526,9 +536,16 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
       )}
 
       {data?.error && (state === "error" || (state === "ready" && !isRefreshing)) && (
-        <p className="text-xs text-amber-800 dark:text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
-          {data.error}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
+          <span>{data.error}</span>
+          <button
+            type="button"
+            onClick={() => void loadCache()}
+            className="shrink-0 rounded-lg border border-amber-500/35 bg-amber-500/15 px-2.5 py-1 text-[10.5px] font-bold hover:bg-amber-500/25 cursor-pointer"
+          >
+            Reintentar
+          </button>
+        </div>
       )}
 
       {data?.hints?.map((hint) => (
@@ -548,28 +565,48 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
           <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
             Historias hoy
           </p>
-          <div className="flex gap-2.5 overflow-x-auto px-1.5 py-2.5">
+          <div className="flex gap-2.5 overflow-x-auto px-1.5 py-2.5 touch-pan-x">
             {stories.map((s, idx) => {
-              const storyImageUrl = instagramMediaProxyUrl(s.thumbnail_url ?? s.media_url);
+              const storyThumb = instagramMediaProxyUrl(s.thumbnail_url);
+              const storyRawMedia = instagramMediaProxyUrl(s.media_url);
+              const storyIsVideoOnly = !storyThumb && isVideoMediaUrl(s);
+              const storyImageUrl = storyThumb ?? (!storyIsVideoOnly ? storyRawMedia : undefined);
+              const thumbFailed = Boolean(failedThumbIds[`story-${s.id}`]);
               return (
                 <button
                   key={s.id}
                   type="button"
                   onClick={() => openPhone("story", idx)}
                   aria-label="Ver historia en reproductor"
-                  className="shrink-0 cursor-pointer w-16 h-16 rounded-full p-0.5 bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af] transition-transform duration-200 hover:scale-105"
+                  className="shrink-0 cursor-pointer w-16 h-16 rounded-full p-0.5 bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af] transition-transform duration-200 hover:scale-105 touch-manipulation"
                 >
-                  {storyImageUrl ? (
+                  {storyIsVideoOnly && storyRawMedia && !thumbFailed ? (
+                    <video
+                      src={storyRawMedia}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      onError={() =>
+                        setFailedThumbIds((prev) => ({ ...prev, [`story-${s.id}`]: true }))
+                      }
+                      className="w-full h-full rounded-full object-cover border-2 border-[var(--bg-surface)] pointer-events-none"
+                    />
+                  ) : storyImageUrl && !thumbFailed ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                       src={storyImageUrl}
                       alt=""
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedThumbIds((prev) => ({ ...prev, [`story-${s.id}`]: true }))
+                      }
                       className="w-full h-full rounded-full object-cover border-2 border-[var(--bg-surface)]"
                     />
                   ) : (
                     <span className="w-full h-full rounded-full border-2 border-[var(--bg-surface)] bg-[var(--bg-canvas)] flex items-center justify-center text-[var(--text-muted)]">
-                      <Camera className="w-4 h-4" />
+                      {storyIsVideoOnly ? <Play className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
                     </span>
                   )}
                 </button>
@@ -587,20 +624,28 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {posts.map((post, idx) => {
             const isVideo = isVideoMediaUrl(post);
-            const postImageUrl = instagramMediaProxyUrl(post.thumbnail_url ?? post.media_url);
+            const postThumb = instagramMediaProxyUrl(post.thumbnail_url);
+            const postCarouselFirst = instagramMediaProxyUrl(post.media_urls?.[0]);
             const postVideoUrl = instagramMediaProxyUrl(post.media_url);
+            const postImageUrl =
+              postThumb ?? (!isVideo ? (postCarouselFirst ?? postVideoUrl) : undefined);
+            const thumbFailed = Boolean(failedThumbIds[`post-${post.id}`]);
             const showHoverVideo = isVideo && hoveredPostId === post.id && Boolean(postVideoUrl);
             return (
               <button
                 key={post.id}
                 type="button"
                 onClick={() => openPhone("post", idx)}
-                onPointerEnter={() => setHoveredPostId(post.id)}
-                onPointerLeave={() =>
-                  setHoveredPostId((cur) => (cur === post.id ? null : cur))
-                }
+                onPointerEnter={(e) => {
+                  if (e.pointerType === "mouse") setHoveredPostId(post.id);
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType === "mouse") {
+                    setHoveredPostId((cur) => (cur === post.id ? null : cur));
+                  }
+                }}
                 aria-label={post.caption ? `Ver: ${post.caption.slice(0, 60)}` : "Ver publicación"}
-                className="group cursor-pointer rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-canvas)] aspect-square relative text-left transition-transform duration-200 hover:z-10 hover:scale-[1.04] hover:shadow-lg"
+                className="group cursor-pointer rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-canvas)] aspect-square relative text-left transition-transform duration-200 hover:z-10 hover:scale-[1.04] hover:shadow-lg touch-manipulation"
               >
                 {showHoverVideo ? (
                   <video
@@ -612,13 +657,29 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
                     playsInline
                     className="w-full h-full object-cover"
                   />
-                ) : postImageUrl ? (
+                ) : postImageUrl && !thumbFailed ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
                     src={postImageUrl}
                     alt=""
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedThumbIds((prev) => ({ ...prev, [`post-${post.id}`]: true }))
+                    }
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform"
+                  />
+                ) : isVideo && postVideoUrl && !thumbFailed ? (
+                  <video
+                    src={postVideoUrl}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    onError={() =>
+                      setFailedThumbIds((prev) => ({ ...prev, [`post-${post.id}`]: true }))
+                    }
+                    className="w-full h-full object-cover pointer-events-none"
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-[10px] text-[var(--text-muted)]">

@@ -1185,24 +1185,25 @@ select {
   background: var(--bg-muted);
 }
 
-/* Dynamic Island — mismo vidrio que navbar mobile (sidebar island tokens). */
+/* Dynamic Island — sólida por defecto; el acabado Liquid Glass se activa solo con [data-glass-theme="on"]. */
 .dynamic-island-shell-glass {
-  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 94%, transparent);
-  --island-glass-border: color-mix(in srgb, var(--text-sidebar) 18%, transparent);
+  --island-glass-bg: var(--bg-sidebar-island);
+  --island-glass-border: color-mix(in srgb, var(--text-sidebar) 14%, transparent);
   background: var(--island-glass-bg);
   border: 1px solid var(--island-glass-border);
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
 }
 
-/* Satélite Spotify (split compacto): un poco más denso que la píldora principal. */
+/* Satélite Spotify (split compacto): sólido por defecto. */
 .dynamic-island-spotify-satellite {
-  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 90%, var(--text-sidebar) 10%);
-  --island-glass-border: color-mix(in srgb, var(--text-sidebar) 22%, transparent);
+  --island-glass-bg: color-mix(in srgb, var(--bg-sidebar-island) 94%, var(--text-sidebar) 6%);
+  --island-glass-border: color-mix(in srgb, var(--text-sidebar) 16%, transparent);
   background: var(--island-glass-bg);
   border: 1px solid var(--island-glass-border);
-  backdrop-filter: blur(22px) saturate(1.45);
-  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+}
+
+/* Brillo especular Liquid Glass oculto fuera del theme Liquid Glass */
+html:not([data-glass-theme="on"]) .dynamic-island-press-shader {
+  opacity: 0 !important;
 }
 
 [data-theme="night"] .dynamic-island-shell-glass,
@@ -2026,6 +2027,42 @@ html[data-island-expanded="1"][data-glass-theme="on"][data-theme="night"] .dynam
   background: color-mix(in srgb, var(--bg-sidebar-card) 58%, transparent);
   border-color: rgb(255 255 255 / 18%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%);
+}
+
+/* Toggle Liquid Glass: cuando está OFF previsualiza Liquid Glass; cuando está ON previsualiza Sólido */
+.liquid-glass-toggle-preview-glass {
+  background:
+    radial-gradient(120% 140% at 24% 0%, rgb(255 255 255 / 48%), transparent 56%),
+    linear-gradient(145deg, rgb(186 230 253 / 28%), rgb(255 255 255 / 14%) 60%, rgb(125 211 252 / 22%));
+  border: 1px solid rgb(255 255 255 / 48%);
+  color: var(--text-sidebar);
+  backdrop-filter: blur(12px) saturate(1.55);
+  -webkit-backdrop-filter: blur(12px) saturate(1.55);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 76%),
+    inset 0 -1px 2px rgb(56 189 248 / 32%),
+    0 6px 16px -8px rgb(0 40 90 / 45%);
+}
+
+.liquid-glass-toggle-preview-glass:hover {
+  border-color: rgb(255 255 255 / 72%);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 88%),
+    inset 0 -1px 3px rgb(56 189 248 / 45%),
+    0 8px 20px -8px rgb(0 50 110 / 55%);
+}
+
+.liquid-glass-toggle-preview-solid {
+  background: var(--bg-sidebar-island);
+  border: 1px solid color-mix(in srgb, var(--text-sidebar) 22%, transparent);
+  color: var(--text-sidebar);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 4px 12px -6px rgb(0 0 0 / 32%);
+}
+
+.liquid-glass-toggle-preview-solid:hover {
+  background: color-mix(in srgb, var(--bg-sidebar-island) 88%, var(--text-sidebar) 12%);
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {

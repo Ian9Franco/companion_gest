@@ -77,7 +77,8 @@ export async function GET(request: NextRequest) {
         method: "GET",
         headers: upstreamHeaders,
         redirect: "follow",
-        cache: "force-cache",
+        cache: "no-store",
+        signal: AbortSignal.timeout(6500),
       });
 
       if (!upstream.ok && upstream.status !== 206) {

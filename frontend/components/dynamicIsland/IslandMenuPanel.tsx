@@ -390,18 +390,20 @@ export function IslandMenuPanel({
               role="switch"
               aria-checked={liquidGlass}
               onClick={toggleLiquidGlass}
-              className={`inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-bold transition-colors touch-manipulation ${
-                liquidGlass ? menuTileActive : ghost
+              className={`inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-bold transition-all touch-manipulation ${
+                liquidGlass
+                  ? "liquid-glass-toggle-preview-solid"
+                  : "liquid-glass-toggle-preview-glass"
               } ${focusRing}`}
             >
               <Droplets className="size-3 shrink-0" aria-hidden />
-              <span>Liquid Glass</span>
+              <span>{liquidGlass ? "Sólido" : "Liquid Glass"}</span>
               <span
                 aria-hidden
                 className={`relative ml-0.5 inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${
                   liquidGlass
                     ? "bg-sky-400/90"
-                    : "bg-[color-mix(in_srgb,var(--text-sidebar)_22%,transparent)]"
+                    : "bg-white/30 ring-1 ring-white/45"
                 }`}
               >
                 <span

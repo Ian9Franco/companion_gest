@@ -326,8 +326,10 @@ export function IslandQuickActions({
                       role="switch"
                       aria-checked={liquidGlass}
                       onClick={toggleLiquidGlass}
-                      className={`flex w-full min-h-10 cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors ${
-                        liquidGlass ? menuTileActive : menuTile
+                      className={`flex w-full min-h-10 cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-all ${
+                        liquidGlass
+                          ? "liquid-glass-toggle-preview-solid"
+                          : "liquid-glass-toggle-preview-glass"
                       } ${focusRing}`}
                     >
                       <span className="flex min-w-0 items-center gap-2">
@@ -336,12 +338,8 @@ export function IslandQuickActions({
                           <span className="block truncate text-[11.5px] font-extrabold leading-tight">
                             Liquid Glass
                           </span>
-                          <span
-                            className={`block truncate text-[9.5px] leading-tight ${
-                              liquidGlass ? "opacity-85" : muted
-                            }`}
-                          >
-                            {liquidGlass ? "Vidrio activo" : "Acabado sólido"}
+                          <span className="block truncate text-[9.5px] leading-tight opacity-75">
+                            {liquidGlass ? "Volver a sólido" : "Activar vidrio"}
                           </span>
                         </span>
                       </span>
@@ -350,7 +348,7 @@ export function IslandQuickActions({
                         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
                           liquidGlass
                             ? "bg-sky-400/90"
-                            : "bg-[color-mix(in_srgb,var(--text-sidebar)_22%,transparent)]"
+                            : "bg-white/30 ring-1 ring-white/45"
                         }`}
                       >
                         <motion.span

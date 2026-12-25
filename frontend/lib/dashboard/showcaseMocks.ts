@@ -6,9 +6,11 @@ export interface ShowcaseItem {
   clientName: string;
   clientInitials: string;
   palette: PaletteKey;
-  kind: "story" | "post";
+  kind: "story" | "post" | "reel";
   mediaType: "image" | "video";
   mediaUrl: string;
+  /** Miniatura opcional para videos/reels mientras cargan. */
+  posterUrl?: string;
   caption?: string;
   /** Fecha/hora ISO de publicación. */
   publishedAt: string;

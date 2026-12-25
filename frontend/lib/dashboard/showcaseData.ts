@@ -221,6 +221,10 @@ export function buildShowcaseItemsFromCacheRows(
       }
 
       const { label, isToday } = formatArgentinaPublishedLabel(publishedAt, now);
+      const validThumb =
+        thumbUrl && !isInstagramMediaUrlExpired(thumbUrl, nowMs)
+          ? wrapInstagramMediaProxyUrl(thumbUrl)
+          : undefined;
       items.push({
         id: `story-${row.client_id}-${story.id}`,
         clientId: row.client_id,
@@ -230,6 +234,7 @@ export function buildShowcaseItemsFromCacheRows(
         kind: "story",
         mediaType: picked.mediaType,
         mediaUrl: picked.url,
+        ...(picked.mediaType === "video" && validThumb ? { posterUrl: validThumb } : {}),
         caption: story.caption,
         publishedAt,
         publishedLabel: label,
@@ -238,18 +243,23 @@ export function buildShowcaseItemsFromCacheRows(
       });
     }
 
-    // Posts (incluye carruseles y reels)
+    // Posts y Reels (separados por tipo: VIDEO/REEL o permalink /reel/ => "reel", resto => "post")
     for (const post of row.posts ?? []) {
       const publishedAt = post.timestamp || row.last_synced_at || "";
       if (!publishedAt) continue;
 
       const rawType = String(post.media_type ?? "").toUpperCase();
-      const isVideoPost = rawType === "VIDEO" || rawType === "REEL";
+      const permalinkLower = String(post.permalink ?? "").toLowerCase();
+      const isReelPost =
+        rawType === "VIDEO" ||
+        rawType === "REEL" ||
+        rawType === "REELS" ||
+        permalinkLower.includes("/reel/");
       const mainUrl = post.media_url?.trim();
       const carouselFirst = post.media_urls?.[0]?.trim();
       const thumbUrl = post.thumbnail_url?.trim();
 
-      const candidates: Array<{ url?: string; mediaType: "image" | "video" }> = isVideoPost
+      const candidates: Array<{ url?: string; mediaType: "image" | "video" }> = isReelPost
         ? [
             { url: mainUrl, mediaType: mainUrl && isProbablyVideoUrl(mainUrl) ? "video" : "image" },
             { url: thumbUrl, mediaType: "image" },
@@ -270,17 +280,23 @@ export function buildShowcaseItemsFromCacheRows(
       const likeCount = readOptionalCount(rawPost, ["like_count", "likesCount", "likes"]);
       const commentsCount = readOptionalCount(rawPost, ["comments_count", "commentsCount", "comments"]);
       const sharesCount = readOptionalCount(rawPost, ["shares_count", "sharesCount", "shares"]);
+      const validThumb =
+        thumbUrl && !isInstagramMediaUrlExpired(thumbUrl, nowMs)
+          ? wrapInstagramMediaProxyUrl(thumbUrl)
+          : undefined;
 
       const { label, isToday } = formatArgentinaPublishedLabel(publishedAt, now);
+      const kind: ShowcaseItem["kind"] = isReelPost ? "reel" : "post";
       items.push({
-        id: `post-${row.client_id}-${post.id}`,
+        id: `${kind}-${row.client_id}-${post.id}`,
         clientId: row.client_id,
         clientName: row.client_name,
         clientInitials,
         palette,
-        kind: "post",
+        kind,
         mediaType: picked.mediaType,
         mediaUrl: picked.url,
+        ...(picked.mediaType === "video" && validThumb ? { posterUrl: validThumb } : {}),
         caption: post.caption,
         publishedAt,
         publishedLabel: label,
