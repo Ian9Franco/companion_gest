@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Camera,
   ExternalLink,
   Eye,
   Heart,
@@ -15,10 +16,21 @@ import {
   X,
 } from "lucide-react";
 import {
+  instagramMediaProxyUrl,
   isVideoMediaUrl,
   openInstagramPhonePreview,
   type PhonePreviewMedia,
 } from "@/components/clients/InstagramPhonePreview";
+
+type CompetitorStory = {
+  id: string;
+  mediaType: string;
+  permalink?: string;
+  thumbnailUrl?: string;
+  mediaUrl?: string;
+  caption?: string;
+  timestamp?: string;
+};
 
 type CompetitorPost = {
   id: string;
@@ -43,6 +55,9 @@ type CompetitorItem = {
   lastProvider: string | null;
   lastSyncedAt: string | null;
   lastError: string | null;
+  stories: CompetitorStory[];
+  storiesNote: string | null;
+  storiesSyncedAt: string | null;
   posts: CompetitorPost[];
 };
 
@@ -116,8 +131,12 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
   const [submitting, setSubmitting] = useState(false);
 
   const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [storiesFetchingId, setStoriesFetchingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [storiesFeedbackById, setStoriesFeedbackById] = useState<Record<string, string>>({});
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, true>>({});
+  const [storiesNowMs, setStoriesNowMs] = useState(() => Date.now());
 
   const loadCache = useCallback(async () => {
     setLoading(true);
@@ -145,6 +164,11 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
   useEffect(() => {
     void loadCache();
   }, [loadCache]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setStoriesNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const brightDataUsage = useMemo(
     () => usage.find((u) => u.provider === "bright_data") ?? null,
@@ -240,6 +264,105 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
     }
   };
 
+  const activeStoriesFor = useCallback(
+    (comp: CompetitorItem) => {
+      const maxAgeMs = 24 * 60 * 60 * 1000;
+      return (comp.stories ?? []).filter((s) => {
+        if (!s.timestamp) return false;
+        const t = new Date(s.timestamp).getTime();
+        if (Number.isNaN(t)) return false;
+        const age = storiesNowMs - t;
+        return age >= -60 * 60 * 1000 && age <= maxAgeMs;
+      });
+    },
+    [storiesNowMs],
+  );
+
+  const handleFetchStories = async (comp: CompetitorItem) => {
+    if (storiesFetchingId) return;
+    setStoriesFetchingId(comp.id);
+    setStoriesFeedbackById((prev) => {
+      const next = { ...prev };
+      delete next[comp.id];
+      return next;
+    });
+    try {
+      const res = await fetch(
+        `/api/clients/${encodeURIComponent(clientId)}/competitors/${encodeURIComponent(comp.id)}/stories`,
+        { method: "POST", credentials: "same-origin" },
+      );
+      const json = (await res.json()) as {
+        ok: boolean;
+        error?: string;
+        cooldown?: boolean;
+        stories?: Array<
+          CompetitorStory & {
+            media_type?: string;
+            thumbnail_url?: string;
+            media_url?: string;
+          }
+        >;
+        storiesNote?: string | null;
+        usage?: { usedUnits: number; quotaLimit: number };
+      };
+      if (!res.ok || !json.ok) {
+        const msg = json.error ?? "No se pudieron consultar historias.";
+        setStoriesFeedbackById((prev) => ({ ...prev, [comp.id]: msg }));
+        if (!json.cooldown && res.status !== 429) {
+          setFeedback({ kind: "error", text: msg });
+        }
+        return;
+      }
+      const mappedStories: CompetitorStory[] = (json.stories ?? []).map((s) => ({
+        id: String(s.id),
+        mediaType: String(s.mediaType ?? s.media_type ?? "STORY"),
+        permalink: s.permalink,
+        thumbnailUrl: s.thumbnailUrl ?? s.thumbnail_url,
+        mediaUrl: s.mediaUrl ?? s.media_url,
+        caption: s.caption,
+        timestamp: s.timestamp,
+      }));
+      setCompetitors((prev) =>
+        prev.map((c) =>
+          c.id === comp.id
+            ? {
+                ...c,
+                stories: mappedStories,
+                storiesNote: json.storiesNote ?? null,
+                storiesSyncedAt: new Date().toISOString(),
+              }
+            : c,
+        ),
+      );
+      const count = mappedStories.length;
+      const quota = json.usage
+        ? ` · InstaGapi ${json.usage.usedUnits}/${json.usage.quotaLimit}`
+        : "";
+      if (count > 0) {
+        onRecordDiff?.(
+          `Competencia · Historias (@${comp.username})`,
+          "",
+          `+${count} ${count === 1 ? "historia activa" : "historias activas"} vía InstaGapi`,
+        );
+      }
+      setStoriesFeedbackById((prev) => ({
+        ...prev,
+        [comp.id]:
+          count > 0
+            ? `${count} ${count === 1 ? "historia activa" : "historias activas"}${quota}`
+            : `Sin historias activas en las últimas 24 h${quota}`,
+      }));
+      void loadCache();
+    } catch {
+      setStoriesFeedbackById((prev) => ({
+        ...prev,
+        [comp.id]: "Error de red consultando historias.",
+      }));
+    } finally {
+      setStoriesFetchingId(null);
+    }
+  };
+
   const handleDelete = async (comp: CompetitorItem) => {
     if (deletingId) return;
     setDeletingId(comp.id);
@@ -266,6 +389,26 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
     } finally {
       setDeletingId(null);
     }
+  };
+
+  const openStoryPreview = (comp: CompetitorItem, idx: number) => {
+    const stories = activeStoriesFor(comp);
+    const items: PhonePreviewMedia[] = stories.map((s) => ({
+      id: s.id,
+      kind: "story",
+      media_type: "STORY",
+      permalink: s.permalink,
+      thumbnail_url: s.thumbnailUrl,
+      media_url: s.mediaUrl,
+      caption: s.caption,
+      timestamp: s.timestamp,
+    }));
+    openInstagramPhonePreview({
+      username: comp.username,
+      profileUrl: comp.profileUrl,
+      items,
+      activeIndex: idx,
+    });
   };
 
   const openPostPreview = (comp: CompetitorItem, idx: number) => {
@@ -422,8 +565,22 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
+                    onClick={() => void handleFetchStories(comp)}
+                    disabled={storiesFetchingId !== null || syncingId !== null}
+                    title={`Historias activas (24 h) vía InstaGapi: 1 request y cooldown de 12 h por competidor`}
+                    aria-label={`Historias de @${comp.username}`}
+                    className="inline-flex items-center justify-center size-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]/50 disabled:opacity-50 cursor-pointer"
+                  >
+                    {storiesFetchingId === comp.id ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Camera className="w-3 h-3" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => void handleSync(comp)}
-                    disabled={syncingId !== null}
+                    disabled={syncingId !== null || storiesFetchingId !== null}
                     title={`Sincronizar @${comp.username}`}
                     aria-label={`Sincronizar @${comp.username}`}
                     className="inline-flex items-center justify-center size-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]/50 disabled:opacity-50 cursor-pointer"
@@ -454,6 +611,88 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
               {comp.lastError && comp.posts.length === 0 && (
                 <p className="text-[10px] text-rose-500 line-clamp-2">{comp.lastError}</p>
               )}
+
+              {storiesFeedbackById[comp.id] && (
+                <p className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                  {storiesFeedbackById[comp.id]}
+                </p>
+              )}
+
+              {(() => {
+                const stories = activeStoriesFor(comp);
+                if (stories.length > 0) {
+                  return (
+                    <div className="space-y-1.5">
+                      <p className="text-[9px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                        Historias (24 h)
+                      </p>
+                      <div className="flex gap-2 overflow-x-auto py-1 touch-pan-x">
+                        {stories.map((s, idx) => {
+                          const storyThumb = instagramMediaProxyUrl(s.thumbnailUrl);
+                          const storyRawMedia = instagramMediaProxyUrl(s.mediaUrl);
+                          const storyIsVideoOnly =
+                            !storyThumb &&
+                            isVideoMediaUrl({ media_url: s.mediaUrl, media_type: s.mediaType });
+                          const storyImageUrl =
+                            storyThumb ?? (!storyIsVideoOnly ? storyRawMedia : undefined);
+                          const thumbFailed = Boolean(failedThumbIds[`story-${comp.id}-${s.id}`]);
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => openStoryPreview(comp, idx)}
+                              aria-label="Ver historia"
+                              className="shrink-0 cursor-pointer w-11 h-11 rounded-full p-0.5 bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af] transition-transform duration-200 hover:scale-105 touch-manipulation"
+                            >
+                              {storyIsVideoOnly && storyRawMedia && !thumbFailed ? (
+                                <video
+                                  src={storyRawMedia}
+                                  muted
+                                  playsInline
+                                  preload="metadata"
+                                  onError={() =>
+                                    setFailedThumbIds((prev) => ({
+                                      ...prev,
+                                      [`story-${comp.id}-${s.id}`]: true,
+                                    }))
+                                  }
+                                  className="w-full h-full rounded-full object-cover border-2 border-[var(--bg-canvas)] pointer-events-none"
+                                />
+                              ) : storyImageUrl && !thumbFailed ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={storyImageUrl}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                  referrerPolicy="no-referrer"
+                                  onError={() =>
+                                    setFailedThumbIds((prev) => ({
+                                      ...prev,
+                                      [`story-${comp.id}-${s.id}`]: true,
+                                    }))
+                                  }
+                                  className="w-full h-full rounded-full object-cover border-2 border-[var(--bg-canvas)]"
+                                />
+                              ) : (
+                                <span className="w-full h-full rounded-full border-2 border-[var(--bg-canvas)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-muted)]">
+                                  <Play className="w-3 h-3" />
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                }
+                if (comp.storiesNote && storiesFetchingId !== comp.id) {
+                  return (
+                    <p className="text-[10px] text-[var(--text-muted)]">{comp.storiesNote}</p>
+                  );
+                }
+                return null;
+              })()}
 
               {/* Mini grilla orgánica sin bloques de texto extra abajo */}
               {comp.posts.length === 0 ? (
