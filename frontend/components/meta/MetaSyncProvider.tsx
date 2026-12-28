@@ -19,8 +19,11 @@ import type {
 } from "@/lib/meta/flavorSyncStatusTypes";
 import { formatMetaTeamLastSyncLabel } from "@/lib/meta/lastSyncLabel";
 import {
+  classifyMetaSyncResponse,
   initialMetaSyncProgress,
+  META_TOKEN_EXPIRED_UI_MESSAGE,
   reduceMetaSyncProgress,
+  type MetaSyncApiPayload,
   type MetaSyncProgress,
 } from "@/lib/meta/metaSyncState";
 import { sortLinkedAccountsBySyncPriority } from "@/lib/meta/sortLinkedAccounts";
@@ -102,6 +105,8 @@ type MetaSyncContextValue = {
   lastSyncLabel: string;
   /** `false` cuando el flavor activo no tiene token de Meta configurado (`configured === false`). */
   metaConfigured: boolean | null;
+  /** `true` cuando el último intento falló por token de Meta vencido o revocado (código 190). */
+  tokenExpired: boolean;
   linkedCount: number | null;
   loadingLinks: boolean;
   syncClient: (clientId: string, clientName?: string, days?: 7 | 30 | 90) => Promise<void>;
@@ -141,6 +146,7 @@ type MetaSyncContextValue = {
 const MetaSyncContext = createContext<MetaSyncContextValue | null>(null);
 
 const DONE_VISIBLE_MS = 3000;
+const ERROR_VISIBLE_MS = 6000;
 
 type ManualSyncMode = Exclude<MetaSyncMode, "cron">;
 
@@ -150,15 +156,7 @@ async function postSync(body: { clientId: string; days: number; mode: ManualSync
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  const json = (await res.json()) as {
-    configured?: boolean;
-    error?: string;
-    retryAfterSec?: number;
-    succeeded?: number;
-    failed?: number;
-    rateLimited?: boolean;
-    rateLimitMessage?: string;
-  };
+  const json = (await res.json()) as MetaSyncApiPayload;
   return { res, json };
 }
 
@@ -185,6 +183,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
   );
   const [linkedCount, setLinkedCount] = React.useState<number | null>(null);
   const [metaConfigured, setMetaConfigured] = React.useState<boolean | null>(null);
+  const [localTokenExpired, setLocalTokenExpired] = React.useState(false);
   const [loadingLinks, setLoadingLinks] = React.useState(false);
   const [teamSync, setTeamSync] = React.useState<FlavorMetaSyncRow | null>(null);
   const [canSyncAllLinked, setCanSyncAllLinked] = React.useState(false);
@@ -328,6 +327,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     dispatch({ type: "reset" });
+    setLocalTokenExpired(false);
     void refreshLinkedCount();
   }, [currentUserId, selectedFlavorId, refreshLinkedCount]);
 
@@ -373,8 +373,11 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
   }, [currentUserId, selectedFlavorId]);
 
   useEffect(() => {
-    if (progress.status !== "done" || !progress.doneShownAt) return;
-    const t = window.setTimeout(() => dispatch({ type: "dismiss_done" }), DONE_VISIBLE_MS);
+    if ((progress.status !== "done" && progress.status !== "error") || !progress.doneShownAt) {
+      return;
+    }
+    const delay = progress.status === "error" ? ERROR_VISIBLE_MS : DONE_VISIBLE_MS;
+    const t = window.setTimeout(() => dispatch({ type: "dismiss_done" }), delay);
     return () => window.clearTimeout(t);
   }, [progress.status, progress.doneShownAt]);
 
@@ -438,35 +441,33 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       });
       await publishProgress(index, total, clientName);
       const { res, json } = await postSync({ clientId, days, mode });
-      const unconfigured = json.configured === false;
-      const rateLimited = !unconfigured && (Boolean(json.rateLimited) || res.status === 429);
-      const cooldown = rateLimited;
-      const ok = res.ok && !cooldown && !unconfigured;
+      const classification = classifyMetaSyncResponse(res.ok, res.status, json);
+      const { ok, cooldown, unconfigured, rateLimited, tokenExpired, partial, message } =
+        classification;
       if (unconfigured) {
         setMetaConfigured(false);
+        setLocalTokenExpired(false);
+      } else if (tokenExpired) {
+        setMetaConfigured(true);
+        setLocalTokenExpired(true);
       } else if (ok) {
         setMetaConfigured(true);
+        setLocalTokenExpired(false);
       }
       dispatch({
         type: "client_result",
         ok,
         cooldown,
         unconfigured,
+        tokenExpired,
+        partial,
+        errorMessage: message,
       });
       if (ok) {
         invalidateMetaCache(clientId);
       }
       await publishProgress(index + 1, total, clientName);
-      return {
-        ok,
-        cooldown,
-        unconfigured,
-        rateLimited,
-        message: unconfigured
-          ? "Sin token de Meta conectado para este flavor. Conectá el token en Configuración para sincronizar en vivo."
-          : json.rateLimitMessage || json.error,
-        retryAfterSec: json.retryAfterSec,
-      };
+      return classification;
     },
     [publishProgress],
   );
@@ -485,15 +486,22 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
         outcome = await runSingle(clientId, clientName, days, 0, 1, "client");
       } finally {
         const summary = outcome?.ok
-          ? `Manual: ${clientName} ok`
-          : outcome?.unconfigured
-            ? "Sin token de Meta conectado para este flavor"
-            : `Manual: ${clientName} ${outcome?.cooldown ? "cooldown" : "con errores"}`;
+          ? outcome.partial
+            ? `Manual: ${clientName} parcial (${outcome.succeededCount} ok · ${outcome.failedCount} error)`
+            : `Manual: ${clientName} ok`
+          : outcome?.tokenExpired
+            ? "Token de Meta vencido"
+            : outcome?.unconfigured
+              ? "Sin token de Meta conectado para este flavor"
+              : `Manual: ${clientName} ${outcome?.cooldown ? "cooldown" : "con errores"}`;
         dispatch({ type: "finish" });
         if (outcome?.ok) invalidateMetaCache(clientId);
         runningRef.current = false;
         void refreshLinkedCount();
         await releaseLock(summary);
+      }
+      if (outcome?.tokenExpired) {
+        throw new Error(outcome.message || META_TOKEN_EXPIRED_UI_MESSAGE);
       }
       if (outcome?.unconfigured) {
         throw new Error(outcome.message || "Sin token de Meta conectado para este flavor.");
@@ -520,6 +528,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       let completed = 0;
       let stoppedForRateLimit = false;
       let stoppedForUnconfigured = false;
+      let stoppedForTokenExpired = false;
       try {
         await acquireLock(mode, accounts.length);
         for (let i = 0; i < accounts.length; i++) {
@@ -527,6 +536,10 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
           const outcome = await runSingle(acc.clientId, acc.clientName, 7, i, accounts.length, mode);
           completed += 1;
           if (outcome.ok) okCount += 1;
+          if (outcome.tokenExpired) {
+            stoppedForTokenExpired = true;
+            break;
+          }
           if (outcome.unconfigured) {
             stoppedForUnconfigured = true;
             break;
@@ -537,11 +550,15 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
           }
         }
       } finally {
-        const summary = stoppedForUnconfigured
-          ? "Sin token de Meta conectado para este flavor"
-          : stoppedForRateLimit
-            ? `Frenado por límite de Meta tras ${completed}/${accounts.length} cuentas`
-            : `Manual: ${okCount}/${accounts.length} ok`;
+        const summary = stoppedForTokenExpired
+          ? `Token de Meta vencido — sync detenido tras ${completed}/${accounts.length} cuentas`
+          : stoppedForUnconfigured
+            ? "Sin token de Meta conectado para este flavor"
+            : stoppedForRateLimit
+              ? `Frenado por límite de Meta tras ${completed}/${accounts.length} cuentas`
+              : okCount < accounts.length
+                ? `Manual: ${okCount} actualizados · ${accounts.length - okCount} con error`
+                : `Manual: ${okCount}/${accounts.length} ok`;
         dispatch({ type: "finish" });
         invalidateMetaCache();
         runningRef.current = false;
@@ -641,6 +658,8 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
     [teamSync?.last_synced_at],
   );
 
+  const tokenExpired = localTokenExpired || teamSync?.last_error_code === 190;
+
   const value = useMemo(
     () => ({
       progress,
@@ -650,6 +669,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       teamSyncBlockedMessage,
       lastSyncLabel,
       metaConfigured,
+      tokenExpired,
       linkedCount,
       loadingLinks,
       syncClient,
@@ -681,6 +701,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
       teamSyncBlockedMessage,
       lastSyncLabel,
       metaConfigured,
+      tokenExpired,
       linkedCount,
       loadingLinks,
       syncClient,

@@ -10,11 +10,23 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
+  Plus,
   ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+
+export type MetaCredentialItem = {
+  id: string;
+  label: string | null;
+  status: "active" | "invalid";
+  tokenLast4: string | null;
+  lastTestedAt: string | null;
+  lastErrorCode?: string | null;
+  accountsCount: number;
+  createdAt?: string | null;
+};
 
 export type MetaCredentialsStatus = {
   source: "db" | "env" | "legacy" | "none";
@@ -25,6 +37,7 @@ export type MetaCredentialsStatus = {
   accountsCount: number;
   rateLimitedUntil: string | null;
   encryptionReady: boolean;
+  credentials?: MetaCredentialItem[];
 };
 
 type DetectedAccount = {
@@ -92,12 +105,18 @@ export function MetaCredentialBadge({
   }
 
   if (info.source === "db") {
+    const count = info.credentials?.length ?? 1;
     return (
       <span
         className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${toneClass("db")} ${className}`}
       >
         <CheckCircle2 className="size-2.5" />
-        Workspace{info.tokenLast4 ? ` · ••••${info.tokenLast4}` : ""}
+        Workspace
+        {count > 1
+          ? ` · ${count} tokens`
+          : info.tokenLast4
+            ? ` · ••••${info.tokenLast4}`
+            : ""}
       </span>
     );
   }
@@ -126,12 +145,14 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
   const [status, setStatus] = useState<MetaCredentialsStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [token, setToken] = useState("");
+  const [label, setLabel] = useState("");
   const [showToken, setShowToken] = useState(false);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [runBackfill30, setRunBackfill30] = useState(false);
-  const [disconnecting, setDisconnecting] = useState(false);
-  const [replacingToken, setReplacingToken] = useState(false);
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
+  const [formMode, setFormMode] = useState<"closed" | "add" | "replace">("closed");
+  const [replacingId, setReplacingId] = useState<string | null>(null);
   const [testedToken, setTestedToken] = useState<string | null>(null);
   const [testedAccounts, setTestedAccounts] = useState<DetectedAccount[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -165,7 +186,10 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
     setTestedToken(null);
     setTestedAccounts(null);
     setToken("");
+    setLabel("");
     setShowToken(false);
+    setFormMode("closed");
+    setReplacingId(null);
     void loadStatus();
   }, [open, loadStatus]);
 
@@ -209,27 +233,29 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
       const res = await fetch("/api/meta/credentials", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token }),
+        body: JSON.stringify({
+          token,
+          label: label.trim() || null,
+          credentialId: formMode === "replace" ? replacingId : undefined,
+        }),
       });
       const data = (await res.json()) as { error?: string; accountsCount?: number };
       if (!res.ok) throw new Error(data.error || "No se pudo guardar el token.");
       setToken("");
+      setLabel("");
       setTestedToken(null);
       setTestedAccounts(null);
-      setReplacingToken(false);
+      setFormMode("closed");
+      setReplacingId(null);
       const count = data.accountsCount ?? 0;
       setNotice(
         runBackfill30
-          ? `¡Conexión confirmada! Token encriptado y guardado (${count} cuenta(s)). Carga inicial de 30 días recomendada. Cerrando…`
-          : `¡Conexión confirmada! Token encriptado y guardado (${count} cuenta(s)). Cerrando…`,
+          ? `¡Conexión confirmada! Token encriptado y guardado (${count} cuenta(s)). Carga inicial de 30 días recomendada.`
+          : `¡Conexión confirmada! Token encriptado y guardado (${count} cuenta(s)).`,
       );
       setRunBackfill30(false);
       await loadStatus();
       onChanged?.();
-      if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = window.setTimeout(() => {
-        onClose();
-      }, 1100);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error guardando el token.");
     } finally {
@@ -237,19 +263,24 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
     }
   };
 
-  const handleDisconnect = async () => {
+  const handleDisconnect = async (credentialId?: string) => {
     setError(null);
     setNotice(null);
-    setDisconnecting(true);
+    setDisconnectingId(credentialId ?? "all");
     try {
       const res = await fetch("/api/meta/credentials", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pauseSync: false }),
+        body: JSON.stringify({ pauseSync: false, credentialId }),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(data.error || "No se pudo desconectar.");
+      if (replacingId && replacingId === credentialId) {
+        setFormMode("closed");
+        setReplacingId(null);
+      }
       setToken("");
+      setLabel("");
       setTestedToken(null);
       setTestedAccounts(null);
       setNotice("Credencial eliminada de este workspace.");
@@ -258,12 +289,15 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al desconectar.");
     } finally {
-      setDisconnecting(false);
+      setDisconnectingId(null);
     }
   };
 
-  const hasActiveDbToken = status?.source === "db" && status?.status !== "invalid";
-  const showTokenForm = !hasActiveDbToken || replacingToken;
+  const credentials = status?.credentials ?? [];
+  const hasDbCredentials = credentials.length > 0;
+  const hasActiveDbToken = credentials.some((c) => c.status !== "invalid");
+  const showTokenForm = !hasDbCredentials || formMode !== "closed";
+  const isReplacing = formMode === "replace" && Boolean(replacingId);
 
   const canSave =
     Boolean(testedAccounts) &&
@@ -303,7 +337,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                     Conectar Meta Ads
                   </h2>
                   <p className="text-xs text-[var(--text-secondary)]">
-                    Token solo lectura (ads_read) encriptado para esta agencia
+                    Tokens solo lectura (ads_read) encriptados para esta agencia
                   </p>
                 </div>
               </div>
@@ -318,48 +352,49 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
             </div>
 
             {/* Current connection status */}
-            <div className="mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-xs">
+            <div className="mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-xs space-y-3">
               {loadingStatus ? (
                 <div className="flex items-center gap-2 text-[var(--text-secondary)]">
                   <Loader2 className="size-3.5 animate-spin" />
                   <span>Consultando estado de conexión...</span>
                 </div>
               ) : status ? (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-bold text-[var(--text-primary)]">
-                        {status.status === "invalid"
-                          ? "Token inválido o revocado — Reconectar"
-                          : status.source === "db"
-                            ? `Conectado por workspace${status.tokenLast4 ? ` (••••${status.tokenLast4})` : ""}`
-                            : status.source === "env" || status.source === "legacy"
-                              ? "Conectado por variable de entorno"
-                              : "Sin token configurado para esta agencia"}
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-bold text-[var(--text-primary)]">
+                          {status.status === "invalid"
+                            ? "Token inválido o revocado — Reconectar"
+                            : status.source === "db"
+                              ? `${credentials.length} token(s) guardado(s) en el workspace`
+                              : status.source === "env" || status.source === "legacy"
+                                ? "Conectado por variable de entorno"
+                                : "Sin token configurado para esta agencia"}
+                        </p>
+                        {hasActiveDbToken && (
+                          <span className="inline-flex items-center rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                            Encriptado
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        {status.accountsCount > 0
+                          ? `${status.accountsCount} cuenta(s) publicitaria(s) detectadas`
+                          : "Probá un token para ver las cuentas autorizadas"}
                       </p>
-                      {hasActiveDbToken && (
-                        <span className="inline-flex items-center rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                          Encriptado
-                        </span>
-                      )}
                     </div>
-                    <p className="text-[11px] text-[var(--text-secondary)]">
-                      {status.accountsCount > 0
-                        ? `${status.accountsCount} cuenta(s) publicitaria(s) en caché`
-                        : "Probá tu token para ver las cuentas autorizadas"}
-                    </p>
-                    {hasActiveDbToken && (
-                      <p className="text-[10.5px] text-[var(--text-muted)]">
-                        Solo se mantiene 1 token de Business Portfolio activo por agencia para evitar solapamientos.
-                      </p>
-                    )}
-                  </div>
-                  {status.source === "db" && (
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    {hasDbCredentials && (
                       <button
                         type="button"
                         onClick={() => {
-                          setReplacingToken((v) => !v);
+                          if (formMode === "add") {
+                            setFormMode("closed");
+                          } else {
+                            setFormMode("add");
+                            setReplacingId(null);
+                            setLabel("");
+                          }
                           setError(null);
                           setNotice(null);
                           setToken("");
@@ -368,39 +403,105 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                         }}
                         className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] cursor-pointer"
                       >
-                        <KeyRound className="size-3" />
-                        <span>{replacingToken ? "Cancelar reemplazo" : "Nuevo token"}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={disconnecting}
-                        onClick={() => void handleDisconnect()}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
-                      >
-                        {disconnecting ? (
-                          <Loader2 className="size-3 animate-spin" />
+                        {formMode === "add" ? (
+                          <X className="size-3" />
                         ) : (
-                          <Trash2 className="size-3" />
+                          <Plus className="size-3" />
                         )}
-                        <span>Desconectar</span>
+                        <span>{formMode === "add" ? "Cancelar" : "Agregar token"}</span>
                       </button>
-                    </div>
+                    )}
+                  </div>
+
+                  {credentials.length > 0 && (
+                    <ul className="space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
+                      {credentials.map((cred, idx) => {
+                        const isInvalid = cred.status === "invalid";
+                        const title = cred.label?.trim() || `Token #${idx + 1}`;
+                        return (
+                          <li
+                            key={cred.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2"
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="truncate font-bold text-[var(--text-primary)]">
+                                  {title}
+                                </span>
+                                {cred.tokenLast4 && (
+                                  <span className="font-mono text-[10.5px] text-[var(--text-secondary)]">
+                                    ••••{cred.tokenLast4}
+                                  </span>
+                                )}
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[9.5px] font-bold ${
+                                    isInvalid
+                                      ? "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                                      : "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                                  }`}
+                                >
+                                  {isInvalid ? "Inválido" : "Activo"}
+                                </span>
+                              </div>
+                              <p className="text-[10.5px] text-[var(--text-muted)]">
+                                {cred.accountsCount} cuenta(s)
+                                {cred.lastTestedAt
+                                  ? ` · Probado ${new Date(cred.lastTestedAt).toLocaleDateString("es-AR")}`
+                                  : ""}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFormMode("replace");
+                                  setReplacingId(cred.id);
+                                  setLabel(cred.label ?? "");
+                                  setToken("");
+                                  setTestedToken(null);
+                                  setTestedAccounts(null);
+                                  setError(null);
+                                  setNotice(null);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] cursor-pointer"
+                              >
+                                <KeyRound className="size-3" />
+                                <span>Reemplazar</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={disconnectingId === cred.id}
+                                onClick={() => void handleDisconnect(cred.id)}
+                                className="inline-flex items-center gap-1 rounded-full border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-[10.5px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
+                              >
+                                {disconnectingId === cred.id ? (
+                                  <Loader2 className="size-3 animate-spin" />
+                                ) : (
+                                  <Trash2 className="size-3" />
+                                )}
+                                <span>Quitar</span>
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
                   )}
-                </div>
+                </>
               ) : null}
               {status && !status.encryptionReady && (
-                <p className="mt-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                <p className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                   Falta configurar META_TOKEN_ENCRYPTION_KEY en el servidor para poder guardar tokens.
                 </p>
               )}
               {status?.rateLimitedUntil && (
-                <p className="mt-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                <p className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                   Límite de Meta activo hasta {new Date(status.rateLimitedUntil).toLocaleTimeString("es-AR")}.
                 </p>
               )}
             </div>
 
-            {/* 3-step isolation guide + Token input (oculto si ya está conectado salvo que elija reemplazar) */}
+            {/* 3-step isolation guide + Token input */}
             {showTokenForm && (
               <>
                 <div className="mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 p-3.5">
@@ -414,58 +515,77 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                       (nunca uses tokens ni apps de otra agencia).
                     </li>
                     <li>
-                      En el portfolio, creá un <strong className="text-[var(--text-primary)]">System User (Empleado)</strong> y
-                      asignale acceso parcial (&ldquo;Ver rendimiento&rdquo;) solo a tus cuentas publicitarias.
+                      Podés cargar varios tokens (recomendado: <strong className="text-[var(--text-primary)]">System User</strong> sin
+                      vencimiento; también admite User Token bajo gestión del admin del flavor).
                     </li>
                     <li>
-                      Generá un token con permiso exclusivo <code className="rounded bg-[var(--bg-muted)] px-1 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">ads_read</code> y
+                      Generá el token con permiso exclusivo <code className="rounded bg-[var(--bg-muted)] px-1 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">ads_read</code> y
                       probalo abajo antes de guardar.
                     </li>
                   </ol>
-                  {hasActiveDbToken && (
+                  {isReplacing && (
                     <p className="mt-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                      Al guardar, este nuevo token reemplazará al actual (••••{status?.tokenLast4}) sin dejar tokens duplicados.
+                      Al guardar, se reemplazará solo el token seleccionado sin tocar los demás.
                     </p>
                   )}
                 </div>
 
+                {/* Label input */}
+                <div className="mt-4 space-y-1.5">
+                  <label
+                    htmlFor="meta-token-label-input"
+                    className="block text-xs font-bold text-[var(--text-primary)]"
+                  >
+                    Etiqueta (opcional)
+                  </label>
+                  <input
+                    id="meta-token-label-input"
+                    type="text"
+                    maxLength={60}
+                    value={label}
+                    onChange={(e) => setLabel(e.target.value)}
+                    placeholder="Ej: Portfolio principal, Cliente X, User Token…"
+                    className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-3.5 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--ui-accent)] focus:outline-none"
+                  />
+                </div>
+
                 {/* Token input */}
-                <div className="mt-4 space-y-2">
+                <div className="mt-3 space-y-2">
                   <label
                     htmlFor="meta-system-token-input"
                     className="block text-xs font-bold text-[var(--text-primary)]"
                   >
-                    {hasActiveDbToken
-                      ? "Nuevo token de Business Portfolio (solo lectura)"
-                      : "Token de Usuario del Sistema (solo lectura)"}
+                    {isReplacing
+                      ? "Nuevo token (solo lectura)"
+                      : "Token de Meta Ads (solo lectura)"}
                   </label>
-              <div className="relative flex items-center">
-                <input
-                  id="meta-system-token-input"
-                  type={showToken ? "text" : "password"}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={token}
-                  onChange={(e) => {
-                    setToken(e.target.value);
-                    if (testedToken && e.target.value !== testedToken) {
-                      setTestedAccounts(null);
-                    }
-                  }}
-                  placeholder="EAAG..."
-                  className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-3.5 py-2.5 pr-10 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--ui-accent)] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowToken((v) => !v)}
-                  aria-label={showToken ? "Ocultar token" : "Mostrar token"}
-                  className="absolute right-2.5 rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  {showToken ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                </button>
-              </div>
-            </div>
-            </>
+                  <div className="relative flex items-center">
+                    <input
+                      id="meta-system-token-input"
+                      type={showToken ? "text" : "password"}
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={token}
+                      onChange={(e) => {
+                        setToken(e.target.value);
+                        if (testedToken && e.target.value !== testedToken) {
+                          setTestedAccounts(null);
+                        }
+                      }}
+                      placeholder="EAAG..."
+                      className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-3.5 py-2.5 pr-10 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--ui-accent)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowToken((v) => !v)}
+                      aria-label={showToken ? "Ocultar token" : "Mostrar token"}
+                      className="absolute right-2.5 rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      {showToken ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    </button>
+                  </div>
+                </div>
+              </>
             )}
 
             {error && (
@@ -511,22 +631,38 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
 
             {/* Optional 30-day initial backfill preference */}
             {showTokenForm && (
-            <label className="mt-4 flex items-start gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                checked={runBackfill30}
-                onChange={(e) => setRunBackfill30(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span className="text-[var(--text-secondary)]">
-                <strong className="text-[var(--text-primary)]">Carga inicial opcional de 30 días</strong>{" "}
-                al sincronizar cuentas nuevas (misma cantidad de requests para comparativas semanales y mensuales; luego vuelve a 7 días).
-              </span>
-            </label>
+              <label className="mt-4 flex items-start gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={runBackfill30}
+                  onChange={(e) => setRunBackfill30(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span className="text-[var(--text-secondary)]">
+                  <strong className="text-[var(--text-primary)]">Carga inicial opcional de 30 días</strong>{" "}
+                  al sincronizar cuentas nuevas (misma cantidad de requests para comparativas semanales y mensuales; luego vuelve a 7 días).
+                </span>
+              </label>
             )}
 
             {/* Actions */}
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+              {showTokenForm && hasDbCredentials && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormMode("closed");
+                    setReplacingId(null);
+                    setToken("");
+                    setLabel("");
+                    setTestedToken(null);
+                    setTestedAccounts(null);
+                  }}
+                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-4 py-2 text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onClose}
@@ -553,7 +689,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                     className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ui-accent)] px-4 py-2 text-xs font-bold text-[var(--ui-on-accent)] hover:opacity-90 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer"
                   >
                     {saving && <Loader2 className="size-3.5 animate-spin" />}
-                    <span>{hasActiveDbToken ? "Reemplazar y encriptar" : "Encriptar y guardar"}</span>
+                    <span>{isReplacing ? "Reemplazar y encriptar" : "Encriptar y guardar"}</span>
                   </button>
                 </>
               )}

@@ -30,9 +30,12 @@ export type MetaCredentialState = {
 };
 
 export type MetaCredentialDbRow = {
+  id?: string | null;
+  label?: string | null;
   encrypted_token?: string | null;
   token_fingerprint?: string | null;
   status?: string | null;
+  created_at?: string | null;
 };
 
 export function createMetaGraphRuntime(): MetaGraphRuntime {
@@ -173,29 +176,44 @@ export async function isMetaAdsConfiguredAsync(
   return hasActiveDbCredential(db);
 }
 
-async function loadDbCredentialRow(
+async function loadDbCredentialRows(
   db: SupabaseClient,
   flavorId: string,
-): Promise<{ row: MetaCredentialDbRow | null; failed: boolean }> {
+): Promise<{ rows: MetaCredentialDbRow[]; failed: boolean }> {
   try {
     const { data, error } = await db
       .from("flavor_meta_credentials")
-      .select("encrypted_token, token_fingerprint, status")
+      .select("id, label, encrypted_token, token_fingerprint, status, created_at")
       .eq("flavor_id", flavorId)
-      .maybeSingle();
+      .order("created_at", { ascending: true });
     if (error) {
-      if (isSupabaseSchemaCacheMiss(error)) return { row: null, failed: false };
-      return { row: null, failed: true };
+      if (isSupabaseSchemaCacheMiss(error)) {
+        // Fallback when multi-token migration (id/label) is not yet applied.
+        const fallback = await db
+          .from("flavor_meta_credentials")
+          .select("encrypted_token, token_fingerprint, status")
+          .eq("flavor_id", flavorId)
+          .maybeSingle();
+        if (fallback.error) {
+          if (isSupabaseSchemaCacheMiss(fallback.error)) return { rows: [], failed: false };
+          return { rows: [], failed: true };
+        }
+        return {
+          rows: fallback.data ? [fallback.data as MetaCredentialDbRow] : [],
+          failed: false,
+        };
+      }
+      return { rows: [], failed: true };
     }
-    return { row: (data as MetaCredentialDbRow | null) ?? null, failed: false };
+    return { rows: (data ?? []) as MetaCredentialDbRow[], failed: false };
   } catch {
-    return { row: null, failed: true };
+    return { rows: [], failed: true };
   }
 }
 
 /**
  * Resolution priority for a flavor:
- *   1. active DB credential (decrypted with AAD meta-credential:<flavor>)
+ *   1. active DB credentials (all decrypted with AAD meta-credential:<flavor>, ordered by created_at)
  *   2. META_TOKEN_ENV_BY_FLAVOR entry for the same flavor
  *   3. legacy shared tokens only when META_TOKEN_ENV_BY_FLAVOR is undefined
  * Anything else fails closed with no tokens (never another flavor's token).
@@ -205,7 +223,7 @@ export async function loadMetaCredentialState(
   flavor: string,
 ): Promise<MetaCredentialState> {
   const flavorId = flavor.trim();
-  const { row, failed } = await loadDbCredentialRow(db, flavorId);
+  const { rows, failed } = await loadDbCredentialRows(db, flavorId);
 
   if (failed) {
     return {
@@ -216,11 +234,11 @@ export async function loadMetaCredentialState(
     };
   }
 
-  const dbRowExists = row !== null;
-  const dbStatus =
-    row && String(row.status ?? "active") === "invalid" ? "invalid" : row ? "active" : undefined;
+  const dbRowExists = rows.length > 0;
+  const activeRows = rows.filter((row) => String(row.status ?? "active") !== "invalid");
+  const dbStatus = !dbRowExists ? undefined : activeRows.length > 0 ? "active" : "invalid";
 
-  if (row && dbStatus === "active") {
+  if (activeRows.length > 0) {
     if (!hasMetaEncryptionKey()) {
       return {
         flavorId,
@@ -231,38 +249,42 @@ export async function loadMetaCredentialState(
         error: "encryption_key_missing",
       };
     }
-    try {
-      const token = unsealMetaToken(String(row.encrypted_token ?? ""), flavorId).trim();
-      if (!token) {
-        return {
-          flavorId,
-          tokens: [],
-          source: "db",
-          dbRowExists,
-          dbStatus,
-          error: "credential_decrypt_failed",
-        };
+    const tokens: string[] = [];
+    const seen = new Set<string>();
+    let firstFingerprint: string | undefined;
+    for (const row of activeRows) {
+      try {
+        const token = unsealMetaToken(String(row.encrypted_token ?? ""), flavorId).trim();
+        if (!token || seen.has(token)) continue;
+        seen.add(token);
+        tokens.push(token);
+        if (!firstFingerprint) {
+          firstFingerprint = row.token_fingerprint
+            ? String(row.token_fingerprint)
+            : fingerprintMetaToken(token);
+        }
+      } catch {
+        // Skip corrupted row and keep trying remaining active tokens.
       }
+    }
+    if (tokens.length > 0) {
       return {
         flavorId,
-        tokens: [token],
+        tokens,
         source: "db",
         dbRowExists,
-        dbStatus,
-        fingerprint: row.token_fingerprint
-          ? String(row.token_fingerprint)
-          : fingerprintMetaToken(token),
-      };
-    } catch {
-      return {
-        flavorId,
-        tokens: [],
-        source: "db",
-        dbRowExists,
-        dbStatus,
-        error: "credential_decrypt_failed",
+        dbStatus: "active",
+        fingerprint: firstFingerprint,
       };
     }
+    return {
+      flavorId,
+      tokens: [],
+      source: "db",
+      dbRowExists,
+      dbStatus,
+      error: "credential_decrypt_failed",
+    };
   }
 
   const envState = resolveEnvState(flavorId);
@@ -322,14 +344,15 @@ export async function withMetaFlavorCredentialsAsync<T>(
   return runWithTokens(state.tokens, run, options?.runtime);
 }
 
-/** Marks the stored DB credential invalid (e.g. Graph error 190). */
+/** Marks stored DB credential(s) invalid (e.g. Graph error 190). */
 export async function markMetaCredentialInvalid(
   db: SupabaseClient,
   flavorId: string,
   errorCode = "190",
+  tokenFingerprint?: string,
 ): Promise<boolean> {
   try {
-    const { error } = await db
+    let query = db
       .from("flavor_meta_credentials")
       .update({
         status: "invalid",
@@ -338,6 +361,10 @@ export async function markMetaCredentialInvalid(
       })
       .eq("flavor_id", flavorId)
       .eq("status", "active");
+    if (tokenFingerprint) {
+      query = query.eq("token_fingerprint", tokenFingerprint);
+    }
+    const { error } = await query;
     if (error) {
       if (!isSupabaseSchemaCacheMiss(error)) {
         console.warn("[meta-credentials] could not mark credential invalid");

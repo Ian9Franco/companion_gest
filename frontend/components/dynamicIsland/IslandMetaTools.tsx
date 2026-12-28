@@ -28,17 +28,35 @@ export function IslandMetaTools({ ui, state }: Props) {
 
   if (!metaSync || (metaSync.linkedCount ?? 0) <= 0) return null;
 
+  const isTokenExpired = Boolean(metaSync.tokenExpired || metaSync.displayProgress.tokenExpired);
+  const isError =
+    isTokenExpired || metaSync.displayProgress.status === "error";
+  const isPartial =
+    !isError &&
+    metaSync.displayProgress.status === "done" &&
+    Boolean(metaSync.displayProgress.partial);
+
   const status =
     metaSync.displayProgress.status === "running"
       ? teamMetaRunningLabel(metaSync.teamSync) ||
         `Sincronizando… ${metaSync.displayProgress.percent}%`
-      : metaSync.displayProgress.status === "error"
-        ? metaSync.displayProgress.errorSummary || "Error en sincronización de Meta"
-        : metaSync.metaConfigured === false
-          ? "Sin token de Meta conectado"
-          : metaSync.displayProgress.status === "done"
-            ? `Última pasada ${metaSync.displayProgress.succeededCount}/${metaSync.displayProgress.total}`
-            : `${metaSync.linkedCount} cuenta(s) · ads_read`;
+      : isTokenExpired
+        ? "Token de Meta vencido"
+        : metaSync.displayProgress.status === "error"
+          ? metaSync.displayProgress.errorSummary || "Error en sincronización de Meta"
+          : metaSync.metaConfigured === false
+            ? "Sin token de Meta conectado"
+            : isPartial
+              ? `${metaSync.displayProgress.succeededCount} actualizados · ${metaSync.displayProgress.failedCount} con error`
+              : metaSync.displayProgress.status === "done"
+                ? `Última pasada ${metaSync.displayProgress.succeededCount}/${metaSync.displayProgress.total}`
+                : `${metaSync.linkedCount} cuenta(s) · ads_read`;
+
+  const statusToneClass = isError
+    ? "text-rose-400 font-semibold"
+    : isPartial || metaSync.metaConfigured === false
+      ? "text-amber-400 font-semibold"
+      : muted;
 
   return (
     <div className={`overflow-hidden rounded-2xl ${inset}`}>
@@ -53,7 +71,7 @@ export function IslandMetaTools({ ui, state }: Props) {
           <span className={`block truncate text-xs font-extrabold ${textPrimary}`}>
             Meta e Instagram
           </span>
-          <span className={`block truncate text-[10px] ${muted}`}>{status}</span>
+          <span className={`block truncate text-[10px] ${statusToneClass}`}>{status}</span>
         </span>
         <ChevronDown
           className={`size-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""} ${muted}`}

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Check, Radio } from "lucide-react";
+import { AlertTriangle, Check, Radio } from "lucide-react";
 import { AGENDA_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { preloadSectionJs } from "@/lib/sectionPreload";
@@ -121,10 +121,38 @@ export function IslandCompact({
         progressTrack={progressTrack}
       />
     ) : metaDone && progress ? (
-      <span className="flex items-center gap-2 text-[11px] font-bold text-[#4ADE80]">
-        <Check className="h-3.5 w-3.5" />
-        Meta · {progress.succeededCount}/{progress.total}
-      </span>
+      progress.status === "error" ? (
+        <span
+          className="flex min-w-0 items-center gap-2 text-[11px] font-bold text-rose-400"
+          title={progress.errorSummary || "Error en sincronización de Meta"}
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">
+            {progress.tokenExpired
+              ? "Meta · Token vencido"
+              : progress.unconfigured
+                ? "Meta · Sin token"
+                : progress.errorSummary
+                  ? `Meta · ${progress.errorSummary}`
+                  : "Meta · Error"}
+          </span>
+        </span>
+      ) : progress.partial ? (
+        <span
+          className="flex min-w-0 items-center gap-2 text-[11px] font-bold text-amber-400"
+          title={progress.errorSummary || `${progress.succeededCount} actualizados · ${progress.failedCount} con error`}
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">
+            Meta · {progress.succeededCount} ok · {progress.failedCount} error
+          </span>
+        </span>
+      ) : (
+        <span className="flex items-center gap-2 text-[11px] font-bold text-[#4ADE80]">
+          <Check className="h-3.5 w-3.5" />
+          Meta · {progress.succeededCount}/{progress.total}
+        </span>
+      )
     ) : notificationActivityActive && incomingNotification ? (
       <PreviewNotificationActivity
         notification={incomingNotification}

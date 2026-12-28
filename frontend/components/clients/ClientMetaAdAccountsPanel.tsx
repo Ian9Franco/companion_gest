@@ -14,12 +14,19 @@ import {
 import { META_TOKEN_EXPIRED_MESSAGE } from "@/lib/meta/tokens";
 import { normalizeActId } from "@/lib/meta/graph";
 import { invalidateMetaCache, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
+import {
+  classifyMetaSyncResponse,
+  isTokenExpiredErrorText,
+  META_TOKEN_EXPIRED_UI_MESSAGE,
+  type MetaSyncApiPayload,
+} from "@/lib/meta/metaSyncState";
+import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
 import { EdgeLightButton, EdgeLightCard } from "@/components/ui/EdgeLight";
 
 function displayMetaSyncError(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  if (raw.includes("OAuth") && raw.toLowerCase().includes("expired")) return META_TOKEN_EXPIRED_MESSAGE;
-  if (raw === META_TOKEN_EXPIRED_MESSAGE) return META_TOKEN_EXPIRED_MESSAGE;
+  if (isTokenExpiredErrorText(raw)) return META_TOKEN_EXPIRED_UI_MESSAGE;
+  if (raw === META_TOKEN_EXPIRED_MESSAGE) return META_TOKEN_EXPIRED_UI_MESSAGE;
   return raw;
 }
 
@@ -61,6 +68,7 @@ export function ClientMetaAdAccountsPanel({
   const [cooldownSec, setCooldownSec] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(!compact);
+  const metaSync = useMetaSyncOptional();
 
   const loadLinks = useCallback(async (forceRefresh = false) => {
     const cacheKey = `links:${clientId}`;
@@ -168,39 +176,34 @@ export function ClientMetaAdAccountsPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clientId, days }),
       });
-      const json = (await res.json()) as {
-        error?: string;
-        retryAfterSec?: number;
-        configured?: boolean;
-        tokenExpired?: boolean;
-        accounts?: { error?: string; structureError?: string; tokenExpired?: boolean }[];
-      };
+      const json = (await res.json()) as MetaSyncApiPayload;
       if (res.status === 429) {
         setCooldownSec(json.retryAfterSec ?? 90);
         throw new Error(json.error || "Esperá un momento antes de volver a sincronizar.");
       }
-      if (!res.ok) {
-        throw new Error(displayMetaSyncError(json.error) || "Sync falló");
-      }
-      setCooldownSec(90);
-      if (json.configured === false) {
+      const classification = classifyMetaSyncResponse(res.ok, res.status, json);
+      if (classification.unconfigured) {
         setMetaConfigured(false);
         setMetaMessage("Faltan tokens de Meta en el servidor (sistema y/o usuario).");
-      }
-      const expired =
-        json.tokenExpired ||
-        json.accounts?.some((a) => a.tokenExpired || a.error?.includes("190"));
-      const accountErr = json.accounts?.find((a) => a.error || a.structureError);
-      const errText =
-        displayMetaSyncError(accountErr?.structureError) ||
-        displayMetaSyncError(accountErr?.error);
-      if (expired) {
-        setError(META_TOKEN_EXPIRED_MESSAGE);
-      } else if (errText) {
-        setError(errText);
+        setError(classification.message ?? "Sin token de Meta conectado para este flavor.");
+      } else if (classification.tokenExpired) {
+        setCooldownSec(90);
+        setError(META_TOKEN_EXPIRED_UI_MESSAGE);
+      } else if (!classification.ok) {
+        setCooldownSec(90);
+        setError(displayMetaSyncError(classification.message) || "Sync falló");
+      } else if (classification.partial) {
+        setCooldownSec(90);
+        setError(
+          displayMetaSyncError(classification.message) ||
+            `${classification.succeededCount} actualizados · ${classification.failedCount} con error`,
+        );
+      } else {
+        setCooldownSec(90);
       }
       await loadLinks(true);
       invalidateMetaCache(clientId);
+      void metaSync?.refreshLinkedCount();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error en backfill");
     } finally {
@@ -210,6 +213,9 @@ export function ClientMetaAdAccountsPanel({
 
   const linkedIds = new Set(links.map((l) => normalizeActId(l.external_account_id)));
   const primaryLink = links[0];
+  const tokenExpiredBanner =
+    Boolean(metaSync?.tokenExpired) ||
+    links.some((l) => isTokenExpiredErrorText(l.last_error));
   const lastSyncLabel = primaryLink?.last_synced_at
     ? new Date(primaryLink.last_synced_at).toLocaleString("es-AR")
     : "Sin sincronizar";
@@ -243,6 +249,12 @@ export function ClientMetaAdAccountsPanel({
               />
             )}
           </h2>
+          {tokenExpiredBanner && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/45 bg-rose-500/15 px-2 py-0.5 text-[10px] font-extrabold text-rose-700 dark:text-rose-200">
+              <AlertCircle className="w-3 h-3 shrink-0" />
+              Token vencido
+            </span>
+          )}
           {compact && primaryLink && (
             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-primary)] truncate max-w-[200px]">
               {primaryLink.name}
@@ -307,6 +319,16 @@ export function ClientMetaAdAccountsPanel({
               : "space-y-4"
           }
         >
+      {tokenExpiredBanner && (
+        <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-200 px-3.5 py-2.5 text-xs flex gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <p>
+            {META_TOKEN_EXPIRED_UI_MESSAGE} Los datos mostrados son caché histórica hasta que se
+            renueve el token del flavor.
+          </p>
+        </div>
+      )}
+
       {!metaConfigured && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 text-amber-900 px-3.5 py-2.5 text-xs flex gap-2">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

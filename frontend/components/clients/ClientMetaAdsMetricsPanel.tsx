@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  AlertTriangle,
   BarChart3,
   Coins,
   Eye,
@@ -17,6 +18,11 @@ import {
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
+import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
+import {
+  isTokenExpiredErrorText,
+  META_TOKEN_EXPIRED_UI_MESSAGE,
+} from "@/lib/meta/metaSyncState";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import { ActivityRibbon } from "@/components/ui/ActivityRibbon";
@@ -86,6 +92,10 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
   const [hasLinks, setHasLinks] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadIssue, setLoadIssue] = useState<string | null>(null);
+  const [linkLastError, setLinkLastError] = useState<string | null>(null);
+  const metaSync = useMetaSyncOptional();
+  const metaTokenExpired =
+    Boolean(metaSync?.tokenExpired) || isTokenExpiredErrorText(linkLastError);
 
   const load = useCallback(async (forceRefresh = false) => {
     setLoadIssue(null);
@@ -128,7 +138,7 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
 
     const { data: links, error: linksError } = await supabase
       .from("client_ad_account_links")
-      .select("id")
+      .select("id, last_error")
       .eq("client_id", clientId)
       .eq("source", "meta")
       .eq("active", true);
@@ -137,9 +147,15 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
       console.error(linksError);
       setHasLinks(false);
       setRows([]);
+      setLinkLastError(null);
       setLoadIssue("Sin datos de Meta Ads (no se pudo consultar vínculos).");
       return;
     }
+
+    const firstLastError = links
+      ?.map((l) => (l as { last_error?: string | null }).last_error)
+      .find((msg): msg is string => Boolean(msg && msg.trim()));
+    setLinkLastError(firstLastError ?? null);
 
     setHasLinks((links?.length ?? 0) > 0);
     if (!links?.length) {
@@ -323,10 +339,21 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
     <div className="rounded-[24px] ui-panel p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
-          <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
-            <BarChart3 className="w-3.5 h-3.5 text-[#3B82F6]" />
-            Meta Ads — últimos {windowDays} días
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+              <BarChart3 className="w-3.5 h-3.5 text-[#3B82F6]" />
+              Meta Ads — últimos {windowDays} días
+            </h2>
+            {metaTokenExpired && (
+              <span
+                title={`${META_TOKEN_EXPIRED_UI_MESSAGE} Los datos mostrados son caché histórica.`}
+                className="inline-flex items-center gap-1 rounded-full border border-rose-500/45 bg-rose-500/15 px-2 py-0.5 text-[10px] font-extrabold text-rose-700 dark:text-rose-200"
+              >
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                Token de Meta vencido
+              </span>
+            )}
+          </div>
           <p className="text-[11px] text-[var(--text-muted)]">
             Resumen consolidado de inversión y rendimiento diario
           </p>
@@ -349,6 +376,16 @@ export function ClientMetaAdsMetricsPanel({ clientId }: ClientMetaAdsMetricsPane
           ))}
         </SlidingGroup>
       </div>
+
+      {metaTokenExpired && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-[11px] font-semibold text-rose-700 dark:text-rose-200 flex items-start gap-2">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>
+            {META_TOKEN_EXPIRED_UI_MESSAGE} Los datos mostrados son caché histórica hasta que se
+            renueve el token del flavor.
+          </span>
+        </div>
+      )}
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div

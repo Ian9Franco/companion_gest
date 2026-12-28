@@ -23,7 +23,11 @@ export async function GET() {
       loadFlavorMetaSyncRow(db, flavor),
       loadFlavorSyncSwitches(db, flavor),
     ]);
-    return NextResponse.json({ teamSync, ...switchesPayload(switches) });
+    return NextResponse.json({
+      teamSync,
+      tokenExpired: teamSync?.last_error_code === 190,
+      ...switchesPayload(switches),
+    });
   } catch (e) {
     if (e instanceof DriveError) {
       return NextResponse.json({ error: e.message }, { status: e.status });
@@ -65,7 +69,11 @@ export async function PATCH(request: NextRequest) {
       pausedReason: pausedReason as string | null | undefined,
     });
     const teamSync = await loadFlavorMetaSyncRow(db, flavor);
-    return NextResponse.json({ teamSync, ...switchesPayload(switches) });
+    return NextResponse.json({
+      teamSync,
+      tokenExpired: teamSync?.last_error_code === 190,
+      ...switchesPayload(switches),
+    });
   } catch (e) {
     if (e instanceof DriveError) {
       return NextResponse.json({ error: e.message }, { status: e.status });

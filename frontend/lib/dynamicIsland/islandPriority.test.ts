@@ -7,9 +7,10 @@ import {
 import { resolveIslandPrimaryMode } from "./islandPriority";
 
 describe("resolveIslandPrimaryMode", () => {
-  it("keeps Meta progress and completion in the main island", () => {
+  it("keeps Meta progress, completion, and errors in the main island", () => {
     expect(resolveIslandPrimaryMode("running")).toBe("meta-sync");
     expect(resolveIslandPrimaryMode("done")).toBe("meta-done");
+    expect(resolveIslandPrimaryMode("error")).toBe("meta-done");
   });
 
   it("shows the agenda when Meta has no progress to show", () => {

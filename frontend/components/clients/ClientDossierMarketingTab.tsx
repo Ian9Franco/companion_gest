@@ -30,6 +30,10 @@ import { META_SYNCED_EVENT } from "@/lib/meta/metaCache";
 import { fetchClientDossier } from "@/lib/clients/refreshClientDossier";
 import { useClientMetaOverview } from "@/lib/meta/useClientMetaOverview";
 import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
+import {
+  isTokenExpiredErrorText,
+  META_TOKEN_EXPIRED_UI_MESSAGE,
+} from "@/lib/meta/metaSyncState";
 import { detectClientConversionFocus } from "@/lib/meta/clientConversionFocus";
 import { formatDeltaBadge } from "@/lib/meta/metricsCompare";
 import { isMetaCampaignCompleted } from "@/lib/meta/campaignDeliveryFilters";
@@ -157,6 +161,9 @@ export function ClientDossierMarketingTab({
   const overview = useClientMetaOverview(client.id, dossier, windowDays);
   const metaSync = useMetaSyncOptional();
   const metaUnconfigured = metaSync?.metaConfigured === false;
+  const [linkedMetaLastError, setLinkedMetaLastError] = useState<string | null>(null);
+  const metaTokenExpired =
+    Boolean(metaSync?.tokenExpired) || isTokenExpiredErrorText(linkedMetaLastError);
 
   // Bitácora rápida de Ads
   const [adChannel, setAdChannel] = useState<AdsTrackingEntry["channel"]>("Meta Ads");
@@ -178,15 +185,18 @@ export function ClientDossierMarketingTab({
     void (async () => {
       const { data } = await supabase
         .from("client_ad_account_links")
-        .select("external_account_id")
+        .select("external_account_id, last_error")
         .eq("client_id", client.id)
         .eq("source", "meta")
         .eq("active", true)
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
-      if (!cancelled && data?.external_account_id) {
-        setLinkedMetaAdAccountId(String(data.external_account_id));
+      if (!cancelled) {
+        if (data?.external_account_id) {
+          setLinkedMetaAdAccountId(String(data.external_account_id));
+        }
+        setLinkedMetaLastError(data?.last_error ? String(data.last_error) : null);
       }
     })();
     return () => {
@@ -422,7 +432,16 @@ export function ClientDossierMarketingTab({
             <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] tabular-nums">
               {activeCampaignsCount} activa{activeCampaignsCount === 1 ? "" : "s"} / {campaigns.length}
             </span>
-            {metaUnconfigured && (
+            {metaTokenExpired && (
+              <span
+                title={`${META_TOKEN_EXPIRED_UI_MESSAGE} Los datos mostrados son caché histórica.`}
+                className="inline-flex items-center gap-1 rounded-full border border-rose-500/45 bg-rose-500/15 px-2 py-0.5 text-[10px] font-extrabold text-rose-700 dark:text-rose-200"
+              >
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                Token de Meta vencido
+              </span>
+            )}
+            {!metaTokenExpired && metaUnconfigured && (
               <span
                 title="Falta conectar el token de Meta para este flavor. Los datos mostrados son caché histórica."
                 className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-amber-200"
@@ -482,6 +501,16 @@ export function ClientDossierMarketingTab({
             </button>
           </div>
         </div>
+
+        {metaTokenExpired && (
+          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-[11px] font-semibold text-rose-700 dark:text-rose-200 flex items-start gap-2">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <span>
+              {META_TOKEN_EXPIRED_UI_MESSAGE} Los datos mostrados son caché histórica hasta que se
+              renueve el token del flavor.
+            </span>
+          </div>
+        )}
 
         {overview.loading ? (
           <div className="flex items-center gap-2 py-2 text-xs text-[var(--text-muted)]">
@@ -725,6 +754,7 @@ export function ClientDossierMarketingTab({
             audiences={dossier.audiences ?? []}
             metaLastSyncedAt={dossier.metaCampaignsLastSyncedAt}
             canSyncMeta={Boolean(linkedMetaAdAccountId || integrations?.adAccountId)}
+            metaTokenExpired={metaTokenExpired}
             onChange={(activeCampaigns) => onUpdateDossier({ ...dossier, activeCampaigns })}
           />
         </section>
