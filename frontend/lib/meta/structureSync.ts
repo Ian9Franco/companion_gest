@@ -8,6 +8,7 @@ import {
 } from "@/lib/meta/accountGraph";
 import { persistMetaAccountExtras } from "@/lib/meta/accountExtrasSync";
 import { parseActionsSummary } from "@/lib/meta/graph";
+import { primaryResultsCount } from "@/lib/meta/metricsCompare";
 import {
   ENTITY_METRICS_DISPLAY_DAYS,
   ENTITY_METRICS_STORAGE_DAYS,
@@ -60,7 +61,7 @@ export async function syncMetaCampaignStructure(
     );
     const activeAdIds = new Set(ads.map((a) => a.id));
 
-    const [adInsightRowsAll, accountMeta] = await Promise.all([
+    const [adInsightRowsAll, campaignInsightRowsAll, accountMeta] = await Promise.all([
       fetchInsightsAtLevel(
         link.external_account_id,
         "ad",
@@ -68,6 +69,13 @@ export async function syncMetaCampaignStructure(
         untilStr,
         "1",
         { activeAdIds },
+      ),
+      fetchInsightsAtLevel(
+        link.external_account_id,
+        "campaign",
+        sinceStorageStr,
+        untilStr,
+        "1",
       ),
       fetchAccountMeta(link.external_account_id),
     ]);
@@ -107,6 +115,36 @@ export async function syncMetaCampaignStructure(
       Boolean(dossier.metaCampaignsLastSyncedAt) ||
       (dossier.activeCampaigns ?? []).some((c) => c.metaSynced);
     const nextDossier = mergeMetaStructureIntoDossier(dossier, trees, mergeCtx);
+
+    // Actualizar `dossier.budget` dinámicamente en cada sync (presupuesto diario activo + gasto MTD real)
+    const activeDailyBudgetSum = campaigns.reduce((sum, c) => {
+      if ((c.effective_status ?? c.status ?? "").toUpperCase() !== "ACTIVE") return sum;
+      const cents = Number(c.daily_budget ?? 0);
+      return Number.isFinite(cents) && cents > 0 ? sum + cents / 100 : sum;
+    }, 0);
+    const monthStartStr = `${untilStr.slice(0, 7)}-01`;
+    const { data: mtdRows } = await admin
+      .from("client_ad_metrics_daily")
+      .select("spend")
+      .eq("account_link_id", link.id)
+      .gte("metric_date", monthStartStr)
+      .lte("metric_date", untilStr);
+    const spentToDate = (mtdRows ?? []).reduce((sum, r) => sum + Number(r.spend ?? 0), 0);
+
+    if (nextDossier.budget || activeDailyBudgetSum > 0 || spentToDate > 0) {
+      const normalizedCurrency: "ARS" | "USD" | "EUR" =
+        currency === "USD" || currency === "EUR" ? currency : "ARS";
+      nextDossier.budget = {
+        currency: nextDossier.budget?.currency || normalizedCurrency,
+        totalAmount: nextDossier.budget?.totalAmount ?? 0,
+        confirmed: nextDossier.budget?.confirmed ?? false,
+        ...nextDossier.budget,
+        dailyAmount: activeDailyBudgetSum > 0 ? Math.round(activeDailyBudgetSum * 100) / 100 : nextDossier.budget?.dailyAmount,
+        spentToDate: Math.round(spentToDate * 100) / 100,
+        dataDate: untilStr,
+      };
+    }
+
     const changes = hadSyncedBefore
       ? computeMetaStructureChanges(dossier, nextDossier)
       : [];
@@ -118,7 +156,24 @@ export async function syncMetaCampaignStructure(
 
     if (updateErr) throw updateErr;
 
-    await upsertEntityMetricsDaily(admin, link, adInsightRowsAll, currency);
+    const campaignMetaById = new Map<string, { objective?: string; name?: string }>();
+    for (const c of campaigns) {
+      campaignMetaById.set(c.id, { objective: c.objective, name: c.name });
+    }
+    for (const c of nextDossier.activeCampaigns ?? []) {
+      if (c.externalId && !campaignMetaById.has(c.externalId)) {
+        campaignMetaById.set(c.externalId, { objective: c.objective, name: c.name });
+      }
+    }
+
+    await upsertEntityMetricsDaily(
+      admin,
+      link,
+      adInsightRowsAll,
+      campaignInsightRowsAll,
+      currency,
+      campaignMetaById,
+    );
 
     const adNames = new Map<string, string>();
     for (const a of ads) adNames.set(a.id, a.name?.trim() || a.id);
@@ -160,33 +215,55 @@ export async function syncMetaCampaignStructure(
 async function upsertEntityMetricsDaily(
   admin: SupabaseClient,
   link: AdAccountLink,
-  rows: MetaEntityInsightRow[],
+  adRows: MetaEntityInsightRow[],
+  campaignRows: MetaEntityInsightRow[],
   currency: string,
+  campaignMetaById: Map<string, { objective?: string; name?: string }>,
 ): Promise<void> {
   const now = new Date().toISOString();
-  for (const row of rows) {
-    const adId = row.ad_id;
+
+  const buildPayload = (
+    entityLevel: "campaign" | "ad",
+    entityId: string,
+    campaignId: string | null,
+    row: MetaEntityInsightRow,
+  ) => {
     const metricDate = row.date_start?.slice(0, 10);
-    if (!adId || !metricDate) continue;
+    if (!metricDate) return null;
 
     const spend = Number(row.spend ?? 0);
+    const clicks = Number(row.clicks ?? 0);
     const actionSummary = parseActionsSummary(row.actions);
     const purchases = parsePurchasesFromActions(row.actions);
     const roas = parseRoas(row.purchase_roas);
-    const results = actionSummary.results;
+    const campMeta = campaignId ? campaignMetaById.get(campaignId) : undefined;
+    const results = primaryResultsCount(
+      {
+        clicks,
+        linkClicks: actionSummary.linkClicks,
+        purchases,
+        messages: actionSummary.messages,
+        leads: actionSummary.leads,
+      },
+      campMeta?.objective,
+      campMeta?.name,
+    );
 
-    const payload = {
+    return {
       account_link_id: link.id,
       client_id: link.client_id,
       flavor_id: link.flavor_id,
       source: "meta" as const,
-      entity_level: "ad" as const,
-      entity_id: adId,
+      entity_level: entityLevel,
+      entity_id: entityId,
+      campaign_id: campaignId,
       metric_date: metricDate,
       spend,
       currency,
       impressions: Number(row.impressions ?? 0),
-      clicks: Number(row.clicks ?? 0),
+      clicks,
+      link_clicks: Math.round(actionSummary.linkClicks),
+      landing_page_views: Math.round(actionSummary.landingPageViews),
       ctr: row.ctr != null ? Number(row.ctr) : null,
       purchases,
       roas,
@@ -196,15 +273,33 @@ async function upsertEntityMetricsDaily(
       frequency: row.frequency != null ? Number(row.frequency) : null,
       updated_at: now,
     };
+  };
 
+  for (const row of adRows) {
+    if (!row.ad_id) continue;
+    const payload = buildPayload("ad", row.ad_id, row.campaign_id ?? null, row);
+    if (!payload) continue;
     const { error } = await admin
       .from("client_ad_entity_metrics_daily")
       .upsert(payload, {
         onConflict: "account_link_id,entity_level,entity_id,metric_date",
       });
-
     if (error) {
-      console.warn("[meta-structure-sync] entity metrics upsert:", error.message);
+      console.warn("[meta-structure-sync] ad entity metrics upsert:", error.message);
+    }
+  }
+
+  for (const row of campaignRows) {
+    if (!row.campaign_id) continue;
+    const payload = buildPayload("campaign", row.campaign_id, row.campaign_id, row);
+    if (!payload) continue;
+    const { error } = await admin
+      .from("client_ad_entity_metrics_daily")
+      .upsert(payload, {
+        onConflict: "account_link_id,entity_level,entity_id,metric_date",
+      });
+    if (error) {
+      console.warn("[meta-structure-sync] campaign entity metrics upsert:", error.message);
     }
   }
 }

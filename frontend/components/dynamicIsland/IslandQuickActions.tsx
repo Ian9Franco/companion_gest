@@ -44,35 +44,54 @@ function DockTooltipButton({
   disabled?: boolean;
   children: ReactNode;
 }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const show = open && !disabled;
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const show = open && !disabled && pos !== null;
+
+  const openTooltip = () => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const clampedLeft = Math.max(88, Math.min(window.innerWidth - 88, rect.left + rect.width / 2));
+    setPos({ top: rect.bottom + 8, left: clampedLeft });
+    setOpen(true);
+  };
+
   return (
     <div
+      ref={wrapRef}
       className="relative inline-flex"
-      onMouseEnter={() => setOpen(true)}
+      onMouseEnter={openTooltip}
       onMouseLeave={() => setOpen(false)}
-      onFocus={() => setOpen(true)}
+      onFocus={openTooltip}
       onBlur={() => setOpen(false)}
     >
       {children}
-      <AnimatePresence>
-        {show ? (
-          <motion.span
-            role="tooltip"
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 3, scale: 0.96 }}
-            transition={MOTION_SPRINGS.snappy}
-            className={`pointer-events-none absolute left-1/2 top-[calc(100%+7px)] z-50 hidden -translate-x-1/2 whitespace-nowrap rounded-lg px-2 py-0.5 text-[10px] font-bold shadow-md lg:block ${
-              ui.tone === "night"
-                ? "bg-[#141413] text-[#FAF8F3]"
-                : "bg-[#FAF8F3] text-[#141413]"
-            }`}
-          >
-            {label}
-          </motion.span>
-        ) : null}
-      </AnimatePresence>
+      {typeof document !== "undefined"
+        ? createPortal(
+            <AnimatePresence>
+              {show ? (
+                <motion.span
+                  role="tooltip"
+                  initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.94 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 3, scale: 0.96 }}
+                  transition={MOTION_SPRINGS.snappy}
+                  style={{ top: pos.top, left: pos.left }}
+                  className={`pointer-events-none fixed z-[130] hidden -translate-x-1/2 whitespace-nowrap rounded-lg px-2 py-0.5 text-[10px] font-bold shadow-md lg:block ${
+                    ui.tone === "night"
+                      ? "bg-[#141413] text-[#FAF8F3]"
+                      : "bg-[#FAF8F3] text-[#141413]"
+                  }`}
+                >
+                  {label}
+                </motion.span>
+              ) : null}
+            </AnimatePresence>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

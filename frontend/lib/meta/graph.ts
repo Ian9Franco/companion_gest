@@ -55,7 +55,6 @@ export const META_RESULTS_ACTION_PRIORITY = [
   ...META_PURCHASE_ACTION_PRIORITY,
   ...META_LEAD_ACTION_PRIORITY,
   ...META_MESSAGING_ACTION_PRIORITY,
-  "link_click",
 ] as const;
 
 type MetaActionRow = { action_type: string; value: string };
@@ -85,6 +84,14 @@ export function parseCanonicalLeadCount(actions: MetaActionRow[] | undefined): n
 
 export function parseMessagingConversations(actions: MetaActionRow[] | undefined): number {
   return pickCanonicalActionValue(actions, META_MESSAGING_ACTION_PRIORITY);
+}
+
+export function parseLinkClicks(actions: MetaActionRow[] | undefined): number {
+  return pickCanonicalActionValue(actions, ["link_click"]);
+}
+
+export function parseLandingPageViews(actions: MetaActionRow[] | undefined): number {
+  return pickCanonicalActionValue(actions, ["landing_page_view"]);
 }
 
 export function parsePurchaseValueFromActionValues(
@@ -263,18 +270,31 @@ export function parseActionsSummary(
   purchases: number;
   leads: number;
   messages: number;
+  linkClicks: number;
+  landingPageViews: number;
 } {
   if (!actions?.length) {
-    return { results: 0, conversions: 0, purchases: 0, leads: 0, messages: 0 };
+    return {
+      results: 0,
+      conversions: 0,
+      purchases: 0,
+      leads: 0,
+      messages: 0,
+      linkClicks: 0,
+      landingPageViews: 0,
+    };
   }
 
   const purchases = parseCanonicalPurchaseCount(actions);
   const leads = parseCanonicalLeadCount(actions);
   const messages = parseMessagingConversations(actions);
-  const conversions = purchases + leads;
+  const linkClicks = parseLinkClicks(actions);
+  const landingPageViews = parseLandingPageViews(actions);
+  // No mezclar purchases + leads en `conversions`: `conversions` queda estrictamente como compras.
+  const conversions = purchases;
 
-  let results = pickCanonicalActionValue(actions, META_RESULTS_ACTION_PRIORITY);
-  if (!results && conversions > 0) results = conversions;
+  // No usar fallback a clics: `results` solo toma acciones de conversión/mensajería.
+  const results = pickCanonicalActionValue(actions, META_RESULTS_ACTION_PRIORITY);
 
-  return { results, conversions, purchases, leads, messages };
+  return { results, conversions, purchases, leads, messages, linkClicks, landingPageViews };
 }

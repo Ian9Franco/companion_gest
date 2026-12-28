@@ -55,6 +55,32 @@ describe("parseActionsSummary", () => {
     expect(summary.results).toBe(4);
   });
 
+  it("does not mix leads into conversions and parses link_click / landing_page_view", () => {
+    const actions = [
+      { action_type: "purchase", value: "1" },
+      { action_type: "lead", value: "1" },
+      { action_type: "link_click", value: "54" },
+      { action_type: "landing_page_view", value: "32" },
+    ];
+    const summary = parseActionsSummary(actions);
+    expect(summary.purchases).toBe(1);
+    expect(summary.leads).toBe(1);
+    expect(summary.conversions).toBe(1);
+    expect(summary.linkClicks).toBe(54);
+    expect(summary.landingPageViews).toBe(32);
+  });
+
+  it("does not fall back to link_click as results when only clicks exist", () => {
+    const actions = [
+      { action_type: "link_click", value: "54" },
+      { action_type: "landing_page_view", value: "20" },
+    ];
+    const summary = parseActionsSummary(actions);
+    expect(summary.results).toBe(0);
+    expect(summary.linkClicks).toBe(54);
+    expect(summary.landingPageViews).toBe(20);
+  });
+
   it("prefers messaging as results for messaging-only rows", () => {
     const actions = [
       { action_type: "onsite_conversion.messaging_conversation_started_7d", value: "11" },

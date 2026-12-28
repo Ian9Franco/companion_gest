@@ -225,7 +225,13 @@ export async function syncMetaAdMetrics(
       for (const row of insights) {
         const metricDate = row.date_start?.slice(0, 10);
         if (!metricDate) continue;
-        const { results, conversions } = parseActionsSummary(row.actions);
+        const {
+          purchases,
+          leads,
+          messages,
+          linkClicks,
+          landingPageViews,
+        } = parseActionsSummary(row.actions);
         const purchaseValue = parsePurchaseValueFromActionValues(row.action_values);
         const roas = parseRoasFromInsight(row.purchase_roas);
         const payload = {
@@ -239,14 +245,21 @@ export async function syncMetaAdMetrics(
           impressions: Number(row.impressions ?? 0),
           reach: row.reach != null ? Number(row.reach) : null,
           clicks: Number(row.clicks ?? 0),
+          link_clicks: Math.round(linkClicks),
+          landing_page_views: Math.round(landingPageViews),
           ctr: row.ctr != null ? Number(row.ctr) : null,
           cpc: row.cpc != null ? Number(row.cpc) : null,
           cpm: row.cpm != null ? Number(row.cpm) : null,
           frequency: row.frequency != null ? Number(row.frequency) : null,
           roas,
           purchase_value: purchaseValue > 0 ? purchaseValue : null,
-          results,
-          conversions,
+          // A nivel cuenta `results` no mezcla objetivos; usar columnas explícitas o nivel campaña.
+          results: null,
+          // `conversions` ya no mezcla leads: solo compras.
+          conversions: purchases,
+          purchases,
+          leads,
+          messages,
           actions: row.actions ?? [],
           updated_at: new Date().toISOString(),
         };

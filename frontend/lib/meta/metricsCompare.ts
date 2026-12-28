@@ -109,37 +109,68 @@ const OBJECTIVE_RESULT_LABELS: Record<string, string> = {
   ENGAGEMENT: "Interacciones",
 };
 
-export function resultLabelForObjective(objective?: string): string {
+export function resultLabelForObjective(objective?: string, campaignName?: string): string {
   const key = (objective ?? "").toUpperCase();
+  const nameKey = (campaignName ?? "").toUpperCase();
+  const looksLikeMessaging =
+    key.includes("MESSAGE") ||
+    nameKey.includes("MENSAJE") ||
+    nameKey.includes("WHATSAPP") ||
+    nameKey.includes("->IG") ||
+    nameKey.includes("-> IG");
+  if (key.includes("SALE") || key.includes("CONVERSION")) return "Compras";
+  if (looksLikeMessaging) return "Mensajes";
+  if (key.includes("LEAD")) return "Leads";
   for (const [fragment, label] of Object.entries(OBJECTIVE_RESULT_LABELS)) {
     if (key.includes(fragment)) return label;
   }
   return "Resultados";
 }
 
-/** Resultado principal según objetivo — sin usar clics como compras en campañas de ventas. */
+/**
+ * Resultado principal ESTRICTAMENTE según objetivo (nunca fallback a clics):
+ * - Ventas / Conversiones -> solo purchases (0 si no hubo)
+ * - Mensajes / Tráfico a mensajes (IG/DM/WhatsApp) -> solo messages (0 si no hubo)
+ * - Leads -> solo leads (0 si no hubo)
+ * - Tráfico puro sin objetivo de mensajería -> solo linkClicks/clicks si el objetivo es explícitamente TRAFFIC/LINK_CLICK
+ * - Sin objetivo claro -> 0 (sin fallback a clics)
+ */
 export function primaryResultsCount(
   agg: {
     clicks: number;
+    linkClicks?: number;
     purchases: number;
     messages: number;
     leads: number;
   },
   objective?: string,
+  campaignName?: string,
 ): number {
   const key = (objective ?? "").toUpperCase();
-  if (key.includes("MESSAGE")) return Math.round(agg.messages);
-  if (key.includes("LEAD")) return Math.round(agg.leads);
-  if (key.includes("TRAFFIC") || key.includes("LINK_CLICK")) {
-    return Math.round(agg.clicks);
-  }
+  const nameKey = (campaignName ?? "").toUpperCase();
+  const looksLikeMessaging =
+    key.includes("MESSAGE") ||
+    nameKey.includes("MENSAJE") ||
+    nameKey.includes("WHATSAPP") ||
+    nameKey.includes("->IG") ||
+    nameKey.includes("-> IG");
+
   if (key.includes("SALE") || key.includes("CONVERSION")) {
     return Math.round(agg.purchases);
+  }
+  if (looksLikeMessaging) {
+    return Math.round(agg.messages);
+  }
+  if (key.includes("LEAD")) {
+    return Math.round(agg.leads);
+  }
+  if (key.includes("TRAFFIC") || key.includes("LINK_CLICK")) {
+    return Math.round(agg.linkClicks ?? agg.clicks);
   }
   if (agg.purchases > 0) return Math.round(agg.purchases);
   if (agg.messages > 0) return Math.round(agg.messages);
   if (agg.leads > 0) return Math.round(agg.leads);
-  return Math.round(agg.clicks);
+  return 0;
 }
 
 export function resultsFromActions(

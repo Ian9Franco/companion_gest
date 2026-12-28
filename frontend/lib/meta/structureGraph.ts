@@ -3,6 +3,8 @@ import {
   normalizeActId,
   parseCanonicalLeadCount,
   parseCanonicalPurchaseCount,
+  parseLandingPageViews,
+  parseLinkClicks,
   parseMessagingConversations,
   parsePurchaseValueFromActionValues,
 } from "@/lib/meta/graph";
@@ -121,6 +123,8 @@ export type AggregatedInsights = {
   spend: number;
   impressions: number;
   clicks: number;
+  linkClicks: number;
+  landingPageViews: number;
   purchases: number;
   messages: number;
   leads: number;
@@ -226,7 +230,12 @@ export async function fetchInsightsAtLevel(
   options?: { activeAdIds?: Set<string> },
 ): Promise<MetaEntityInsightRow[]> {
   const timeRange = JSON.stringify({ since, until });
-  const idField = level === "campaign" ? "campaign_id" : level === "adset" ? "adset_id" : "ad_id";
+  const idField =
+    level === "campaign"
+      ? "campaign_id"
+      : level === "adset"
+        ? "adset_id"
+        : "campaign_id,ad_id";
   const rows = await graphFetchAllPagesForAccount<MetaEntityInsightRow>(
     adAccountId,
     actPath(adAccountId, "insights"),
@@ -239,7 +248,10 @@ export async function fetchInsightsAtLevel(
     },
   );
   if (level !== "ad" || !options?.activeAdIds?.size) return rows;
-  return rows.filter((r) => r.ad_id && options.activeAdIds!.has(r.ad_id));
+  // Conservar todos los anuncios activos O que tuvieron gasto (> 0) aunque estén pausados/archivados.
+  return rows.filter(
+    (r) => r.ad_id && (options.activeAdIds!.has(r.ad_id) || Number(r.spend ?? 0) > 0),
+  );
 }
 
 export function parsePurchasesFromActions(
@@ -273,6 +285,8 @@ export function rollupAggregatedInsights(parts: AggregatedInsights[]): Aggregate
     combined.spend += part.spend;
     combined.impressions += part.impressions;
     combined.clicks += part.clicks;
+    combined.linkClicks += part.linkClicks;
+    combined.landingPageViews += part.landingPageViews;
     combined.purchases += part.purchases;
     combined.messages += part.messages;
     combined.leads += part.leads;
@@ -292,6 +306,8 @@ export function aggregateInsightRows(rows: MetaEntityInsightRow[]): AggregatedIn
   let spend = 0;
   let impressions = 0;
   let clicks = 0;
+  let linkClicks = 0;
+  let landingPageViews = 0;
   let purchases = 0;
   let messages = 0;
   let leads = 0;
@@ -302,6 +318,8 @@ export function aggregateInsightRows(rows: MetaEntityInsightRow[]): AggregatedIn
     spend += rowSpend;
     impressions += Number(row.impressions ?? 0);
     clicks += Number(row.clicks ?? 0);
+    linkClicks += parseLinkClicks(row.actions);
+    landingPageViews += parseLandingPageViews(row.actions);
     purchases += parsePurchasesFromActions(row.actions);
     messages += parseMessagingConversations(row.actions);
     leads += parseCanonicalLeadCount(row.actions);
@@ -315,7 +333,17 @@ export function aggregateInsightRows(rows: MetaEntityInsightRow[]): AggregatedIn
 
   const roas =
     spend > 0 && purchaseValueAttributed > 0 ? purchaseValueAttributed / spend : null;
-  return { spend, impressions, clicks, purchases, messages, leads, roas };
+  return {
+    spend,
+    impressions,
+    clicks,
+    linkClicks,
+    landingPageViews,
+    purchases,
+    messages,
+    leads,
+    roas,
+  };
 }
 
 export function ctrFromAgg(agg: AggregatedInsights): number {
