@@ -557,7 +557,7 @@ export function TasksView() {
                 </button>
               ))}
             </SlidingGroup>
-            <SlidingGroup role="group" aria-label="Vista de tareas"
+            <SlidingGroup data-tour="views" role="group" aria-label="Vista de tareas"
               className="inline-grid grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1">
               {TASK_MODES.map((option) => (
                 <button key={option.id} type="button" aria-pressed={mode === option.id}
@@ -593,7 +593,7 @@ export function TasksView() {
         </div>
 
         {/* Mobile: tira compacta de 1 línea con el filtro más usado */}
-        <SlidingGroup className="grid grid-cols-3 rounded-xl bg-white border border-[#E6E2D8] p-1 lg:hidden">
+        <SlidingGroup data-tour="assignee" className="grid grid-cols-3 rounded-xl bg-white border border-[#E6E2D8] p-1 lg:hidden">
           <button
             type="button"
             aria-pressed={assigneeScope === "team"}
@@ -740,7 +740,7 @@ export function TasksView() {
             <span className="relative z-10 hidden sm:inline">No leídos primero</span>
           </motion.button>
 
-          <SlidingGroup className="hidden lg:inline-flex min-h-10 flex-wrap items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
+          <SlidingGroup data-tour="assignee" className="hidden lg:inline-flex min-h-10 flex-wrap items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
             <button
               type="button"
               aria-pressed={assigneeScope === "team"}

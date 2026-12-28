@@ -1,165 +1,183 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, useReducedMotion } from "framer-motion";
-import { COMPANION_TOUR_STEPS, TOUR_START_EVENT } from "@/lib/tour/tourSteps";
-import { TourGhostCursor } from "./TourGhostCursor";
-import { TourSpotlight, type TourRect } from "./TourSpotlight";
+import { useReducedMotion } from "framer-motion";
+import { useAppStore } from "@/lib/store";
+import { COMPANION_TOUR_STEPS, TOUR_START_EVENT, type TourStep } from "@/lib/tour/tourSteps";
+import { intersect, type TourRect } from "@/lib/tour/geometry";
+import { TourSpotlight } from "./TourSpotlight";
 import { TourTooltip } from "./TourTooltip";
 
-function findVisibleTarget(selector: string): HTMLElement | null {
-  const parts = selector
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const part of parts) {
-    const candidates = Array.from(document.querySelectorAll<HTMLElement>(part));
-    for (const el of candidates) {
-      const r = el.getBoundingClientRect();
-      if (r.width >= 16 && r.height >= 16) return el;
-    }
+function findTarget(id: string) {
+  const candidates = document.querySelectorAll<HTMLElement>(`[data-tour="${id}"]`);
+  return Array.from(candidates).find(el =>
+    el.offsetWidth > 0 && el.offsetHeight > 0 && getComputedStyle(el).visibility === "visible"
+  );
+}
+
+function visibleRect(el: HTMLElement): TourRect | null {
+  const viewport = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+  let rect = intersect(el.getBoundingClientRect(), viewport);
+  for (let parent = el.parentElement; parent && rect; parent = parent.parentElement) {
+    const style = getComputedStyle(parent);
+    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+    const bounds = parent.getBoundingClientRect();
+    rect = intersect(rect, {
+      left: style.overflowX === "visible" ? 0 : bounds.left,
+      width: style.overflowX === "visible" ? viewport.width : bounds.width,
+      top: style.overflowY === "visible" ? 0 : bounds.top,
+      height: style.overflowY === "visible" ? viewport.height : bounds.height,
+    });
   }
-  return null;
+  return rect;
 }
 
-function measureRect(el: HTMLElement | null): TourRect | null {
-  if (!el) return null;
-  const r = el.getBoundingClientRect();
-  if (r.width < 12 || r.height < 12) return null;
-  // Acotar elementos gigantes (`main`) para que el foco siga viéndose limpio.
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const top = Math.max(8, r.top);
-  const left = Math.max(8, r.left);
-  const maxW = Math.min(r.width, vw - left - 12);
-  const maxH = Math.min(r.height, vh - top - 12, 420);
-  return { top, left, width: Math.max(24, maxW), height: Math.max(24, maxH) };
-}
-
-/**
- * Proveedor global del tour guiado interactivo.
- * Vive en `DashboardChrome` para sobrevivir a los cambios de ruta y escucha
- * `companion:start-tour` desde cualquier botón (sidebar, Dynamic Island, etc.).
- */
-export function CompanionTourProvider({ children }: { children: React.ReactNode }) {
+function useTarget(step: TourStep, reduced: boolean) {
   const router = useRouter();
   const pathname = usePathname();
-  const reducedMotion = Boolean(useReducedMotion());
+  const [focus, setFocus] = useState<{ step: TourStep; rect: TourRect | null } | null>(null);
 
-  const [active, setActive] = useState(false);
-  const [stepIndex, setStepIndex] = useState(0);
-  const [rect, setRect] = useState<TourRect | null>(null);
+  useLayoutEffect(() => {
+    let frame = 0;
+    let target: HTMLElement | undefined;
+    let targetId = step.id;
+    let zoom: Animation | undefined;
+    let last: TourRect | null = null;
+    let missingSince = performance.now();
+    let unavailable = false;
+    let nextSearch = 0;
+    let previousBounds: DOMRect | undefined;
+    let dirty = true;
+    const invalidate = () => { dirty = true; };
+    window.addEventListener("resize", invalidate);
+    window.addEventListener("scroll", invalidate, true);
+    const ready = pathname === step.route;
+    if (!ready) router.replace(step.route, { scroll: false });
 
-  const step = active ? COMPANION_TOUR_STEPS[stepIndex] ?? null : null;
-
-  const closeTour = useCallback(() => {
-    setActive(false);
-    setRect(null);
-  }, []);
-
-  useEffect(() => {
-    const onStart = () => {
-      setStepIndex(0);
-      setActive(true);
-    };
-    window.addEventListener(TOUR_START_EVENT, onStart);
-    return () => window.removeEventListener(TOUR_START_EVENT, onStart);
-  }, []);
-
-  useEffect(() => {
-    if (!active) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeTour();
-      if (e.key === "ArrowRight") {
-        setStepIndex((i) => Math.min(COMPANION_TOUR_STEPS.length - 1, i + 1));
-      }
-      if (e.key === "ArrowLeft") {
-        setStepIndex((i) => Math.max(0, i - 1));
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [active, closeTour]);
-
-  // Navega si la ruta del paso actual es distinta y localiza el objetivo con retry corto.
-  useEffect(() => {
-    if (!step) return;
-    if (pathname !== step.route) {
-      setRect(null);
-      router.push(step.route);
-      return;
-    }
-
-    let cancelled = false;
-    let tries = 0;
-
-    const locate = () => {
-      if (cancelled) return;
-      const el = findVisibleTarget(step.selector);
-      if (el) {
-        if (!reducedMotion) {
-          el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+    function measure() {
+      const id = window.innerWidth < 1024 && step.mobileTarget ? step.mobileTarget : step.id;
+      if (id !== targetId || !target?.isConnected || !target.offsetWidth || !target.offsetHeight) {
+        if (!last && performance.now() < nextSearch) {
+          frame = requestAnimationFrame(measure);
+          return;
         }
-        setRect(measureRect(el));
-        return;
+        nextSearch = performance.now() + 100;
+        zoom?.cancel();
+        targetId = id;
+        target = ready ? findTarget(id) : undefined;
+        if (target) {
+          dirty = true;
+          const bounds = target.getBoundingClientRect();
+          const mobileContent = window.innerWidth < 1024 && target.closest("main");
+          const behindChrome = mobileContent && (bounds.top < 72 || bounds.bottom > window.innerHeight - 110);
+          target.scrollIntoView({
+            block: behindChrome ? "center" : "nearest",
+            inline: "nearest",
+            behavior: reduced ? "instant" : "smooth",
+          });
+          // El zoom se aplica al control real. No altera el layout ni las transformaciones de Motion.
+          if (!reduced && id !== "navigation" && id !== "island") {
+            const scale = 1 + Math.min(0.08, 10 / target.offsetWidth);
+            zoom = target.animate([{ scale: 1 }, { scale }], {
+              duration: 300, easing: "cubic-bezier(.22,1,.36,1)", fill: "forwards",
+            });
+          }
+        }
       }
-      tries += 1;
-      if (tries < 10) {
-        window.setTimeout(locate, 140);
-      } else {
-        setRect(null);
+      // También siguen al objetivo los cambios de posición sin scroll (sidebar, rutas y zoom).
+      if (target && last) {
+        const bounds = target.getBoundingClientRect();
+        if (!dirty && previousBounds && bounds.x === previousBounds.x && bounds.y === previousBounds.y &&
+            bounds.width === previousBounds.width && bounds.height === previousBounds.height) {
+          frame = requestAnimationFrame(measure);
+          return;
+        }
+        previousBounds = bounds;
+        dirty = false;
       }
-    };
-
-    const initial = window.setTimeout(locate, 120);
-    const onViewportChange = () => {
-      const el = findVisibleTarget(step.selector);
-      setRect(measureRect(el));
-    };
-    window.addEventListener("resize", onViewportChange);
-    window.addEventListener("scroll", onViewportChange, true);
-
+      const rect = target && visibleRect(target);
+      if (rect) {
+        missingSince = performance.now();
+        unavailable = false;
+        if (!last || rect.left !== last.left || rect.top !== last.top ||
+            rect.width !== last.width || rect.height !== last.height) {
+          last = rect;
+          setFocus({ step, rect });
+        }
+      } else if (last) {
+        missingSince = performance.now();
+        last = null;
+        setFocus(null);
+      } else if (!unavailable && performance.now() - missingSince > (ready ? 2400 : 8000)) {
+        unavailable = true;
+        setFocus({ step, rect: null });
+      }
+      frame = requestAnimationFrame(measure);
+    }
+    measure();
     return () => {
-      cancelled = true;
-      window.clearTimeout(initial);
-      window.removeEventListener("resize", onViewportChange);
-      window.removeEventListener("scroll", onViewportChange, true);
+      window.removeEventListener("resize", invalidate);
+      window.removeEventListener("scroll", invalidate, true);
+      cancelAnimationFrame(frame);
+      if (zoom && target?.isConnected && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const leaving = zoom;
+        leaving.onfinish = () => leaving.cancel();
+        leaving.playbackRate = -1.6;
+        leaving.play();
+      } else zoom?.cancel();
     };
-  }, [step, pathname, router, reducedMotion]);
+  }, [step, pathname, router, reduced]);
+
+  return focus?.step === step && (pathname === step.route || !focus.rect) ? focus : null;
+}
+
+function Tour({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const reduced = Boolean(useReducedMotion());
+  const { activeFlavor } = useAppStore();
+  const [steps] = useState(() => COMPANION_TOUR_STEPS.filter(step =>
+    step.id !== "fees" || activeFlavor.features.commissions
+  ));
+  const [index, setIndex] = useState(0);
+  const step = steps[index];
+  const focus = useTarget(step, reduced);
+
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+
+  function move(delta: number) {
+    if (!focus && delta > 0) return;
+    setIndex(Math.max(0, Math.min(steps.length - 1, index + delta)));
+  }
 
   return (
-    <>
-      {children}
-      <AnimatePresence>
-        {active && step && (
-          <React.Fragment key="companion-tour-overlay">
-            <TourSpotlight
-              rect={rect}
-              reducedMotion={reducedMotion}
-              onBackdropClick={closeTour}
-            />
-            <TourGhostCursor
-              rect={rect}
-              action={step.cursorAction}
-              stepKey={step.id}
-              reducedMotion={reducedMotion}
-            />
-            <TourTooltip
-              step={step}
-              stepIndex={stepIndex}
-              totalSteps={COMPANION_TOUR_STEPS.length}
-              rect={rect}
-              reducedMotion={reducedMotion}
-              onPrev={() => setStepIndex((i) => Math.max(0, i - 1))}
-              onNext={() =>
-                setStepIndex((i) => Math.min(COMPANION_TOUR_STEPS.length - 1, i + 1))
-              }
-              onClose={closeTour}
-            />
-          </React.Fragment>
-        )}
-      </AnimatePresence>
-    </>
+    <dialog ref={dialog} aria-label="Tour guiado" onCancel={onClose}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      onKeyDown={event => {
+        event.stopPropagation();
+        if (event.repeat) return;
+        if (event.key === "ArrowLeft") move(-1);
+        if (event.key === "ArrowRight") move(1);
+      }}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none touch-pan-y overflow-hidden overscroll-none border-0 bg-transparent p-0 backdrop:bg-transparent">
+      <TourSpotlight rect={focus?.rect ?? null} reducedMotion={reduced} stepId={step.id} />
+      <TourTooltip step={step} index={index} total={steps.length}
+        rect={focus?.rect ?? null} unavailable={focus?.rect === null}
+        reducedMotion={reduced} onMove={move} onClose={onClose} />
+    </dialog>
   );
+}
+
+export function CompanionTourProvider({ children }: { children: React.ReactNode }) {
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    const start = () => setActive(true);
+    window.addEventListener(TOUR_START_EVENT, start);
+    return () => window.removeEventListener(TOUR_START_EVENT, start);
+  }, []);
+  return <>{children}{active && <Tour onClose={() => setActive(false)} />}</>;
 }

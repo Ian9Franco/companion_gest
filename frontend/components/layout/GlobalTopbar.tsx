@@ -289,7 +289,7 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
             <NotificationCenter />
           </div>
 
-          <motion.button
+          <motion.button data-tour="create"
             type="button"
             transition={MOTION_SPRINGS.snappy}
             onClick={() => setNewModalOpen(true)}

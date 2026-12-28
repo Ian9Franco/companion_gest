@@ -225,7 +225,7 @@ export function IslandCompact({
     );
 
   return (
-    <motion.div
+    <motion.div data-tour="island"
       key="compact"
       variants={contentVariants}
       initial="enter"

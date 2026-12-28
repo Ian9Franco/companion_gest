@@ -487,7 +487,7 @@ export function DashboardView() {
               Publicados
             </button>
           )}
-          <button
+          <button data-tour="customize"
             type="button"
             aria-expanded={customizeOpen}
             onClick={() => setCustomizeOpen((open) => !open)}
@@ -496,7 +496,7 @@ export function DashboardView() {
             <SlidersHorizontal className="w-3.5 h-3.5" />
             Personalizar
           </button>
-          <SlidingGroup className="inline-flex min-w-0 w-full sm:w-auto max-w-full overflow-x-auto items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)] [-webkit-overflow-scrolling:touch]">
+          <SlidingGroup data-tour="scope" className="inline-flex min-w-0 w-full sm:w-auto max-w-full overflow-x-auto items-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1 shadow-[var(--shadow-card)] [-webkit-overflow-scrolling:touch]">
             <button
               type="button"
               onClick={() => { setMemberFilter("all"); setOnlyMyTasks(false); }}

@@ -180,7 +180,7 @@ export function ResourcesView() {
         </h1>
 
         <div className="col-span-2 row-start-2 min-w-0">
-          <SlidingGroup className="inline-flex max-w-full rounded-xl bg-white border border-[#E6E2D8] p-1">
+          <SlidingGroup data-tour="library" className="inline-flex max-w-full rounded-xl bg-white border border-[#E6E2D8] p-1">
             {(
               [
                 { id: "all", label: "Todos" },
@@ -203,7 +203,7 @@ export function ResourcesView() {
 
         </div>
         <div className="col-start-2 row-start-1 flex items-center gap-2">
-          <EdgeLightButton
+          <EdgeLightButton data-tour="pinterest"
             type="button"
             variant="surface"
             aria-pressed={pinterestOpen}
@@ -214,7 +214,7 @@ export function ResourcesView() {
             <PinterestLogo className="size-3.5 text-[#E60023]" />
             <span className="hidden sm:inline">Pinterest</span>
           </EdgeLightButton>
-          <EdgeLightButton
+          <EdgeLightButton data-tour="drive"
             type="button"
             variant="surface"
             onPointerEnter={() => {

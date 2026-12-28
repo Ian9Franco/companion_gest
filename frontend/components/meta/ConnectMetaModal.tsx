@@ -354,7 +354,19 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
             </div>
 
             {/* Current connection status */}
-            <div className="mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-xs space-y-3">
+            <div
+              className={`mt-4 rounded-2xl border p-3.5 text-xs space-y-3 ${
+                status?.status === "invalid"
+                  ? "border-rose-500/45 bg-rose-500/10"
+                  : status?.source === "db" && hasActiveDbToken
+                    ? "border-emerald-500/45 bg-emerald-500/10"
+                    : status?.source === "env" || status?.source === "legacy"
+                      ? "border-sky-500/45 bg-sky-500/10"
+                      : status?.source === "none"
+                        ? "border-dashed border-stone-400/70 bg-[var(--bg-canvas)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+              }`}
+            >
               {loadingStatus ? (
                 <div className="flex items-center gap-2 text-[var(--text-secondary)]">
                   <Loader2 className="size-3.5 animate-spin" />
@@ -365,6 +377,37 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+                            status.status === "invalid"
+                              ? "bg-rose-500/20 text-rose-800 dark:text-rose-200"
+                              : status.source === "db" && hasActiveDbToken
+                                ? "bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
+                                : status.source === "env" || status.source === "legacy"
+                                  ? "bg-sky-500/20 text-sky-800 dark:text-sky-200"
+                                  : "bg-stone-500/15 text-stone-700 dark:text-stone-300"
+                          }`}
+                        >
+                          <span
+                            className={`size-1.5 rounded-full ${
+                              status.status === "invalid"
+                                ? "bg-rose-500"
+                                : status.source === "db" && hasActiveDbToken
+                                  ? "bg-emerald-500"
+                                  : status.source === "env" || status.source === "legacy"
+                                    ? "bg-sky-500"
+                                    : "bg-stone-400"
+                            }`}
+                            aria-hidden
+                          />
+                          {status.status === "invalid"
+                            ? "Vencido"
+                            : status.source === "db" && hasActiveDbToken
+                              ? "Conectado"
+                              : status.source === "env" || status.source === "legacy"
+                                ? "Conectado (env)"
+                                : "Desconectado"}
+                        </span>
                         <p className="font-bold text-[var(--text-primary)]">
                           {status.status === "invalid"
                             ? "Token inválido o revocado — Reconectar"
@@ -374,11 +417,6 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                                 ? "Conectado por variable de entorno"
                                 : "Sin token configurado para esta agencia"}
                         </p>
-                        {hasActiveDbToken && (
-                          <span className="inline-flex items-center rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                            Encriptado
-                          </span>
-                        )}
                       </div>
                       <p className="text-[11px] text-[var(--text-secondary)]">
                         {status.accountsCount > 0

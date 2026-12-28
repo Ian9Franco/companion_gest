@@ -562,7 +562,7 @@ function PlannerViewInner() {
 
           {/* Selector de Cliente Escalable (Dropdown con búsqueda interna y cierre al clickear afuera) */}
           <div ref={dropdownRef} className="relative min-w-0">
-            <button
+            <button data-tour="account"
               ref={clientPickerTriggerRef}
               type="button"
               onClick={() => {
@@ -754,7 +754,7 @@ function PlannerViewInner() {
             <span>Hoy</span>
           </button>
 
-          <button
+          <button data-tour="report"
             type="button"
             onClick={() => setReportOpen(true)}
             className="keep-light hidden lg:inline-flex items-center gap-1.5 rounded-xl bg-[#FCE694] hover:bg-[#EED06B] text-[#452E04] px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors"
@@ -763,7 +763,7 @@ function PlannerViewInner() {
             <span>Informe PDF</span>
           </button>
 
-          <button
+          <button data-tour="report"
             type="button"
             aria-expanded={mobileToolsOpen}
             onClick={() => setMobileToolsOpen((v) => !v)}
@@ -907,7 +907,7 @@ function PlannerViewInner() {
         </div>
 
         <div className="ml-auto flex w-full lg:w-auto shrink-0 flex-wrap items-center justify-end gap-2">
-          <SlidingGroup className="grid w-full grid-cols-2 lg:inline-flex lg:w-auto max-w-full items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
+          <SlidingGroup data-tour="calendar" className="grid w-full grid-cols-2 lg:inline-flex lg:w-auto max-w-full items-center rounded-xl bg-white border border-[#E6E2D8] p-1">
             {visibleModes.map((m) => {
               const active = effectiveMode === m.id;
               return (

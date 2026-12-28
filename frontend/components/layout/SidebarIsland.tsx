@@ -320,7 +320,7 @@ export function SidebarIsland({
           </div>
 
           {/* Navegación */}
-          <nav className="space-y-1">
+          <nav data-tour="navigation" className="space-y-1">
             {navItems.map(({ href, label, Icon }) => (
               <SectionNavLink
                 key={href}
@@ -645,7 +645,7 @@ export function SidebarIsland({
 
       {/* Móvil: barra inferior flotante centrada con LiquidNavbar (Waterline WebGL) */}
       <div className="mobile-bottom-nav-dock lg:hidden fixed inset-x-0 z-40 flex justify-center bottom-[max(0.65rem,env(safe-area-inset-bottom))] px-[max(0.5rem,env(safe-area-inset-left))] pointer-events-none">
-        <div className="pointer-events-auto max-w-full">
+        <div data-tour="navigation" className="pointer-events-auto max-w-full">
           <LiquidNavbar
             items={liquidMobileItems}
             active={activeMobileIndex}

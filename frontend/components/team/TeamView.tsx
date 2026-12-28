@@ -626,7 +626,7 @@ export function TeamView() {
           <span className="sr-only">Probar mail</span>
         </button>
         </div>
-        <SlidingGroup className="grid grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1 lg:hidden" role="group" aria-label="Vista de equipo">
+        <SlidingGroup data-tour="channels" className="grid grid-cols-2 rounded-xl border border-[#E6E2D8] bg-white p-1 lg:hidden" role="group" aria-label="Vista de equipo">
           {([["chat", "Chat"], ["directory", "Canales y equipo"]] as const).map(([panel, label]) => (
             <button key={panel} type="button" aria-pressed={mobilePanel === panel}
               onClick={() => setMobilePanel(panel)}
@@ -641,7 +641,7 @@ export function TeamView() {
         <aside className={`order-1 min-w-0 space-y-4 lg:h-[calc(100dvh-10.25rem)] lg:max-h-[calc(100dvh-10.25rem)] lg:min-h-0 lg:overflow-y-auto lg:pr-1 lg:block lg:overscroll-y-contain lg:col-span-5 ${mobilePanel === "directory" ? "block" : "hidden"}`}>
           {/* Canales */}
           <div className="rounded-2xl ui-panel p-4 space-y-3">
-            <div>
+            <div data-tour="channels">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#9A968E] px-2 mb-1">
                 Canales
               </p>

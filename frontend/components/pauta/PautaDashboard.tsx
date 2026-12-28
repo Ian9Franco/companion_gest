@@ -148,7 +148,7 @@ export function PautaDashboard() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div data-tour="ads" className="flex flex-wrap items-center gap-1.5">
           {[
             { id: "all" as const, label: `Todos (${summaries.length})` },
             { id: "active" as const, label: `Con pauta activa (${kpis.clientsWithActive})` },

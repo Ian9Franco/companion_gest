@@ -1,68 +1,36 @@
 "use client";
 
-import React from "react";
 import { motion } from "framer-motion";
+import type { TourRect } from "@/lib/tour/geometry";
+import { TourGhostCursor } from "./TourGhostCursor";
 
-export type TourRect = {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-};
-
-/**
- * Overlay con recorte animado (box-shadow de 9999px) que enfoca suavemente
- * el elemento objetivo sin bloquear la transición visual entre pasos.
- */
-export function TourSpotlight({
-  rect,
-  reducedMotion,
-  onBackdropClick,
-}: {
+export function TourSpotlight({ rect, reducedMotion, stepId }: {
   rect: TourRect | null;
   reducedMotion: boolean;
-  onBackdropClick: () => void;
+  stepId: string;
 }) {
-  const pad = 8;
-
-  if (!rect) {
-    return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onBackdropClick}
-        className="fixed inset-0 z-[180] bg-black/55 backdrop-blur-[1px]"
-      />
-    );
-  }
-
   return (
-    <>
-      <div
-        onClick={onBackdropClick}
-        className="fixed inset-0 z-[180] bg-transparent"
-        aria-hidden="true"
-      />
-      <motion.div
-        aria-hidden="true"
-        initial={false}
-        animate={{
-          top: Math.max(4, rect.top - pad),
-          left: Math.max(4, rect.left - pad),
-          width: Math.max(24, rect.width + pad * 2),
-          height: Math.max(24, rect.height + pad * 2),
-        }}
-        transition={
-          reducedMotion
-            ? { duration: 0 }
-            : { type: "spring", stiffness: 260, damping: 28, mass: 0.9 }
-        }
-        style={{
-          boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.56)",
-        }}
-        className="pointer-events-none fixed z-[181] rounded-2xl ring-2 ring-white/85"
-      />
-    </>
+    <div aria-hidden className="pointer-events-none absolute inset-0">
+      {!rect ? <div className="absolute inset-0 bg-black/55" /> : (
+        <motion.div
+          initial={false}
+          animate={{
+            left: rect.left - 6, top: rect.top - 6,
+            width: rect.width + 12, height: rect.height + 12,
+          }}
+          transition={{ duration: reducedMotion ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="absolute rounded-[18px] border border-white/95"
+          style={{ boxShadow: "0 0 0 100vmax rgb(8 12 22 / 58%), 0 0 22px #bae6fd80, inset 0 0 0 1px #ffffff55" }}
+        >
+          <motion.span
+            className="absolute inset-0 rounded-[inherit] bg-black/55"
+            initial={{ opacity: reducedMotion ? 0 : 1 }}
+            animate={{ opacity: 0 }}
+            transition={{ duration: reducedMotion ? 0 : 0.2 }}
+          />
+          {!reducedMotion && <TourGhostCursor key={stepId} />}
+        </motion.div>
+      )}
+    </div>
   );
 }

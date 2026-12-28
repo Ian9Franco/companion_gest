@@ -370,7 +370,7 @@ export function CommissionsView() {
               ))}
             </select>
           )}
-          <select
+          <select data-tour="fees"
             aria-label="Mes"
             value={month}
             onChange={(e) => setMonth(Number(e.target.value))}

@@ -120,6 +120,13 @@ export function ClientsView() {
         title: "Conectado por variable de entorno",
       };
     }
+    if (metaCredStatus?.source === "none") {
+      return {
+        tone: "disconnected" as const,
+        label: "Meta Ads · Sin token",
+        title: "Sin token de Meta conectado para esta agencia. Tocá para conectar.",
+      };
+    }
     return {
       tone: "idle" as const,
       label: "Conectar Meta Ads",
@@ -258,21 +265,25 @@ export function ClientsView() {
                 title={metaBtnState.title}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors max-w-[230px] ${
                   metaBtnState.tone === "connected"
-                    ? "border-emerald-500/45 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/15"
+                    ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/20"
                     : metaBtnState.tone === "invalid"
-                      ? "border-rose-500/45 bg-rose-500/10 text-rose-800 dark:text-rose-200 hover:bg-rose-500/15"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--ui-accent)]"
+                      ? "border-rose-500/60 bg-rose-500/15 text-rose-900 dark:text-rose-100 hover:bg-rose-500/20"
+                      : metaBtnState.tone === "disconnected"
+                        ? "border-dashed border-stone-400/80 bg-transparent text-stone-600 dark:text-stone-300 hover:border-stone-500 hover:text-[var(--text-primary)]"
+                        : "border-stone-300 bg-transparent text-[var(--text-secondary)] hover:border-stone-400"
                 }`}
               >
                 <Plug className="w-3.5 h-3.5 shrink-0" />
-                {metaBtnState.tone !== "idle" && (
-                  <span
-                    className={`size-1.5 rounded-full shrink-0 ${
-                      metaBtnState.tone === "connected" ? "bg-emerald-500" : "bg-rose-500"
-                    }`}
-                    aria-hidden
-                  />
-                )}
+                <span
+                  className={`size-2 rounded-full shrink-0 ${
+                    metaBtnState.tone === "connected"
+                      ? "bg-emerald-500"
+                      : metaBtnState.tone === "invalid"
+                        ? "bg-rose-500"
+                        : "bg-stone-400"
+                  }`}
+                  aria-hidden
+                />
                 <span className="truncate">{metaBtnState.label}</span>
               </motion.button>
               <motion.button
@@ -326,7 +337,7 @@ export function ClientsView() {
           >
             Activos
           </motion.button>
-          <motion.button
+          <motion.button data-tour="archive"
             type="button"
             transition={MOTION_SPRINGS.snappy}
             aria-pressed={listMode === "archived"}
@@ -766,7 +777,7 @@ export function ClientsView() {
 
                 {client.archivedAt ? (
                   <span className="inline-flex items-center gap-2">
-                    <Link
+                    <Link data-tour="dossier"
                       href={`/clients/${client.id}`}
                       prefetch={false}
                       onPointerEnter={() => warmDossier(client.id)}
@@ -794,7 +805,7 @@ export function ClientsView() {
                       <FileDown className="w-3.5 h-3.5" />
                       <span>PDF</span>
                     </button>
-                    <Link
+                    <Link data-tour="dossier"
                       href={`/clients/${client.id}`}
                       prefetch={false}
                       onPointerEnter={() => warmDossier(client.id)}

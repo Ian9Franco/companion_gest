@@ -370,7 +370,7 @@ export function BitacoraView() {
 
         {/* Controles de período */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-xs">
+          <div data-tour="period" className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setPeriodMode("month")}
@@ -440,7 +440,7 @@ export function BitacoraView() {
             </div>
           )}
 
-          <button
+          <button data-tour="pdf"
             type="button"
             onClick={() => setPdfOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ui-action-bg)] px-3 py-1.5 text-xs font-bold text-[var(--ui-action-text)] hover:opacity-90 cursor-pointer"
