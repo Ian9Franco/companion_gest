@@ -5,6 +5,7 @@ import {
   normalizeHandle,
   profileUrlForHandle,
 } from "@/lib/instagram-providers";
+import { isSupabaseSchemaCacheMiss } from "@/lib/meta/supabaseSchema";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -12,6 +13,17 @@ type Ctx = { params: Promise<{ clientId: string }> };
 
 const MAX_COMPETITORS_PER_CLIENT = 3;
 const POSTS_PER_COMPETITOR = 4;
+
+const COMPETITOR_SELECT_WITH_STORIES =
+  "id, instagram_username, display_name, profile_url, active, last_provider, last_synced_at, last_error, created_at, stories, stories_note, stories_synced_at";
+
+const COMPETITOR_SELECT_LEGACY =
+  "id, instagram_username, display_name, profile_url, active, last_provider, last_synced_at, last_error, created_at";
+
+function parseStoriesColumn(raw: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((item) => item && typeof item === "object") as Record<string, unknown>[];
+}
 
 async function ensureClientAccess(
   supabase: Awaited<ReturnType<typeof metaFlavorMemberSession>>["supabase"],
@@ -46,19 +58,36 @@ export async function GET(_request: NextRequest, ctx: Ctx) {
       return NextResponse.json({ ok: false, error: "Cliente no encontrado" }, { status: 404 });
     }
 
-    const { data: competitorRows, error: compErr } = await db
+    let competitorRows: Record<string, unknown>[] | null = null;
+    let compErr: { message?: string } | null = null;
+
+    const withStories = await db
       .from("client_competitors")
-      .select("id, instagram_username, display_name, profile_url, active, last_provider, last_synced_at, last_error, created_at")
+      .select(COMPETITOR_SELECT_WITH_STORIES)
       .eq("client_id", clientId)
       .eq("active", true)
       .order("created_at", { ascending: true });
+
+    if (withStories.error && isSupabaseSchemaCacheMiss(withStories.error)) {
+      const legacy = await db
+        .from("client_competitors")
+        .select(COMPETITOR_SELECT_LEGACY)
+        .eq("client_id", clientId)
+        .eq("active", true)
+        .order("created_at", { ascending: true });
+      competitorRows = (legacy.data ?? []) as Record<string, unknown>[];
+      compErr = legacy.error;
+    } else {
+      competitorRows = (withStories.data ?? []) as Record<string, unknown>[];
+      compErr = withStories.error;
+    }
 
     if (compErr) {
       return NextResponse.json({ ok: false, error: compErr.message }, { status: 500 });
     }
 
     const competitors = competitorRows ?? [];
-    const competitorIds = competitors.map((c) => String(c.id));
+    const competitorIds = competitors.map((c) => String(c.id ?? ""));
 
     const postsByCompetitor = new Map<string, Record<string, unknown>[]>();
     if (competitorIds.length > 0) {
@@ -99,6 +128,17 @@ export async function GET(_request: NextRequest, ctx: Ctx) {
         lastProvider: c.last_provider ? String(c.last_provider) : null,
         lastSyncedAt: c.last_synced_at ? String(c.last_synced_at) : null,
         lastError: c.last_error ? String(c.last_error) : null,
+        stories: parseStoriesColumn(c.stories).map((s) => ({
+          id: String(s.id ?? ""),
+          mediaType: String(s.media_type ?? "STORY"),
+          permalink: s.permalink ? String(s.permalink) : undefined,
+          thumbnailUrl: s.thumbnail_url ? String(s.thumbnail_url) : undefined,
+          mediaUrl: s.media_url ? String(s.media_url) : undefined,
+          caption: s.caption ? String(s.caption) : undefined,
+          timestamp: s.timestamp ? String(s.timestamp) : undefined,
+        })),
+        storiesNote: c.stories_note != null ? String(c.stories_note) : null,
+        storiesSyncedAt: c.stories_synced_at ? String(c.stories_synced_at) : null,
         posts: (postsByCompetitor.get(String(c.id)) ?? []).map((p) => ({
           id: String(p.platform_post_id),
           mediaType: String(p.media_type ?? "POST"),
@@ -219,6 +259,9 @@ export async function POST(request: NextRequest, ctx: Ctx) {
         lastProvider: inserted.last_provider ? String(inserted.last_provider) : null,
         lastSyncedAt: inserted.last_synced_at ? String(inserted.last_synced_at) : null,
         lastError: inserted.last_error ? String(inserted.last_error) : null,
+        stories: [],
+        storiesNote: null,
+        storiesSyncedAt: null,
         posts: [],
       },
     });
