@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Check } from "lucide-react";
+import { Check, Radio } from "lucide-react";
 import { AGENDA_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { preloadSectionJs } from "@/lib/sectionPreload";
@@ -55,6 +55,7 @@ export function IslandCompact({
   const {
     metaSync,
     spotify,
+    apiActivity,
     metaRunning,
     metaDone,
     progress,
@@ -80,9 +81,22 @@ export function IslandCompact({
     openNotificationsDrawer,
     toggleAgenda,
     toggleSpotify,
+    setMode,
     showAgendaUnseenDot,
     expandedMode,
   } = state;
+
+  const apiWorking =
+    !metaRunning && !metaDone && !notificationActivityActive && apiActivity.inFlight > 0;
+
+  const apiNodeDotColor =
+    apiActivity.activeNode === "meta"
+      ? "#38bdf8"
+      : apiActivity.activeNode === "web"
+        ? "#46bfa6"
+        : apiActivity.activeNode === "sync"
+          ? "#fc995c"
+          : "#a689ff";
 
   const handleNotificationBannerTap = () => {
     if (!incomingNotification) return;
@@ -118,6 +132,29 @@ export function IslandCompact({
         muted={muted}
         notifBadge={notifBadge}
       />
+    ) : apiWorking ? (
+      <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+        <span
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider"
+          style={{
+            backgroundColor: `color-mix(in srgb, ${apiNodeDotColor} 20%, transparent)`,
+            color: apiNodeDotColor,
+          }}
+        >
+          <span
+            className="size-1.5 rounded-full animate-ping"
+            style={{ backgroundColor: apiNodeDotColor }}
+            aria-hidden
+          />
+          <Radio className="size-3 shrink-0" aria-hidden />
+          {apiActivity.inFlight > 1 ? (
+            <span className="tabular-nums">{apiActivity.inFlight}</span>
+          ) : null}
+        </span>
+        <span className={`min-w-0 flex-1 truncate text-[11.5px] font-bold ${textPrimary}`}>
+          {apiActivity.label}
+        </span>
+      </span>
     ) : hasTasks && incompleteCount > 0 && rotatingTask ? (
       <PreviewAgendaRotating
         doneCount={doneCount}
@@ -186,6 +223,20 @@ export function IslandCompact({
           className={`flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-full text-left touch-manipulation ${textPrimary} ${focusRing}`}
         >
           <span className="flex min-w-0 flex-1 items-center">{compactPreview}</span>
+        </motion.button>
+      ) : apiWorking ? (
+        <motion.button
+          type="button"
+          data-island-direct-trigger
+          onClick={() => setMode("api")}
+          aria-label={`Ver actividad: ${apiActivity.label}`}
+          title="Ver APIs y base de datos en vivo"
+          whileHover={reducedMotion ? undefined : { scale: 1.012 }}
+          whileTap={reducedMotion ? undefined : { scale: 0.985 }}
+          transition={MOTION_SPRINGS.gentle}
+          className={`flex h-full min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden rounded-full pl-1 text-left touch-manipulation ${textPrimary} ${focusRing}`}
+        >
+          {compactPreview}
         </motion.button>
       ) : (
         <motion.button

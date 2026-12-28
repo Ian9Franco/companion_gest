@@ -61,6 +61,7 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
     isClient,
     metaRunning,
     metaDone,
+    apiActivity,
     hasTasks,
     incompleteCount,
     progress,
@@ -71,7 +72,7 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
   } = state;
 
   const hasCompactContent =
-    metaRunning || metaDone || (hasTasks && incompleteCount > 0);
+    metaRunning || metaDone || apiActivity.inFlight > 0 || (hasTasks && incompleteCount > 0);
 
   const ui = useMemo(() => buildIslandUi(resolvedTheme), [resolvedTheme]);
 

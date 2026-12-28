@@ -76,6 +76,7 @@ export function useIslandState() {
   const spotify = useSpotifyMediaOptional();
   const apiActivity = useApiActivity();
   const autoOpenedByApiRef = useRef(false);
+  const apiAutoDismissedRef = useRef(false);
 
   const [machine, dispatch] = useReducer(reduceIslandMachine, undefined, initialIslandMachineState);
   const [agendaHoverDismissableRaw, setAgendaHoverDismissable] = useState(false);
@@ -386,20 +387,34 @@ export function useIslandState() {
     if (expandedMode === "spotify" && !spotify) dispatch({ type: "CLOSE" });
   }, [spotify, expandedMode]);
 
-  // Auto-abre el panel AgentRelay al consultar APIs/DB reales y lo cierra al terminar
+  // Auto-abre el panel AgentRelay al consultar APIs/DB reales.
+  // Se cierra solo después de 3 s (aunque siga trabajando) o al terminar.
+  // Mientras siga en vuelo, la isla contraída muestra un badge/motivo en lugar de la agenda de hoy.
   useEffect(() => {
-    if (apiActivity.visible) {
-      if (expandedMode === null) {
-        autoOpenedByApiRef.current = true;
-        dispatch({ type: "SET_MODE", mode: "api" });
+    if (!apiActivity.visible) {
+      apiAutoDismissedRef.current = false;
+      if (expandedMode === "api" && autoOpenedByApiRef.current) {
+        autoOpenedByApiRef.current = false;
+        dispatch({ type: "CLOSE" });
       }
       return;
     }
-    if (expandedMode === "api" && autoOpenedByApiRef.current) {
-      autoOpenedByApiRef.current = false;
-      dispatch({ type: "CLOSE" });
+
+    if (expandedMode === null && !apiAutoDismissedRef.current) {
+      autoOpenedByApiRef.current = true;
+      dispatch({ type: "SET_MODE", mode: "api" });
     }
   }, [apiActivity.visible, expandedMode]);
+
+  useEffect(() => {
+    if (expandedMode !== "api" || !autoOpenedByApiRef.current) return;
+    const timer = window.setTimeout(() => {
+      autoOpenedByApiRef.current = false;
+      apiAutoDismissedRef.current = true;
+      dispatch({ type: "CLOSE" });
+    }, 3_000);
+    return () => window.clearTimeout(timer);
+  }, [expandedMode]);
 
   useEffect(() => {
     if (!expandedMode) return;
