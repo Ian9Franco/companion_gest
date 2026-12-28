@@ -658,7 +658,7 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
     [teamSync?.last_synced_at],
   );
 
-  const tokenExpired = localTokenExpired || teamSync?.last_error_code === 190;
+  const tokenExpired = localTokenExpired || Number(teamSync?.last_error_code) === 190;
 
   const value = useMemo(
     () => ({

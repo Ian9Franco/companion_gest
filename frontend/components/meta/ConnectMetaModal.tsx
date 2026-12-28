@@ -8,9 +8,10 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  KeyRound,
   Loader2,
+  Plug,
   Plus,
+  RefreshCw,
   ShieldCheck,
   Trash2,
   X,
@@ -37,6 +38,7 @@ export type MetaCredentialsStatus = {
   accountsCount: number;
   rateLimitedUntil: string | null;
   encryptionReady: boolean;
+  envTokensCount?: number;
   credentials?: MetaCredentialItem[];
 };
 
@@ -330,7 +332,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="flex size-9 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]">
-                  <KeyRound className="size-4 text-[var(--text-primary)]" />
+                  <Plug className="size-4 text-[var(--text-primary)]" />
                 </div>
                 <div>
                   <h2 className="font-editorial text-lg font-bold text-[var(--text-primary)]">
@@ -413,7 +415,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                     )}
                   </div>
 
-                  {credentials.length > 0 && (
+                  {credentials.length > 0 ? (
                     <ul className="space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
                       {credentials.map((cred, idx) => {
                         const isInvalid = cred.status === "invalid";
@@ -465,7 +467,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                                 }}
                                 className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] cursor-pointer"
                               >
-                                <KeyRound className="size-3" />
+                                <RefreshCw className="size-3" />
                                 <span>Reemplazar</span>
                               </button>
                               <button
@@ -486,6 +488,27 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                         );
                       })}
                     </ul>
+                  ) : (status.source === "env" || status.source === "legacy") && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-[var(--text-primary)]">
+                          Variable de entorno
+                        </span>
+                        {status.tokenLast4 && (
+                          <span className="font-mono text-[10.5px] text-[var(--text-secondary)]">
+                            ••••{status.tokenLast4}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center rounded-full border border-sky-500/35 bg-sky-500/12 px-1.5 py-px text-[9.5px] font-bold text-sky-700 dark:text-sky-300">
+                          {(status.envTokensCount ?? 1) > 1
+                            ? `${status.envTokensCount} activos`
+                            : "Activo"}
+                        </span>
+                      </div>
+                      <span className="text-[10.5px] text-[var(--text-muted)]">
+                        Al guardar un token acá, reemplaza al de entorno.
+                      </span>
+                    </div>
                   )}
                 </>
               ) : null}

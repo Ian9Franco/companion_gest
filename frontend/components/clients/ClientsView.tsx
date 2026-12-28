@@ -1,18 +1,18 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { warmClientDossierRoute } from "@/lib/sectionPreload";
 import { AnimatePresence, motion } from "framer-motion";
-import { ExternalLink, Download, FileDown, FolderOpen, KeyRound, Layers, Plus, Settings2, X } from "lucide-react";
+import { ExternalLink, Download, FileDown, FolderOpen, Layers, Plug, Plus, Settings2, X } from "lucide-react";
 import { getIndustryMotifIcon } from "@/lib/industryMotif";
 import { ClientAvatar } from "@/components/clients/ClientAvatar";
 import { DossierHeaderSelect } from "@/components/clients/DossierHeaderSelect";
 import { ClientAccessPanel } from "@/components/team/ClientAccessPanel";
 import { MonthlyReportModal } from "@/components/planner/MonthlyReportModal";
 import { useMetaSyncOptional } from "@/components/meta/MetaSyncProvider";
-import { ConnectMetaModal } from "@/components/meta/ConnectMetaModal";
+import { ConnectMetaModal, type MetaCredentialsStatus } from "@/components/meta/ConnectMetaModal";
 import { ImportMetaClientsModal } from "@/components/clients/ImportMetaClientsModal";
 import { useAppStore } from "@/lib/store";
 import { usePersistView } from "@/lib/viewCache";
@@ -64,6 +64,68 @@ export function ClientsView() {
   const [showForm, setShowForm] = useState(false);
   const [showImportMeta, setShowImportMeta] = useState(false);
   const [showConnectMeta, setShowConnectMeta] = useState(false);
+  const [metaCredStatus, setMetaCredStatus] = useState<MetaCredentialsStatus | null>(null);
+  const [metaBadgeVersion, setMetaBadgeVersion] = useState(0);
+
+  useEffect(() => {
+    if (!metaSync?.isFlavorAdmin) return;
+    let cancelled = false;
+    fetch("/api/meta/credentials", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: MetaCredentialsStatus | null) => {
+        if (!cancelled) setMetaCredStatus(data);
+      })
+      .catch(() => {
+        if (!cancelled) setMetaCredStatus(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [metaSync?.isFlavorAdmin, selectedFlavorId, metaBadgeVersion]);
+
+  const metaBtnState = useMemo(() => {
+    const expired = Boolean(metaSync?.tokenExpired) || metaCredStatus?.status === "invalid";
+    if (expired) {
+      return {
+        tone: "invalid" as const,
+        label: "Meta Ads · Reconectar",
+        title: "El token de Meta venció o es inválido. Tocá para reconectar.",
+      };
+    }
+    if (metaCredStatus?.source === "db") {
+      const active = (metaCredStatus.credentials ?? []).filter((c) => c.status !== "invalid");
+      const activeCount = active.length || 1;
+      const firstLabel = active[0]?.label?.trim();
+      const detail =
+        activeCount > 1
+          ? `${activeCount} tokens`
+          : firstLabel
+            ? firstLabel
+            : metaCredStatus.tokenLast4
+              ? `••••${metaCredStatus.tokenLast4}`
+              : "Conectado";
+      return {
+        tone: "connected" as const,
+        label: `Meta Ads · ${detail}`,
+        title:
+          activeCount > 1
+            ? `Tokens activos: ${active.map((c, i) => c.label?.trim() || `Token #${i + 1}`).join(", ")}`
+            : `Token activo: ${detail}`,
+      };
+    }
+    if (metaCredStatus?.source === "env" || metaCredStatus?.source === "legacy") {
+      return {
+        tone: "connected" as const,
+        label: "Meta Ads · Env",
+        title: "Conectado por variable de entorno",
+      };
+    }
+    return {
+      tone: "idle" as const,
+      label: "Conectar Meta Ads",
+      title: "Conectar tokens de Meta Ads (solo lectura)",
+    };
+  }, [metaCredStatus, metaSync?.tokenExpired]);
   const [pdfClientId, setPdfClientId] = useState<string | null>(null);
   const [manageRubros, setManageRubros] = useState(false);
   const [newRubroName, setNewRubroName] = useState("");
@@ -193,10 +255,25 @@ export function ClientsView() {
                 type="button"
                 transition={MOTION_SPRINGS.snappy}
                 onClick={() => setShowConnectMeta(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-bold text-[var(--text-primary)] hover:border-[var(--ui-accent)] cursor-pointer transition-colors"
+                title={metaBtnState.title}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors max-w-[230px] ${
+                  metaBtnState.tone === "connected"
+                    ? "border-emerald-500/45 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/15"
+                    : metaBtnState.tone === "invalid"
+                      ? "border-rose-500/45 bg-rose-500/10 text-rose-800 dark:text-rose-200 hover:bg-rose-500/15"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--ui-accent)]"
+                }`}
               >
-                <KeyRound className="w-3.5 h-3.5" />
-                <span>Conectar Meta Ads</span>
+                <Plug className="w-3.5 h-3.5 shrink-0" />
+                {metaBtnState.tone !== "idle" && (
+                  <span
+                    className={`size-1.5 rounded-full shrink-0 ${
+                      metaBtnState.tone === "connected" ? "bg-emerald-500" : "bg-rose-500"
+                    }`}
+                    aria-hidden
+                  />
+                )}
+                <span className="truncate">{metaBtnState.label}</span>
               </motion.button>
               <motion.button
                 type="button"
@@ -741,6 +818,10 @@ export function ClientsView() {
           <ConnectMetaModal
             open={showConnectMeta}
             onClose={() => setShowConnectMeta(false)}
+            onChanged={() => {
+              setMetaBadgeVersion((v) => v + 1);
+              void metaSync?.refreshLinkedCount();
+            }}
           />
           <ImportMetaClientsModal
             open={showImportMeta}

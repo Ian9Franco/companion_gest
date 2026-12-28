@@ -131,7 +131,7 @@ export async function recordMetaAttempt(
     last_attempt_at: nowIso,
     updated_at: nowIso,
   };
-  if (numericCode !== null) patch.last_error_code = numericCode;
+  if (opts.errorCode !== undefined) patch.last_error_code = numericCode;
   if (opts.peakPct != null && Number.isFinite(opts.peakPct)) {
     patch.usage_peak_pct = Math.min(100, Math.max(0, Math.round(opts.peakPct)));
   }

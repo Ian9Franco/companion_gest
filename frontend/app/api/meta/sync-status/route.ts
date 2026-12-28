@@ -25,7 +25,7 @@ export async function GET() {
     ]);
     return NextResponse.json({
       teamSync,
-      tokenExpired: teamSync?.last_error_code === 190,
+      tokenExpired: Number(teamSync?.last_error_code) === 190,
       ...switchesPayload(switches),
     });
   } catch (e) {
@@ -71,7 +71,7 @@ export async function PATCH(request: NextRequest) {
     const teamSync = await loadFlavorMetaSyncRow(db, flavor);
     return NextResponse.json({
       teamSync,
-      tokenExpired: teamSync?.last_error_code === 190,
+      tokenExpired: Number(teamSync?.last_error_code) === 190,
       ...switchesPayload(switches),
     });
   } catch (e) {

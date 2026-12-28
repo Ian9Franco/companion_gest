@@ -129,6 +129,10 @@ export async function GET() {
       accountsCount: uniqueAccountIds.size,
       rateLimitedUntil: cbState.active ? cbState.rateLimitedUntil : null,
       encryptionReady: hasMetaEncryptionKey(),
+      envTokensCount:
+        credState.source === "env" || credState.source === "legacy"
+          ? credState.tokens.length
+          : 0,
       credentials,
     });
   } catch (e) {

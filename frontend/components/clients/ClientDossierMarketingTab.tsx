@@ -182,7 +182,7 @@ export function ClientDossierMarketingTab({
     const supabase = getSupabaseClient();
     if (!supabase) return;
     let cancelled = false;
-    void (async () => {
+    const loadLinkInfo = async () => {
       const { data } = await supabase
         .from("client_ad_account_links")
         .select("external_account_id, last_error")
@@ -198,9 +198,17 @@ export function ClientDossierMarketingTab({
         }
         setLinkedMetaLastError(data?.last_error ? String(data.last_error) : null);
       }
-    })();
+    };
+    void loadLinkInfo();
+    const onSynced = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ clientId?: string }>).detail;
+      if (detail?.clientId && detail.clientId !== client.id) return;
+      void loadLinkInfo();
+    };
+    window.addEventListener(META_SYNCED_EVENT, onSynced);
     return () => {
       cancelled = true;
+      window.removeEventListener(META_SYNCED_EVENT, onSynced);
     };
   }, [client.id]);
 

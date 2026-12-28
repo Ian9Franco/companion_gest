@@ -186,6 +186,7 @@ export async function validateMetaTokenAgainstGraph(
       });
     } else {
       await recordMetaAttempt(db, flavorId, {
+        errorCode: null,
         peakPct: runtime.peakUsagePct || null,
       });
     }
