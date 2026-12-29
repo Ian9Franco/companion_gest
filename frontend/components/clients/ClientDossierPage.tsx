@@ -18,7 +18,7 @@ import {
   FileText,
   Pencil,
   RotateCcw,
-  Sparkles,
+  BrainCircuit,
   Trash2,
   TrendingUp,
 } from "lucide-react";
@@ -457,7 +457,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             className="keep-light ui-edge-light inline-flex items-center gap-1.5 rounded-full bg-white/85 hover:bg-white border border-black/10 px-3.5 py-2 text-xs font-bold text-[#141413] cursor-pointer transition-colors"
             title="Abrir Estudio de Prompts IA con el contexto de este cliente"
           >
-            <Sparkles
+            <BrainCircuit
               className="w-3.5 h-3.5"
               style={{ color: palette.accent }}
             />

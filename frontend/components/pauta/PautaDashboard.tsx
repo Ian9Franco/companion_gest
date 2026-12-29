@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, ExternalLink, Megaphone, PauseCircle, Search, Sparkles } from "lucide-react";
+import { AlertTriangle, BrainCircuit, CheckCircle2, ExternalLink, Megaphone, PauseCircle, Search } from "lucide-react";
 import { openAiPromptDrawer } from "@/lib/ai/aiDrawerEvents";
 import { EdgeLightButton } from "@/components/ui/EdgeLight";
 import { useAppStore } from "@/lib/store";
@@ -128,7 +128,7 @@ export function PautaDashboard() {
           }
           className="rounded-xl"
         >
-          <Sparkles className="w-3.5 h-3.5" style={{ color: "var(--ui-accent-ink)" }} />
+          <BrainCircuit className="w-3.5 h-3.5" style={{ color: "var(--ui-accent-ink)" }} />
           Brief cartera IA
         </EdgeLightButton>
       </header>
@@ -274,7 +274,7 @@ export function PautaDashboard() {
                           aria-label={`Diagnosticar ${item.name} en tu IA`}
                           className="inline-flex items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1.5 text-[var(--text-primary)] hover:border-[var(--ui-accent-border)] cursor-pointer transition-colors"
                         >
-                          <Sparkles
+                          <BrainCircuit
                             className="w-3 h-3"
                             style={{ color: "var(--ui-accent-ink)" }}
                           />

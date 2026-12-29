@@ -13,7 +13,7 @@ import {
   Megaphone,
   Plus,
   Sliders,
-  Sparkles,
+  BrainCircuit,
   Trash2,
 } from "lucide-react";
 import { openAiPromptDrawer } from "@/lib/ai/aiDrawerEvents";
@@ -510,7 +510,7 @@ export function ClientDossierMarketingTab({
               title="Diagnosticar estas métricas en tu IA"
               className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--text-primary)] cursor-pointer transition-colors hover:border-[var(--ui-accent-border)]"
             >
-              <Sparkles
+              <BrainCircuit
                 className="w-3 h-3"
                 style={{ color: "var(--ui-accent-ink)" }}
               />

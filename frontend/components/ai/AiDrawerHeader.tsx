@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Building2, Layers, Sparkles, X } from "lucide-react";
+import { BrainCircuit, Building2, Layers, X } from "lucide-react";
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import type { Client } from "@/lib/types";
@@ -30,7 +30,7 @@ export function AiDrawerHeader({
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
           <div className="ui-modal-icon-badge mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-2xl">
-            <Sparkles className="w-4 h-4" />
+            <BrainCircuit className="w-4 h-4" />
           </div>
           <div className="min-w-0 space-y-0.5">
             <h2 className="font-editorial text-lg font-bold text-[var(--text-primary)] leading-tight">

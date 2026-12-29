@@ -320,6 +320,10 @@ describe("buildClientAiPrompt", () => {
     expect(prompt).toContain("Problemas detectados → Solución recomendada");
     expect(prompt).toContain("ROAS real (MER): 5.00x");
     expect(prompt).toContain("Ventas · Catálogo Advantage+");
+    expect(prompt).toContain("obj: Ventas (OUTCOME_SALES)");
+    expect(prompt).toContain("Conjuntos: Público abierto 18-45");
+    expect(prompt).toContain("Mix de formatos creativos (2 anuncios activos): 1 Video · 1 Carrusel");
+    expect(prompt).toContain("Ventas · Catálogo Advantage+ > Público abierto 18-45");
     expect(prompt).not.toContain("Tráfico viejo");
     expect(prompt).toContain("Reel Unboxing Abrigos");
     expect(prompt).toContain("Presupuesto diario: $25.000 → $30.000");

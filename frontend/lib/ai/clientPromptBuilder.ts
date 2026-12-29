@@ -111,9 +111,33 @@ function parseLooseNumeric(raw?: string): number {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+const META_OBJECTIVE_LABELS: Record<string, string> = {
+  OUTCOME_SALES: "Ventas",
+  OUTCOME_ENGAGEMENT: "Interacción / Mensajes",
+  OUTCOME_LEADS: "Clientes potenciales",
+  OUTCOME_TRAFFIC: "Tráfico",
+  OUTCOME_AWARENESS: "Reconocimiento",
+  OUTCOME_APP_PROMOTION: "Promoción de app",
+  CONVERSIONS: "Conversiones / Ventas",
+  MESSAGES: "Mensajes",
+  LEAD_GENERATION: "Clientes potenciales",
+  LINK_CLICKS: "Tráfico",
+  REACH: "Alcance",
+  BRAND_AWARENESS: "Reconocimiento",
+};
+
+function formatMetaObjective(raw?: string): string {
+  const clean = (raw ?? "").trim();
+  if (!clean) return "";
+  const label = META_OBJECTIVE_LABELS[clean.toUpperCase()];
+  return label ? `${label} (${clean})` : clean;
+}
+
 interface ExtractedTopAd {
   ad: ClientAd;
   campaignName: string;
+  campaignObjective?: string;
+  adSetName: string;
   spendNumeric: number;
   resultsNumeric: number;
 }
@@ -139,6 +163,8 @@ export function extractTopAds(client: Client, limit = 5): ExtractedTopAd[] {
         collected.push({
           ad,
           campaignName: camp.name,
+          campaignObjective: camp.objective,
+          adSetName: adSet.name,
           spendNumeric,
           resultsNumeric,
         });
@@ -288,11 +314,14 @@ function buildBudgetAndMetaSection(
     (c) => c.status === "activa" && !c.metaAbsent && !isMetaCampaignCompleted(c),
   );
   const campLimit = compact ? 5 : 10;
+  const formatCounts = new Map<string, number>();
+  let totalActiveAdsCount = 0;
+
   if (activeCampaigns.length > 0) {
     lines.push(`- Campañas activas (${activeCampaigns.length}):`);
     for (const c of activeCampaigns.slice(0, campLimit)) {
       const parts: string[] = [];
-      if (c.objective) parts.push(`obj: ${c.objective}`);
+      if (c.objective) parts.push(`obj: ${formatMetaObjective(c.objective)}`);
       if (c.dailyBudget) parts.push(`diario: ${c.dailyBudget}`);
       else if (c.monthlyBudget) parts.push(`mensual: ${c.monthlyBudget}`);
       if (c.metaSevenDaySpend) parts.push(`gasto 7d: ${c.metaSevenDaySpend}`);
@@ -301,10 +330,49 @@ function buildBudgetAndMetaSection(
       if (c.metaSevenDayLeads) parts.push(`leads 7d: ${c.metaSevenDayLeads}`);
       if (c.metaSevenDayRoas) parts.push(`ROAS 7d: ${c.metaSevenDayRoas}`);
       lines.push(`  • ${c.name} [${c.channel}]${parts.length ? ` — ${parts.join(" · ")}` : ""}`);
+
+      const liveAdSets = (c.adSets ?? []).filter((s) => !s.metaAbsent);
+      if (liveAdSets.length > 0) {
+        const setLimit = compact ? 2 : 4;
+        const setSummaries = liveAdSets.slice(0, setLimit).map((s) => {
+          const liveAds = (s.ads ?? []).filter((a) => !a.metaAbsent && a.status === "activo");
+          const adCountStr = liveAds.length > 0 ? ` (${liveAds.length} ad${liveAds.length === 1 ? "" : "s"} act.)` : "";
+          const budgetStr = s.dailyBudget ? ` · ${s.dailyBudget}/día` : "";
+          return `${s.name} [${s.status}${budgetStr}]${adCountStr}`;
+        });
+        const extraSets = liveAdSets.length > setLimit ? ` (+${liveAdSets.length - setLimit} más)` : "";
+        lines.push(`    Conjuntos: ${setSummaries.join(" | ")}${extraSets}`);
+      }
     }
     if (activeCampaigns.length > campLimit) {
       lines.push(`  • (+${activeCampaigns.length - campLimit} campañas activas adicionales)`);
     }
+
+    for (const c of activeCampaigns) {
+      for (const s of c.adSets ?? []) {
+        if (s.metaAbsent) continue;
+        for (const a of s.ads ?? []) {
+          if (a.metaAbsent || a.status !== "activo") continue;
+          const fmt = (a.format || "Sin formato").trim();
+          formatCounts.set(fmt, (formatCounts.get(fmt) ?? 0) + 1);
+          totalActiveAdsCount += 1;
+        }
+      }
+    }
+  }
+
+  if (totalActiveAdsCount > 0) {
+    const mix = [...formatCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([fmt, count]) => `${count} ${fmt}`)
+      .join(" · ");
+    const monoWarning =
+      formatCounts.size === 1 && totalActiveAdsCount >= 3
+        ? " (sin diversidad de formatos)"
+        : "";
+    lines.push(
+      `- Mix de formatos creativos (${totalActiveAdsCount} anuncios activos): ${mix}${monoWarning}`,
+    );
   }
 
   const topAds = extractTopAds(client, compact ? 3 : 5);
@@ -323,8 +391,11 @@ function buildBudgetAndMetaSection(
       if (r?.leads) metrics.push(`leads: ${r.leads}`);
       if (r?.costPerLead) metrics.push(`CPL: ${r.costPerLead}`);
       const copyHint = truncateText(item.ad.headline || item.ad.primaryText, compact ? 45 : 75);
+      const hierarchy = item.adSetName
+        ? `${item.campaignName} > ${item.adSetName}`
+        : item.campaignName;
       lines.push(
-        `  • ${item.ad.name} [${item.ad.format} · ${item.ad.status}] (${item.campaignName})${metrics.length ? ` — ${metrics.join(" · ")}` : ""}${copyHint ? ` | "${copyHint}"` : ""}`,
+        `  • ${item.ad.name} [${item.ad.format} · ${item.ad.status}] (${hierarchy})${metrics.length ? ` — ${metrics.join(" · ")}` : ""}${copyHint ? ` | "${copyHint}"` : ""}`,
       );
     }
   }
