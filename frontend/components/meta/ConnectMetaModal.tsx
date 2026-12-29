@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
   CheckCircle2,
+  ExternalLink,
   Eye,
   EyeOff,
   Filter,
@@ -719,18 +720,68 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                   <ol className="mt-2 space-y-1.5 text-xs text-[var(--text-secondary)] list-decimal list-inside">
                     <li>
                       Creá tu <strong className="text-[var(--text-primary)]">propio Business Portfolio</strong> y
-                      tu <strong className="text-[var(--text-primary)]">propia Meta App</strong> en Meta Developers
+                      tu <strong className="text-[var(--text-primary)]">propia Meta App</strong> en{" "}
+                      <a
+                        href="https://developers.facebook.com/apps/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold underline decoration-current/40 hover:text-[var(--text-primary)]"
+                      >
+                        Meta Developers
+                      </a>{" "}
                       (nunca uses tokens ni apps de otra agencia).
                     </li>
                     <li>
-                      Podés cargar varios tokens (recomendado: <strong className="text-[var(--text-primary)]">System User</strong> sin
-                      vencimiento; también admite User Token bajo gestión del admin del flavor).
+                      Podés cargar varios tokens (recomendado:{" "}
+                      <a
+                        href="https://business.facebook.com/settings/system-users"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[var(--text-primary)] underline decoration-current/40 hover:opacity-80"
+                      >
+                        System User
+                      </a>{" "}
+                      sin vencimiento; también admite User Token bajo gestión del admin del flavor).
                     </li>
                     <li>
                       Generá el token con permiso exclusivo <code className="rounded bg-[var(--bg-muted)] px-1 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">ads_read</code> y
                       probalo abajo antes de guardar.
                     </li>
                   </ol>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-2.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] mr-0.5">
+                      Ir rápido:
+                    </span>
+                    {[
+                      {
+                        label: "System Users",
+                        href: "https://business.facebook.com/settings/system-users",
+                      },
+                      {
+                        label: "Meta Apps",
+                        href: "https://developers.facebook.com/apps/",
+                      },
+                      {
+                        label: "Explorador API Graph",
+                        href: "https://developers.facebook.com/tools/explorer/",
+                      },
+                      {
+                        label: "Depurador de tokens",
+                        href: "https://developers.facebook.com/tools/debug/accesstoken/",
+                      },
+                    ].map((link) => (
+                      <a
+                        key={link.href}
+                        href={link.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--text-primary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] transition-colors"
+                      >
+                        <span>{link.label}</span>
+                        <ExternalLink className="size-2.5 opacity-70" aria-hidden />
+                      </a>
+                    ))}
+                  </div>
                   {isReplacing && (
                     <p className="mt-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                       Al guardar, se reemplazará solo el token seleccionado sin tocar los demás.
