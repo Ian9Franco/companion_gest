@@ -4,26 +4,22 @@ import { loadMetaCredentialState } from "@/lib/meta/credentials";
 import { graphFetchObject, MetaApiError } from "@/lib/meta/graph";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 import {
+  extractMetaCreativeVideoId,
+  type AdPreviewCreativeShape,
+} from "@/lib/meta/adPreviewMedia";
+import {
   isMetaAccountAccessError,
   isMetaTokenExpiredError,
 } from "@/lib/meta/tokens";
 
-type CreativeDetailResponse = {
+type CreativeDetailResponse = AdPreviewCreativeShape & {
   id?: string;
   image_url?: string;
   thumbnail_url?: string;
   effective_object_story_id?: string;
-  object_story_spec?: {
-    video_data?: {
-      video_id?: string;
-      image_url?: string;
-    };
-    link_data?: {
-      picture?: string;
-    };
-  };
-  asset_feed_spec?: {
-    videos?: Array<{ video_id?: string }>;
+  object_story_spec?: AdPreviewCreativeShape["object_story_spec"] & {
+    video_data?: { video_id?: string; image_url?: string };
+    link_data?: { picture?: string };
   };
 };
 
@@ -65,15 +61,6 @@ function extractSafeIframeSrc(html?: string): string | null {
   }
 }
 
-function extractVideoId(creative: CreativeDetailResponse | null): string | null {
-  const direct = creative?.object_story_spec?.video_data?.video_id;
-  if (direct && /^\d+$/.test(direct)) return direct;
-  const feedVideo = creative?.asset_feed_spec?.videos?.find((v) =>
-    Boolean(v?.video_id && /^\d+$/.test(v.video_id)),
-  )?.video_id;
-  return feedVideo ?? null;
-}
-
 /**
  * Devuelve media en alta resolución (1080px) y, si es video/Reel,
  * intenta primero el MP4 nativo (`source`) y si Meta lo restringe devuelve
@@ -103,7 +90,7 @@ export async function GET(request: NextRequest) {
 
     const version = getMetaApiVersion();
     const creativeFields =
-      "id,image_url,thumbnail_url,effective_object_story_id,object_story_spec{video_data{video_id,image_url},link_data{picture}},asset_feed_spec";
+      "id,image_url,thumbnail_url,object_type,effective_object_story_id,object_story_spec{video_data{video_id,image_url},link_data{picture,child_attachments{video_id}}},asset_feed_spec{videos{video_id}}";
 
     let workingToken: string | null = null;
     let creative: CreativeDetailResponse | null = null;
@@ -154,7 +141,7 @@ export async function GET(request: NextRequest) {
       creative?.object_story_spec?.link_data?.picture ||
       null;
 
-    const videoId = extractVideoId(creative);
+    const videoId = extractMetaCreativeVideoId(creative);
     let videoUrl: string | null = null;
     let permalinkUrl: string | null = null;
     let embedIframeSrc: string | null = null;
@@ -177,7 +164,33 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const isVideoAd = Boolean(videoId) || formatRaw.toLowerCase() === "video";
+    const storyId = creative?.effective_object_story_id?.trim();
+    if (!videoUrl && storyId && workingToken) {
+      try {
+        const storyRes = await graphFetchObject<{
+          media_type?: string;
+          media_url?: string;
+          thumbnail_url?: string;
+          permalink?: string;
+        }>(
+          `https://graph.facebook.com/${version}/${encodeURIComponent(storyId)}?fields=${encodeURIComponent("media_type,media_url,thumbnail_url,permalink")}`,
+          { token: workingToken },
+        );
+        const mt = (storyRes.media_type ?? "").toUpperCase();
+        if (storyRes.media_url && (mt === "VIDEO" || mt.includes("REEL"))) {
+          videoUrl = storyRes.media_url;
+        }
+        if (!imageUrl && storyRes.thumbnail_url) imageUrl = storyRes.thumbnail_url;
+        if (!permalinkUrl && storyRes.permalink) permalinkUrl = storyRes.permalink;
+      } catch {
+        // Story ID puede no ser accesible con ads_read; seguir con preview iframe.
+      }
+    }
+
+    const isVideoAd =
+      Boolean(videoId) ||
+      formatRaw.toLowerCase() === "video" ||
+      Boolean(videoUrl);
     if (isVideoAd && !videoUrl && adId && workingToken) {
       for (const adFormat of ["INSTAGRAM_REELS_MOBILE", "MOBILE_FEED_STANDARD"]) {
         try {

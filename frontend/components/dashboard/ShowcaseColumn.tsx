@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Smartphone } from "lucide-react";
+import { CalendarDays, Smartphone } from "lucide-react";
 import { TodayRightRail } from "@/components/dashboard/TodayRightRail";
 import { PhoneFrame } from "@/components/dashboard/PhoneFrame";
 import { StoryPlayer } from "@/components/dashboard/StoryPlayer";
@@ -13,6 +13,7 @@ import {
   ShowcaseItem,
   pickShowcaseQueue,
 } from "@/lib/dashboard/showcaseMocks";
+import { shouldShowDashboardShowcaseToggle } from "@/lib/dashboard/showcaseViewToggle";
 import { TaskItem } from "@/lib/types";
 
 const DEFAULT_ALTERNATE_MS = 7_000;
@@ -145,16 +146,16 @@ export function ShowcaseColumn({
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Aplicar atributo nativo `inert` al TodayRightRail cuando el celular está activo
+  // Aplicar `inert` solo en desktop: en mobile el calendario sigue accesible vía el toggle.
   useEffect(() => {
     const el = railWrapperRef.current;
     if (!el) return;
-    if (open) {
+    if (open && !isCompactViewport) {
       el.setAttribute("inert", "");
     } else {
       el.removeAttribute("inert");
     }
-  }, [open]);
+  }, [open, isCompactViewport]);
 
   const measureTodayOrigin = useCallback((): OriginRect | null => {
     const container = containerRef.current;
@@ -332,25 +333,42 @@ export function ShowcaseColumn({
         </svg>
       )}
 
-      {/* Botón compacto para abrir manualmente (oculto si no hay piezas) */}
-      {hasAnyItems && !open && (
+      {/* Toggle manual calendario / publicaciones (siempre visible en mobile y tablet) */}
+      {shouldShowDashboardShowcaseToggle(open, isCompactViewport, hasAnyItems) && (
         <div className="mb-2 flex items-center justify-end">
-          <button
-            type="button"
-            onClick={() => {
-              setPinned(true);
-              openShowcase();
-            }}
-            title={
-              isTodayFallback
-                ? "Ver lo último publicado"
-                : "Ver lo publicado hoy"
-            }
-            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-canvas-alt)] px-3 py-1 text-[11px] font-bold text-[var(--text-primary)] cursor-pointer transition-colors"
-          >
-            <Smartphone className="size-3.5 text-[var(--ui-accent-ink)]" />
-            <span>{isTodayFallback ? "Ver recientes" : "Ver publicado hoy"}</span>
-          </button>
+          {open && isCompactViewport ? (
+            <button
+              type="button"
+              onClick={() => {
+                setPinned(true);
+                closeShowcase();
+              }}
+              title="Volver al mini-calendario"
+              aria-pressed={false}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-canvas-alt)] px-3 py-1 text-[11px] font-bold text-[var(--text-primary)] cursor-pointer transition-colors"
+            >
+              <CalendarDays className="size-3.5 text-[var(--ui-accent-ink)]" />
+              <span>Calendario</span>
+            </button>
+          ) : !open ? (
+            <button
+              type="button"
+              onClick={() => {
+                setPinned(true);
+                openShowcase();
+              }}
+              title={
+                isTodayFallback
+                  ? "Ver lo último publicado"
+                  : "Ver lo publicado hoy"
+              }
+              aria-pressed={false}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-canvas-alt)] px-3 py-1 text-[11px] font-bold text-[var(--text-primary)] cursor-pointer transition-colors"
+            >
+              <Smartphone className="size-3.5 text-[var(--ui-accent-ink)]" />
+              <span>{isTodayFallback ? "Ver recientes" : "Ver publicado hoy"}</span>
+            </button>
+          ) : null}
         </div>
       )}
 
@@ -602,6 +620,18 @@ export function ShowcaseColumn({
                 transition={{ duration: 0.24 }}
                 className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
               >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPinned(true);
+                    closeShowcase();
+                  }}
+                  title="Volver al mini-calendario"
+                  className="pointer-events-auto fixed right-3 top-[max(0.85rem,env(safe-area-inset-top))] z-[75] inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/70 px-3 py-1.5 text-[11px] font-bold text-white shadow-lg backdrop-blur-md cursor-pointer transition hover:bg-black/85"
+                >
+                  <CalendarDays className="size-3.5" aria-hidden />
+                  Calendario
+                </button>
                 <motion.div
                   ref={phoneSlotRef}
                   initial={

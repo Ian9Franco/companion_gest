@@ -22,6 +22,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { ShareInstagramMediaButton } from "@/components/clients/ShareInstagramMediaButton";
+import { isMetaVideoFormatHint } from "@/lib/meta/adPreviewMedia";
 import { useMetaAdPreviewMedia } from "@/lib/meta/useMetaAdPreviewMedia";
 
 export type PhonePreviewMedia = {
@@ -557,6 +558,9 @@ function HangingBadgeCard({
   const { payload } = badge;
   const active = payload.items[payload.activeIndex] ?? null;
   const isMetaAd = Boolean(active?.metaAdId || active?.metaCreativeId);
+  const metaVideoIntent =
+    isMetaAd &&
+    isMetaVideoFormatHint(active?.metaAdFormat, active?.media_type);
   const metaResolved = useMetaAdPreviewMedia({
     adId: active?.metaAdId,
     creativeId: active?.metaCreativeId,
@@ -591,6 +595,13 @@ function HangingBadgeCard({
   const hasMetaEmbed = Boolean(
     isMetaAd && !isVideo && metaResolved.embedIframeSrc,
   );
+  const metaPermalink =
+    metaResolved.permalinkUrl || active?.permalink || undefined;
+  const showMetaPlayFallback =
+    metaVideoIntent &&
+    !metaResolved.loading &&
+    !playableVideoUrl &&
+    !hasMetaEmbed;
   const hasPrev = payload.activeIndex > 0;
   const hasNext = payload.activeIndex < payload.items.length - 1;
 
@@ -599,6 +610,23 @@ function HangingBadgeCard({
     setManualCarousel(false);
     setShowMetaEmbed(false);
   }, [active?.id]);
+
+  useEffect(() => {
+    if (!metaVideoIntent || metaResolved.loading) return;
+    if (metaResolved.videoUrl) {
+      setShowMetaEmbed(false);
+      return;
+    }
+    if (metaResolved.embedIframeSrc) {
+      setShowMetaEmbed(true);
+    }
+  }, [
+    metaVideoIntent,
+    metaResolved.loading,
+    metaResolved.videoUrl,
+    metaResolved.embedIframeSrc,
+    active?.id,
+  ]);
 
   useEffect(() => {
     if (!hasCarousel || manualCarousel || reducedMotion) return;
@@ -901,14 +929,32 @@ function HangingBadgeCard({
                 <p className="px-4 text-center text-xs text-white/70">Vista previa no disponible.</p>
               )}
 
-              {isMetaAd &&
-                metaResolved.loading &&
-                active.metaAdFormat === "Video" && (
+              {isMetaAd && metaResolved.loading && metaVideoIntent && (
                   <div className="pointer-events-none absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
                     <Loader2 className="size-3 animate-spin" />
                     Cargando video…
                   </div>
                 )}
+
+              {showMetaPlayFallback && metaPermalink ? (
+                <a
+                  href={metaPermalink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute bottom-2.5 left-1/2 z-10 inline-flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-black/80 px-3 py-1.5 text-[10.5px] font-bold text-white backdrop-blur-sm transition hover:bg-black/95"
+                >
+                  <ExternalLink className="size-3" />
+                  Ver en Meta
+                </a>
+              ) : null}
+
+              {showMetaPlayFallback && !metaPermalink ? (
+                <p className="absolute bottom-3 left-1/2 z-10 max-w-[90%] -translate-x-1/2 rounded-full bg-black/75 px-3 py-1 text-center text-[10px] font-semibold text-white/85">
+                  No pudimos reproducir el video aquí.
+                </p>
+              ) : null}
 
               {hasMetaEmbed && (
                 <button
@@ -935,7 +981,7 @@ function HangingBadgeCard({
                 </button>
               )}
 
-              {currentSlideUrl && !showMetaEmbed && (
+              {currentSlideUrl && !showMetaEmbed && !isVideo && !metaVideoIntent && (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}
