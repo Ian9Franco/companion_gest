@@ -6,10 +6,10 @@ import { ArrowUpRight, Droplets, Timer } from "lucide-react";
 import { CLIENT_PALETTES } from "@/lib/types";
 import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
 import { AGENDA_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
-import { islandAgendaPanelBodyClass, islandDragHandle } from "@/lib/dynamicIsland/islandGlass";
+import { islandAgendaPanelBodyClass } from "@/lib/dynamicIsland/islandGlass";
 import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileViewport";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
-import { LIST_CONTAINER_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { LIST_CONTAINER_VARIANTS } from "@/lib/motion/presets";
 import { IslandAgendaTaskRow } from "./IslandAgendaTaskRow";
 import { IslandMetaTools } from "./IslandMetaTools";
 import type { IslandUi } from "./islandUiClasses";
@@ -49,7 +49,6 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
   } = state;
 
   const isModal = mobile && agendaHoverDismissable === false;
-  const handle = islandDragHandle(tone);
   const { enabled: liquidGlass, toggle: toggleLiquidGlass } = useLiquidGlassTheme();
 
   return (
@@ -168,19 +167,6 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
       )}
 
         <IslandMetaTools ui={ui} state={state} />
-
-        {!agendaHoverDismissable ? (
-          <motion.button
-            type="button"
-            onClick={collapseIsland}
-            aria-label="Contraer agenda"
-            className="flex w-full cursor-pointer items-center justify-center rounded-2xl py-1 touch-manipulation"
-            whileTap={reducedMotion ? undefined : { scale: 0.98 }}
-            transition={MOTION_SPRINGS.islandPress}
-          >
-            <span className={`h-1 w-9 rounded-full ${handle}`} aria-hidden />
-          </motion.button>
-        ) : null}
       </div>
     </motion.div>
   );

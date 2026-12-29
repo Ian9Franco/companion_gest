@@ -6,10 +6,12 @@ import {
   AnimatePresence,
   animate,
   motion,
+  useDragControls,
   useMotionValue,
   useTransform,
   type PanInfo,
 } from "framer-motion";
+import { shouldCollapseIslandByDrag } from "@/lib/dynamicIsland/islandCollapseGesture";
 import { COMPACT_HEIGHT_PX } from "@/lib/dynamicIsland/islandConstants";
 import {
   islandAmbientGlowClass,
@@ -23,6 +25,7 @@ import { useIslandBodyScrollLock } from "@/lib/dynamicIsland/useIslandBodyScroll
 import { useIslandFocusTrap } from "@/lib/dynamicIsland/useIslandFocusTrap";
 import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileViewport";
 import { getFluidShellTransition, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { IslandCollapseHandle } from "./IslandCollapseHandle";
 import { IslandExpandBackdrop } from "./IslandExpandBackdrop";
 import { IslandGlassLayers } from "./IslandGlassLayers";
 import { IslandWeatherCanvas } from "./IslandWeatherCanvas";
@@ -52,8 +55,6 @@ type Props = {
   children: ReactNode;
 };
 
-const COLLAPSE_DRAG_PX = 52;
-const COLLAPSE_VELOCITY = 360;
 const LONG_PRESS_MS = 480;
 const LONG_PRESS_MOVE_PX = 10;
 
@@ -109,8 +110,9 @@ export function IslandShell({
     const id = window.setTimeout(() => setSpotifyMorph(false), 520);
     return () => window.clearTimeout(id);
   }, [expandedMode]);
+  const dragControls = useDragControls();
   const dragY = useMotionValue(0);
-  const dragScale = useTransform(dragY, [0, 120], [1, 0.972]);
+  const dragScale = useTransform(dragY, [0, -120], [1, 0.972]);
   const glowClass = islandAmbientGlowClass(tone, glowVariant);
   const [pressActive, setPressActive] = useState(false);
   const longPressTimerRef = useRef<number | null>(null);
@@ -133,7 +135,7 @@ export function IslandShell({
   useEffect(() => clearLongPress, []);
 
   const onDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (info.offset.y > COLLAPSE_DRAG_PX || info.velocity.y > COLLAPSE_VELOCITY) {
+    if (shouldCollapseIslandByDrag(info.offset.y, info.velocity.y)) {
       onBackdropClose();
     }
     if (!reducedMotion) {
@@ -181,8 +183,13 @@ export function IslandShell({
           boxShadow: pillShadow,
         }}
         drag={isExpanded && !reducedMotion ? "y" : false}
-        dragConstraints={{ top: 0, bottom: 140 }}
-        dragElastic={{ top: 0.08, bottom: 0.32 }}
+        dragControls={dragControls}
+        dragListener={false}
+        dragConstraints={{ top: -140, bottom: 0 }}
+        dragElastic={{ top: 0.32, bottom: 0.08 }}
+        onDrag={(_event, info) => {
+          dragY.set(info.offset.y);
+        }}
         onDragEnd={onDragEnd}
         onPointerDown={(e) => {
           if (!expandedMorph && e.button === 0) {
@@ -293,9 +300,17 @@ export function IslandShell({
         />
         <div
           ref={contentMeasureRef}
-          className={`relative z-[1] flex w-full shrink-0 flex-col [transform:translateZ(0)] ${textPrimary}`}
+          className={`relative z-[1] flex w-full min-h-0 shrink-0 flex-col [transform:translateZ(0)] ${textPrimary}`}
         >
           {children}
+          {isExpanded ? (
+            <IslandCollapseHandle
+              tone={tone}
+              reducedMotion={reducedMotion}
+              dragControls={dragControls}
+              onCollapse={onBackdropClose}
+            />
+          ) : null}
         </div>
       </motion.div>
       <AnimatePresence>

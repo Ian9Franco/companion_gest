@@ -170,6 +170,7 @@ export function TeamView() {
     updateAnydeskId,
     updateMeetEmail,
     updateOwnUsername,
+    changeOwnPassword,
     notifyIncomingEmail,
     chatChannels,
     openDirectMessage,
@@ -1002,6 +1003,13 @@ export function TeamView() {
             onSaveAnydesk={updateAnydeskId}
             onSaveMeetEmail={updateMeetEmail}
             onSaveUsername={updateOwnUsername}
+            onChangePassword={async (current, next) => {
+              const res = await changeOwnPassword(current, next);
+              if (res.ok) {
+                setToast("Contraseña actualizada correctamente.");
+              }
+              return res;
+            }}
             onStartDirectMeet={(member) => void handleStartDirectMeet(member)}
           />
         </aside>

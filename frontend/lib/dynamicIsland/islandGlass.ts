@@ -124,7 +124,7 @@ export function islandSoftAction(tone: IslandGlassTone): string {
     : "bg-white/22 text-white border border-white/28";
 }
 
-/** Mango táctil superior (estilo iOS / SmoothUI). */
+/** Mango táctil inferior de la isla expandida (estilo iOS). */
 export function islandDragHandle(tone: IslandGlassTone): string {
   return tone === "night" ? "bg-black/18" : "bg-white/35";
 }
