@@ -36,6 +36,7 @@ import { ProfileIconId } from "@/components/ui/ProfileIcon";
 import { formatMessageForClientNote, formatMessagePreview } from "./chatMedia";
 import { INVALID_LOGIN_MESSAGE } from "@/lib/auth/loginCredentials";
 import { signInViaLoginApi } from "@/lib/auth/passwordSignIn";
+import { changePasswordPayloadErrors } from "@/lib/auth/changePassword";
 import {
   isValidUsername,
   normalizeUsernameInput,
@@ -345,6 +346,10 @@ interface AppContextValue extends AppState {
   updateAnydeskId: (anydeskId: string) => void;
   updateMeetEmail: (meetEmail: string) => void;
   updateOwnUsername: (username: string) => Promise<{ ok: boolean; error?: string }>;
+  changeOwnPassword: (
+    currentPassword: string,
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   notifyIncomingEmail: (fromName: string, subject: string) => void;
   logout: () => void;
   setActiveClientFilter: (clientId: string | "all") => void;
@@ -2070,6 +2075,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   };
 
+  const changeOwnPassword = async (
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!currentUserId) {
+      return { ok: false, error: "Sin sesión activa." };
+    }
+    const validation = changePasswordPayloadErrors(currentPassword, newPassword);
+    const validationMessage = validation.current ?? validation.newPassword;
+    if (validationMessage) {
+      return { ok: false, error: validationMessage };
+    }
+    if (useMocks) {
+      return { ok: true };
+    }
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      return { ok: false, error: "Servicio no disponible." };
+    }
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    if (!token) {
+      return { ok: false, error: "Sin sesión activa." };
+    }
+    const res = await fetch("/api/auth/change-password", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!res.ok || !json.ok) {
+      return {
+        ok: false,
+        error: json.error ?? "No se pudo cambiar la contraseña. Intentá de nuevo.",
+      };
+    }
+    pushAudit("team", "actualizó", "Contraseña de acceso", "(oculta)");
+    return { ok: true };
+  };
+
   const notifyIncomingEmail = (fromName: string, subject: string) => {
     if (!currentUserId) return;
     const notif: NotificationItem = {
@@ -3507,6 +3557,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updateAnydeskId,
         updateMeetEmail,
         updateOwnUsername,
+        changeOwnPassword,
         notifyIncomingEmail,
         logout,
         setActiveClientFilter,

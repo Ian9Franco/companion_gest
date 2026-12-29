@@ -1,7 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Mail, Monitor, PhoneCall, Video } from "lucide-react";
+import { Eye, EyeOff, Mail, Monitor, PhoneCall, Video } from "lucide-react";
+import {
+  changePasswordFormErrors,
+  hasChangePasswordFormErrors,
+} from "@/lib/auth/changePassword";
 import { TeamMember } from "@/lib/types";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 
@@ -59,6 +63,10 @@ interface TeamMembersPanelProps {
   onSaveAnydesk: (anydeskId: string) => void;
   onSaveMeetEmail?: (meetEmail: string) => void;
   onSaveUsername?: (username: string) => Promise<{ ok: boolean; error?: string }>;
+  onChangePassword?: (
+    currentPassword: string,
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   onStartDirectMeet?: (member: TeamMember) => void;
 }
 
@@ -73,6 +81,7 @@ export function TeamMembersPanel({
   onSaveAnydesk,
   onSaveMeetEmail,
   onSaveUsername,
+  onChangePassword,
   onStartDirectMeet,
 }: TeamMembersPanelProps) {
   const [myAnydesk, setMyAnydesk] = useState(currentUser?.anydeskId ?? "");
@@ -80,6 +89,17 @@ export function TeamMembersPanel({
   const [myUsername, setMyUsername] = useState(currentUser?.username ?? "");
   const [usernameError, setUsernameError] = useState("");
   const [usernameSaving, setUsernameSaving] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [repeatPassword, setRepeatPassword] = useState("");
+  const [passwordFieldErrors, setPasswordFieldErrors] = useState<{
+    current?: string;
+    newPassword?: string;
+    repeat?: string;
+  }>({});
+  const [passwordFormError, setPasswordFormError] = useState("");
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [showPasswords, setShowPasswords] = useState(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
@@ -146,6 +166,110 @@ export function TeamMembersPanel({
           {usernameError && (
             <p className="text-[10px] font-semibold text-[#EF4444]">{usernameError}</p>
           )}
+        </div>
+      )}
+
+      {currentUser && onChangePassword && (
+        <div className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2.5 space-y-2">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#9A968E]">
+            Cambiar contraseña
+          </p>
+          {(["current", "new", "repeat"] as const).map((field) => {
+            const label =
+              field === "current"
+                ? "Contraseña actual"
+                : field === "new"
+                  ? "Nueva contraseña"
+                  : "Repetir nueva contraseña";
+            const autoComplete =
+              field === "current" ? "current-password" : "new-password";
+            const value =
+              field === "current"
+                ? currentPassword
+                : field === "new"
+                  ? newPassword
+                  : repeatPassword;
+            const setValue =
+              field === "current"
+                ? setCurrentPassword
+                : field === "new"
+                  ? setNewPassword
+                  : setRepeatPassword;
+            const fieldKey =
+              field === "repeat" ? "repeat" : field === "new" ? "newPassword" : "current";
+            const inlineError = passwordFieldErrors[fieldKey];
+            return (
+              <div key={field} className="space-y-1">
+                <label className="text-[10px] font-semibold text-[#5C5A55]">{label}</label>
+                <div className="relative">
+                  <input
+                    type={showPasswords ? "text" : "password"}
+                    value={value}
+                    onChange={(e) => {
+                      setValue(e.target.value);
+                      setPasswordFieldErrors((prev) => ({ ...prev, [fieldKey]: undefined }));
+                      setPasswordFormError("");
+                    }}
+                    autoComplete={autoComplete}
+                    className="w-full rounded-lg border border-[#E6E2D8] bg-white/60 px-2.5 py-1.5 pr-9 text-xs focus:outline-none focus:border-[#4A1426]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswords((v) => !v)}
+                    aria-label={showPasswords ? "Ocultar contraseña" : "Ver contraseña"}
+                    title={showPasswords ? "Ocultar contraseña" : "Mostrar contraseña"}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#9A968E] hover:text-[#141413] p-0.5 cursor-pointer"
+                  >
+                    {showPasswords ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+                {inlineError && (
+                  <p className="text-[10px] font-semibold text-[#EF4444]">{inlineError}</p>
+                )}
+              </div>
+            );
+          })}
+          {passwordFormError && (
+            <p className="text-[10px] font-semibold text-[#EF4444]">{passwordFormError}</p>
+          )}
+          <button
+            type="button"
+            disabled={passwordSaving}
+            onClick={() => {
+              const errors = changePasswordFormErrors(
+                currentPassword,
+                newPassword,
+                repeatPassword
+              );
+              if (hasChangePasswordFormErrors(errors)) {
+                setPasswordFieldErrors(errors);
+                return;
+              }
+              setPasswordFieldErrors({});
+              setPasswordSaving(true);
+              void onChangePassword(currentPassword, newPassword).then((res) => {
+                setPasswordSaving(false);
+                if (res.ok) {
+                  setCurrentPassword("");
+                  setNewPassword("");
+                  setRepeatPassword("");
+                  setPasswordFormError("");
+                } else if (res.error) {
+                  setPasswordFormError(res.error);
+                }
+              });
+            }}
+            className="w-full rounded-lg bg-[#141413] text-white px-2.5 py-1.5 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+          >
+            {passwordSaving ? "Guardando..." : "Cambiar contraseña"}
+          </button>
+          <p className="text-[10px] text-[#9A968E]">
+            Mínimo 8 caracteres. Vas a seguir con la sesión iniciada.
+          </p>
         </div>
       )}
 
