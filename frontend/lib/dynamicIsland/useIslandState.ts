@@ -388,8 +388,8 @@ export function useIslandState() {
   }, [spotify, expandedMode]);
 
   // Auto-abre el panel AgentRelay al consultar APIs/DB reales.
-  // Se cierra solo después de 3 s (aunque siga trabajando) o al terminar.
-  // Mientras siga en vuelo, la isla contraída muestra un badge/motivo en lugar de la agenda de hoy.
+  // Duración adaptativa: base 4.8s + 1.6s por nodo adicional / cadena Auth (tope 9.5s)
+  // para poder leer con calma flujos encadenados y múltiples procesos simultáneos.
   useEffect(() => {
     if (!apiActivity.visible) {
       apiAutoDismissedRef.current = false;
@@ -408,13 +408,27 @@ export function useIslandState() {
 
   useEffect(() => {
     if (expandedMode !== "api" || !autoOpenedByApiRef.current) return;
+    const distinctNodes = new Set([
+      ...apiActivity.activeNodes,
+      ...apiActivity.recentNodes,
+    ]).size;
+    const extraProcesses = Math.max(0, distinctNodes - 1);
+    const authBonusMs = apiActivity.hasAuthChain ? 800 : 0;
+    const adaptiveMs = Math.min(9_500, 4_800 + extraProcesses * 1_600 + authBonusMs);
+
     const timer = window.setTimeout(() => {
       autoOpenedByApiRef.current = false;
       apiAutoDismissedRef.current = true;
       dispatch({ type: "CLOSE" });
-    }, 3_000);
+    }, adaptiveMs);
     return () => window.clearTimeout(timer);
-  }, [expandedMode]);
+  }, [
+    expandedMode,
+    apiActivity.pulseKey,
+    apiActivity.activeNodes,
+    apiActivity.recentNodes,
+    apiActivity.hasAuthChain,
+  ]);
 
   useEffect(() => {
     if (!expandedMode) return;

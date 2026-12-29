@@ -1,0 +1,190 @@
+/* ============================================================================
+ * TVA · Sacred Pipeline Monitor (Estética Loki TVA / TemPad CRT)
+ * Aislado bajo `.tva-shell` para no afectar los themes globales de Companion.
+ * ============================================================================ */
+
+.tva-shell {
+  --tva-bg: #0a0705;
+  --tva-surface: #120d09;
+  --tva-surface-hi: #1b130c;
+  --tva-amber: #e8751a;
+  --tva-amber-bright: #ff9d3b;
+  --tva-gold: #f6c471;
+  --tva-cream: #fce5be;
+  --tva-dim: #8c5a2b;
+  --tva-muted: #b68452;
+  --tva-nexus: #ff4e2a;
+  --tva-grid: rgba(232, 117, 26, 0.11);
+  --tva-border: rgba(232, 117, 26, 0.36);
+  --tva-border-strong: rgba(255, 157, 59, 0.72);
+  position: relative;
+  border-radius: 26px;
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(232, 117, 26, 0.14), transparent 70%),
+    linear-gradient(180deg, #100b07 0%, #090604 100%);
+  color: var(--tva-cream);
+  border: 1.5px solid var(--tva-border);
+  box-shadow:
+    inset 0 0 0 4px rgba(10, 7, 5, 0.92),
+    inset 0 0 0 5.5px rgba(232, 117, 26, 0.24),
+    0 24px 60px -24px rgba(0, 0, 0, 0.85),
+    0 0 42px -18px rgba(232, 117, 26, 0.38);
+  overflow: hidden;
+  font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+.tva-crt-grid {
+  background-image:
+    linear-gradient(to right, var(--tva-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--tva-grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.tva-scanlines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 175, 92, 0.025) 0px,
+    rgba(255, 175, 92, 0.025) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+.tva-bezel {
+  border: 1px solid var(--tva-border);
+  background: rgba(18, 13, 9, 0.86);
+  box-shadow:
+    inset 0 0 18px rgba(232, 117, 26, 0.08),
+    0 6px 20px -10px rgba(0, 0, 0, 0.7);
+}
+
+.tva-glow-text {
+  text-shadow: 0 0 12px rgba(255, 157, 59, 0.45);
+}
+
+.tva-badge {
+  border: 1px solid rgba(255, 157, 59, 0.5);
+  background: rgba(232, 117, 26, 0.16);
+  color: var(--tva-gold);
+  letter-spacing: 0.12em;
+}
+
+/* --- Animaciones de sinapsis neuronales / Sacred Timeline --- */
+@keyframes tva-synapse-flow {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes tva-node-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 5px rgba(255, 157, 59, 0.45));
+  }
+  50% {
+    filter: drop-shadow(0 0 14px rgba(255, 157, 59, 0.92));
+  }
+}
+
+.tva-edge-animated {
+  stroke-dasharray: 8 8;
+  animation: tva-synapse-flow 1.35s linear infinite;
+}
+
+.tva-edge-live {
+  stroke-dasharray: 10 6;
+  animation: tva-synapse-flow 0.75s linear infinite;
+}
+
+.tva-node-live {
+  animation: tva-node-pulse 1.8s ease-in-out infinite;
+}
+
+/* --- Miss Minutes Preloader --- */
+@keyframes mm-float {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(2deg);
+  }
+}
+
+@keyframes mm-wave-arm {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(-18deg);
+  }
+  65% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes mm-hand-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes mm-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+
+.mm-float {
+  animation: mm-float 2.4s ease-in-out infinite;
+}
+
+.mm-wave-arm {
+  transform-origin: 124px 96px;
+  animation: mm-wave-arm 1.15s ease-in-out infinite;
+}
+
+.mm-hand-minute {
+  transform-origin: 80px 80px;
+  animation: mm-hand-spin 2.2s linear infinite;
+}
+
+.mm-hand-hour {
+  transform-origin: 80px 80px;
+  animation: mm-hand-spin 12s linear infinite;
+}
+
+.mm-eyes {
+  transform-origin: 80px 76px;
+  animation: mm-blink 3.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tva-edge-animated,
+  .tva-edge-live,
+  .tva-node-live,
+  .mm-float,
+  .mm-wave-arm,
+  .mm-hand-minute,
+  .mm-hand-hour,
+  .mm-eyes {
+    animation: none !important;
+  }
+}

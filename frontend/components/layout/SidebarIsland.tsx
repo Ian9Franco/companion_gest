@@ -8,6 +8,7 @@ import {
   CalendarDays,
   CheckSquare,
   ClipboardList,
+  Clock,
   Coins,
   Cloud,
   LayoutDashboard,
@@ -463,6 +464,20 @@ export function SidebarIsland({
                   >
                     <ClipboardList className="w-3.5 h-3.5 shrink-0 text-[var(--text-sidebar-muted)]" />
                     <span>Bitácora</span>
+                  </Link>
+                  <Link
+                    href="/tva"
+                    role="menuitem"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)] transition-colors"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Clock className="w-3.5 h-3.5 shrink-0 text-[#e8751a]" />
+                      <span className="truncate">TVA · Pipeline</span>
+                    </span>
+                    <span className="rounded border border-[#e8751a]/45 bg-[#e8751a]/15 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-[#ff9d3b]">
+                      TVA
+                    </span>
                   </Link>
                   <button
                     type="button"

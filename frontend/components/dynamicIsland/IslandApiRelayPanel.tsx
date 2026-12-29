@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { Cloud, Database, Megaphone, Radio, ShoppingBag } from "lucide-react";
 import { AgentRelay, type RelayAgent } from "@/components/ui/AgentRelay";
+import type { ApiRelayNodeId } from "@/lib/api/apiActivityTracker";
 import { islandPanelBodyClass } from "@/lib/dynamicIsland/islandGlass";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { IslandExpandedPanel } from "./IslandExpandedPanel";
@@ -16,59 +17,162 @@ type Props = {
   >;
 };
 
+const NODE_DISPLAY_NAMES: Record<ApiRelayNodeId, string> = {
+  db: "Supabase DB",
+  meta: "Meta / IG API",
+  web: "Tiendanube",
+  sync: "Servicios",
+  auth: "Auth / Sesión",
+};
+
+const NODE_COLORS: Record<ApiRelayNodeId, string> = {
+  db: "#a689ff",
+  meta: "#38bdf8",
+  web: "#46bfa6",
+  sync: "#fc995c",
+  auth: "#f59e0b",
+};
+
 export function IslandApiRelayPanel({ ui, state, contentVariants }: Props) {
-  const { apiActivity, collapseIsland, reducedMotion, metaRunning, pendingMutations } = state;
+  const {
+    apiActivity,
+    collapseIsland,
+    reducedMotion,
+    metaRunning,
+    pendingMutations,
+    metaSync,
+  } = state;
 
-  const effectiveNode = metaRunning
-    ? "meta"
-    : apiActivity.inFlight > 0
-      ? apiActivity.activeNode
-      : pendingMutations > 0
-        ? "db"
-        : apiActivity.activeNode;
+  const currentMetaClient = metaSync?.displayProgress.currentClientName?.trim() || "";
 
-  const liveActive = apiActivity.inFlight > 0 || metaRunning || pendingMutations > 0;
-  const statusSubtitle = metaRunning
-    ? "Sincronizando Meta Ads en vivo"
-    : apiActivity.inFlight > 0
-      ? `${apiActivity.label} · ${apiActivity.inFlight} en curso`
-      : pendingMutations > 0
-        ? `Guardando ${pendingMutations} cambio${pendingMutations === 1 ? "" : "s"} en DB`
-        : `${apiActivity.label} · Completado`;
+  const { activeIds, recentIds, nodeLabels, nodeCounts } = useMemo(() => {
+    const active = new Set<ApiRelayNodeId>();
+    const recent = new Set<ApiRelayNodeId>();
+    const labels: Partial<Record<ApiRelayNodeId, string>> = { ...apiActivity.nodeLabels };
+    const counts: Partial<Record<ApiRelayNodeId, number>> = { ...apiActivity.nodeCounts };
+
+    for (const id of apiActivity.activeNodes) {
+      if (id !== "auth") active.add(id);
+    }
+    for (const id of apiActivity.recentNodes) {
+      if (id !== "auth" && !active.has(id)) recent.add(id);
+    }
+
+    if (metaRunning) {
+      active.add("meta");
+      labels.meta = currentMetaClient
+        ? `Sincronizando ${currentMetaClient}`
+        : labels.meta ?? "Sincronizando métricas Meta Ads";
+      counts.meta = Math.max(counts.meta ?? 0, 1);
+    }
+
+    if (pendingMutations > 0) {
+      active.add("db");
+      labels.db =
+        labels.db ??
+        `Guardando ${pendingMutations} cambio${pendingMutations === 1 ? "" : "s"} en DB`;
+      counts.db = Math.max(counts.db ?? 0, pendingMutations);
+    }
+
+    // Fallback when panel is opened right after a run finishes with no linger nodes left
+    if (active.size === 0 && recent.size === 0 && apiActivity.activeNode !== "auth") {
+      recent.add(apiActivity.activeNode);
+      labels[apiActivity.activeNode] = labels[apiActivity.activeNode] ?? apiActivity.label;
+    }
+
+    return {
+      activeIds: [...active],
+      recentIds: [...recent],
+      nodeLabels: labels,
+      nodeCounts: counts,
+    };
+  }, [apiActivity, currentMetaClient, metaRunning, pendingMutations]);
+
+  const totalLiveCount = Math.max(
+    apiActivity.inFlight + (metaRunning ? 1 : 0) + (pendingMutations > 0 ? 1 : 0),
+    activeIds.length,
+  );
+  const liveActive = activeIds.length > 0 || apiActivity.authActive;
+  const distinctActiveCount = activeIds.length;
+
+  const showAuthChain =
+    apiActivity.hasAuthChain || apiActivity.activeNode === "auth" || metaRunning;
+
+  const upstream = showAuthChain
+    ? {
+        label: "Auth",
+        detail: apiActivity.authLabel ?? "Verificando sesión",
+        active: apiActivity.authActive,
+        done: !apiActivity.authActive && (activeIds.length > 0 || recentIds.length > 0),
+        color: NODE_COLORS.auth,
+      }
+    : null;
+
+  const statusSubtitle = useMemo(() => {
+    if (distinctActiveCount > 1) {
+      const names = activeIds.map((id) => NODE_DISPLAY_NAMES[id]).join(" · ");
+      return `${distinctActiveCount} procesos en paralelo: ${names}`;
+    }
+    if (distinctActiveCount === 1) {
+      const id = activeIds[0]!;
+      return nodeLabels[id] ?? apiActivity.label;
+    }
+    if (apiActivity.authActive) {
+      return apiActivity.authLabel ?? "Verificando autenticación";
+    }
+    if (recentIds.length > 1) {
+      return `${recentIds.length} procesos completados`;
+    }
+    if (recentIds.length === 1) {
+      const id = recentIds[0]!;
+      return `${nodeLabels[id] ?? apiActivity.label} · Completado`;
+    }
+    return `${apiActivity.label} · Listo`;
+  }, [activeIds, apiActivity.authActive, apiActivity.authLabel, apiActivity.label, distinctActiveCount, nodeLabels, recentIds]);
 
   const agents: RelayAgent[] = useMemo(
     () => [
       {
         id: "db",
         name: "Supabase DB",
-        task: "Tablas · caché · estado",
-        color: "#a689ff",
-        icon: <Database className="size-4" />,
+        task: nodeLabels.db,
+        count: nodeCounts.db,
+        color: NODE_COLORS.db,
+        icon: <Database className="size-3.5" />,
       },
       {
         id: "meta",
         name: "Meta / IG API",
-        task: "Ads · feed · historias",
-        color: "#38bdf8",
-        icon: <Megaphone className="size-4" />,
+        task: nodeLabels.meta,
+        count: nodeCounts.meta,
+        color: NODE_COLORS.meta,
+        icon: <Megaphone className="size-3.5" />,
       },
       {
         id: "web",
         name: "Tiendanube",
-        task: "Ventas · órdenes web",
-        color: "#46bfa6",
-        icon: <ShoppingBag className="size-4" />,
+        task: nodeLabels.web,
+        count: nodeCounts.web,
+        color: NODE_COLORS.web,
+        icon: <ShoppingBag className="size-3.5" />,
       },
       {
         id: "sync",
         name: "Servicios",
-        task: "Drive · Pinterest · push",
-        color: "#fc995c",
-        icon: <Cloud className="size-4" />,
+        task: nodeLabels.sync,
+        count: nodeCounts.sync,
+        color: NODE_COLORS.sync,
+        icon: <Cloud className="size-3.5" />,
       },
     ],
-    [],
+    [nodeCounts, nodeLabels],
   );
+
+  const badgeLabel = liveActive
+    ? distinctActiveCount > 1 || totalLiveCount > 1
+      ? `${Math.max(distinctActiveCount, totalLiveCount)} en vivo`
+      : "En vivo"
+    : "OK";
 
   return (
     <IslandExpandedPanel
@@ -88,37 +192,77 @@ export function IslandApiRelayPanel({ ui, state, contentVariants }: Props) {
       reducedMotion={Boolean(reducedMotion)}
       contentVariants={contentVariants}
       chromeClassName="px-5 pb-2 pt-2"
-      bodyClassName={`${islandPanelBodyClass()} items-center`}
+      bodyClassName={`${islandPanelBodyClass()} items-center gap-2`}
       trailing={
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider whitespace-nowrap ${
             liveActive
-              ? "bg-sky-400/20 text-sky-200 ring-1 ring-sky-300/35"
-              : "bg-emerald-400/20 text-emerald-200 ring-1 ring-emerald-300/35"
+              ? ui.tone === "night"
+                ? "bg-sky-500/15 text-sky-900 ring-1 ring-sky-600/35"
+                : "bg-sky-400/20 text-sky-200 ring-1 ring-sky-300/35"
+              : ui.tone === "night"
+                ? "bg-emerald-500/15 text-emerald-900 ring-1 ring-emerald-600/35"
+                : "bg-emerald-400/20 text-emerald-200 ring-1 ring-emerald-300/35"
           }`}
         >
           <span
             className={`size-1.5 rounded-full ${
-              liveActive ? "bg-sky-300 animate-ping" : "bg-emerald-300"
+              liveActive
+                ? ui.tone === "night"
+                  ? "bg-sky-600 animate-ping"
+                  : "bg-sky-300 animate-ping"
+                : ui.tone === "night"
+                  ? "bg-emerald-600"
+                  : "bg-emerald-300"
             }`}
           />
-          {liveActive ? "En vivo" : "OK"}
+          {badgeLabel}
         </span>
       }
     >
-      <div className="flex w-full justify-center py-1">
+      <div className="flex w-full justify-center py-0.5">
         <AgentRelay
           agents={agents}
-          value={effectiveNode}
+          activeIds={activeIds}
+          recentIds={recentIds}
+          upstream={upstream}
           pulseKey={apiActivity.pulseKey}
           label="App"
-          width={364}
-          spacing={8}
-          duration={680}
+          width={392}
+          spacing={7}
+          duration={700}
           showTasks
           colored
         />
       </div>
+
+      {activeIds.length + recentIds.length > 1 ? (
+        <div className="flex w-full flex-wrap items-center justify-center gap-1.5 px-1 pt-0.5">
+          {[...activeIds, ...recentIds].slice(0, 4).map((id) => {
+            const isAct = activeIds.includes(id);
+            const count = nodeCounts[id] ?? 1;
+            const detail = nodeLabels[id] ?? NODE_DISPLAY_NAMES[id];
+            return (
+              <span
+                key={id}
+                className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-[9.5px] font-semibold ${ui.inset} ${
+                  isAct ? ui.textPrimary : `${ui.muted} opacity-75`
+                }`}
+              >
+                <span
+                  className="size-1.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: NODE_COLORS[id] }}
+                  aria-hidden
+                />
+                <span className="truncate max-w-[165px]">{detail}</span>
+                {isAct && count > 1 ? (
+                  <span className="text-[9px] font-extrabold opacity-80">×{count}</span>
+                ) : null}
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
     </IslandExpandedPanel>
   );
 }

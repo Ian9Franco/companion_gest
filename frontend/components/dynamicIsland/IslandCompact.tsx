@@ -96,7 +96,9 @@ export function IslandCompact({
         ? "#46bfa6"
         : apiActivity.activeNode === "sync"
           ? "#fc995c"
-          : "#a689ff";
+          : apiActivity.activeNode === "auth"
+            ? "#f59e0b"
+            : "#a689ff";
 
   const handleNotificationBannerTap = () => {
     if (!incomingNotification) return;

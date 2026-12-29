@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ShieldCheck } from "lucide-react";
 import "./AgentRelay.css";
 
 const SEGMENTS = [0.36, 0.22, 0.11, 0.04];
@@ -8,15 +9,30 @@ const SEGMENTS = [0.36, 0.22, 0.11, 0.04];
 export interface RelayAgent {
   id: string;
   name: string;
+  /** Descripción específica — solo se renderiza cuando el nodo está activo o recién completado. */
   task?: string;
   color?: string;
   icon?: ReactNode;
   disabled?: boolean;
+  /** Cantidad de procesos simultáneos en este nodo. */
+  count?: number;
 }
 
 export interface AgentRelayProps {
   agents?: RelayAgent[];
   value?: string;
+  /** Soporte multi-proceso: lista de IDs activos en paralelo. */
+  activeIds?: string[];
+  /** Nodos que acaban de completar (se muestran atenuados durante el linger). */
+  recentIds?: string[];
+  /** Muestra un paso previo encadenado (ej. Auth / Sesión) al estilo flujo n8n. */
+  upstream?: {
+    label: string;
+    detail?: string | null;
+    active?: boolean;
+    done?: boolean;
+    color?: string;
+  } | null;
   defaultValue?: string;
   onChange?: (id: string) => void;
   label?: string;
@@ -66,12 +82,15 @@ function Mark({ index }: { index: number }) {
 export function AgentRelay({
   agents = DEFAULT_TEAM,
   value,
+  activeIds,
+  recentIds = [],
+  upstream = null,
   defaultValue,
   onChange,
-  label = "Router",
-  width = 356,
-  spacing = 10,
-  duration = 720,
+  label = "App",
+  width = 392,
+  spacing = 7,
+  duration = 700,
   showTasks = true,
   colored = true,
   disabled = false,
@@ -80,88 +99,163 @@ export function AgentRelay({
 }: AgentRelayProps) {
   const [local, setLocal] = useState(defaultValue ?? agents.find((a) => !a.disabled)?.id);
   const available = agents.filter((a) => !a.disabled);
-  const selected = agents.find((a) => a.id === (value ?? local)) ?? available[0];
+
+  const effectiveActiveIds = useMemo(() => {
+    if (activeIds && activeIds.length > 0) return activeIds;
+    const single = value ?? local;
+    return single ? [single] : [];
+  }, [activeIds, value, local]);
+
+  const activeSet = useMemo(() => new Set(effectiveActiveIds), [effectiveActiveIds]);
+  const recentSet = useMemo(
+    () => new Set(recentIds.filter((id) => !activeSet.has(id))),
+    [recentIds, activeSet],
+  );
+
+  const primaryId = effectiveActiveIds[effectiveActiveIds.length - 1] ?? value ?? local;
+  const selected = agents.find((a) => a.id === primaryId) ?? available[0];
+
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
-  const pulse = useRef<SVGGElement>(null);
-  const hub = useRef<SVGSVGElement>(null);
-  const target = useRef<HTMLSpanElement>(null);
+  const pulseGroupsRef = useRef<Map<string, SVGGElement>>(new Map());
+  const upstreamPulseRef = useRef<SVGGElement>(null);
+  const hubRef = useRef<SVGSVGElement>(null);
+  const targetRefs = useRef<Map<string, HTMLSpanElement>>(new Map());
   const speed = useRef(duration);
 
   useEffect(() => {
     speed.current = duration;
   }, [duration]);
 
+  const activeSignature = effectiveActiveIds.join(",");
+
   useEffect(() => {
     if (
-      !pulse.current ||
-      !hub.current ||
-      !target.current ||
+      !hubRef.current ||
       !speed.current ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
       return;
     }
 
-    const ms = Math.max(100, speed.current);
-    const trail = Array.from(pulse.current.children).map((path, i) => {
-      const len = SEGMENTS[i] ?? 0.1;
-      return path.animate(
-        [
-          { strokeDashoffset: String(0.08 + len), opacity: 0 },
-          { strokeDashoffset: String(len - 0.31), opacity: 1, offset: 0.26 },
-          { strokeDashoffset: String(len - 0.94), opacity: 1, offset: 0.72 },
-          { strokeDashoffset: String(len - 1.42), opacity: 0 },
-        ],
-        { duration: ms, easing: "cubic-bezier(.36,0,.26,1)" },
-      );
+    const ms = Math.max(120, speed.current);
+    const animations: Animation[] = [];
+
+    // Pulso en cadena: App -> Auth -> destinos
+    const wireDelay = upstream ? Math.round(ms * 0.22) : 0;
+
+    if (upstream && upstreamPulseRef.current) {
+      Array.from(upstreamPulseRef.current.children).forEach((path, i) => {
+        const len = SEGMENTS[i] ?? 0.1;
+        animations.push(
+          path.animate(
+            [
+              { strokeDashoffset: String(0.12 + len), opacity: 0 },
+              { strokeDashoffset: String(len - 0.35), opacity: 1, offset: 0.35 },
+              { strokeDashoffset: String(len - 1.1), opacity: 0 },
+            ],
+            { duration: Math.round(ms * 0.56), easing: "cubic-bezier(.32,0,.22,1)" },
+          ),
+        );
+      });
+    }
+
+    const idsToPulse = activeSignature ? activeSignature.split(",") : [];
+    idsToPulse.forEach((id, branchIndex) => {
+      const group = pulseGroupsRef.current.get(id);
+      if (group) {
+        const stagger = wireDelay + branchIndex * 65;
+        Array.from(group.children).forEach((path, i) => {
+          const len = SEGMENTS[i] ?? 0.1;
+          animations.push(
+            path.animate(
+              [
+                { strokeDashoffset: String(0.08 + len), opacity: 0 },
+                { strokeDashoffset: String(len - 0.31), opacity: 1, offset: 0.26 },
+                { strokeDashoffset: String(len - 0.94), opacity: 1, offset: 0.72 },
+                { strokeDashoffset: String(len - 1.42), opacity: 0 },
+              ],
+              {
+                duration: ms,
+                delay: stagger,
+                easing: "cubic-bezier(.36,0,.26,1)",
+              },
+            ),
+          );
+        });
+      }
+
+      const iconEl = targetRefs.current.get(id);
+      if (iconEl) {
+        animations.push(
+          iconEl.animate(
+            [
+              { transform: "scale(1)" },
+              { transform: "scale(0.9)", offset: 0.28 },
+              { transform: "scale(1.1)", offset: 0.58 },
+              { transform: "scale(1)" },
+            ],
+            { delay: wireDelay + branchIndex * 65 + ms * 0.45, duration: ms * 0.58 },
+          ),
+        );
+      }
     });
 
-    const spin = hub.current.animate(
-      [{ transform: "rotate(0deg)" }, { transform: "rotate(90deg)" }],
-      {
-        duration: ms * 0.84,
-        easing: "cubic-bezier(.2,.82,.22,1)",
-      },
-    );
-
-    const arrival = target.current.animate(
-      [
-        { transform: "scale(1)" },
-        { transform: "scale(0.9)", offset: 0.28 },
-        { transform: "scale(1.09)", offset: 0.58 },
-        { transform: "scale(1)" },
-      ],
-      { delay: ms * 0.5, duration: ms * 0.63 },
+    animations.push(
+      hubRef.current.animate(
+        [{ transform: "rotate(0deg)" }, { transform: "rotate(90deg)" }],
+        {
+          duration: ms * 0.84,
+          easing: "cubic-bezier(.2,.82,.22,1)",
+        },
+      ),
     );
 
     return () => {
-      for (const anim of [...trail, spin, arrival]) {
-        anim.cancel();
-      }
+      for (const anim of animations) anim.cancel();
     };
-  }, [selected?.id, pulseKey]);
+  }, [activeSignature, pulseKey, upstream]);
 
   if (!agents.length) return null;
 
   const choose = (agent: RelayAgent) => {
-    if (disabled || agent.disabled || selected?.id === agent.id) return;
+    if (disabled || agent.disabled) return;
     if (value === undefined) setLocal(agent.id);
     onChange?.(agent.id);
   };
 
   const gap = Math.max(0, spacing);
-  const height = showTasks ? 50 : 42;
-  const step = height + gap;
-  const total = agents.length * step - gap;
+  const activeHeight = showTasks ? 50 : 40;
+  const idleHeight = 35;
+
+  // Altura individual de cada fila: solo expande los nodos activos o recientes con descripción.
+  const rowHeights = agents.map((a) => {
+    const isLit = activeSet.has(a.id) || recentSet.has(a.id);
+    return isLit && showTasks && a.task ? activeHeight : idleHeight;
+  });
+
+  const rowCenters: number[] = [];
+  let cursorY = 0;
+  for (let i = 0; i < agents.length; i++) {
+    rowCenters.push(cursorY + rowHeights[i]! / 2);
+    cursorY += rowHeights[i]! + (i < agents.length - 1 ? gap : 0);
+  }
+  const total = Math.max(cursorY, 54);
+  const midY = total / 2;
+
+  const wireBoxWidth = upstream ? 78 : 108;
   const wire = (i: number) => {
-    const y = i * step + height / 2;
-    return `M0 ${total / 2} C68 ${total / 2} 52 ${y} 120 ${y}`;
+    const y = rowCenters[i] ?? midY;
+    const cp1 = Math.round(wireBoxWidth * 0.56);
+    const cp2 = Math.round(wireBoxWidth * 0.42);
+    return `M0 ${midY} C${cp1} ${midY} ${cp2} ${y} ${wireBoxWidth} ${y}`;
   };
-  const d = selected ? wire(agents.indexOf(selected)) : "";
+
   const styleFor = (a?: RelayAgent) =>
     ({
       "--ar-tint": colored && a?.color ? a.color : "var(--ar-fg)",
     }) as CSSProperties;
+
+  const upstreamColor = upstream?.color ?? "#f59e0b";
 
   return (
     <div
@@ -171,15 +265,16 @@ export function AgentRelay({
       aria-label="Flujo de APIs y base de datos"
       aria-disabled={disabled}
     >
+      {/* Nodo origen: App */}
       <div className="agent-relay__source">
         <svg
           viewBox="0 0 28 28"
-          width="24"
-          height="24"
+          width="22"
+          height="22"
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
-          ref={hub}
+          ref={hubRef}
           aria-hidden="true"
         >
           {[0, 90, 180, 270].map((angle) => (
@@ -193,50 +288,136 @@ export function AgentRelay({
         {label && <span className="agent-relay__label">{label}</span>}
       </div>
 
-      <svg
-        className="agent-relay__wires"
-        viewBox={`0 0 120 ${total}`}
-        style={{ height: total }}
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        fill="none"
-      >
-        {agents.map((a, i) => (
-          <path
-            key={a.id}
-            d={wire(i)}
-            stroke="currentColor"
-            opacity=".16"
-            strokeWidth="1.4"
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-        {selected && (
-          <g stroke="var(--ar-tint)" strokeWidth="1.6" strokeLinecap="round">
-            <path d={d} opacity=".82" vectorEffect="non-scaling-stroke" />
-            <g ref={pulse}>
+      {/* Paso previo opcional (estilo n8n): App -> Auth / Sesión -> bifurcación */}
+      {upstream ? (
+        <>
+          <svg
+            className="agent-relay__upstream-wire"
+            viewBox="0 0 32 16"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            fill="none"
+          >
+            <path
+              d="M0 8 L32 8"
+              stroke={upstream.active || upstream.done ? upstreamColor : "currentColor"}
+              strokeOpacity={upstream.active ? 0.9 : upstream.done ? 0.55 : 0.2}
+              strokeWidth="1.6"
+              strokeDasharray={upstream.done && !upstream.active ? undefined : "none"}
+              vectorEffect="non-scaling-stroke"
+            />
+            <g ref={upstreamPulseRef} stroke={upstreamColor} strokeLinecap="round">
               {SEGMENTS.map((len, i) => (
                 <path
                   key={len}
-                  d={d}
+                  d="M0 8 L32 8"
                   pathLength={1}
-                  stroke={i === 3 ? "white" : undefined}
-                  strokeOpacity={i === 3 ? 0.9 : 0.34 + i * 0.25}
-                  strokeWidth={4 - i * 0.62}
+                  stroke={i === 3 ? "white" : upstreamColor}
+                  strokeOpacity={i === 3 ? 0.92 : 0.36 + i * 0.22}
+                  strokeWidth={3.6 - i * 0.6}
                   strokeDasharray={`${len} 2`}
-                  strokeDashoffset=".45"
+                  strokeDashoffset="0.5"
                   opacity="0"
                   vectorEffect="non-scaling-stroke"
                 />
               ))}
             </g>
-          </g>
-        )}
+          </svg>
+
+          <div
+            className="agent-relay__upstream-node"
+            data-active={upstream.active ? "true" : undefined}
+            data-done={upstream.done ? "true" : undefined}
+            style={{ "--ar-upstream-tint": upstreamColor } as CSSProperties}
+            title={upstream.detail ?? upstream.label}
+          >
+            <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
+            <span className="agent-relay__upstream-title">{upstream.label}</span>
+            {upstream.active && upstream.detail ? (
+              <span className="agent-relay__upstream-detail">{upstream.detail}</span>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+
+      {/* Abanico Bezier hacia los destinos */}
+      <svg
+        className="agent-relay__wires"
+        viewBox={`0 0 ${wireBoxWidth} ${total}`}
+        style={{ height: total }}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        fill="none"
+      >
+        {/* Líneas base inactivas */}
+        {agents.map((a, i) => (
+          <path
+            key={a.id}
+            d={wire(i)}
+            stroke="currentColor"
+            opacity=".14"
+            strokeWidth="1.25"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+
+        {/* Líneas recientes (linger suave tras terminar) */}
+        {agents.map((a, i) => {
+          if (!recentSet.has(a.id)) return null;
+          const tint = colored && a.color ? a.color : "var(--ar-fg)";
+          return (
+            <path
+              key={`recent-${a.id}`}
+              d={wire(i)}
+              stroke={tint}
+              opacity=".42"
+              strokeWidth="1.4"
+              strokeDasharray="3 3"
+              vectorEffect="non-scaling-stroke"
+            />
+          );
+        })}
+
+        {/* Líneas activas + pulso luminoso simultáneo */}
+        {agents.map((a, i) => {
+          if (!activeSet.has(a.id)) return null;
+          const pathD = wire(i);
+          const tint = colored && a.color ? a.color : "var(--ar-fg)";
+          return (
+            <g key={`active-${a.id}`} stroke={tint} strokeWidth="1.65" strokeLinecap="round">
+              <path d={pathD} opacity=".88" vectorEffect="non-scaling-stroke" />
+              <g
+                ref={(node) => {
+                  if (node) pulseGroupsRef.current.set(a.id, node);
+                  else pulseGroupsRef.current.delete(a.id);
+                }}
+              >
+                {SEGMENTS.map((len, sIdx) => (
+                  <path
+                    key={len}
+                    d={pathD}
+                    pathLength={1}
+                    stroke={sIdx === 3 ? "white" : tint}
+                    strokeOpacity={sIdx === 3 ? 0.94 : 0.34 + sIdx * 0.24}
+                    strokeWidth={4 - sIdx * 0.62}
+                    strokeDasharray={`${len} 2`}
+                    strokeDashoffset=".45"
+                    opacity="0"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ))}
+              </g>
+            </g>
+          );
+        })}
       </svg>
 
+      {/* Nodos destino */}
       <div className="agent-relay__list" style={{ gap }}>
         {agents.map((a, i) => {
-          const active = selected?.id === a.id;
+          const active = activeSet.has(a.id);
+          const recent = recentSet.has(a.id);
+          const showDescription = Boolean(showTasks && a.task && (active || recent));
           return (
             <button
               type="button"
@@ -246,10 +427,11 @@ export function AgentRelay({
               key={a.id}
               role="radio"
               aria-checked={active}
+              data-recent={recent ? "true" : undefined}
               tabIndex={active || (selected?.disabled && available[0] === a) ? 0 : -1}
               disabled={disabled || a.disabled}
               className="agent-relay__option"
-              style={{ ...styleFor(a), height }}
+              style={{ ...styleFor(a), height: rowHeights[i] }}
               onClick={() => choose(a)}
               onKeyDown={(e) => {
                 const keys = ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"];
@@ -271,14 +453,26 @@ export function AgentRelay({
             >
               <span
                 className="agent-relay__mark"
-                ref={active ? target : undefined}
+                ref={(node) => {
+                  if (node) targetRefs.current.set(a.id, node);
+                  else targetRefs.current.delete(a.id);
+                }}
                 aria-hidden="true"
               >
                 {a.icon ?? <Mark index={i} />}
               </span>
               <span className="agent-relay__text">
-                {a.name}
-                {showTasks && a.task && <span className="agent-relay__task">{a.task}</span>}
+                <span className="agent-relay__name-row">
+                  <span className="truncate">{a.name}</span>
+                  {active && (a.count ?? 0) > 1 ? (
+                    <span className="agent-relay__count">×{a.count}</span>
+                  ) : null}
+                </span>
+                {showDescription ? (
+                  <span className="agent-relay__task">
+                    {active ? a.task : `✓ ${a.task}`}
+                  </span>
+                ) : null}
               </span>
               <span className="agent-relay__indicator" aria-hidden="true" />
             </button>
