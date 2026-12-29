@@ -21,7 +21,8 @@ export type MetaAlertItem = {
     | "pending_review"
     | "zero_spend"
     | "fatigue"
-    | "mass_deactivation";
+    | "mass_deactivation"
+    | "recommendation";
   title: string;
   detail?: string;
   entityId?: string;
@@ -232,6 +233,81 @@ export function alertsFromCreativeFatigue(
         entityId: adId,
       });
     }
+  }
+  return alerts;
+}
+
+const RECOMMENDATION_TYPE_LABELS: Record<string, { title: string; detail: string }> = {
+  CREATIVE_FATIGUE: {
+    title: "Fatiga creativa detectada por Meta",
+    detail: "Probá renovar creativos o mezclar imágenes y videos para bajar el costo por resultado.",
+  },
+  CREATIVE_LIMITED: {
+    title: "Diversificá los formatos creativos",
+    detail: "Meta recomienda sumar variedad de formatos (imagen, video, carrusel) para mejorar eficiencia.",
+  },
+  AUCTION_OVERLAP: {
+    title: "Superposición de subastas",
+    detail: "Dos o más conjuntos compiten por la misma audiencia; considerá consolidarlos.",
+  },
+  BUDGET_LIMITED: {
+    title: "Presupuesto limitado",
+    detail: "El conjunto podría generar más resultados con mayor presupuesto o redistribución.",
+  },
+  COST_PER_RESULT: {
+    title: "Oportunidad para bajar costo por resultado",
+    detail: "Revisá segmentación, ubicaciones o creativos según la recomendación de Meta AI.",
+  },
+  ADVANTAGE_PLUS_AUDIENCE: {
+    title: "Probar audiencia Advantage+",
+    detail: "Meta sugiere ampliar audiencia con Advantage+ para mejorar la entrega.",
+  },
+  CTX_CREATION_PACKAGE: {
+    title: "Optimizar paquete de campaña",
+    detail: "Meta detectó ajustes de estructura que podrían reducir el CPA.",
+  },
+  LEARNING_LIMITED: {
+    title: "Aprendizaje limitado",
+    detail: "El conjunto no alcanza suficientes conversiones semanales para salir de aprendizaje.",
+  },
+};
+
+export type MetaRecommendationAlertInput = {
+  recommendation_signature?: string;
+  type?: string;
+  object_ids?: string[];
+  importance?: string;
+  title?: string;
+  message?: string;
+};
+
+/**
+ * Convierte recomendaciones oficiales de Meta (`/{ad_account_id}/recommendations`)
+ * en `MetaAlertItem` compatibles con la vista de alertas existente.
+ */
+export function alertsFromRecommendations(
+  rows: MetaRecommendationAlertInput[],
+): MetaAlertItem[] {
+  const alerts: MetaAlertItem[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const rec = rows[i]!;
+    const rawType = (rec.type ?? "RECOMMENDATION").trim().toUpperCase();
+    const mapped = RECOMMENDATION_TYPE_LABELS[rawType];
+    const importance = (rec.importance ?? "").trim().toUpperCase();
+    const severity: MetaAlertItem["severity"] =
+      importance === "HIGH" || importance === "CRITICAL" ? "warning" : "info";
+    const entityId = Array.isArray(rec.object_ids) && rec.object_ids[0] ? String(rec.object_ids[0]) : undefined;
+    const sig = rec.recommendation_signature?.trim() || `${rawType}_${entityId ?? i}`;
+    const affectedCount = Array.isArray(rec.object_ids) ? rec.object_ids.length : 0;
+    const extraCount = affectedCount > 1 ? ` · ${affectedCount} objetos afectados` : "";
+    alerts.push({
+      id: `meta_rec_${sig}`,
+      severity,
+      kind: "recommendation",
+      title: rec.title?.trim() || mapped?.title || `Recomendación Meta: ${rawType.replace(/_/g, " ")}`,
+      detail: `${rec.message?.trim() || mapped?.detail || "Sugerencia oficial de optimización de Meta Ads Manager."}${extraCount}`,
+      entityId,
+    });
   }
   return alerts;
 }

@@ -266,3 +266,31 @@ export async function fetchRecentAccountActivities(
   );
   return res.data ?? [];
 }
+
+export type MetaAccountRecommendationRow = {
+  recommendation_signature?: string;
+  type?: string;
+  object_ids?: string[];
+  importance?: string;
+  title?: string;
+  message?: string;
+};
+
+/**
+ * Fetches Meta Ads Manager recommendations (`/{ad_account_id}/recommendations`).
+ * Returns an empty array if the API omits or rejects optional fields.
+ */
+export async function fetchAccountRecommendations(
+  adAccountId: string,
+): Promise<MetaAccountRecommendationRow[]> {
+  const account = normalizeActId(adAccountId);
+  const res = await graphGetObjectForAccount<{ data?: MetaAccountRecommendationRow[] }>(
+    adAccountId,
+    `${account}/recommendations`,
+    {
+      fields: "recommendation_signature,type,object_ids,importance,title,message",
+      limit: "50",
+    },
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}

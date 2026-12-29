@@ -1,47 +1,55 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
-
-const BOOT_LINES = [
-  "Hey y'all! Calibrando la Sagrada Línea del Tiempo…",
-  "Escaneando Auth, RLS y 63 tablas de Supabase DB…",
-  "Conectando ramas: Meta · IG · Tiendanube · Drive · Pinterest…",
-  "FOR ALL TIME. ALWAYS.",
-];
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ShieldAlert, ShieldCheck } from "lucide-react";
 
 interface MissMinutesPreloaderProps {
   onComplete: () => void;
 }
 
+type BootPhase = "denied" | "granted";
+
 /**
- * Preloader retro CRT estilo TemPad de la TVA con Miss Minutes animada.
+ * Preloader retro TemPad de la TVA usando los WebP transparentes de Miss Minutes:
+ *   1. ACCESO DENEGADO (verificando identidad variante)
+ *   2. ACCESO CONCEDIDO (habilitando la Sagrada Línea del Tiempo)
  */
 export function MissMinutesPreloader({ onComplete }: MissMinutesPreloaderProps) {
   const prefersReduced = useReducedMotion();
-  const [progress, setProgress] = useState(prefersReduced ? 100 : 6);
-  const [lineIdx, setLineIdx] = useState(0);
+  const [phase, setPhase] = useState<BootPhase>("denied");
+  const [progress, setProgress] = useState(prefersReduced ? 100 : 8);
 
   useEffect(() => {
     if (prefersReduced) {
-      const t = window.setTimeout(onComplete, 260);
-      return () => window.clearTimeout(t);
+      const t1 = window.setTimeout(() => setPhase("granted"), 250);
+      const t2 = window.setTimeout(onComplete, 550);
+      return () => {
+        window.clearTimeout(t1);
+        window.clearTimeout(t2);
+      };
     }
 
     const start = performance.now();
-    const totalMs = 2450;
+    const deniedUntilMs = 1950;
+    const totalMs = 3900;
     let rafId = 0;
+    let switchedToGranted = false;
 
     const tick = (now: number) => {
       const elapsed = now - start;
       const ratio = Math.min(1, elapsed / totalMs);
-      const eased = 1 - Math.pow(1 - ratio, 2.4);
-      setProgress(Math.max(6, Math.round(eased * 100)));
-      setLineIdx(Math.min(BOOT_LINES.length - 1, Math.floor(ratio * BOOT_LINES.length)));
+      setProgress(Math.max(8, Math.round(ratio * 100)));
+
+      if (!switchedToGranted && elapsed >= deniedUntilMs) {
+        switchedToGranted = true;
+        setPhase("granted");
+      }
+
       if (ratio < 1) {
         rafId = window.requestAnimationFrame(tick);
       } else {
-        window.setTimeout(onComplete, 340);
+        window.setTimeout(onComplete, 320);
       }
     };
 
@@ -49,195 +57,120 @@ export function MissMinutesPreloader({ onComplete }: MissMinutesPreloaderProps) 
     return () => window.cancelAnimationFrame(rafId);
   }, [onComplete, prefersReduced]);
 
+  const isDenied = phase === "denied";
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, scale: 0.985 }}
-      transition={{ duration: 0.3 }}
+      transition={{ duration: 0.28 }}
       className="tva-shell tva-crt-grid tva-scanlines relative flex min-h-[76vh] w-full flex-col items-center justify-center p-4 sm:p-8"
       role="status"
       aria-live="polite"
-      aria-label="Cargando monitor TVA de procesos"
+      aria-label={isDenied ? "Acceso denegado, verificando credenciales" : "Acceso concedido"}
     >
-      {/* Marco TemPad vertical estilo captura */}
-      <div className="relative flex w-full max-w-[390px] flex-col items-center rounded-2xl border-2 border-[#e8751a] bg-[#0b0705]/90 p-5 shadow-[0_0_48px_rgba(232,117,26,0.28),inset_0_0_32px_rgba(232,117,26,0.12)]">
-        {/* Esquinas superiores de telemetría */}
-        <div className="flex w-full items-center justify-between text-[11px] font-bold tracking-widest text-[#e8751a]">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block size-2 rounded-full bg-[#ff9d3b] animate-pulse" />
+      <div
+        className={`relative flex w-full max-w-[400px] flex-col items-center rounded-2xl border-2 bg-[#0b0705]/95 p-5 transition-colors duration-300 ${
+          isDenied
+            ? "border-[#ef4444]/85 shadow-[0_0_52px_rgba(239,68,68,0.28),inset_0_0_28px_rgba(239,68,68,0.14)]"
+            : "border-[#22c55e]/85 shadow-[0_0_52px_rgba(34,197,94,0.26),inset_0_0_28px_rgba(34,197,94,0.12)]"
+        }`}
+      >
+        {/* Barra superior TemPad */}
+        <div className="flex w-full items-center justify-between text-[11px] font-bold tracking-widest">
+          <span
+            className={`inline-flex items-center gap-1.5 ${
+              isDenied ? "text-[#fca5a5]" : "text-[#86efac]"
+            }`}
+          >
+            <span
+              className={`inline-block size-2 rounded-full animate-pulse ${
+                isDenied ? "bg-[#ef4444]" : "bg-[#22c55e]"
+              }`}
+            />
             TEMPAD · {progress}%
           </span>
-          <span className="rounded border border-[#e8751a]/60 bg-[#e8751a]/15 px-2 py-0.5 text-[10px] font-black tracking-[0.22em] text-[#ff9d3b]">
-            TVA
-          </span>
+          <img
+            src="/miss_minutes/miss_minutes_logo.png"
+            alt="Miss Minutes"
+            className="size-7 rounded-full object-cover ring-1 ring-[#ff9d3b]/60"
+          />
         </div>
 
-        {/* Ilustración SVG animada de Miss Minutes */}
-        <div className="relative my-4 flex items-center justify-center">
-          <span
-            aria-hidden
-            className="mr-3 text-lg text-[#e8751a]/80 select-none"
-          >
-            ◀
-          </span>
-
-          <svg
-            viewBox="0 0 160 175"
-            className="mm-float h-44 w-44 drop-shadow-[0_0_16px_rgba(255,157,59,0.52)]"
-            aria-hidden="true"
-          >
-            {/* Piernas y botitas */}
-            <path
-              d="M66 132 L62 154 L50 156 Q48 162 56 163 L69 162 L72 134"
-              fill="none"
-              stroke="#ff9d3b"
-              strokeWidth="4.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M94 132 L98 154 L110 156 Q112 162 104 163 L91 162 L88 134"
-              fill="none"
-              stroke="#ff9d3b"
-              strokeWidth="4.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-
-            {/* Brazo izquierdo */}
-            <path
-              d="M35 88 Q16 98 20 116 L15 123 M20 116 L27 121"
-              fill="none"
-              stroke="#ff9d3b"
-              strokeWidth="4.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-
-            {/* Brazo derecho saludando */}
-            <g className="mm-wave-arm">
-              <path
-                d="M124 88 Q144 76 142 54 L148 45 M142 54 L134 48 M142 54 L150 56"
-                fill="none"
-                stroke="#ff9d3b"
-                strokeWidth="4.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+        {/* GIF/WebP transparente de Miss Minutes */}
+        <div className="relative my-3 flex h-[230px] w-full items-center justify-center">
+          <AnimatePresence mode="wait">
+            {isDenied ? (
+              <motion.img
+                key="mm-denied"
+                src="/miss_minutes/miss_minutes_accessdenied.webp"
+                alt="Miss Minutes — Acceso denegado"
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.94 }}
+                transition={{ duration: 0.22 }}
+                className="h-[224px] w-auto object-contain drop-shadow-[0_0_22px_rgba(239,68,68,0.42)] select-none"
               />
-            </g>
-
-            {/* Cuerpo / esfera de reloj retro */}
-            <circle
-              cx="80"
-              cy="80"
-              r="49"
-              fill="#140c07"
-              stroke="#e8751a"
-              strokeWidth="4.5"
-            />
-            <circle
-              cx="80"
-              cy="80"
-              r="42"
-              fill="none"
-              stroke="#ff9d3b"
-              strokeWidth="1.5"
-              strokeOpacity="0.48"
-            />
-
-            {/* Marcas horarias del reloj */}
-            {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => (
-              <line
-                key={deg}
-                x1="80"
-                y1={deg % 90 === 0 ? "34" : "37"}
-                x2="80"
-                y2="43"
-                stroke="#ff9d3b"
-                strokeWidth={deg % 90 === 0 ? "3" : "1.6"}
-                strokeLinecap="round"
-                transform={`rotate(${deg} 80 80)`}
+            ) : (
+              <motion.img
+                key="mm-approve"
+                src="/miss_minutes/miss_minutes_accessapprove.webp"
+                alt="Miss Minutes — Acceso concedido"
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.24 }}
+                className="h-[224px] w-auto object-contain drop-shadow-[0_0_22px_rgba(34,197,94,0.42)] select-none"
               />
-            ))}
-
-            {/* Agujas girando detrás de la cara */}
-            <line
-              x1="80"
-              y1="80"
-              x2="80"
-              y2="52"
-              stroke="#e8751a"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-              strokeOpacity="0.55"
-              className="mm-hand-hour"
-            />
-            <line
-              x1="80"
-              y1="80"
-              x2="108"
-              y2="80"
-              stroke="#f6c471"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeOpacity="0.7"
-              className="mm-hand-minute"
-            />
-
-            {/* Ojos vintage estilo cartoon */}
-            <g className="mm-eyes">
-              <ellipse cx="66" cy="74" rx="8.5" ry="13" fill="#ff9d3b" />
-              <ellipse cx="94" cy="74" rx="8.5" ry="13" fill="#ff9d3b" />
-              <ellipse cx="68" cy="76" rx="4.2" ry="7.2" fill="#0d0805" />
-              <ellipse cx="96" cy="76" rx="4.2" ry="7.2" fill="#0d0805" />
-              {/* Pestañas retro */}
-              <path
-                d="M57 64 L52 60 M62 60 L59 55 M103 64 L108 60 M98 60 L101 55"
-                stroke="#ff9d3b"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-            </g>
-
-            {/* Sonrisa clásica */}
-            <path
-              d="M58 95 Q80 113 102 95"
-              fill="none"
-              stroke="#ff9d3b"
-              strokeWidth="3.2"
-              strokeLinecap="round"
-            />
-            <path
-              d="M55 93 Q58 97 62 94 M98 94 Q102 97 105 93"
-              fill="none"
-              stroke="#ff9d3b"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-            />
-          </svg>
-
-          <span
-            aria-hidden
-            className="ml-3 text-lg text-[#e8751a]/80 select-none"
-          >
-            ▶
-          </span>
+            )}
+          </AnimatePresence>
         </div>
 
-        <p className="tva-glow-text text-sm font-black tracking-[0.26em] text-[#ff9d3b]">
-          MISS MINUTES
-        </p>
+        {/* Banner Acceso Denegado -> Acceso Concedido */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={phase}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2 }}
+            className="flex flex-col items-center text-center"
+          >
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-black tracking-[0.22em] uppercase ${
+                isDenied
+                  ? "border-[#ef4444]/80 bg-[#ef4444]/18 text-[#fecaca]"
+                  : "border-[#22c55e]/80 bg-[#22c55e]/18 text-[#bbf7d0]"
+              }`}
+            >
+              {isDenied ? (
+                <>
+                  <ShieldAlert className="size-3.5" /> Acceso Denegado
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="size-3.5" /> Acceso Concedido
+                </>
+              )}
+            </span>
 
-        {/* Línea de calibración */}
-        <p className="mt-2 min-h-[2.25rem] text-center text-[11.5px] leading-relaxed text-[#f6c471]">
-          {BOOT_LINES[lineIdx]}
-        </p>
+            <p className="mt-2.5 min-h-[2.3rem] max-w-[320px] text-[11.5px] leading-relaxed text-[#f6c471]">
+              {isDenied
+                ? "¡Alto ahí, variante! Verificando tu credencial en la Sagrada Línea del Tiempo…"
+                : "¡Bienvenid@, y'all! Autorización confirmada. For All Time. Always."}
+            </p>
+          </motion.div>
+        </AnimatePresence>
 
-        {/* Barra de progreso CRT */}
-        <div className="mt-3 h-2 w-full overflow-hidden rounded-full border border-[#e8751a]/50 bg-[#1c120b]">
+        {/* Barra de progreso */}
+        <div className="mt-3 h-2 w-full overflow-hidden rounded-full border border-[#e8751a]/45 bg-[#1a110b]">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-[#d45f12] via-[#ff9d3b] to-[#fce5be] transition-[width] duration-100"
+            className={`h-full rounded-full transition-[width,background] duration-150 ${
+              isDenied
+                ? "bg-gradient-to-r from-[#b91c1c] via-[#ef4444] to-[#ff9d3b]"
+                : "bg-gradient-to-r from-[#15803d] via-[#22c55e] to-[#f6c471]"
+            }`}
             style={{ width: `${progress}%` }}
           />
         </div>

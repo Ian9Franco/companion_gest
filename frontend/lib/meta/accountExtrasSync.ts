@@ -2,13 +2,16 @@ import { randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   fetchAccountPlacementInsights,
+  fetchAccountRecommendations,
   type MetaAccountMetaRow,
+  type MetaAccountRecommendationRow,
 } from "@/lib/meta/accountGraph";
 import {
   alertsFromAccountHealth,
   alertsFromActiveCampaignSpend,
   alertsFromCreativeFatigue,
   alertsFromIssueAds,
+  alertsFromRecommendations,
   type MetaAccountHealthSnapshot,
   type MetaAlertItem,
 } from "@/lib/meta/healthAlerts";
@@ -39,6 +42,7 @@ export function buildMetaAlerts(params: {
   dossierCampaigns: ClientCampaign[];
   adInsightRows: MetaEntityInsightRow[];
   adNames: Map<string, string>;
+  recommendations?: MetaAccountRecommendationRow[];
 }): MetaAlertItem[] {
   const combined = [
     ...alertsFromAccountHealth(params.health),
@@ -52,6 +56,7 @@ export function buildMetaAlerts(params: {
     ),
     ...alertsFromActiveCampaignSpend(params.dossierCampaigns),
     ...alertsFromCreativeFatigue(params.adInsightRows, params.adNames),
+    ...alertsFromRecommendations(params.recommendations ?? []),
   ];
   const byId = new Map<string, MetaAlertItem>();
   for (const a of combined) byId.set(a.id, a);
@@ -83,12 +88,26 @@ export async function persistMetaAccountExtras(
 ): Promise<{ placementSyncedAt: string | null }> {
   const health = metaHealthFromRow(accountMeta);
 
+  let recommendations: MetaAccountRecommendationRow[] = [];
+  try {
+    recommendations = await fetchAccountRecommendations(link.external_account_id);
+  } catch (e) {
+    const err = e as MetaApiError | Error;
+    const code = e instanceof MetaApiError ? e.code : undefined;
+    if (isMetaRateLimitError(code, err.message)) {
+      console.warn("[meta-sync] recommendations skipped (rate limit)", link.id);
+    } else {
+      console.warn("[meta-sync] recommendations skipped", err.message);
+    }
+  }
+
   const baseAlerts = buildMetaAlerts({
     health,
     alertAds: options.alertAds,
     dossierCampaigns: options.nextDossier.activeCampaigns ?? [],
     adInsightRows: options.adInsightRows,
     adNames: options.adNames,
+    recommendations,
   });
   const alertsById = new Map<string, MetaAlertItem>();
   for (const a of [...baseAlerts, ...(options.extraAlerts ?? [])]) {

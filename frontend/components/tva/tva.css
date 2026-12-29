@@ -1,10 +1,11 @@
 /* ============================================================================
  * TVA · Sacred Pipeline Monitor (Estética Loki TVA / TemPad CRT)
- * Aislado bajo `.tva-shell` para no afectar los themes globales de Companion.
+ * Aislado con máxima prioridad bajo `.tva-shell` para garantizar contraste
+ * perfecto en TODOS los themes (mañana, tarde, noche, Liquid Glass) y flavors.
  * ============================================================================ */
 
 .tva-shell {
-  --tva-bg: #0a0705;
+  --tva-bg: #090604;
   --tva-surface: #120d09;
   --tva-surface-hi: #1b130c;
   --tva-amber: #e8751a;
@@ -14,30 +15,55 @@
   --tva-dim: #8c5a2b;
   --tva-muted: #b68452;
   --tva-nexus: #ff4e2a;
+  --tva-denied: #ef4444;
+  --tva-granted: #22c55e;
   --tva-grid: rgba(232, 117, 26, 0.11);
-  --tva-border: rgba(232, 117, 26, 0.36);
-  --tva-border-strong: rgba(255, 157, 59, 0.72);
+  --tva-border: rgba(232, 117, 26, 0.4);
+  --tva-border-strong: rgba(255, 157, 59, 0.78);
+
   position: relative;
   border-radius: 26px;
-  background:
-    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(232, 117, 26, 0.14), transparent 70%),
-    linear-gradient(180deg, #100b07 0%, #090604 100%);
-  color: var(--tva-cream);
-  border: 1.5px solid var(--tva-border);
+  /* background-color explícito para que la grilla jamás vuelva transparente la tarjeta */
+  background-color: #090604 !important;
+  background-image:
+    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(232, 117, 26, 0.18), transparent 70%),
+    linear-gradient(180deg, #100b07 0%, #090604 100%) !important;
+  color: var(--tva-cream) !important;
+  border: 1.5px solid var(--tva-border) !important;
   box-shadow:
-    inset 0 0 0 4px rgba(10, 7, 5, 0.92),
-    inset 0 0 0 5.5px rgba(232, 117, 26, 0.24),
+    inset 0 0 0 4px rgba(10, 7, 5, 0.94),
+    inset 0 0 0 5.5px rgba(232, 117, 26, 0.28),
     0 24px 60px -24px rgba(0, 0, 0, 0.85),
-    0 0 42px -18px rgba(232, 117, 26, 0.38);
+    0 0 42px -18px rgba(232, 117, 26, 0.36) !important;
   overflow: hidden;
   font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
 }
 
-.tva-crt-grid {
+/* Combinamos grilla + gradiente oscuro en background-image para evitar colisión */
+.tva-shell.tva-crt-grid {
+  background-color: #090604 !important;
   background-image:
     linear-gradient(to right, var(--tva-grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--tva-grid) 1px, transparent 1px);
-  background-size: 28px 28px;
+    linear-gradient(to bottom, var(--tva-grid) 1px, transparent 1px),
+    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(232, 117, 26, 0.18), transparent 70%),
+    linear-gradient(180deg, #100b07 0%, #090604 100%) !important;
+  background-size: 28px 28px, 28px 28px, 100% 100%, 100% 100%;
+}
+
+/* Evita que globals.css pinte el recuadro blanco de foco en nodos SVG */
+.tva-shell [data-tva-node]:focus,
+.tva-shell [data-tva-node]:focus-visible,
+.tva-shell svg:focus,
+.tva-shell svg:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Resetea posibles overrides de contraste en inputs/botones dentro de TVA */
+.tva-shell button:focus-visible,
+.tva-shell input:focus-visible {
+  outline: 2px solid #ff9d3b !important;
+  outline-offset: 2px;
 }
 
 .tva-scanlines::after {
@@ -57,19 +83,20 @@
 
 .tva-bezel {
   border: 1px solid var(--tva-border);
-  background: rgba(18, 13, 9, 0.86);
+  background-color: #0e0906;
+  background-image: linear-gradient(180deg, rgba(24, 16, 10, 0.92), rgba(11, 7, 5, 0.96));
   box-shadow:
-    inset 0 0 18px rgba(232, 117, 26, 0.08),
-    0 6px 20px -10px rgba(0, 0, 0, 0.7);
+    inset 0 0 18px rgba(232, 117, 26, 0.09),
+    0 6px 20px -10px rgba(0, 0, 0, 0.72);
 }
 
 .tva-glow-text {
-  text-shadow: 0 0 12px rgba(255, 157, 59, 0.45);
+  text-shadow: 0 0 12px rgba(255, 157, 59, 0.48);
 }
 
 .tva-badge {
-  border: 1px solid rgba(255, 157, 59, 0.5);
-  background: rgba(232, 117, 26, 0.16);
+  border: 1px solid rgba(255, 157, 59, 0.55);
+  background: rgba(232, 117, 26, 0.18);
   color: var(--tva-gold);
   letter-spacing: 0.12em;
 }
@@ -90,7 +117,7 @@
     filter: drop-shadow(0 0 5px rgba(255, 157, 59, 0.45));
   }
   50% {
-    filter: drop-shadow(0 0 14px rgba(255, 157, 59, 0.92));
+    filter: drop-shadow(0 0 16px rgba(255, 157, 59, 0.95));
   }
 }
 
@@ -101,90 +128,17 @@
 
 .tva-edge-live {
   stroke-dasharray: 10 6;
-  animation: tva-synapse-flow 0.75s linear infinite;
+  animation: tva-synapse-flow 0.65s linear infinite;
 }
 
 .tva-node-live {
-  animation: tva-node-pulse 1.8s ease-in-out infinite;
-}
-
-/* --- Miss Minutes Preloader --- */
-@keyframes mm-float {
-  0%,
-  100% {
-    transform: translateY(0px) rotate(-1.5deg);
-  }
-  50% {
-    transform: translateY(-7px) rotate(2deg);
-  }
-}
-
-@keyframes mm-wave-arm {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  35% {
-    transform: rotate(-18deg);
-  }
-  65% {
-    transform: rotate(12deg);
-  }
-}
-
-@keyframes mm-hand-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes mm-blink {
-  0%,
-  92%,
-  100% {
-    transform: scaleY(1);
-  }
-  96% {
-    transform: scaleY(0.12);
-  }
-}
-
-.mm-float {
-  animation: mm-float 2.4s ease-in-out infinite;
-}
-
-.mm-wave-arm {
-  transform-origin: 124px 96px;
-  animation: mm-wave-arm 1.15s ease-in-out infinite;
-}
-
-.mm-hand-minute {
-  transform-origin: 80px 80px;
-  animation: mm-hand-spin 2.2s linear infinite;
-}
-
-.mm-hand-hour {
-  transform-origin: 80px 80px;
-  animation: mm-hand-spin 12s linear infinite;
-}
-
-.mm-eyes {
-  transform-origin: 80px 76px;
-  animation: mm-blink 3.4s ease-in-out infinite;
+  animation: tva-node-pulse 1.6s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tva-edge-animated,
   .tva-edge-live,
-  .tva-node-live,
-  .mm-float,
-  .mm-wave-arm,
-  .mm-hand-minute,
-  .mm-hand-hour,
-  .mm-eyes {
+  .tva-node-live {
     animation: none !important;
   }
 }
