@@ -1449,7 +1449,7 @@ html[data-island-expanded="1"] .responsive-topbar {
   overflow: hidden;
 }
 
-.ui-edge-light:not(.agenda-entry) > * {
+.ui-edge-light:not(.agenda-entry) > *:not(.absolute) {
   position: relative;
   z-index: 1;
 }
@@ -2650,6 +2650,10 @@ html[data-island-expanded="1"][data-glass-theme="on"][data-theme="night"] .dynam
 .calendar-day[aria-pressed="true"] {
   font-weight: 800;
   box-shadow: 0 2px 8px color-mix(in srgb, var(--ui-accent) 18%, transparent);
+}
+.calendar-day.calendar-day-morph[aria-pressed="true"] {
+  background-color: transparent;
+  box-shadow: none;
 }
 .calendar-day .day-marker {
   position: absolute;

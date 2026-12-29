@@ -408,9 +408,10 @@ export function ClientsView() {
             >
               {selectedCategory === "all" && (
                 <motion.span
+                  aria-hidden
                   layoutId={CLIENTS_INDUSTRY_FILTER_LAYOUT}
                   transition={MOTION_SPRINGS.snappy}
-                  className="absolute inset-0 rounded-full bg-[var(--ui-action-bg)]"
+                  className="absolute inset-0 z-0 rounded-full bg-[var(--ui-action-bg)]"
                 />
               )}
               <span className="relative z-10">Todos los rubros</span>

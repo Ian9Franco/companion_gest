@@ -2,9 +2,9 @@
 
 import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { CLIENT_PALETTES, TASK_STATUS_META, TaskItem } from "@/lib/types";
@@ -133,6 +133,52 @@ function formatClock(now: Date): string {
   return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
+interface RollingTextProps {
+  value: string | number;
+  direction?: number;
+  className?: string;
+}
+
+/**
+ * Texto tipo odómetro / rodillo vertical (ej. cambio de mes, año o día seleccionado).
+ * Respeta prefers-reduced-motion.
+ */
+function RollingText({ value, direction = 1, className = "" }: RollingTextProps) {
+  const prefersReduced = useReducedMotion();
+  if (prefersReduced) {
+    return <span className={className}>{value}</span>;
+  }
+  const travel = direction >= 0 ? "105%" : "-105%";
+  const exitTravel = direction >= 0 ? "-105%" : "105%";
+  return (
+    <span className={`relative inline-flex overflow-hidden align-bottom ${className}`}>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={String(value)}
+          initial={{ y: travel, opacity: 0 }}
+          animate={{ y: "0%", opacity: 1 }}
+          exit={{ y: exitTravel, opacity: 0 }}
+          transition={{
+            duration: 0.34,
+            ease: [0.22, 1, 0.36, 1],
+          }}
+          className="inline-block will-change-transform"
+        >
+          {value}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
+interface RippleOrigin {
+  row: number;
+  col: number;
+  seq: number;
+  mode: "day" | "month";
+  direction: number;
+}
+
 interface TodayRightRailProps {
   tasks?: TaskItem[];
   onSelectTask?: (taskId: string) => void;
@@ -160,6 +206,7 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask, onDirtyChange }
     updateTaskStatus,
   } = useAppStore();
 
+  const prefersReducedMotion = useReducedMotion();
   const [today, setToday] = useState<CalendarDate | null>(null);
   const [viewYear, setViewYear] = useState(2026);
   const [viewMonth, setViewMonth] = useState(11);
@@ -168,8 +215,23 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask, onDirtyChange }
     month: 11,
     day: 13,
   });
+  const [monthDirection, setMonthDirection] = useState(1);
+  const [dayDirection, setDayDirection] = useState(1);
+  const [ripple, setRipple] = useState<RippleOrigin | null>(null);
+  const rippleSeqRef = useRef(0);
+  const gridContainerRef = useRef<HTMLDivElement | null>(null);
   const [clockLabel, setClockLabel] = useState("");
   const [quickTitle, setQuickTitle] = useState("");
+
+  const triggerRipple = (
+    mode: "day" | "month",
+    row: number,
+    col: number,
+    direction: number
+  ) => {
+    rippleSeqRef.current += 1;
+    setRipple({ row, col, seq: rippleSeqRef.current, mode, direction });
+  };
 
   useEffect(() => {
     onDirtyChange?.(quickTitle.trim().length > 0);
@@ -211,6 +273,73 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask, onDirtyChange }
     [viewYear, viewMonth]
   );
 
+  useEffect(() => {
+    if (prefersReducedMotion || !ripple || !gridContainerRef.current) return;
+    const nodes =
+      gridContainerRef.current.querySelectorAll<HTMLElement>("[data-cal-cell]");
+    const totalRows = Math.max(1, weeks.length);
+
+    nodes.forEach((el) => {
+      const r = Number(el.dataset.calRow ?? 0);
+      const c = Number(el.dataset.calCol ?? 0);
+
+      if (ripple.mode === "month") {
+        const colWeight = ripple.direction >= 0 ? c : 6 - c;
+        const rowWeight = totalRows - 1 - r;
+        const waveIndex = colWeight * 0.85 + rowWeight * 0.55;
+        const lift = ripple.direction >= 0 ? 8 : -8;
+        el.animate(
+          [
+            {
+              transform: `translate3d(0, ${lift}px, 0) scale(0.8)`,
+              opacity: 0.32,
+            },
+            {
+              transform: "translate3d(0, -4.5px, 0) scale(1.13)",
+              opacity: 1,
+              offset: 0.52,
+            },
+            {
+              transform: "translate3d(0, 0, 0) scale(1)",
+              opacity: 1,
+            },
+          ],
+          {
+            duration: 440,
+            delay: waveIndex * 28,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            fill: "backwards",
+          }
+        );
+      } else {
+        const dist = Math.hypot(r - ripple.row, c - ripple.col);
+        const falloff = Math.max(0, 1 - dist / 6.2);
+        if (falloff <= 0.05) return;
+        const amp = 5 * falloff;
+        const scalePeak = 1 + 0.14 * falloff;
+        el.animate(
+          [
+            { transform: "translate3d(0, 0, 0) scale(1)" },
+            {
+              transform: `translate3d(0, -${amp}px, 0) scale(${scalePeak})`,
+              offset: 0.42,
+            },
+            {
+              transform: `translate3d(0, ${0.9 * falloff}px, 0) scale(0.985)`,
+              offset: 0.74,
+            },
+            { transform: "translate3d(0, 0, 0) scale(1)" },
+          ],
+          {
+            duration: 420,
+            delay: dist * 32,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          }
+        );
+      }
+    });
+  }, [ripple, prefersReducedMotion, weeks.length]);
+
   const sourceTasks = propTasks ?? storeTasks;
 
   const taskCountByDate = useMemo(() => {
@@ -240,35 +369,75 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask, onDirtyChange }
   }, [sourceTasks, selectedKey]);
 
   const goPrevMonth = () => {
+    setMonthDirection(-1);
     if (viewMonth === 0) {
       setViewMonth(11);
       setViewYear((y) => y - 1);
     } else {
       setViewMonth((m) => m - 1);
     }
+    triggerRipple("month", 2, 6, -1);
   };
 
   const goNextMonth = () => {
+    setMonthDirection(1);
     if (viewMonth === 11) {
       setViewMonth(0);
       setViewYear((y) => y + 1);
     } else {
       setViewMonth((m) => m + 1);
     }
+    triggerRipple("month", 2, 0, 1);
   };
 
   const goToday = () => {
     if (!today) return;
-    setViewYear(today.year);
-    setViewMonth(today.month);
+    const prevYm = viewYear * 12 + viewMonth;
+    const nextYm = today.year * 12 + today.month;
+    const dir = nextYm >= prevYm ? 1 : -1;
+    const prevDateVal =
+      selectedDate.year * 10000 + selectedDate.month * 100 + selectedDate.day;
+    const nextDateVal = today.year * 10000 + today.month * 100 + today.day;
+    setDayDirection(nextDateVal >= prevDateVal ? 1 : -1);
+    if (nextYm !== prevYm) {
+      setMonthDirection(dir);
+      setViewYear(today.year);
+      setViewMonth(today.month);
+      triggerRipple("month", 2, dir > 0 ? 0 : 6, dir);
+    } else {
+      const targetWeeks = buildCalendarWeeks(today.year, today.month);
+      let rIdx = 2;
+      let cIdx = 3;
+      targetWeeks.forEach((w, r) =>
+        w.days.forEach((d, c) => {
+          if (sameDate(d, today)) {
+            rIdx = r;
+            cIdx = c;
+          }
+        })
+      );
+      triggerRipple("day", rIdx, cIdx, nextDateVal >= prevDateVal ? 1 : -1);
+    }
     setSelectedDate(today);
   };
 
-  const handleSelectCell = (cell: CalendarCell) => {
+  const handleSelectCell = (cell: CalendarCell, rowIdx: number, colIdx: number) => {
+    const prevDateVal =
+      selectedDate.year * 10000 + selectedDate.month * 100 + selectedDate.day;
+    const nextDateVal = cell.year * 10000 + cell.month * 100 + cell.day;
+    const dir = nextDateVal >= prevDateVal ? 1 : -1;
+    setDayDirection(dir);
     setSelectedDate({ year: cell.year, month: cell.month, day: cell.day });
     if (!cell.inMonth) {
+      const prevYm = viewYear * 12 + viewMonth;
+      const nextYm = cell.year * 12 + cell.month;
+      const mDir = nextYm >= prevYm ? 1 : -1;
+      setMonthDirection(mDir);
       setViewYear(cell.year);
       setViewMonth(cell.month);
+      triggerRipple("month", rowIdx, colIdx, mDir);
+    } else {
+      triggerRipple("day", rowIdx, colIdx, dir);
     }
   };
 
@@ -340,15 +509,20 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask, onDirtyChange }
             <ChevronLeft className="w-4 h-4" />
           </button>
 
-          <div className="flex items-center gap-1.5">
-            <span className="font-editorial text-base font-bold text-[var(--text-primary)]">
-              {MONTH_NAMES[viewMonth]} {viewYear}
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="font-editorial text-base font-bold text-[var(--text-primary)] inline-flex items-baseline gap-1.5 whitespace-nowrap">
+              <RollingText value={MONTH_NAMES[viewMonth]} direction={monthDirection} />
+              <RollingText
+                value={viewYear}
+                direction={monthDirection}
+                className="tabular-nums"
+              />
             </span>
             {showTodayButton && (
               <button
                 type="button"
                 onClick={goToday}
-                className="rounded-full border border-[#E6E2D8] bg-[#FAF8F3] hover:border-[#141413] px-2 py-0.5 text-[10px] font-bold text-[#141413] cursor-pointer transition-colors"
+                className="rounded-full border border-[#E6E2D8] bg-[#FAF8F3] hover:border-[#141413] px-2 py-0.5 text-[10px] font-bold text-[#141413] cursor-pointer transition-colors shrink-0"
               >
                 Hoy
               </button>
@@ -372,13 +546,13 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask, onDirtyChange }
           <span className="text-[var(--text-muted)]">SEM</span>
         </div>
 
-        <div className="space-y-1">
-          {weeks.map((week) => (
+        <div ref={gridContainerRef} className="space-y-1 overflow-x-clip py-0.5">
+          {weeks.map((week, rowIdx) => (
             <div
-              key={`${viewYear}-${viewMonth}-w${week.isoWeek}-${week.days[0].day}`}
+              key={`row-${rowIdx}`}
               className="grid grid-cols-8 gap-1 items-center text-center"
             >
-              {week.days.map((cell) => {
+              {week.days.map((cell, colIdx) => {
                 const key = dateKey(cell);
                 const active = sameDate(cell, selectedDate);
                 const isTodayCell = sameDate(cell, today);
@@ -396,27 +570,63 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask, onDirtyChange }
                 ].filter(Boolean);
 
                 return (
-                  <motion.button
+                  <div
                     key={key}
-                    type="button"
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => handleSelectCell(cell)}
-                    title={titleParts.join(" · ")}
-                    aria-pressed={active}
-                    aria-current={isTodayCell ? "date" : undefined}
-                    data-showcase-today={isTodayCell ? "true" : undefined}
-                    data-outside={!cell.inMonth}
-                    data-ar-holiday={arHoliday ? "true" : undefined}
-                    className="calendar-day relative h-8 w-full max-w-8 mx-auto rounded-full text-xs font-semibold tabular-nums cursor-pointer flex items-center justify-center"
+                    data-cal-cell="true"
+                    data-cal-row={rowIdx}
+                    data-cal-col={colIdx}
+                    className="will-change-transform flex items-center justify-center"
                   >
-                    <span className="leading-none">{cell.day}</span>
-                    {count > 0 && <span className="day-marker" aria-hidden="true" />}
-                  </motion.button>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.9 }}
+                      onClick={() => handleSelectCell(cell, rowIdx, colIdx)}
+                      title={titleParts.join(" · ")}
+                      aria-pressed={active}
+                      aria-current={isTodayCell ? "date" : undefined}
+                      data-showcase-today={isTodayCell ? "true" : undefined}
+                      data-outside={!cell.inMonth}
+                      data-ar-holiday={arHoliday ? "true" : undefined}
+                      className="calendar-day calendar-day-morph relative h-8 w-full max-w-8 mx-auto rounded-full text-xs font-semibold tabular-nums cursor-pointer flex items-center justify-center"
+                    >
+                      {active && (
+                        <motion.span
+                          aria-hidden
+                          layoutId="dashboard-mini-cal-selected"
+                          transition={{
+                            type: "spring",
+                            stiffness: 460,
+                            damping: 32,
+                            mass: 0.7,
+                          }}
+                          className="absolute inset-0 z-0 rounded-full bg-[var(--ui-accent)] shadow-[0_2px_8px_color-mix(in_srgb,var(--ui-accent)_22%,transparent)]"
+                        />
+                      )}
+                      <span className="relative z-10 leading-none">{cell.day}</span>
+                      {count > 0 && (
+                        <span className="day-marker z-10" aria-hidden="true" />
+                      )}
+                    </motion.button>
+                  </div>
                 );
               })}
-              <span className="text-[10px] font-semibold text-[color-mix(in_srgb,var(--accent-brand-alt)_52%,var(--text-muted))] tabular-nums">
+              <motion.span
+                key={`w-${viewYear}-${viewMonth}-${week.isoWeek}-${ripple?.mode === "month" ? ripple.seq : 0}`}
+                initial={
+                  prefersReducedMotion || ripple?.mode !== "month"
+                    ? false
+                    : { opacity: 0.3, y: monthDirection >= 0 ? 5 : -5 }
+                }
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.32,
+                  delay: ripple?.mode === "month" ? rowIdx * 0.035 : 0,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="text-[10px] font-semibold text-[color-mix(in_srgb,var(--accent-brand-alt)_52%,var(--text-muted))] tabular-nums"
+              >
                 W{week.isoWeek}
-              </span>
+              </motion.span>
             </div>
           ))}
         </div>
@@ -448,11 +658,16 @@ export function TodayRightRail({ tasks: propTasks, onSelectTask, onDirtyChange }
         <div className="shrink-0 flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <h3 className="text-sm font-bold text-[#141413]">
-                {selectedHeaderLabel}
+              <h3 className="text-sm font-bold text-[#141413] inline-flex items-baseline gap-1">
+                <RollingText value={MONTH_SHORT[selectedDate.month]} direction={dayDirection} />
+                <RollingText
+                  value={selectedDate.day}
+                  direction={dayDirection}
+                  className="tabular-nums"
+                />
               </h3>
-              <span className="rounded-full bg-[#F2EFE9] px-2 py-0.5 text-[10px] font-bold text-[#5C5A55] tabular-nums">
-                {selectedDayTasks.length}
+              <span className="rounded-full bg-[#F2EFE9] px-2 py-0.5 text-[10px] font-bold text-[#5C5A55] tabular-nums inline-flex items-center">
+                <RollingText value={selectedDayTasks.length} direction={dayDirection} />
               </span>
               {selectedHoliday && (
                 <span
