@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { IslandSpotifyJam } from "./IslandSpotifyJam";
 import { SPOTIFY_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
-import { islandDragHandle } from "@/lib/dynamicIsland/islandGlass";
 import { ISLAND_LAYOUT } from "@/lib/dynamicIsland/islandLayoutIds";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -58,7 +57,6 @@ function IslandSpotifyPanelInner({
   const [activeTab, setActiveTab] = useState<SpotifyDockTab>("player");
 
   const { progressMs, durationMs, percent } = useSpotifyPlaybackProgress(spotify.media);
-  const handle = islandDragHandle(tone);
 
   const dockTabs: { id: SpotifyDockTab; label: string; Icon: typeof Disc3 }[] = [
     { id: "player", label: "Reproductor", Icon: Disc3 },
@@ -83,21 +81,6 @@ function IslandSpotifyPanelInner({
       data-dynamic-island-panel
       className="flex w-full min-w-0 flex-col"
     >
-      <motion.button
-        type="button"
-        onClick={collapseIsland}
-        aria-label="Contraer isla"
-        title="Deslizá hacia abajo o tocá para contraer"
-        className="group flex w-full cursor-pointer flex-col items-center gap-2 px-3.5 pb-2 pt-2 touch-manipulation"
-        whileTap={reducedMotion ? undefined : { scale: 0.98 }}
-        transition={MOTION_SPRINGS.islandPress}
-      >
-        <span
-          className={`h-1 w-9 rounded-full transition-[width] duration-200 group-hover:w-11 ${handle}`}
-          aria-hidden
-        />
-      </motion.button>
-
       {spotify.engaged ? (
         <div className="flex flex-col gap-2.5 px-3.5 pb-4 pt-0">
           {/* Panel inset que se adapta con spring al cambiar entre Reproductor y Jam */}
