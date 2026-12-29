@@ -6,6 +6,7 @@ import {
   type TiendanubeLineItem,
 } from "@/lib/tiendanube/client";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { trackActivity } from "@/lib/activity/emitter";
 
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
 
@@ -88,11 +89,12 @@ export async function readTiendanubeCache(
 export async function syncClientTiendanubeStore(
   db: AdminDb,
   clientId: string,
-  _source: "manual" | "cron",
+  triggerSource: "manual" | "cron",
 ): Promise<{ ok: boolean; ordersCount: number; error?: string }> {
+  const startedMs = Date.now();
   const { data: link, error: linkErr } = await db
     .from("client_store_links")
-    .select("id, client_id, flavor_id, store_id, encrypted_access_token")
+    .select("id, client_id, flavor_id, store_id, store_name, encrypted_access_token")
     .eq("client_id", clientId)
     .eq("source", "tiendanube")
     .maybeSingle();
@@ -100,6 +102,9 @@ export async function syncClientTiendanubeStore(
   if (linkErr || !link) {
     return { ok: false, ordersCount: 0, error: "Tienda Tiendanube no vinculada." };
   }
+
+  const flavorId = String(link.flavor_id || "companion");
+  const storeLabel = link.store_name ? String(link.store_name) : `Tienda ${link.store_id}`;
 
   try {
     const aad = `tiendanube:${link.client_id}:${link.flavor_id}`;
@@ -165,6 +170,24 @@ export async function syncClientTiendanubeStore(
       .update({ last_synced_at: nowIso, last_error: null, updated_at: nowIso })
       .eq("id", link.id);
 
+    trackActivity({
+      flavor_id: flavorId,
+      category: "sync",
+      action: "sync.tiendanube.completed",
+      entity_type: "client",
+      entity_id: clientId,
+      entity_label: storeLabel,
+      status: "ok",
+      source: "server",
+      metadata: {
+        provider: "tiendanube",
+        trigger: triggerSource,
+        durationMs: Date.now() - startedMs,
+        ordersSynced: latestOrders.length,
+        daysSynced: daily.length,
+      },
+    });
+
     return { ok: true, ordersCount: latestOrders.length };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Error al sincronizar Tiendanube.";
@@ -172,6 +195,24 @@ export async function syncClientTiendanubeStore(
       .from("client_store_links")
       .update({ last_error: message, updated_at: new Date().toISOString() })
       .eq("id", link.id);
+
+    trackActivity({
+      flavor_id: flavorId,
+      category: "sync",
+      action: "sync.tiendanube.failed",
+      entity_type: "client",
+      entity_id: clientId,
+      entity_label: storeLabel,
+      status: "error",
+      error_message: message,
+      source: "server",
+      metadata: {
+        provider: "tiendanube",
+        trigger: triggerSource,
+        durationMs: Date.now() - startedMs,
+      },
+    });
+
     return { ok: false, ordersCount: 0, error: message };
   }
 }

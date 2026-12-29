@@ -6,6 +6,7 @@ import type {
   ProviderUsageState,
 } from "@/lib/instagram-providers/types";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { trackActivity } from "@/lib/activity/emitter";
 
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
 
@@ -251,6 +252,30 @@ export function createSupabaseUsageStore(db: AdminDb): ProviderUsageStore {
     },
 
     async logRun(run) {
+      const units = Math.max(0, Math.round(run.unitsConsumed));
+      const isErr = run.status === "error";
+      if (units > 0 || isErr) {
+        trackActivity({
+          flavor_id: run.flavorId,
+          category: "quota",
+          action: `quota.${run.provider}.used`,
+          entity_type: run.competitorId ? "competitor" : "client",
+          entity_id: run.competitorId ?? run.clientId ?? null,
+          entity_label: run.instagramUsername ? `@${run.instagramUsername}` : run.provider,
+          status: isErr ? "error" : "ok",
+          error_message: run.errorMessage ?? null,
+          source: "server",
+          metadata: {
+            provider: run.provider,
+            operation: run.operation,
+            units,
+            itemsReturned: Math.max(0, Math.round(run.itemsReturned)),
+            durationMs: Math.max(0, Math.round(run.durationMs)),
+            clientId: run.clientId ?? null,
+            competitorId: run.competitorId ?? null,
+          },
+        });
+      }
       try {
         await db.from("instagram_extraction_runs").insert({
           competitor_id: run.competitorId ?? null,

@@ -3,6 +3,7 @@
 import { patchDossierFields } from "@/lib/dossierNormalize";
 import { recordChanges } from "@/lib/taskWorkflow";
 import { revealTheme } from "@/lib/revealTheme";
+import { enqueueClientActivity } from "@/lib/activity/clientTracker";
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
@@ -1847,6 +1848,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    enqueueClientActivity(
+      {
+        category: "auth",
+        action: "logout",
+        entity_type: "session",
+      },
+      { immediate: true, useBeacon: true },
+    );
     const supabase = getSupabaseClient();
     if (!supabase) {
       setCurrentUserId(null);
@@ -2397,6 +2406,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     publishTask(next, 0, target);
     touchRecentClient(target.clientId);
     pushAudit(detectCurrentSection("tasks"), "cambió estado", target.title, `Nuevo estado: ${status}`);
+    enqueueClientActivity({
+      category: "task",
+      action: "task.status_changed",
+      entity_type: "task",
+      entity_id: taskId,
+      entity_label: target.title,
+      metadata: { from: target.status, to: status, clientId: target.clientId || null },
+    });
   };
 
   const assignTaskTo = (taskId: string, memberId: string) => {
@@ -2550,6 +2567,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTasks((prev) => prev.map((t) => (t.id === taskId ? next : t)));
     publishTask(next, isTextEdit ? 350 : 0, target);
     touchRecentClient(target.clientId);
+    enqueueClientActivity({
+      category: "task",
+      action: "task.updated",
+      entity_type: "task",
+      entity_id: taskId,
+      entity_label: next.title,
+      metadata: { fields: Object.keys(patch).slice(0, 10), clientId: next.clientId || null },
+    });
   };
 
   const duplicateTask = (taskId: string) => {
@@ -2603,6 +2628,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const supabase = remote();
     if (supabase) void removeTask(supabase, taskId);
     pushAudit(detectCurrentSection("planner"), "eliminó", target.title, "Eliminada por su creador");
+    enqueueClientActivity({
+      category: "task",
+      action: "task.deleted",
+      entity_type: "task",
+      entity_id: taskId,
+      entity_label: target.title,
+      metadata: { clientId: target.clientId || null },
+    });
   };
 
   const addTask = (task: Omit<TaskItem, "id" | "createdBy">): string => {
@@ -2628,6 +2661,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     publishTask(newTask, 0, undefined, "remove");
     touchRecentClient(newTask.clientId);
     pushAudit(detectCurrentSection("planner"), "creó tarea", newTask.title, `Día ${newTask.planDay}`);
+    enqueueClientActivity({
+      category: "task",
+      action: "task.created",
+      entity_type: "task",
+      entity_id: newTask.id,
+      entity_label: newTask.title,
+      metadata: { itemType: newTask.itemType, status: newTask.status, clientId: newTask.clientId || null },
+    });
 
     const clientArchived = clients.some((client) => client.id === newTask.clientId && client.archivedAt);
     if (!clientArchived && !remote()) {
@@ -2659,6 +2700,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setClients((prev) => [...prev, created]);
     publishClient(created, 0);
     pushAudit("clients", "creó cliente", client.name, `Rubro: ${client.industry}`);
+    enqueueClientActivity({
+      category: "client",
+      action: "client.created",
+      entity_type: "client",
+      entity_id: created.id,
+      entity_label: created.name,
+      metadata: { industryCategory: created.industryCategory },
+    });
   };
 
   const setClientArchived = async (clientId: string, archived: boolean) => {
@@ -2685,6 +2734,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ...channel, archivedAt: null, archivedWithClient: false };
       })
     );
+    const targetClient = clients.find((c) => c.id === clientId);
+    enqueueClientActivity({
+      category: "client",
+      action: archived ? "client.archived" : "client.restored",
+      entity_type: "client",
+      entity_id: clientId,
+      entity_label: targetClient?.name ?? clientId,
+    });
     return null;
   };
 
@@ -2709,9 +2766,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const deleteClient = async (clientId: string) => {
     const supabase = remote();
     if (!supabase) return "Sin conexión";
+    const targetClient = clients.find((c) => c.id === clientId);
     const { error } = await supabase.rpc("delete_client", { p_client_id: clientId });
     if (error) return error.message;
     purgeClient(clientId);
+    enqueueClientActivity({
+      category: "client",
+      action: "client.deleted",
+      entity_type: "client",
+      entity_id: clientId,
+      entity_label: targetClient?.name ?? clientId,
+    });
     return null;
   };
 
@@ -2728,6 +2793,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } else {
       pushAudit("clients", "actualizó", target.name, Object.keys(patch).join(", "));
     }
+    enqueueClientActivity({
+      category: "client",
+      action: "client.updated",
+      entity_type: "client",
+      entity_id: clientId,
+      entity_label: next.name,
+      metadata: { fields: Object.keys(patch).slice(0, 10) },
+    });
   };
 
   const updateClientDossier = (clientId: string, dossier: ClientDossier) => {
@@ -2739,6 +2812,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setClients((prev) => prev.map((c) => (c.id === clientId ? next : c)));
     publishClient(next, 350);
     scheduleClientAudit(clientId, "actualizó dossier", target.name, "Cambios en ficha 360°");
+    enqueueClientActivity({
+      category: "client",
+      action: "client.updated",
+      entity_type: "client",
+      entity_id: clientId,
+      entity_label: target.name,
+      metadata: { scope: "dossier" },
+    });
   };
 
   const patchClientDossier = (
@@ -3230,6 +3311,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       teamRealtimeRef.current?.publish(newMsg, direct ? "direct" : "shared");
     }
     void deliverMessage(newMsg);
+
+    const trimmedMsg = content.trim();
+    const hasAttachments = /\[adjunto:|https?:\/\/[^\s]*storage/i.test(trimmedMsg);
+    enqueueClientActivity({
+      category: "chat",
+      action: "chat.message_sent",
+      entity_type: "chat",
+      entity_id: channelId,
+      entity_label: matchingChannel?.name ?? channelId,
+      metadata: {
+        channel: channelId,
+        chatType: matchingChannel?.kind ?? (channelId === "general" ? "general" : "client"),
+        clientId: matchingChannel?.clientId ?? null,
+        length: trimmedMsg.length,
+        hasAttachments,
+      },
+    });
 
     const channel = chatChannels.find((item) => item.id === channelId);
     const who = currentUser?.name ?? "Equipo";

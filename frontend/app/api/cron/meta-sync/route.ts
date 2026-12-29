@@ -8,6 +8,8 @@ import {
 import { recordCronMetaSyncComplete } from "@/lib/meta/flavorSyncStatus";
 import { syncMetaAdMetrics } from "@/lib/meta/sync";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { trackActivity } from "@/lib/activity/emitter";
+import type { ActivityEventInput } from "@/lib/activity/types";
 
 export async function GET(request: NextRequest) {
   const secret = getCronSecret();
@@ -55,6 +57,7 @@ export async function GET(request: NextRequest) {
       ? Math.min(15, Math.floor(rawLimit))
       : 10;
   const cronFlavorLocks = new Set<string>();
+  const startedMs = Date.now();
   const result = await syncMetaAdMetrics(db, flavorId ? { flavor: flavorId } : "all-flavors", {
     days: 7,
     clientId,
@@ -62,21 +65,71 @@ export async function GET(request: NextRequest) {
     cronFlavorLocks,
     enforceAutoSync: true,
   });
+  const durationMs = Date.now() - startedMs;
   if (result.processed > 0) {
-    const byFlavor = new Map<string, { ok: number; total: number }>();
+    const byFlavor = new Map<
+      string,
+      { ok: number; total: number; rows: number; tokenExpired: boolean; firstError: string | null }
+    >();
+    const events: ActivityEventInput[] = [];
     for (const account of result.accounts) {
-      const stats = byFlavor.get(account.flavorId) ?? { ok: 0, total: 0 };
+      const stats = byFlavor.get(account.flavorId) ?? {
+        ok: 0,
+        total: 0,
+        rows: 0,
+        tokenExpired: false,
+        firstError: null,
+      };
       stats.total += 1;
+      stats.rows += account.rowsUpserted || 0;
       if (account.ok) stats.ok += 1;
+      else {
+        if (account.tokenExpired) stats.tokenExpired = true;
+        if (!stats.firstError && account.error) stats.firstError = account.error;
+        events.push({
+          flavor_id: account.flavorId,
+          category: "sync",
+          action: "sync.meta.failed",
+          entity_type: "client",
+          entity_id: account.clientId,
+          entity_label: account.externalAccountId,
+          status: "error",
+          error_message: account.error ?? "Error en cron Meta",
+          source: "server",
+          metadata: {
+            trigger: "cron",
+            tokenExpired: Boolean(account.tokenExpired),
+            rateLimited: Boolean(account.rateLimited),
+          },
+        });
+      }
       byFlavor.set(account.flavorId, stats);
     }
-    for (const [flavorId, stats] of byFlavor) {
-      await recordCronMetaSyncComplete(
-        db,
-        flavorId,
-        `Cron: ${stats.ok}/${stats.total} ok`,
-      );
+    for (const [flv, stats] of byFlavor) {
+      await recordCronMetaSyncComplete(db, flv, `Cron: ${stats.ok}/${stats.total} ok`);
+      const allFailed = stats.ok === 0 && stats.total > 0;
+      events.push({
+        flavor_id: flv,
+        category: "sync",
+        action: allFailed ? "sync.meta.failed" : "sync.meta.completed",
+        entity_type: "flavor",
+        entity_id: flv,
+        entity_label: `Cron Meta (${flv})`,
+        status: allFailed ? "error" : "ok",
+        error_message: stats.firstError,
+        source: "server",
+        metadata: {
+          trigger: "cron",
+          durationMs,
+          accountsSynced: stats.total,
+          succeeded: stats.ok,
+          failed: stats.total - stats.ok,
+          rowsUpserted: stats.rows,
+          tokenExpired: stats.tokenExpired,
+        },
+      });
     }
+    trackActivity(events);
   }
   return NextResponse.json(result);
 }

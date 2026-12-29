@@ -5,6 +5,7 @@ import { resolveLoginEmail } from "@/lib/auth/resolveLoginEmail";
 import { checkRateLimit } from "@/lib/auth/rateLimit";
 import { ENV_CONFIG } from "@/lib/supabase/config";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { trackActivity } from "@/lib/activity/emitter";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 40;
@@ -51,6 +52,14 @@ export async function POST(request: NextRequest) {
 
   const email = await resolveLoginEmail(admin, identifier);
   if (!email) {
+    trackActivity({
+      flavor_id: "companion",
+      category: "auth",
+      action: "login",
+      status: "error",
+      error_message: "Credenciales inválidas",
+      source: "server",
+    });
     return NextResponse.json(
       { ok: false, error: INVALID_LOGIN_MESSAGE },
       { status: 401 }
@@ -67,11 +76,44 @@ export async function POST(request: NextRequest) {
   });
 
   if (error || !data.session) {
+    trackActivity({
+      flavor_id: "companion",
+      category: "auth",
+      action: "login",
+      status: "error",
+      error_message: "Credenciales inválidas",
+      source: "server",
+    });
     return NextResponse.json(
       { ok: false, error: INVALID_LOGIN_MESSAGE },
       { status: 401 }
     );
   }
+
+  const userId = data.user?.id ?? null;
+  let flavorId = "companion";
+  let displayName: string | null = null;
+  if (userId) {
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("name, active_flavor_id, flavor_id")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profile) {
+      flavorId = String(profile.active_flavor_id || profile.flavor_id || "companion");
+      displayName = typeof profile.name === "string" && profile.name.trim() ? profile.name.trim() : null;
+    }
+  }
+
+  trackActivity({
+    flavor_id: flavorId,
+    user_id: userId,
+    user_display_name: displayName,
+    category: "auth",
+    action: "login",
+    status: "ok",
+    source: "server",
+  });
 
   return NextResponse.json({
     ok: true,

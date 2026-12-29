@@ -26,6 +26,8 @@ import { syncMetaAdMetrics } from "@/lib/meta/sync";
 import { isSupabaseSchemaCacheMiss } from "@/lib/meta/supabaseSchema";
 import { formatMetaErrorMessage } from "@/lib/meta/tokens";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
+import { trackActivity } from "@/lib/activity/emitter";
+import type { ActivityEventInput } from "@/lib/activity/types";
 
 type Body = {
   clientId?: string;
@@ -172,12 +174,85 @@ export async function POST(request: NextRequest) {
     }
 
     const days = body.days === 7 || body.days === 30 || body.days === 90 ? body.days : 30;
+    const startedMs = Date.now();
+    const actorName = acquiredLock?.userName ?? (await fetchProfileDisplayName(db, uid));
+
+    trackActivity({
+      flavor_id: flavor,
+      user_id: uid,
+      user_display_name: actorName,
+      category: "sync",
+      action: "sync.meta.started",
+      entity_type: clientId ? "client" : "flavor",
+      entity_id: clientId ?? flavor,
+      entity_label: clientId ? `Cliente ${clientId}` : `Flavor ${flavor}`,
+      source: "server",
+      metadata: { mode: body.mode ?? (clientId ? "client" : "batch"), days, trigger: "manual" },
+    });
+
     const result = await syncMetaAdMetrics(db, { flavor }, {
       days,
       clientId,
       linkId,
       preferredCredentialId,
     });
+    const durationMs = Date.now() - startedMs;
+    const totalRowsUpserted = result.accounts.reduce((acc, a) => acc + (a.rowsUpserted || 0), 0);
+    const hasTokenExpired = result.accounts.some((a) => a.tokenExpired);
+    const syncEvents: ActivityEventInput[] = [
+      {
+        flavor_id: flavor,
+        user_id: uid,
+        user_display_name: actorName,
+        category: "sync",
+        action: result.failed > 0 && result.succeeded === 0 ? "sync.meta.failed" : "sync.meta.completed",
+        entity_type: clientId ? "client" : "flavor",
+        entity_id: clientId ?? flavor,
+        entity_label: clientId ? `Cliente ${clientId}` : `Flavor ${flavor}`,
+        status: result.failed > 0 && result.succeeded === 0 ? "error" : "ok",
+        error_message:
+          result.failed > 0
+            ? result.accounts.find((a) => !a.ok)?.error ?? `${result.failed} cuenta(s) con error`
+            : null,
+        source: "server",
+        metadata: {
+          trigger: "manual",
+          days,
+          durationMs,
+          accountsSynced: result.processed,
+          succeeded: result.succeeded,
+          failed: result.failed,
+          rowsUpserted: totalRowsUpserted,
+          rateLimited: result.rateLimited,
+          tokenExpired: hasTokenExpired,
+        },
+      },
+    ];
+
+    for (const acc of result.accounts) {
+      if (!acc.ok) {
+        syncEvents.push({
+          flavor_id: acc.flavorId,
+          user_id: uid,
+          user_display_name: actorName,
+          category: "sync",
+          action: "sync.meta.failed",
+          entity_type: "client",
+          entity_id: acc.clientId,
+          entity_label: acc.externalAccountId,
+          status: "error",
+          error_message: acc.error ?? "Error de sincronización Meta",
+          source: "server",
+          metadata: {
+            trigger: "manual",
+            tokenExpired: Boolean(acc.tokenExpired),
+            rateLimited: Boolean(acc.rateLimited),
+          },
+        });
+      }
+    }
+    trackActivity(syncEvents);
+
     releaseSummary = result.rateLimited
       ? `Pausado por límite de Meta (${result.succeeded}/${result.processed} ok)`
       : `Sync: ${result.succeeded}/${result.processed} ok`;

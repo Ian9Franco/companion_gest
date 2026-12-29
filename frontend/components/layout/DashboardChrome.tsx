@@ -22,6 +22,7 @@ import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
 import { MobileScrollChromeProvider } from "./MobileScrollChromeContext";
 import { applyFlavorFavicon, flavorFaviconHref } from "@/lib/flavorFavicon";
 import { type SidebarSide, useSidebarSide } from "@/lib/sidebarDock";
+import { useActivityTracker } from "@/lib/activity/useActivityTracker";
 
 function ResponsiveTopbar(props: React.ComponentProps<typeof GlobalTopbar>) {
   return (
@@ -54,6 +55,8 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   const [dragPreviewSide, setDragPreviewSide] = React.useState<SidebarSide | null>(null);
   // Aplica `data-glass-theme="on"` al montar si el usuario activó el theme Liquid Glass
   useLiquidGlassTheme();
+  // Telemetría operativa hacia Copenhagen (page.view + heartbeat cada 5m + sendBeacon al cerrar)
+  useActivityTracker(Boolean(currentUser || currentUserId));
   const fillsViewport =
     pathname === "/tasks" || pathname === "/team" || pathname === "/planner";
 
