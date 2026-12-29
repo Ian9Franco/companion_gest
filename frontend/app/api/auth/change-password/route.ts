@@ -4,6 +4,7 @@ import { changePasswordPayloadErrors } from "@/lib/auth/changePassword";
 import { checkRateLimit } from "@/lib/auth/rateLimit";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ENV_CONFIG } from "@/lib/supabase/config";
+import { trackActivity } from "@/lib/activity/emitter";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 12;
@@ -90,7 +91,26 @@ export async function POST(request: NextRequest) {
     password: currentPassword,
   });
 
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("name, active_flavor_id, flavor_id")
+    .eq("id", user.id)
+    .maybeSingle();
+  const flavorId = String(profile?.active_flavor_id || profile?.flavor_id || "companion");
+  const displayName =
+    typeof profile?.name === "string" && profile.name.trim() ? profile.name.trim() : null;
+
   if (signInError || !signInData.session) {
+    trackActivity({
+      flavor_id: flavorId,
+      user_id: user.id,
+      user_display_name: displayName,
+      category: "auth",
+      action: "auth.password_changed",
+      status: "error",
+      error_message: WRONG_CURRENT_MESSAGE,
+      source: "server",
+    });
     return NextResponse.json({ ok: false, error: WRONG_CURRENT_MESSAGE }, { status: 401 });
   }
 
@@ -99,8 +119,28 @@ export async function POST(request: NextRequest) {
   });
 
   if (updateError) {
+    trackActivity({
+      flavor_id: flavorId,
+      user_id: user.id,
+      user_display_name: displayName,
+      category: "auth",
+      action: "auth.password_changed",
+      status: "error",
+      error_message: GENERIC_FAILURE,
+      source: "server",
+    });
     return NextResponse.json({ ok: false, error: GENERIC_FAILURE }, { status: 500 });
   }
+
+  trackActivity({
+    flavor_id: flavorId,
+    user_id: user.id,
+    user_display_name: displayName,
+    category: "auth",
+    action: "auth.password_changed",
+    status: "ok",
+    source: "server",
+  });
 
   return NextResponse.json({ ok: true });
 }
