@@ -20,11 +20,22 @@ export type MetaGraphRuntime = {
 
 export type MetaCredentialSource = "db" | "env" | "legacy" | "none";
 
+export type MetaCredentialPublicInfo = {
+  id: string;
+  label: string | null;
+  tokenLast4: string | null;
+  allowedAccountIds: string[] | null;
+};
+
 export type MetaCredentialState = {
   flavorId: string;
   tokens: string[];
   /** Per-token allowlist of normalized `act_...` IDs. `null` or missing means unrestricted. */
   tokenAllowedAccounts?: Map<string, Set<string> | null>;
+  /** Credential row IDs keyed by decrypted token (for preferred-token ordering). */
+  tokenCredentialIds?: Map<string, string[]>;
+  /** Safe non-sensitive metadata for UI token selection. */
+  availableCredentials?: MetaCredentialPublicInfo[];
   source: MetaCredentialSource;
   dbRowExists?: boolean;
   dbStatus?: "active" | "invalid";
@@ -275,19 +286,35 @@ export async function loadMetaCredentialState(
     const tokens: string[] = [];
     const seen = new Set<string>();
     const tokenAllowedAccounts = new Map<string, Set<string> | null>();
+    const tokenCredentialIds = new Map<string, string[]>();
+    const availableCredentials: MetaCredentialPublicInfo[] = [];
     let firstFingerprint: string | undefined;
-    for (const row of activeRows) {
+    for (let idx = 0; idx < activeRows.length; idx++) {
+      const row = activeRows[idx]!;
       try {
         const token = unsealMetaToken(String(row.encrypted_token ?? ""), flavorId).trim();
         if (!token) continue;
 
-        const rowAllowlist = Array.isArray(row.allowed_account_ids)
-          ? new Set(
-              row.allowed_account_ids
-                .map((id) => normalizeActId(String(id ?? "")))
-                .filter((id) => /^act_\d+$/.test(id)),
-            )
+        const credId = row.id ? String(row.id) : `legacy-${idx}`;
+        const rowAllowlistArray = Array.isArray(row.allowed_account_ids)
+          ? row.allowed_account_ids
+              .map((id) => normalizeActId(String(id ?? "")))
+              .filter((id) => /^act_\d+$/.test(id))
           : null;
+        const rowAllowlist = rowAllowlistArray ? new Set(rowAllowlistArray) : null;
+
+        availableCredentials.push({
+          id: credId,
+          label: row.label ? String(row.label) : null,
+          tokenLast4: token.slice(-4),
+          allowedAccountIds: rowAllowlistArray,
+        });
+
+        const existingIds = tokenCredentialIds.get(token) ?? [];
+        if (!existingIds.includes(credId)) {
+          existingIds.push(credId);
+          tokenCredentialIds.set(token, existingIds);
+        }
 
         if (!tokenAllowedAccounts.has(token)) {
           tokenAllowedAccounts.set(token, rowAllowlist);
@@ -317,6 +344,8 @@ export async function loadMetaCredentialState(
         flavorId,
         tokens,
         tokenAllowedAccounts,
+        tokenCredentialIds,
+        availableCredentials,
         source: "db",
         dbRowExists,
         dbStatus: "active",
@@ -334,8 +363,18 @@ export async function loadMetaCredentialState(
   }
 
   const envState = resolveEnvState(flavorId);
+  const envAvailable: MetaCredentialPublicInfo[] = envState.tokens.map((t, i) => ({
+    id: `env-${i}`,
+    label: envState.tokens.length > 1 ? `Token de entorno #${i + 1}` : "Token de entorno",
+    tokenLast4: t.slice(-4),
+    allowedAccountIds: null,
+  }));
+  const envTokenIds = new Map<string, string[]>();
+  envState.tokens.forEach((t, i) => envTokenIds.set(t, [`env-${i}`]));
   return {
     ...envState,
+    tokenCredentialIds: envTokenIds,
+    availableCredentials: envAvailable,
     dbRowExists,
     dbStatus,
     error:
@@ -345,6 +384,31 @@ export async function loadMetaCredentialState(
           ? "credential_invalid"
           : envState.error,
   };
+}
+
+/**
+ * Reorders `state.tokens` so the token matching `preferredCredentialId` is tried first,
+ * while keeping remaining active tokens as fallback for shared Business Portfolio accounts.
+ */
+export function prioritizeCredentialTokens(
+  state: MetaCredentialState,
+  preferredCredentialId?: string | null,
+): string[] {
+  const id = preferredCredentialId?.trim();
+  if (!id || state.tokens.length <= 1 || !state.tokenCredentialIds) {
+    return state.tokens;
+  }
+  const preferred: string[] = [];
+  const rest: string[] = [];
+  for (const token of state.tokens) {
+    const ids = state.tokenCredentialIds.get(token);
+    if (ids?.includes(id)) {
+      preferred.push(token);
+    } else {
+      rest.push(token);
+    }
+  }
+  return preferred.length > 0 ? [...preferred, ...rest] : state.tokens;
 }
 
 function runWithTokens<T>(
@@ -388,6 +452,7 @@ export async function withMetaFlavorCredentialsAsync<T>(
     runtime?: MetaGraphRuntime;
     state?: MetaCredentialState;
     cache?: Map<string, MetaCredentialState>;
+    preferredCredentialId?: string | null;
   },
 ): Promise<T> {
   let state = options?.state;
@@ -398,7 +463,8 @@ export async function withMetaFlavorCredentialsAsync<T>(
     state = await loadMetaCredentialState(db, flavor);
     options?.cache?.set(flavor, state);
   }
-  return runWithTokens(state.tokens, run, options?.runtime, state.tokenAllowedAccounts);
+  const orderedTokens = prioritizeCredentialTokens(state, options?.preferredCredentialId);
+  return runWithTokens(orderedTokens, run, options?.runtime, state.tokenAllowedAccounts);
 }
 
 /** Marks stored DB credential(s) invalid (e.g. Graph error 190). */

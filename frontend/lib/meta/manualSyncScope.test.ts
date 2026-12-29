@@ -97,7 +97,12 @@ function sync(body: { clientId?: string; linkId?: string; mode?: string } = {}) 
 describe("manual Meta sync", () => {
   it.each(links)("uses only the active flavor $flavor_id", async (active) => {
     const { db, updated } = database();
-    session.mockResolvedValue({ db, flavor: active.flavor_id, uid: "user-test" });
+    session.mockResolvedValue({
+      db,
+      supabase: { rpc: async () => ({ data: true, error: null }) },
+      flavor: active.flavor_id,
+      uid: "user-test",
+    });
     fetchInsights.mockClear();
 
     const response = await sync({ clientId: active.client_id, mode: "client" });
@@ -123,10 +128,15 @@ describe("manual Meta sync", () => {
 });
 
 describe("manual Meta sync policy", () => {
-  function selectFlavor(flavor: string) {
+  function selectFlavor(flavor: string, isAdmin = true) {
     const { db, updated } = database();
     const from = vi.spyOn(db, "from");
-    session.mockResolvedValue({ db, flavor, uid: "user-test" });
+    session.mockResolvedValue({
+      db,
+      supabase: { rpc: async () => ({ data: isAdmin, error: null }) },
+      flavor,
+      uid: "user-test",
+    });
     return { updated, from };
   }
 
@@ -170,10 +180,23 @@ describe("manual Meta sync policy", () => {
     expect((await acquire("client")).status).toBe(200);
   });
 
-  it.each(["batch10", "all"])("allows Palo Alto %s locks and sync requests", async (mode) => {
+  it("rejects Palo Alto batch10 locks and sync requests (auto System User sync)", async () => {
+    const { from } = selectFlavor("palo-alto");
+    expect((await acquire("batch10")).status).toBe(403);
+    expect((await sync({ clientId: "client-palo-alto", mode: "batch10" })).status).toBe(403);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("allows Palo Alto all locks and sync requests", async () => {
     const { updated } = selectFlavor("palo-alto");
-    expect((await acquire(mode)).status).toBe(200);
-    expect((await sync({ clientId: "client-palo-alto", mode })).status).toBe(200);
+    expect((await acquire("all")).status).toBe(200);
+    expect((await sync({ clientId: "client-palo-alto", mode: "all" })).status).toBe(200);
     expect(updated.mock.calls).toEqual([["link-palo-alto"]]);
+  });
+
+  it("rejects non-admin Fanger batch10 sync before DB access", async () => {
+    const { from } = selectFlavor("fanger", false);
+    expect((await sync({ clientId: "client-fanger", mode: "batch10" })).status).toBe(403);
+    expect(from).not.toHaveBeenCalled();
   });
 });

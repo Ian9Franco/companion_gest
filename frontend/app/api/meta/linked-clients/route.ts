@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { loadMetaCredentialState } from "@/lib/meta/credentials";
+import { loadMetaCredentialState, type MetaCredentialPublicInfo } from "@/lib/meta/credentials";
 import { loadFlavorMetaSyncRow } from "@/lib/meta/flavorSyncStatus";
 import { loadFlavorSyncSwitches } from "@/lib/meta/flavorSyncConfig";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
@@ -19,10 +19,12 @@ export async function GET() {
     const { data: isFlavorAdmin } = await supabase.rpc("is_flavor_admin", { p_flavor: flavor });
 
     const cred = await loadMetaCredentialState(db, flavor);
+    const availableCredentials: MetaCredentialPublicInfo[] = cred.availableCredentials ?? [];
     if (cred.tokens.length === 0) {
       return NextResponse.json({
         configured: false,
         accounts: [] as MetaLinkedClientRow[],
+        availableCredentials: [] as MetaCredentialPublicInfo[],
         teamSync: null,
         isFlavorAdmin: Boolean(isFlavorAdmin),
         ...switches,
@@ -65,6 +67,7 @@ export async function GET() {
     return NextResponse.json({
       configured: true,
       accounts,
+      availableCredentials,
       teamSync,
       isFlavorAdmin: Boolean(isFlavorAdmin),
       ...switches,

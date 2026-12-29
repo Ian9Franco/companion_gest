@@ -50,6 +50,7 @@ describe("manual Meta sync switch", () => {
         manual_sync_enabled: false,
         paused_reason: null,
       }),
+      supabase: { rpc: async () => ({ data: false, error: null }) },
       flavor: "fanger",
       uid: "user-test",
     });
@@ -68,6 +69,7 @@ describe("manual Meta sync switch", () => {
         manual_sync_enabled: true,
         paused_reason: null,
       }),
+      supabase: { rpc: async () => ({ data: false, error: null }) },
       flavor: "fanger",
       uid: "user-test",
     });

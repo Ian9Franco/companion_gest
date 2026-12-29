@@ -113,6 +113,7 @@ export async function syncMetaAdMetrics(
     clientId?: string;
     linkId?: string;
     limit?: number;
+    preferredCredentialId?: string;
     cronFlavorLocks?: Set<string>;
     /** Cron only: require eligibility and an enabled automatic sync switch. */
     enforceAutoSync?: boolean;
@@ -399,7 +400,10 @@ export async function syncMetaAdMetrics(
         admin,
         link.flavor_id,
         () => syncSingleLink(link),
-        { runtime: flavorRuntime },
+        {
+          runtime: flavorRuntime,
+          preferredCredentialId: options.preferredCredentialId,
+        },
       );
       accounts.push(result);
       if (result.tokenExpired) {

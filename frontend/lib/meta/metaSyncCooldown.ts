@@ -45,3 +45,22 @@ export function batchCooldownRemainingMs(
   const effective = greatestIsoTimestamp(lastBatchSyncedAt, lastAttemptAt);
   return msUntilCooldownEnds(effective, batchModeCooldownMs(mode)!, nowMs);
 }
+
+export const META_SYNC_TIMEZONE = "America/Argentina/Buenos_Aires";
+
+/** True if `lastSyncedAt` falls on the same calendar day (AR timezone) as `nowMs`. */
+export function isSyncedTodayAr(
+  lastSyncedAt: string | null | undefined,
+  nowMs = Date.now(),
+): boolean {
+  if (!lastSyncedAt) return false;
+  const parsed = Date.parse(lastSyncedAt);
+  if (Number.isNaN(parsed)) return false;
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: META_SYNC_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  return fmt.format(new Date(parsed)) === fmt.format(new Date(nowMs));
+}

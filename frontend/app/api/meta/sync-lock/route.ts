@@ -10,6 +10,7 @@ import {
   allowsMetaBatchSync,
   allowsMetaManualBatch10,
   META_CLIENT_ONLY_MESSAGE,
+  META_MANUAL_BATCH10_ONLY_FANGER_MESSAGE,
 } from "@/lib/meta/flavorSyncPolicy";
 import { loadFlavorSyncSwitches } from "@/lib/meta/flavorSyncConfig";
 import { isSupabaseSchemaCacheMiss } from "@/lib/meta/supabaseSchema";
@@ -34,12 +35,18 @@ export async function POST(request: NextRequest) {
 
     const mode = body.mode ?? "client";
     const session =
-      mode === "all" && action === "acquire"
+      (mode === "all" || mode === "batch10") && action === "acquire"
         ? await metaAdminSession()
         : await metaFlavorMemberSession();
     const { db, flavor, uid } = session;
 
     if (action === "acquire") {
+      if (mode === "batch10" && !allowsMetaManualBatch10(flavor)) {
+        return NextResponse.json(
+          { error: META_MANUAL_BATCH10_ONLY_FANGER_MESSAGE },
+          { status: 403 },
+        );
+      }
       if (!allowsMetaBatchSync(flavor)) {
         const allowedManualBatch10 = mode === "batch10" && allowsMetaManualBatch10(flavor);
         if (mode === "all" || (!allowedManualBatch10 && mode !== "client")) {

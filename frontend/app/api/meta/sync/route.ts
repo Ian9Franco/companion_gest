@@ -3,6 +3,8 @@ import {
   allowsMetaBatchSync,
   allowsMetaManualBatch10,
   META_CLIENT_ONLY_MESSAGE,
+  META_MANUAL_BATCH10_ONLY_FANGER_MESSAGE,
+  usesMetaManualUserTokenPolicy,
 } from "@/lib/meta/flavorSyncPolicy";
 import { assertMetaNotRateLimited } from "@/lib/meta/circuitBreaker";
 import {
@@ -16,6 +18,7 @@ import {
 import { loadFlavorSyncSwitches } from "@/lib/meta/flavorSyncConfig";
 import {
   greatestIsoTimestamp,
+  isSyncedTodayAr,
   META_CLIENT_COOLDOWN_MS,
   msUntilCooldownEnds,
 } from "@/lib/meta/metaSyncCooldown";
@@ -29,6 +32,7 @@ type Body = {
   linkId?: string;
   days?: number;
   mode?: "client" | "batch10" | "all";
+  preferredCredentialId?: string;
 };
 
 export async function POST(request: NextRequest) {
@@ -41,12 +45,37 @@ export async function POST(request: NextRequest) {
   let releaseSummary = "Sync manual completado";
 
   try {
-    const { db, flavor, uid } = await metaFlavorMemberSession();
+    const { db, supabase, flavor, uid } = await metaFlavorMemberSession();
     const body = ((await request.json().catch(() => null)) ?? {}) as Body;
     const clientId = typeof body.clientId === "string" ? body.clientId.trim() || undefined : undefined;
     const linkId = typeof body.linkId === "string" ? body.linkId.trim() || undefined : undefined;
+    const preferredCredentialId =
+      typeof body.preferredCredentialId === "string"
+        ? body.preferredCredentialId.trim() || undefined
+        : undefined;
     const isAllMode = body.mode === "all";
     const isBatch10Mode = body.mode === "batch10";
+
+    const { data: isFlavorAdminRaw } = await supabase.rpc("is_flavor_admin", {
+      p_flavor: flavor,
+    });
+    const isFlavorAdmin = Boolean(isFlavorAdminRaw);
+    const isUserTokenPolicy = usesMetaManualUserTokenPolicy(flavor);
+
+    if (isBatch10Mode && !allowsMetaManualBatch10(flavor)) {
+      return NextResponse.json(
+        { error: META_MANUAL_BATCH10_ONLY_FANGER_MESSAGE },
+        { status: 403 },
+      );
+    }
+
+    if (!isFlavorAdmin && (isAllMode || isBatch10Mode)) {
+      return NextResponse.json(
+        { error: "Solo administradores pueden ejecutar tandas de 10 en 10 o repetir pasadas." },
+        { status: 403 },
+      );
+    }
+
     if (!allowsMetaBatchSync(flavor)) {
       const allowedManualBatch10 = isBatch10Mode && allowsMetaManualBatch10(flavor);
       if (isAllMode || (!allowedManualBatch10 && !clientId && !linkId)) {
@@ -90,6 +119,22 @@ export async function POST(request: NextRequest) {
         linkRow = link;
       }
 
+      // El límite de 1 vez por día por cliente aplica solo a workspaces con user token manual (fanger).
+      // En flavors con System User token (sync automático por horas), se permite repetir cliente por cliente con cooldown.
+      if (
+        isUserTokenPolicy &&
+        !isFlavorAdmin &&
+        isSyncedTodayAr(linkRow?.last_synced_at ? String(linkRow.last_synced_at) : null)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Ya se actualizó Meta para este cliente hoy. Solo administradores pueden repetir pasadas en el mismo día.",
+          },
+          { status: 429 },
+        );
+      }
+
       const lastTouch = greatestIsoTimestamp(
         linkRow?.last_synced_at ? String(linkRow.last_synced_at) : null,
         linkRow?.last_attempt_at ? String(linkRow.last_attempt_at) : null,
@@ -131,6 +176,7 @@ export async function POST(request: NextRequest) {
       days,
       clientId,
       linkId,
+      preferredCredentialId,
     });
     releaseSummary = result.rateLimited
       ? `Pausado por límite de Meta (${result.succeeded}/${result.processed} ok)`
