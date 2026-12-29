@@ -32,6 +32,17 @@ function graphOptions(token: string): { token: string; runtime?: MetaGraphRuntim
 
 type GraphOp<T> = (token: string) => Promise<T>;
 
+export function isAccountAllowedForToken(
+  token: string,
+  actId: string,
+  allowlistMap?: Map<string, Set<string> | null>,
+): boolean {
+  if (!allowlistMap) return true;
+  const allowlist = allowlistMap.get(token);
+  if (!allowlist) return true;
+  return allowlist.has(normalizeActId(actId));
+}
+
 /** Try the credentials authorized for the current sync or account listing. */
 export async function withAdAccountGraph<T>(
   adAccountId: string,
@@ -43,8 +54,21 @@ export async function withAdAccountGraph<T>(
     throw new MetaApiError("No hay tokens de Meta configurados en el servidor", 503);
   }
 
+  const eligibleTokens = context.tokens.filter((token) =>
+    isAccountAllowedForToken(token, act, context.tokenAllowedAccounts),
+  );
+  if (!eligibleTokens.length) {
+    throw new MetaApiError(
+      `La cuenta ${act} está omitida en la configuración de tokens de este flavor.`,
+      403,
+    );
+  }
+
   const cached = context.accountTokens.get(act);
-  const ordered = cached ? [cached, ...context.tokens.filter((token) => token !== cached)] : context.tokens;
+  const ordered =
+    cached && eligibleTokens.includes(cached)
+      ? [cached, ...eligibleTokens.filter((token) => token !== cached)]
+      : eligibleTokens;
   let lastErr: MetaApiError | undefined;
 
   for (let i = 0; i < ordered.length; i++) {
@@ -116,12 +140,14 @@ export async function listMetaAdAccountsForToken(
 
 /** Union of ad accounts visible to credentials in the active flavor (deduped by act_ id). */
 export async function listMetaAdAccountsUnion(): Promise<MetaAdAccountRow[]> {
+  const ctx = getMetaCredentialContext();
   const byId = new Map<string, MetaAdAccountRow>();
-  for (const token of getMetaCredentialContext()?.tokens ?? []) {
+  for (const token of ctx?.tokens ?? []) {
     try {
       const accounts = await listMetaAdAccountsForToken(token);
       for (const row of accounts) {
         const id = normalizeActId(row.id);
+        if (!isAccountAllowedForToken(token, id, ctx?.tokenAllowedAccounts)) continue;
         if (!byId.has(id)) byId.set(id, { ...row, id });
       }
     } catch (e) {

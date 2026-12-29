@@ -160,6 +160,11 @@ function mergeAd(
   const syncedOwned = !prev || prev.metaSynced;
   const nextResults = syncedOwned ? results : (results ?? prev?.results);
 
+  const highResImage =
+    row.creative?.image_url ||
+    row.creative?.object_story_spec?.video_data?.image_url ||
+    row.creative?.object_story_spec?.link_data?.picture;
+
   return {
     ...base,
     name: row.name?.trim() || base.name,
@@ -176,8 +181,8 @@ function mergeAd(
     utmParams: prev?.utmParams?.trim() ? prev.utmParams : base.utmParams,
     notes: unionNotes(prev?.notes, base.notes),
     results: nextResults,
-    creativeThumbnailUrl: thumb || prev?.creativeThumbnailUrl,
-    creativeImageUrl: row.creative?.image_url || prev?.creativeImageUrl,
+    creativeThumbnailUrl: thumb || highResImage || prev?.creativeThumbnailUrl,
+    creativeImageUrl: highResImage || prev?.creativeImageUrl,
     metaCreativeId: row.creative?.id || prev?.metaCreativeId,
     metaEffectiveStatus: row.effective_status ?? row.status ?? prev?.metaEffectiveStatus,
     messageTemplate: extractMessageTemplate(row.creative) ?? prev?.messageTemplate,

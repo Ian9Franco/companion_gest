@@ -71,6 +71,8 @@ export type MetaCreativeRow = {
       link?: string;
       message?: string;
       name?: string;
+      picture?: string;
+      image_hash?: string;
       child_attachments?: Array<{
         page_welcome_message?: unknown;
         call_to_action?: MetaStoryCallToAction;
@@ -79,6 +81,8 @@ export type MetaCreativeRow = {
       call_to_action?: MetaStoryCallToAction;
     };
     video_data?: {
+      video_id?: string;
+      image_url?: string;
       message?: string;
       title?: string;
       page_welcome_message?: unknown;

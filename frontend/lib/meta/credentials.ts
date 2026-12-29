@@ -5,6 +5,7 @@ import {
   hasMetaEncryptionKey,
   unsealMetaToken,
 } from "@/lib/meta/credentialCrypto";
+import { normalizeActId } from "@/lib/meta/graph";
 import { isSupabaseSchemaCacheMiss } from "@/lib/meta/supabaseSchema";
 
 const legacyTokenNames = ["META_SYSTEM_USER_TOKEN", "META_USER_TOKEN"];
@@ -22,6 +23,8 @@ export type MetaCredentialSource = "db" | "env" | "legacy" | "none";
 export type MetaCredentialState = {
   flavorId: string;
   tokens: string[];
+  /** Per-token allowlist of normalized `act_...` IDs. `null` or missing means unrestricted. */
+  tokenAllowedAccounts?: Map<string, Set<string> | null>;
   source: MetaCredentialSource;
   dbRowExists?: boolean;
   dbStatus?: "active" | "invalid";
@@ -36,6 +39,7 @@ export type MetaCredentialDbRow = {
   token_fingerprint?: string | null;
   status?: string | null;
   created_at?: string | null;
+  allowed_account_ids?: string[] | null;
 };
 
 export function createMetaGraphRuntime(): MetaGraphRuntime {
@@ -45,6 +49,7 @@ export function createMetaGraphRuntime(): MetaGraphRuntime {
 const credentialContext = new AsyncLocalStorage<{
   tokens: string[];
   accountTokens: Map<string, string>;
+  tokenAllowedAccounts: Map<string, Set<string> | null>;
   runtime: MetaGraphRuntime;
 }>();
 
@@ -183,11 +188,29 @@ async function loadDbCredentialRows(
   try {
     const { data, error } = await db
       .from("flavor_meta_credentials")
-      .select("id, label, encrypted_token, token_fingerprint, status, created_at")
+      .select(
+        "id, label, encrypted_token, token_fingerprint, status, created_at, allowed_account_ids",
+      )
       .eq("flavor_id", flavorId)
       .order("created_at", { ascending: true });
     if (error) {
       if (isSupabaseSchemaCacheMiss(error)) {
+        // Fallback when allowed_account_ids migration is not yet applied.
+        const withoutAllowlist = await db
+          .from("flavor_meta_credentials")
+          .select("id, label, encrypted_token, token_fingerprint, status, created_at")
+          .eq("flavor_id", flavorId)
+          .order("created_at", { ascending: true });
+        if (!withoutAllowlist.error) {
+          return {
+            rows: (withoutAllowlist.data ?? []) as MetaCredentialDbRow[],
+            failed: false,
+          };
+        }
+        if (!isSupabaseSchemaCacheMiss(withoutAllowlist.error)) {
+          return { rows: [], failed: true };
+        }
+
         // Fallback when multi-token migration (id/label) is not yet applied.
         const fallback = await db
           .from("flavor_meta_credentials")
@@ -251,11 +274,33 @@ export async function loadMetaCredentialState(
     }
     const tokens: string[] = [];
     const seen = new Set<string>();
+    const tokenAllowedAccounts = new Map<string, Set<string> | null>();
     let firstFingerprint: string | undefined;
     for (const row of activeRows) {
       try {
         const token = unsealMetaToken(String(row.encrypted_token ?? ""), flavorId).trim();
-        if (!token || seen.has(token)) continue;
+        if (!token) continue;
+
+        const rowAllowlist = Array.isArray(row.allowed_account_ids)
+          ? new Set(
+              row.allowed_account_ids
+                .map((id) => normalizeActId(String(id ?? "")))
+                .filter((id) => /^act_\d+$/.test(id)),
+            )
+          : null;
+
+        if (!tokenAllowedAccounts.has(token)) {
+          tokenAllowedAccounts.set(token, rowAllowlist);
+        } else {
+          const prev = tokenAllowedAccounts.get(token);
+          if (prev === null || rowAllowlist === null) {
+            tokenAllowedAccounts.set(token, null);
+          } else if (prev) {
+            for (const id of rowAllowlist) prev.add(id);
+          }
+        }
+
+        if (seen.has(token)) continue;
         seen.add(token);
         tokens.push(token);
         if (!firstFingerprint) {
@@ -271,6 +316,7 @@ export async function loadMetaCredentialState(
       return {
         flavorId,
         tokens,
+        tokenAllowedAccounts,
         source: "db",
         dbRowExists,
         dbStatus: "active",
@@ -305,11 +351,22 @@ function runWithTokens<T>(
   tokens: string[],
   run: () => T,
   runtime?: MetaGraphRuntime,
+  tokenAllowedAccounts?: Map<string, Set<string> | null>,
 ): T {
   const parent = credentialContext.getStore();
   const resolvedRuntime = runtime ?? parent?.runtime ?? createMetaGraphRuntime();
   const accountTokens = parent?.accountTokens ?? new Map<string, string>();
-  return credentialContext.run({ tokens, accountTokens, runtime: resolvedRuntime }, run);
+  const resolvedAllowlist =
+    tokenAllowedAccounts ?? parent?.tokenAllowedAccounts ?? new Map<string, Set<string> | null>();
+  return credentialContext.run(
+    {
+      tokens,
+      accountTokens,
+      tokenAllowedAccounts: resolvedAllowlist,
+      runtime: resolvedRuntime,
+    },
+    run,
+  );
 }
 
 /** Env/legacy-only synchronous context (kept for tests and non-DB callers). */
@@ -319,7 +376,7 @@ export function withMetaFlavorCredentials<T>(
   options?: { runtime?: MetaGraphRuntime },
 ): T {
   const state = resolveEnvState(flavor);
-  return runWithTokens(state.tokens, run, options?.runtime);
+  return runWithTokens(state.tokens, run, options?.runtime, state.tokenAllowedAccounts);
 }
 
 /** DB-aware credential context. Fails closed with an empty token list on any error. */
@@ -341,7 +398,7 @@ export async function withMetaFlavorCredentialsAsync<T>(
     state = await loadMetaCredentialState(db, flavor);
     options?.cache?.set(flavor, state);
   }
-  return runWithTokens(state.tokens, run, options?.runtime);
+  return runWithTokens(state.tokens, run, options?.runtime, state.tokenAllowedAccounts);
 }
 
 /** Marks stored DB credential(s) invalid (e.g. Graph error 190). */

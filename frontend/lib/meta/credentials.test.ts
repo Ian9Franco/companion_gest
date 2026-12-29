@@ -1,11 +1,15 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { withAdAccountGraph } from "@/lib/meta/accountGraph";
+import {
+  isAccountAllowedForToken,
+  withAdAccountGraph,
+} from "@/lib/meta/accountGraph";
 import { fingerprintMetaToken, sealMetaToken } from "@/lib/meta/credentialCrypto";
 import {
   getMetaCredentialFlavorIds,
   loadMetaCredentialState,
   withMetaFlavorCredentials,
+  withMetaFlavorCredentialsAsync,
 } from "@/lib/meta/credentials";
 import { MetaApiError } from "@/lib/meta/graph";
 
@@ -99,4 +103,61 @@ it("loads multiple active DB tokens for a flavor and ignores invalid rows", asyn
     "token-portfolio-one-1234567890",
     "token-portfolio-two-1234567890",
   ]);
+});
+
+it("enforces per-token allowed_account_ids when resolving graph access", async () => {
+  vi.stubEnv("META_TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 9).toString("base64"));
+  const t1 = sealMetaToken("token-user-ian-1234567890", "fanger");
+  const t2 = sealMetaToken("token-user-colleague-1234567890", "fanger");
+
+  const fakeDb = {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          order: async () => ({
+            data: [
+              {
+                id: "1",
+                label: "Ian",
+                encrypted_token: t1,
+                token_fingerprint: fingerprintMetaToken("token-user-ian-1234567890"),
+                status: "active",
+                allowed_account_ids: ["act_111"],
+              },
+              {
+                id: "2",
+                label: "Colleague",
+                encrypted_token: t2,
+                token_fingerprint: fingerprintMetaToken("token-user-colleague-1234567890"),
+                status: "active",
+                allowed_account_ids: ["act_222"],
+              },
+            ],
+            error: null,
+          }),
+        }),
+      }),
+    }),
+  } as unknown as SupabaseClient;
+
+  const state = await loadMetaCredentialState(fakeDb, "fanger");
+  expect(
+    isAccountAllowedForToken("token-user-ian-1234567890", "act_111", state.tokenAllowedAccounts),
+  ).toBe(true);
+  expect(
+    isAccountAllowedForToken("token-user-ian-1234567890", "act_999", state.tokenAllowedAccounts),
+  ).toBe(false);
+
+  const op = vi.fn(async (token: string) => token);
+  await expect(
+    withMetaFlavorCredentialsAsync(fakeDb, "fanger", () => withAdAccountGraph("act_222", op), {
+      state,
+    }),
+  ).resolves.toBe("token-user-colleague-1234567890");
+  await expect(
+    withMetaFlavorCredentialsAsync(fakeDb, "fanger", () => withAdAccountGraph("act_999", op), {
+      state,
+    }),
+  ).rejects.toMatchObject({ status: 403 });
+  expect(op.mock.calls).toEqual([["token-user-colleague-1234567890"]]);
 });

@@ -12,6 +12,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Image as ImageIcon,
+  Loader2,
+  Play,
   Volume2,
   VolumeX,
   X,
@@ -19,6 +22,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { ShareInstagramMediaButton } from "@/components/clients/ShareInstagramMediaButton";
+import { useMetaAdPreviewMedia } from "@/lib/meta/useMetaAdPreviewMedia";
 
 export type PhonePreviewMedia = {
   id: string;
@@ -31,6 +35,10 @@ export type PhonePreviewMedia = {
   media_urls?: string[];
   caption?: string;
   timestamp?: string;
+  /** Si el item proviene de Meta Ads, habilita carga on-demand de 1080px + video/embed. */
+  metaAdId?: string;
+  metaCreativeId?: string;
+  metaAdFormat?: string;
 };
 
 export type OpenPhonePreviewPayload = {
@@ -212,6 +220,7 @@ function HangingBadgeCard({
   const [manualCarousel, setManualCarousel] = useState(false);
   const [mediaZoom, setMediaZoom] = useState(1);
   const [mediaPan, setMediaPan] = useState({ x: 0, y: 0 });
+  const [showMetaEmbed, setShowMetaEmbed] = useState(false);
   const panDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
 
   const resetZoom = useCallback(() => {
@@ -547,29 +556,48 @@ function HangingBadgeCard({
 
   const { payload } = badge;
   const active = payload.items[payload.activeIndex] ?? null;
+  const isMetaAd = Boolean(active?.metaAdId || active?.metaCreativeId);
+  const metaResolved = useMetaAdPreviewMedia({
+    adId: active?.metaAdId,
+    creativeId: active?.metaCreativeId,
+    format: active?.metaAdFormat,
+  });
   const carouselSlides =
     active?.media_urls && active.media_urls.length > 1 ? active.media_urls : [];
   const hasCarousel = carouselSlides.length > 1;
   const rawCarouselSlideUrl = hasCarousel
     ? carouselSlides[slideIndex % carouselSlides.length]
     : undefined;
-  const isVideo = active
-    ? isVideoMediaUrl({
-        media_url: hasCarousel ? rawCarouselSlideUrl : active.media_url,
-        media_type: hasCarousel ? undefined : active.media_type,
-      })
-    : false;
+  const playableVideoUrl = hasCarousel
+    ? isVideoMediaUrl({ media_url: rawCarouselSlideUrl })
+      ? rawCarouselSlideUrl
+      : undefined
+    : isMetaAd
+      ? metaResolved.videoUrl || undefined
+      : active && isVideoMediaUrl(active)
+        ? active.media_url
+        : undefined;
+  const isVideo = Boolean(playableVideoUrl);
   const currentSlideUrl = hasCarousel
     ? rawCarouselSlideUrl
     : isVideo
-      ? active?.media_url || active?.thumbnail_url
-      : active?.thumbnail_url || active?.media_url;
+      ? playableVideoUrl
+      : isMetaAd
+        ? metaResolved.imageUrl || active?.thumbnail_url || active?.media_url
+        : active?.thumbnail_url || active?.media_url;
+  const posterUrl = isMetaAd
+    ? metaResolved.imageUrl || active?.thumbnail_url
+    : active?.thumbnail_url;
+  const hasMetaEmbed = Boolean(
+    isMetaAd && !isVideo && metaResolved.embedIframeSrc,
+  );
   const hasPrev = payload.activeIndex > 0;
   const hasNext = payload.activeIndex < payload.items.length - 1;
 
   useEffect(() => {
     setSlideIndex(0);
     setManualCarousel(false);
+    setShowMetaEmbed(false);
   }, [active?.id]);
 
   useEffect(() => {
@@ -833,11 +861,19 @@ function HangingBadgeCard({
                 mediaZoom > 1 ? "cursor-grab active:cursor-grabbing touch-none" : ""
               }`}
             >
-              {isVideo && currentSlideUrl ? (
+              {showMetaEmbed && hasMetaEmbed && metaResolved.embedIframeSrc ? (
+                <iframe
+                  src={metaResolved.embedIframeSrc}
+                  title={`Vista previa Meta de ${payload.username}`}
+                  allow="autoplay; encrypted-media; fullscreen"
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full border-0 bg-white"
+                />
+              ) : isVideo && playableVideoUrl ? (
                 <video
                   key={`${active.id}-${slideIndex}`}
-                  src={instagramMediaProxyUrl(currentSlideUrl)}
-                  poster={instagramMediaProxyUrl(active.thumbnail_url)}
+                  src={instagramMediaProxyUrl(playableVideoUrl)}
+                  poster={instagramMediaProxyUrl(posterUrl)}
                   autoPlay
                   loop
                   playsInline
@@ -846,7 +882,7 @@ function HangingBadgeCard({
                   style={{
                     transform: `translate3d(${mediaPan.x}px, ${mediaPan.y}px, 0) scale(${mediaZoom})`,
                   }}
-                  className="max-h-full max-w-full object-contain transition-transform duration-150"
+                  className="h-full w-full object-contain transition-transform duration-150"
                 />
               ) : currentSlideUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
@@ -859,13 +895,47 @@ function HangingBadgeCard({
                   style={{
                     transform: `translate3d(${mediaPan.x}px, ${mediaPan.y}px, 0) scale(${mediaZoom})`,
                   }}
-                  className="max-h-full max-w-full select-none object-contain transition-transform duration-150"
+                  className="h-full w-full select-none object-contain transition-transform duration-150"
                 />
               ) : (
                 <p className="px-4 text-center text-xs text-white/70">Vista previa no disponible.</p>
               )}
 
-              {currentSlideUrl && (
+              {isMetaAd &&
+                metaResolved.loading &&
+                active.metaAdFormat === "Video" && (
+                  <div className="pointer-events-none absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
+                    <Loader2 className="size-3 animate-spin" />
+                    Cargando video…
+                  </div>
+                )}
+
+              {hasMetaEmbed && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    resetZoom();
+                    setShowMetaEmbed((v) => !v);
+                  }}
+                  className="absolute bottom-2.5 right-2.5 z-10 inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/25 bg-black/75 px-2.5 py-1 text-[10.5px] font-bold text-white backdrop-blur-sm transition hover:bg-black/90"
+                >
+                  {showMetaEmbed ? (
+                    <>
+                      <ImageIcon className="size-3" />
+                      Ver imagen HD
+                    </>
+                  ) : (
+                    <>
+                      <Play className="size-3 fill-current" />
+                      Reproducir Reel (Meta)
+                    </>
+                  )}
+                </button>
+              )}
+
+              {currentSlideUrl && !showMetaEmbed && (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}

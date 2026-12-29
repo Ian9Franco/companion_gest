@@ -219,9 +219,9 @@ function AdCreativeThumbnail({
     ad.metaCreativeId && !failed
       ? `/api/meta/creative-thumbnail?id=${encodeURIComponent(ad.metaCreativeId)}`
       : null;
-  const src = proxySrc || ad.creativeThumbnailUrl || ad.creativeImageUrl;
+  const src = proxySrc || ad.creativeImageUrl || ad.creativeThumbnailUrl;
   if (!src) return null;
-  const fullSrc = proxySrc || ad.creativeImageUrl || ad.creativeThumbnailUrl || src;
+  const isVideoAd = ad.format === "Video";
 
   const handleOpenPreview = () => {
     openInstagramPhonePreview({
@@ -229,9 +229,13 @@ function AdCreativeThumbnail({
         {
           id: ad.externalId || ad.id,
           kind: "post",
-          media_type: ad.format === "Video" ? "VIDEO" : "IMAGE",
-          thumbnail_url: src,
-          media_url: fullSrc,
+          media_type: isVideoAd ? "VIDEO" : "IMAGE",
+          thumbnail_url: ad.creativeImageUrl || src,
+          // No pasar URL JPG en media_url para anuncios de video (evita <video> trabado en 0:00).
+          media_url: isVideoAd ? undefined : ad.creativeImageUrl || src,
+          metaAdId: ad.externalId,
+          metaCreativeId: ad.metaCreativeId,
+          metaAdFormat: ad.format,
           permalink: ad.url || undefined,
           caption: [ad.headline, ad.primaryText].filter(Boolean).join("\n\n") || ad.name,
           timestamp: ad.createdTime,

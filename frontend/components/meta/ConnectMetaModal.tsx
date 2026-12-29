@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Filter,
   Loader2,
   Plug,
   Plus,
@@ -17,6 +18,10 @@ import {
   X,
 } from "lucide-react";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
+import {
+  MetaDetectedAccountsPicker,
+  type PickableMetaAccount,
+} from "@/components/meta/MetaDetectedAccountsPicker";
 
 export type MetaCredentialItem = {
   id: string;
@@ -26,6 +31,9 @@ export type MetaCredentialItem = {
   lastTestedAt: string | null;
   lastErrorCode?: string | null;
   accountsCount: number;
+  totalDetectedCount?: number;
+  allowedAccountIds?: string[] | null;
+  detectedAccounts?: PickableMetaAccount[];
   createdAt?: string | null;
 };
 
@@ -157,6 +165,10 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
   const [replacingId, setReplacingId] = useState<string | null>(null);
   const [testedToken, setTestedToken] = useState<string | null>(null);
   const [testedAccounts, setTestedAccounts] = useState<DetectedAccount[] | null>(null);
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([]);
+  const [editingFilterId, setEditingFilterId] = useState<string | null>(null);
+  const [filterDraftIds, setFilterDraftIds] = useState<string[]>([]);
+  const [savingFilterId, setSavingFilterId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const closeTimerRef = React.useRef<number | null>(null);
@@ -187,6 +199,9 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
     setNotice(null);
     setTestedToken(null);
     setTestedAccounts(null);
+    setSelectedAccountIds([]);
+    setEditingFilterId(null);
+    setFilterDraftIds([]);
     setToken("");
     setLabel("");
     setShowToken(false);
@@ -215,10 +230,24 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
         setTestedAccounts(null);
         throw new Error(data.error || "No se pudo validar el token.");
       }
+      const detected = data.accounts ?? [];
       setTestedToken(token);
-      setTestedAccounts(data.accounts ?? []);
+      setTestedAccounts(detected);
+
+      const replacingCred =
+        formMode === "replace" && replacingId
+          ? (status?.credentials ?? []).find((c) => c.id === replacingId)
+          : undefined;
+      if (replacingCred?.allowedAccountIds && replacingCred.allowedAccountIds.length > 0) {
+        const prevSet = new Set(replacingCred.allowedAccountIds);
+        const preserved = detected.filter((a) => prevSet.has(a.id)).map((a) => a.id);
+        setSelectedAccountIds(preserved.length > 0 ? preserved : detected.map((a) => a.id));
+      } else {
+        setSelectedAccountIds(detected.map((a) => a.id));
+      }
+
       setNotice(
-        `Conexión válida (${(data.accounts ?? []).length} cuenta(s) detectadas). Verificá la lista antes de guardar.`,
+        `Conexión válida (${detected.length} cuenta(s) detectadas). Elegí cuáles habilitar y guardá.`,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error probando el token.");
@@ -232,6 +261,12 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
     setNotice(null);
     setSaving(true);
     try {
+      const allowlistPayload =
+        testedAccounts &&
+        testedAccounts.length > 0 &&
+        selectedAccountIds.length < testedAccounts.length
+          ? selectedAccountIds
+          : null;
       const res = await fetch("/api/meta/credentials", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -239,6 +274,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
           token,
           label: label.trim() || null,
           credentialId: formMode === "replace" ? replacingId : undefined,
+          allowedAccountIds: allowlistPayload,
         }),
       });
       const data = (await res.json()) as { error?: string; accountsCount?: number };
@@ -247,13 +283,14 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
       setLabel("");
       setTestedToken(null);
       setTestedAccounts(null);
+      setSelectedAccountIds([]);
       setFormMode("closed");
       setReplacingId(null);
       const count = data.accountsCount ?? 0;
       setNotice(
         runBackfill30
-          ? `¡Conexión confirmada! Token encriptado y guardado (${count} cuenta(s)). Carga inicial de 30 días recomendada.`
-          : `¡Conexión confirmada! Token encriptado y guardado (${count} cuenta(s)).`,
+          ? `¡Conexión confirmada! Token encriptado y guardado (${count} cuenta(s) habilitadas). Carga inicial de 30 días recomendada.`
+          : `¡Conexión confirmada! Token encriptado y guardado (${count} cuenta(s) habilitadas).`,
       );
       setRunBackfill30(false);
       await loadStatus();
@@ -262,6 +299,41 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
       setError(e instanceof Error ? e.message : "Error guardando el token.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveFilter = async (cred: MetaCredentialItem) => {
+    const all = cred.detectedAccounts ?? [];
+    if (all.length > 0 && filterDraftIds.length === 0) {
+      setError("Seleccioná al menos una cuenta para este token.");
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    setSavingFilterId(cred.id);
+    try {
+      const allowedAccountIds =
+        all.length > 0 && filterDraftIds.length < all.length ? filterDraftIds : null;
+      const res = await fetch("/api/meta/credentials", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          credentialId: cred.id,
+          allowedAccountIds,
+        }),
+      });
+      const data = (await res.json()) as { error?: string; accountsCount?: number };
+      if (!res.ok) throw new Error(data.error || "No se pudo actualizar el filtro.");
+      setEditingFilterId(null);
+      setNotice(
+        `Filtro guardado: ${data.accountsCount ?? filterDraftIds.length} cuenta(s) habilitadas para este token.`,
+      );
+      await loadStatus();
+      onChanged?.();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error guardando el filtro.");
+    } finally {
+      setSavingFilterId(null);
     }
   };
 
@@ -306,6 +378,7 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
     testedToken === token &&
     token.trim().length >= 20 &&
     Boolean(status?.encryptionReady ?? true) &&
+    ((testedAccounts?.length ?? 0) === 0 || selectedAccountIds.length > 0) &&
     !saving &&
     !testing;
 
@@ -458,70 +531,144 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
                       {credentials.map((cred, idx) => {
                         const isInvalid = cred.status === "invalid";
                         const title = cred.label?.trim() || `Token #${idx + 1}`;
+                        const totalDetected =
+                          cred.totalDetectedCount ?? cred.detectedAccounts?.length ?? cred.accountsCount;
+                        const omittedCount = Math.max(0, totalDetected - cred.accountsCount);
+                        const isFilteringThis = editingFilterId === cred.id;
+                        const canFilter =
+                          !cred.id.startsWith("legacy-") &&
+                          (cred.detectedAccounts?.length ?? 0) > 0;
                         return (
                           <li
                             key={cred.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2"
+                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 space-y-2"
                           >
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="truncate font-bold text-[var(--text-primary)]">
-                                  {title}
-                                </span>
-                                {cred.tokenLast4 && (
-                                  <span className="font-mono text-[10.5px] text-[var(--text-secondary)]">
-                                    ••••{cred.tokenLast4}
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="truncate font-bold text-[var(--text-primary)]">
+                                    {title}
                                   </span>
-                                )}
-                                <span
-                                  className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[9.5px] font-bold ${
-                                    isInvalid
-                                      ? "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300"
-                                      : "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                                  }`}
-                                >
-                                  {isInvalid ? "Inválido" : "Activo"}
-                                </span>
+                                  {cred.tokenLast4 && (
+                                    <span className="font-mono text-[10.5px] text-[var(--text-secondary)]">
+                                      ••••{cred.tokenLast4}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[9.5px] font-bold ${
+                                      isInvalid
+                                        ? "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                                        : "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                                    }`}
+                                  >
+                                    {isInvalid ? "Inválido" : "Activo"}
+                                  </span>
+                                </div>
+                                <p className="text-[10.5px] text-[var(--text-muted)]">
+                                  {omittedCount > 0
+                                    ? `${cred.accountsCount}/${totalDetected} cuenta(s) (${omittedCount} omitida${omittedCount === 1 ? "" : "s"})`
+                                    : `${cred.accountsCount} cuenta(s)`}
+                                  {cred.lastTestedAt
+                                    ? ` · Probado ${new Date(cred.lastTestedAt).toLocaleDateString("es-AR")}`
+                                    : ""}
+                                </p>
                               </div>
-                              <p className="text-[10.5px] text-[var(--text-muted)]">
-                                {cred.accountsCount} cuenta(s)
-                                {cred.lastTestedAt
-                                  ? ` · Probado ${new Date(cred.lastTestedAt).toLocaleDateString("es-AR")}`
-                                  : ""}
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setFormMode("replace");
-                                  setReplacingId(cred.id);
-                                  setLabel(cred.label ?? "");
-                                  setToken("");
-                                  setTestedToken(null);
-                                  setTestedAccounts(null);
-                                  setError(null);
-                                  setNotice(null);
-                                }}
-                                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] cursor-pointer"
-                              >
-                                <RefreshCw className="size-3" />
-                                <span>Reemplazar</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={disconnectingId === cred.id}
-                                onClick={() => void handleDisconnect(cred.id)}
-                                className="inline-flex items-center gap-1 rounded-full border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-[10.5px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
-                              >
-                                {disconnectingId === cred.id ? (
-                                  <Loader2 className="size-3 animate-spin" />
-                                ) : (
-                                  <Trash2 className="size-3" />
+                              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                {canFilter && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (isFilteringThis) {
+                                        setEditingFilterId(null);
+                                        return;
+                                      }
+                                      const allIds = (cred.detectedAccounts ?? []).map((a) => a.id);
+                                      setFilterDraftIds(
+                                        cred.allowedAccountIds && cred.allowedAccountIds.length > 0
+                                          ? cred.allowedAccountIds.filter((id) =>
+                                              allIds.includes(id),
+                                            )
+                                          : allIds,
+                                      );
+                                      setEditingFilterId(cred.id);
+                                      setError(null);
+                                      setNotice(null);
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] cursor-pointer"
+                                  >
+                                    <Filter className="size-3" />
+                                    <span>{isFilteringThis ? "Cerrar" : "Filtrar"}</span>
+                                  </button>
                                 )}
-                                <span>Quitar</span>
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setFormMode("replace");
+                                    setReplacingId(cred.id);
+                                    setLabel(cred.label ?? "");
+                                    setToken("");
+                                    setTestedToken(null);
+                                    setTestedAccounts(null);
+                                    setSelectedAccountIds([]);
+                                    setEditingFilterId(null);
+                                    setError(null);
+                                    setNotice(null);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] cursor-pointer"
+                                >
+                                  <RefreshCw className="size-3" />
+                                  <span>Reemplazar</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={disconnectingId === cred.id}
+                                  onClick={() => void handleDisconnect(cred.id)}
+                                  className="inline-flex items-center gap-1 rounded-full border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-[10.5px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
+                                >
+                                  {disconnectingId === cred.id ? (
+                                    <Loader2 className="size-3 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="size-3" />
+                                  )}
+                                  <span>Quitar</span>
+                                </button>
+                              </div>
                             </div>
+
+                            {isFilteringThis && cred.detectedAccounts && (
+                              <div className="space-y-2 border-t border-[var(--border-subtle)] pt-2">
+                                <MetaDetectedAccountsPicker
+                                  accounts={cred.detectedAccounts}
+                                  selectedIds={filterDraftIds}
+                                  onChange={setFilterDraftIds}
+                                  title="Cuentas habilitadas"
+                                  compact
+                                />
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingFilterId(null)}
+                                    className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                                  >
+                                    Cancelar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      savingFilterId === cred.id ||
+                                      filterDraftIds.length === 0
+                                    }
+                                    onClick={() => void handleSaveFilter(cred)}
+                                    className="inline-flex items-center gap-1 rounded-full bg-[var(--ui-accent)] px-3 py-1 text-[10.5px] font-bold text-[var(--ui-on-accent)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {savingFilterId === cred.id && (
+                                      <Loader2 className="size-3 animate-spin" />
+                                    )}
+                                    Guardar filtro
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                           </li>
                         );
                       })}
@@ -660,33 +807,15 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
               </div>
             )}
 
-            {/* Detected accounts preview */}
+            {/* Detected accounts picker */}
             {testedAccounts && (
-              <div className="mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 p-3">
-                <p className="text-[11px] font-bold text-[var(--text-primary)]">
-                  Cuentas detectadas ({testedAccounts.length})
-                </p>
-                {testedAccounts.length === 0 ? (
-                  <p className="mt-1 text-xs text-[var(--text-muted)]">
-                    El token es válido pero no tiene cuentas publicitarias asignadas todavía.
-                  </p>
-                ) : (
-                  <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto pr-1 text-xs">
-                    {testedAccounts.map((acc) => (
-                      <li
-                        key={acc.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5"
-                      >
-                        <span className="truncate font-semibold text-[var(--text-primary)]">
-                          {acc.name || acc.id}
-                        </span>
-                        <span className="shrink-0 font-mono text-[11px] text-[var(--text-secondary)]">
-                          {acc.id}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+              <div className="mt-4">
+                <MetaDetectedAccountsPicker
+                  accounts={testedAccounts}
+                  selectedIds={selectedAccountIds}
+                  onChange={setSelectedAccountIds}
+                  title="Cuentas detectadas"
+                />
               </div>
             )}
 
