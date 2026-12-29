@@ -2,7 +2,9 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, ExternalLink, Megaphone, PauseCircle, Search } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, Megaphone, PauseCircle, Search, Sparkles } from "lucide-react";
+import { openAiPromptDrawer } from "@/lib/ai/aiDrawerEvents";
+import { EdgeLightButton } from "@/components/ui/EdgeLight";
 import { useAppStore } from "@/lib/store";
 
 type ClientAdStatusSummary = {
@@ -113,6 +115,22 @@ export function PautaDashboard() {
             Vista global del estado de campañas y anuncios por cliente, separada del Planificador orgánico.
           </p>
         </div>
+
+        <EdgeLightButton
+          type="button"
+          variant="surface"
+          size="sm"
+          onClick={() =>
+            openAiPromptDrawer({
+              scope: "portfolio",
+              portfolioPreset: "cartera_priorizacion",
+            })
+          }
+          className="rounded-xl"
+        >
+          <Sparkles className="w-3.5 h-3.5" style={{ color: "var(--ui-accent-ink)" }} />
+          Brief cartera IA
+        </EdgeLightButton>
       </header>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -242,13 +260,33 @@ export function PautaDashboard() {
                       / {item.totalAds} activos
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <Link
-                        href={`/clients/${item.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[11px] font-bold text-[var(--text-primary)] hover:border-[var(--border-strong)]"
-                      >
-                        Abrir dossier
-                        <ExternalLink className="w-3 h-3" />
-                      </Link>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openAiPromptDrawer({
+                              scope: "client",
+                              clientId: item.id,
+                              preset: "pauta_diagnostico",
+                            })
+                          }
+                          title={`Diagnosticar ${item.name} en tu IA`}
+                          aria-label={`Diagnosticar ${item.name} en tu IA`}
+                          className="inline-flex items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1.5 text-[var(--text-primary)] hover:border-[var(--ui-accent-border)] cursor-pointer transition-colors"
+                        >
+                          <Sparkles
+                            className="w-3 h-3"
+                            style={{ color: "var(--ui-accent-ink)" }}
+                          />
+                        </button>
+                        <Link
+                          href={`/clients/${item.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[11px] font-bold text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                        >
+                          Abrir dossier
+                          <ExternalLink className="w-3 h-3" />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))

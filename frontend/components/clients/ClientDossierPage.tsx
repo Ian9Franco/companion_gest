@@ -23,7 +23,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { MonthlyReportModal } from "@/components/planner/MonthlyReportModal";
-import { AnalyzeClientAiModal } from "./AnalyzeClientAiModal";
+import { openAiPromptDrawer } from "@/lib/ai/aiDrawerEvents";
 import { useAppStore } from "@/lib/store";
 import { patchLastView, usePersistView } from "@/lib/viewCache";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -45,6 +45,7 @@ import { ClientMessageTemplatesPanel } from "./ClientMessageTemplatesPanel";
 import { MetaMessageTemplatesSection } from "./MetaMessageTemplatesSection";
 import { ClientPrioritizeToggle } from "@/components/clients/ClientPrioritizeToggle";
 import { DossierHeaderSelect } from "@/components/clients/DossierHeaderSelect";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 
 const makeId = (prefix: string) =>
   `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
@@ -127,7 +128,6 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [aiModalOpen, setAiModalOpen] = useState(false);
   const [pdfPeriod, setPdfPeriod] = useState<{ year: number; month: number } | null>(null);
   const [typedName, setTypedName] = useState("");
   const [deleteError, setDeleteError] = useState("");
@@ -441,11 +441,26 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
           <button
             type="button"
-            onClick={() => setAiModalOpen(true)}
-            className="keep-light inline-flex items-center gap-1.5 rounded-full bg-white/85 hover:bg-white border border-black/10 px-3.5 py-2 text-xs font-bold text-[#141413] cursor-pointer transition-colors"
-            title="Armar prompt con contexto del cliente para ChatGPT, Claude o Gemini"
+            onClick={() =>
+              openAiPromptDrawer({
+                scope: "client",
+                clientId: client.id,
+                preset:
+                  activeTab === "marketing"
+                    ? "pauta_diagnostico"
+                    : activeTab === "templates"
+                      ? "resumen_cliente"
+                      : undefined,
+              })
+            }
+            {...edgeLightProps<HTMLButtonElement>({ edgeColor: palette.accent })}
+            className="keep-light ui-edge-light inline-flex items-center gap-1.5 rounded-full bg-white/85 hover:bg-white border border-black/10 px-3.5 py-2 text-xs font-bold text-[#141413] cursor-pointer transition-colors"
+            title="Abrir Estudio de Prompts IA con el contexto de este cliente"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles
+              className="w-3.5 h-3.5"
+              style={{ color: palette.accent }}
+            />
             <span className="hidden sm:inline">Analizar en tu IA</span>
           </button>
 
@@ -720,15 +735,6 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           />
         </div>
       </div>
-
-      {/* Modal Analizar en tu IA */}
-      {aiModalOpen && (
-        <AnalyzeClientAiModal
-          client={client}
-          clientTasks={clientTasks}
-          onClose={() => setAiModalOpen(false)}
-        />
-      )}
 
       {/* Modal Informe PDF */}
       {pdfPeriod && (

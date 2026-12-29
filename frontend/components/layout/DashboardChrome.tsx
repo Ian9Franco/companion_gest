@@ -9,6 +9,7 @@ import { useSeasonalEvent } from "@/lib/seasonalEvents";
 import { SidebarIsland } from "./SidebarIsland";
 import { GlobalTopbar } from "./GlobalTopbar";
 import { NewItemModal } from "./NewItemModal";
+import { GlobalAiPromptDrawer } from "@/components/ai/GlobalAiPromptDrawer";
 import { FloatingMediaPlayer } from "./FloatingMediaPlayer";
 import { GlobalInstagramPhonePreview } from "@/components/clients/InstagramPhonePreview";
 import { GlobalDrivePreviewWindows } from "@/components/team/GlobalDrivePreviewWindows";
@@ -201,6 +202,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <NewItemModal />
+      <GlobalAiPromptDrawer />
       <FloatingMediaPlayer />
       <GlobalInstagramPhonePreview />
       <GlobalDrivePreviewWindows />

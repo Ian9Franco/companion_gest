@@ -23,9 +23,11 @@ import {
   RefreshCw,
   Search,
   Snowflake,
+  Sparkles,
   Sun,
   Sunset,
 } from "lucide-react";
+import { openAiPromptDrawer } from "@/lib/ai/aiDrawerEvents";
 import { MENU_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { islandAgendaPanelBodyClass } from "@/lib/dynamicIsland/islandGlass";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
@@ -243,6 +245,30 @@ export function IslandMenuPanel({
             </span>
           </span>
           <kbd className={`hidden shrink-0 sm:inline-block ${kbd}`}>N</kbd>
+        </motion.button>
+
+        <motion.button
+          type="button"
+          variants={LIST_ITEM_VARIANTS}
+          whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+          transition={MOTION_SPRINGS.snappy}
+          onClick={() => {
+            collapseIsland();
+            openAiPromptDrawer();
+          }}
+          className={`col-span-2 flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left transition-colors touch-manipulation ${menuTile} ${focusRing}`}
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <Sparkles className="size-4 shrink-0 opacity-85" aria-hidden />
+            <span className="min-w-0">
+              <span className={`block truncate text-xs font-extrabold ${textPrimary}`}>
+                Prompts IA
+              </span>
+              <span className={`block truncate text-[10px] ${muted}`}>
+                Cliente actual o cartera
+              </span>
+            </span>
+          </span>
         </motion.button>
 
         <motion.button

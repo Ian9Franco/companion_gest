@@ -9,198 +9,43 @@ import {
   type TaskItem,
 } from "@/lib/types";
 import type { ClientMetaOverviewData } from "@/lib/meta/useClientMetaOverview";
-import type { WebMetaRoasSummary } from "@/lib/meta/webMetaRoas";
 import { isMetaCampaignCompleted } from "@/lib/meta/campaignDeliveryFilters";
+import {
+  AI_PROVIDERS,
+  DEFAULT_AI_CONTEXT_SECTIONS,
+  MAX_PROMPT_URL_LENGTH,
+  type AiClientNoteSnapshot,
+  type AiClientPromptInput,
+  type AiCompetitorSnapshot,
+  type AiMetaChangeSnapshot,
+  type AiPromptContextSections,
+  type AiPromptPresetId,
+  type AiProviderId,
+  type AiTiendanubeSnapshot,
+} from "./aiPromptTypes";
+import {
+  buildOutputToneInstruction,
+  buildProtocolAndChangelogsLines,
+  buildUpcomingHolidaysLines,
+  resolveTimeWindowRange,
+} from "./aiPromptExtraContext";
 
-export type AiPromptPresetId =
-  | "pauta_diagnostico"
-  | "resumen_cliente"
-  | "creativos_contenido";
-export type AiProviderId = "chatgpt" | "claude" | "gemini";
+export * from "./aiPromptTypes";
 
-export interface AiPromptPresetMeta {
-  id: AiPromptPresetId;
-  label: string;
-  shortLabel: string;
-  description: string;
-}
-
-export const AI_PROMPT_PRESETS: AiPromptPresetMeta[] = [
-  {
-    id: "pauta_diagnostico",
-    label: "Diagnóstico de pauta",
-    shortLabel: "Diagnóstico",
-    description:
-      "Evalúa ROAS real vs Meta, pacing, cambios recientes, top anuncios y propone próximos pasos accionables.",
-  },
-  {
-    id: "resumen_cliente",
-    label: "Resumen para el cliente",
-    shortLabel: "Resumen cliente",
-    description:
-      "Redacta un reporte listo para WhatsApp o mail con métricas en lenguaje de negocio, avances y próximos pasos.",
-  },
-  {
-    id: "creativos_contenido",
-    label: "Ideas de creativos y contenido",
-    shortLabel: "Creativos",
-    description:
-      "Cruza competidores, promos activas, estrategia y mejores anuncios para proponer ángulos, hooks y formatos.",
-  },
+const REPORT_MONTH_LABELS = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre",
 ];
-
-export interface AiProviderMeta {
-  id: AiProviderId;
-  label: string;
-  baseUrl: string;
-  supportsQueryParam: boolean;
-}
-
-export const AI_PROVIDERS: AiProviderMeta[] = [
-  {
-    id: "chatgpt",
-    label: "ChatGPT",
-    baseUrl: "https://chatgpt.com/",
-    supportsQueryParam: true,
-  },
-  {
-    id: "claude",
-    label: "Claude",
-    baseUrl: "https://claude.ai/new",
-    supportsQueryParam: true,
-  },
-  {
-    id: "gemini",
-    label: "Gemini",
-    baseUrl: "https://gemini.google.com/app",
-    supportsQueryParam: false,
-  },
-];
-
-export interface AiPromptContextSections {
-  strategy: boolean;
-  meta: boolean;
-  tiendanube: boolean;
-  competitors: boolean;
-  tasks: boolean;
-  notes: boolean;
-}
-
-export const DEFAULT_AI_CONTEXT_SECTIONS: AiPromptContextSections = {
-  strategy: true,
-  meta: true,
-  tiendanube: true,
-  competitors: true,
-  tasks: true,
-  notes: true,
-};
-
-export interface AiCompetitorPostSnapshot {
-  mediaType?: string;
-  caption?: string;
-  publishedAt?: string;
-  likesCount?: number;
-  commentsCount?: number;
-  viewsCount?: number;
-}
-
-export interface AiCompetitorSnapshot {
-  username: string;
-  displayName?: string;
-  posts?: AiCompetitorPostSnapshot[];
-}
-
-export interface AiTiendanubeSnapshot {
-  connected: boolean;
-  storeName?: string | null;
-  currency?: string;
-  roas: WebMetaRoasSummary | null;
-}
-
-export interface AiMetaChangeSnapshot {
-  syncDate: string;
-  entityLevel: string;
-  entityName: string;
-  changeKind: string;
-  detail: string;
-  actorName?: string | null;
-}
-
-export interface AiClientNoteSnapshot {
-  body: string;
-  authorName?: string;
-  pinned?: boolean;
-  createdAt?: string;
-}
-
-export interface AiClientPromptInput {
-  client: Client;
-  windowDays: 7 | 30;
-  meta?: ClientMetaOverviewData | null;
-  metaChanges?: AiMetaChangeSnapshot[];
-  tiendanube?: AiTiendanubeSnapshot | null;
-  competitors?: AiCompetitorSnapshot[];
-  tasks?: TaskItem[];
-  notes?: AiClientNoteSnapshot[];
-  sections?: Partial<AiPromptContextSections>;
-  extraNotes?: string;
-  referenceDate?: Date;
-}
-
-export interface AiPromptUserPrefs {
-  provider: AiProviderId;
-  windowDays: 7 | 30;
-  preset: AiPromptPresetId;
-}
-
-export const AI_PREFS_STORAGE_KEY = "companion:ai-prompt-prefs:v1";
-
-export const DEFAULT_AI_USER_PREFS: AiPromptUserPrefs = {
-  provider: "chatgpt",
-  windowDays: 7,
-  preset: "pauta_diagnostico",
-};
-
-export function loadAiPromptPrefs(): AiPromptUserPrefs {
-  if (typeof window === "undefined") return DEFAULT_AI_USER_PREFS;
-  try {
-    const raw = window.localStorage.getItem(AI_PREFS_STORAGE_KEY);
-    if (!raw) return DEFAULT_AI_USER_PREFS;
-    const parsed = JSON.parse(raw) as Partial<AiPromptUserPrefs>;
-    const provider: AiProviderId =
-      parsed.provider === "chatgpt" ||
-      parsed.provider === "claude" ||
-      parsed.provider === "gemini"
-        ? parsed.provider
-        : DEFAULT_AI_USER_PREFS.provider;
-    const windowDays: 7 | 30 = parsed.windowDays === 30 ? 30 : 7;
-    const preset: AiPromptPresetId =
-      parsed.preset === "pauta_diagnostico" ||
-      parsed.preset === "resumen_cliente" ||
-      parsed.preset === "creativos_contenido"
-        ? parsed.preset
-        : DEFAULT_AI_USER_PREFS.preset;
-    return { provider, windowDays, preset };
-  } catch {
-    return DEFAULT_AI_USER_PREFS;
-  }
-}
-
-export function saveAiPromptPrefs(partial: Partial<AiPromptUserPrefs>): void {
-  if (typeof window === "undefined") return;
-  try {
-    const next: AiPromptUserPrefs = {
-      ...loadAiPromptPrefs(),
-      ...partial,
-    };
-    window.localStorage.setItem(AI_PREFS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Ignorar errores de cuota o modo privado
-  }
-}
-
-/** Límite conservador de largo de URL para pasar el prompt por query string sin truncar en navegadores/proxies. */
-export const MAX_PROMPT_URL_LENGTH = 6000;
 
 function formatMoney(amount: number, currency = "ARS"): string {
   if (!Number.isFinite(amount)) return "—";
@@ -312,7 +157,7 @@ export function extractTopAds(client: Client, limit = 5): ExtractedTopAd[] {
     .slice(0, limit);
 }
 
-function buildStrategySection(client: Client): string[] {
+function buildStrategySection(client: Client, compact: boolean): string[] {
   const dossier = client.dossier;
   const lines: string[] = [];
 
@@ -334,18 +179,19 @@ function buildStrategySection(client: Client): string[] {
   const activeServices = (dossier.services ?? []).filter((s) => s.active);
   if (activeServices.length > 0) {
     const summary = activeServices
+      .slice(0, compact ? 4 : 12)
       .map((s) => `${s.customLabel?.trim() || s.type} (${formatServiceFrequency(s)})`)
       .join(", ");
     lines.push(`- Servicios activos: ${summary}`);
   }
 
-  const brief = truncateText(dossier.brief || client.description, 420);
+  const brief = truncateText(dossier.brief || client.description, compact ? 200 : 420);
   if (brief) lines.push(`- Brief / contexto: ${brief}`);
 
-  const strategy = truncateText(dossier.communicationStrategy, 360);
+  const strategy = truncateText(dossier.communicationStrategy, compact ? 160 : 360);
   if (strategy) lines.push(`- Estrategia de comunicación: ${strategy}`);
 
-  const promos = truncateText(dossier.activePromos, 280);
+  const promos = truncateText(dossier.activePromos, compact ? 140 : 280);
   if (promos) lines.push(`- Promociones activas: ${promos}`);
 
   return lines;
@@ -355,13 +201,13 @@ function buildBudgetAndMetaSection(
   client: Client,
   meta: ClientMetaOverviewData | null | undefined,
   metaChanges: AiMetaChangeSnapshot[] | undefined,
-  windowDays: 7 | 30,
+  windowLabel: string,
+  compact: boolean,
 ): string[] {
   const dossier = client.dossier;
   const lines: string[] = [];
   const currency = meta?.currency || dossier.budget?.currency || "ARS";
 
-  // Presupuesto & pacing
   if (meta?.pacing) {
     const p = meta.pacing;
     const pacingCurrency = p.budget.currency || p.spendCurrency || currency;
@@ -390,10 +236,9 @@ function buildBudgetAndMetaSection(
       `- Presupuesto declarado: ${formatMoney(b.totalAmount ?? 0, b.currency)}${b.fromDate && b.toDate ? ` (${b.fromDate} a ${b.toDate})` : ""}${b.dailyAmount ? ` · Diario objetivo: ${formatMoney(b.dailyAmount, b.currency)}` : ""}`,
     );
   } else if (dossier.marketingBudget?.trim()) {
-    lines.push(`- Presupuesto de pauta (nota): ${truncateText(dossier.marketingBudget, 200)}`);
+    lines.push(`- Presupuesto de pauta (nota): ${truncateText(dossier.marketingBudget, compact ? 100 : 200)}`);
   }
 
-  // Métricas Meta Ads
   if (meta && meta.hasLinks !== false && meta.windowRows.length > 0) {
     const t = meta.totals;
     const d = meta.deltas;
@@ -401,7 +246,7 @@ function buildBudgetAndMetaSection(
     const lastDay = meta.windowRows[meta.windowRows.length - 1]?.metric_date;
     const rangeStr = firstDay && lastDay ? ` (${firstDay} a ${lastDay})` : "";
 
-    lines.push(`- Ventana Meta Ads: últimos ${windowDays} días con datos${rangeStr}`);
+    lines.push(`- Ventana Meta Ads: ${windowLabel} con datos${rangeStr}`);
     lines.push(
       `- Inversión Meta: ${formatMoney(t.spend, currency)} (${formatPct(d.spend.pctChange, true)} vs período anterior)`,
     );
@@ -439,13 +284,13 @@ function buildBudgetAndMetaSection(
     lines.push("- Meta Ads: sin cuenta publicitaria vinculada en Companion.");
   }
 
-  // Campañas activas
   const activeCampaigns = (dossier.activeCampaigns ?? []).filter(
     (c) => c.status === "activa" && !c.metaAbsent && !isMetaCampaignCompleted(c),
   );
+  const campLimit = compact ? 5 : 10;
   if (activeCampaigns.length > 0) {
     lines.push(`- Campañas activas (${activeCampaigns.length}):`);
-    for (const c of activeCampaigns.slice(0, 10)) {
+    for (const c of activeCampaigns.slice(0, campLimit)) {
       const parts: string[] = [];
       if (c.objective) parts.push(`obj: ${c.objective}`);
       if (c.dailyBudget) parts.push(`diario: ${c.dailyBudget}`);
@@ -457,13 +302,12 @@ function buildBudgetAndMetaSection(
       if (c.metaSevenDayRoas) parts.push(`ROAS 7d: ${c.metaSevenDayRoas}`);
       lines.push(`  • ${c.name} [${c.channel}]${parts.length ? ` — ${parts.join(" · ")}` : ""}`);
     }
-    if (activeCampaigns.length > 10) {
-      lines.push(`  • (+${activeCampaigns.length - 10} campañas activas adicionales)`);
+    if (activeCampaigns.length > campLimit) {
+      lines.push(`  • (+${activeCampaigns.length - campLimit} campañas activas adicionales)`);
     }
   }
 
-  // Top anuncios por inversión / resultados
-  const topAds = extractTopAds(client, 5);
+  const topAds = extractTopAds(client, compact ? 3 : 5);
   if (topAds.length > 0) {
     lines.push(`- Top anuncios (${topAds.length} por gasto/actividad):`);
     for (const item of topAds) {
@@ -478,19 +322,19 @@ function buildBudgetAndMetaSection(
       if (r?.costPerMessage) metrics.push(`$/msg: ${r.costPerMessage}`);
       if (r?.leads) metrics.push(`leads: ${r.leads}`);
       if (r?.costPerLead) metrics.push(`CPL: ${r.costPerLead}`);
-      const copyHint = truncateText(item.ad.headline || item.ad.primaryText, 75);
+      const copyHint = truncateText(item.ad.headline || item.ad.primaryText, compact ? 45 : 75);
       lines.push(
         `  • ${item.ad.name} [${item.ad.format} · ${item.ad.status}] (${item.campaignName})${metrics.length ? ` — ${metrics.join(" · ")}` : ""}${copyHint ? ` | "${copyHint}"` : ""}`,
       );
     }
   }
 
-  // Cambios recientes de estructura en Meta Ads
+  const changeLimit = compact ? 4 : 8;
   if (metaChanges && metaChanges.length > 0) {
-    lines.push(`- Cambios recientes en Meta Ads (${Math.min(metaChanges.length, 8)} de ${metaChanges.length}):`);
-    for (const ch of metaChanges.slice(0, 8)) {
+    lines.push(`- Cambios recientes en Meta Ads (${Math.min(metaChanges.length, changeLimit)} de ${metaChanges.length}):`);
+    for (const ch of metaChanges.slice(0, changeLimit)) {
       const actor = ch.actorName?.trim() ? ` por ${ch.actorName.trim()}` : "";
-      const detail = ch.detail ? `: ${truncateText(ch.detail, 120)}` : "";
+      const detail = ch.detail ? `: ${truncateText(ch.detail, compact ? 70 : 120)}` : "";
       lines.push(
         `  • [${ch.syncDate}] ${ch.changeKind} ${ch.entityLevel} "${truncateText(ch.entityName, 60)}"${actor}${detail}`,
       );
@@ -542,11 +386,15 @@ function buildTiendanubeSection(tiendanube: AiTiendanubeSnapshot | null | undefi
   return lines;
 }
 
-function buildCompetitorsSection(competitors: AiCompetitorSnapshot[] | undefined): string[] {
+function buildCompetitorsSection(
+  competitors: AiCompetitorSnapshot[] | undefined,
+  compact: boolean,
+): string[] {
   if (!competitors || competitors.length === 0) return [];
   const lines: string[] = [];
+  const compLimit = compact ? 3 : 5;
 
-  for (const comp of competitors.slice(0, 5)) {
+  for (const comp of competitors.slice(0, compLimit)) {
     const posts = comp.posts ?? [];
     const label =
       comp.displayName && comp.displayName !== comp.username
@@ -568,8 +416,8 @@ function buildCompetitorsSection(competitors: AiCompetitorSnapshot[] | undefined
 
     const topCaptions = posts
       .filter((p) => Boolean(p.caption?.trim()))
-      .slice(0, 2)
-      .map((p) => `"${truncateText(p.caption, 90)}"`)
+      .slice(0, compact ? 1 : 2)
+      .map((p) => `"${truncateText(p.caption, compact ? 60 : 90)}"`)
       .join(" / ");
 
     lines.push(
@@ -580,7 +428,7 @@ function buildCompetitorsSection(competitors: AiCompetitorSnapshot[] | undefined
   return lines;
 }
 
-function buildTasksSection(tasks: TaskItem[] | undefined): string[] {
+function buildTasksSection(tasks: TaskItem[] | undefined, compact: boolean): string[] {
   if (!tasks || tasks.length === 0) return [];
   const lines: string[] = [];
 
@@ -594,42 +442,160 @@ function buildTasksSection(tasks: TaskItem[] | undefined): string[] {
     .filter((t) => doneStatuses.has(t.status))
     .sort(compareTasksByPriorityAndDate);
 
+  const openLimit = compact ? 5 : 10;
   if (openTasks.length > 0) {
     lines.push(`- En curso / pendientes (${openTasks.length}):`);
-    for (const t of openTasks.slice(0, 10)) {
+    for (const t of openTasks.slice(0, openLimit)) {
       const statusLabel = TASK_STATUS_META[t.status]?.label ?? t.status;
       const prioLabel = TASK_PRIORITY_META[normalizeTaskPriority(t.priority)]?.label ?? t.priority;
       const kind = t.itemType === "publication" ? "Publicación" : "Tarea";
-      lines.push(`  • [${statusLabel} · ${prioLabel}] (${kind}) ${truncateText(t.title, 100)}`);
+      lines.push(`  • [${statusLabel} · ${prioLabel}] (${kind}) ${truncateText(t.title, compact ? 70 : 100)}`);
     }
-    if (openTasks.length > 10) {
-      lines.push(`  • (+${openTasks.length - 10} pendientes más)`);
+    if (openTasks.length > openLimit) {
+      lines.push(`  • (+${openTasks.length - openLimit} pendientes más)`);
     }
   }
 
+  const doneLimit = compact ? 3 : 6;
   if (doneTasks.length > 0) {
     lines.push(`- Completadas recientes (${doneTasks.length}):`);
-    for (const t of doneTasks.slice(0, 6)) {
+    for (const t of doneTasks.slice(0, doneLimit)) {
       const kind = t.itemType === "publication" ? "Publicación" : "Tarea";
-      lines.push(`  • (${kind}) ${truncateText(t.title, 100)}`);
+      lines.push(`  • (${kind}) ${truncateText(t.title, compact ? 70 : 100)}`);
     }
   }
 
   return lines;
 }
 
-function buildNotesSection(notes: AiClientNoteSnapshot[] | undefined): string[] {
+function buildNotesSection(
+  notes: AiClientNoteSnapshot[] | undefined,
+  compact: boolean,
+): string[] {
   if (!notes || notes.length === 0) return [];
   const sorted = [...notes]
     .filter((n) => Boolean(n.body?.trim()))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
 
-  return sorted.slice(0, 5).map((n) => {
+  return sorted.slice(0, compact ? 3 : 5).map((n) => {
     const prefix = [n.pinned ? "Fijada" : null, n.authorName?.trim() || null]
       .filter(Boolean)
       .join(" · ");
-    return `- ${prefix ? `[${prefix}] ` : ""}${truncateText(n.body, 220)}`;
+    return `- ${prefix ? `[${prefix}] ` : ""}${truncateText(n.body, compact ? 130 : 220)}`;
   });
+}
+
+function buildPresetHeader(
+  preset: AiPromptPresetId,
+  params: {
+    clientName: string;
+    refDateStr: string;
+    windowLabel: string;
+    customQuestion?: string;
+    reportPeriodLabel?: string | null;
+    toneInstruction?: string | null;
+  },
+): string {
+  const {
+    clientName,
+    refDateStr,
+    windowLabel,
+    customQuestion,
+    reportPeriodLabel,
+    toneInstruction,
+  } = params;
+
+  const lines: string[] = [];
+
+  if (preset === "pauta_diagnostico") {
+    lines.push(
+      `Actuá como estratega senior de Performance Marketing (Meta Ads + E-commerce / Tiendanube) de una agencia digital en Argentina.`,
+      `Necesito un diagnóstico accionable para el cliente **${clientName}** (fecha de corte: ${refDateStr}, ventana analizada: ${windowLabel}).`,
+      ``,
+      `Por favor entregá:`,
+      `1. **Diagnóstico ejecutivo (3-5 bullets)**: qué está traccionando bien y dónde está el cuello de botella (teniendo en cuenta cambios recientes en la cuenta y notas del equipo si hay).`,
+      `2. **Lectura de presupuesto y pacing**: si conviene acelerar, sostener, frenar o reasignar inversión según el ritmo actual.`,
+      `3. **Análisis de ROAS / eficiencia y anuncios**: cruzá ROAS real (MER de Tiendanube) vs atribución de Meta si está disponible; identificá qué campañas/anuncios escalar, iterar o pausar.`,
+      `4. **Plan de acción para los próximos 7 días**: 3 a 5 acciones concretas ordenadas por impacto, indicando qué tocar y qué hipótesis validamos.`,
+      `5. **Alertas o datos que faltan**: cualquier riesgo de cuenta, brecha de atribución o información clave a confirmar.`,
+      ``,
+      `Usá español rioplatense claro y profesional, sin relleno ni generalidades. Basate estrictamente en los datos provistos abajo; si falta un dato, indicalo sin inventarlo.`,
+    );
+  } else if (preset === "resumen_cliente") {
+    lines.push(
+      `Actuá como Account Manager de una agencia de marketing digital en Argentina.`,
+      `Necesito redactar un **resumen de avances y resultados** para enviarle al cliente **${clientName}** (fecha: ${refDateStr}, período: ${windowLabel}).`,
+      ``,
+      `Por favor entregá:`,
+      `1. **Versión WhatsApp (lista para copiar y mandar)**: cercana, clara, escaneable con bullets cortos, traduciendo las métricas a impacto de negocio (evitá jerga técnica innecesaria).`,
+      `2. **Versión breve para Email / bloque ejecutivo**: un poco más formal y estructurada (3-4 párrafos cortos o bullets).`,
+      `3. **Próximos pasos de la semana**: qué vamos a priorizar desde la agencia y qué necesitamos del cliente (si corresponde por tareas pendientes, notas o promos).`,
+      ``,
+      `Usá español rioplatense natural, tono profesional y humano (sin sonar robótico ni exagerar logros). No inventes cifras que no figuren en el contexto.`,
+    );
+  } else if (preset === "creativos_contenido") {
+    lines.push(
+      `Actuá como director creativo + estratega de Performance Creative de una agencia digital en Argentina.`,
+      `Necesito **ideas de creativos para pauta y contenido orgánico** para el cliente **${clientName}** (fecha: ${refDateStr}, ventana de referencia: ${windowLabel}).`,
+      ``,
+      `Por favor entregá:`,
+      `1. **3 a 5 ángulos creativos para anuncios (Meta Ads)**: para cada uno indicá formato sugerido (Reel/Video, Carrusel, Imagen estática, Catálogo), hook de los primeros 3 segundos o titular visual, copy principal sugerido y CTA.`,
+      `2. **3 ideas de contenido orgánico / Reels**: aprovechando huecos o tendencias de los competidores monitoreados, feriados/fechas próximas y promociones activas.`,
+      `3. **Lectura de anuncios actuales**: si hay anuncios activos listados abajo, qué iteraciones o variantes de hook/formato probarías para evitar fatiga.`,
+      ``,
+      `Usá español rioplatense alineado con la estrategia de comunicación del cliente. Sé específico y accionable (nada de "mostrá el producto en uso" genérico).`,
+    );
+  } else if (preset === "pregunta_libre") {
+    lines.push(
+      `Actuá como estratega senior de Marketing Digital, Performance y Contenidos de una agencia en Argentina.`,
+      `Respondé la siguiente consulta sobre el cliente **${clientName}** (fecha: ${refDateStr}, ventana de contexto: ${windowLabel}) usando estrictamente los datos provistos abajo (si falta información, indicalo sin inventar):`,
+      ``,
+      `> ${customQuestion?.trim() || "(Escribí acá tu consulta puntual sobre este cliente.)"}`,
+    );
+  } else if (preset === "prep_reunion") {
+    lines.push(
+      `Actuá como Account Director + estratega senior de Performance de una agencia digital en Argentina.`,
+      `Necesito **preparar una reunión con el cliente ${clientName}** (fecha: ${refDateStr}, período revisado: ${windowLabel}).`,
+      ``,
+      `Por favor entregá:`,
+      `1. **Guion de apertura (3 bullets)**: qué logros y avances destacar primero en lenguaje de negocio.`,
+      `2. **Manejo de objeciones probables**: 3 objeciones realistas (por ejemplo "gasto y no veo ventas", cambios de costo/CPA o brecha entre atribución de Meta y ventas reales en Tiendanube) con respuestas respaldadas por los datos de abajo.`,
+      `3. **3 preguntas estratégicas para hacerle al cliente**: decisiones de negocio, promos, stock o presupuesto que necesitamos destrabar.`,
+      `4. **Próximos pasos para cerrar la call con acuerdo claro**.`,
+      ``,
+      `Usá español rioplatense natural, tono seguro y transparente. No inventes métricas.`,
+    );
+  } else if (preset === "informe_mensual") {
+    const periodo = reportPeriodLabel || windowLabel;
+    lines.push(
+      `Actuá como Account Manager senior redactando el **bloque ejecutivo del Informe Mensual PDF** para el cliente **${clientName}** (período: ${periodo}, fecha: ${refDateStr}).`,
+      ``,
+      `Por favor entregá:`,
+      `1. **Resumen ejecutivo (3-4 párrafos cortos, listos para pegar en PDF)**: lectura clara del mes, desempeño comercial y de pauta sin humo ni jerga excesiva.`,
+      `2. **3 hitos y aprendizajes clave del período**: respaldados por las métricas, tareas completadas y cambios registrados.`,
+      `3. **Foco y prioridades del próximo mes**: 3 líneas de trabajo concretas (y qué necesitamos del cliente si aplica).`,
+      ``,
+      `Usá español rioplatense profesional y sobrio. No inventes cifras fuera del contexto.`,
+    );
+  } else {
+    lines.push(
+      `Actuá como Estratega Digital + Media Buyer senior armando un **plan de arranque / Kickoff de 30 días** para el cliente **${clientName}** (fecha: ${refDateStr}).`,
+      ``,
+      `Por favor entregá:`,
+      `1. **Diagnóstico inicial y posicionamiento**: propuesta de valor, público núcleo y objetivo prioritario según rubro, web, estrategia y competidores.`,
+      `2. **Arquitectura sugerida de campañas (Meta Ads)**: estructura simple por etapa/objetivo, reparto orientativo de presupuesto y KPI principal de éxito.`,
+      `3. **3 pilares de contenido para el primer mes**: formatos concretos, ángulos diferenciadores frente a competidores y aprovechamiento de fechas próximas/promos.`,
+      `4. **Checklist de Semana 1**: qué validar, medir o pedir al cliente antes de escalar.`,
+      ``,
+      `Usá español rioplatense concreto y accionable. Diferenciá claramente qué surge de los datos provistos y qué es hipótesis inicial.`,
+    );
+  }
+
+  if (toneInstruction) {
+    lines.push(``, toneInstruction);
+  }
+
+  return lines.join("\n");
 }
 
 export function buildClientAiPrompt(
@@ -638,7 +604,8 @@ export function buildClientAiPrompt(
 ): string {
   const {
     client,
-    windowDays,
+    windowDays = 7,
+    windowPreset,
     meta,
     metaChanges,
     tiendanube,
@@ -646,103 +613,98 @@ export function buildClientAiPrompt(
     tasks,
     notes,
     extraNotes,
+    customQuestion,
+    tone,
+    compact = false,
+    reportPeriod,
     referenceDate = new Date(),
   } = input;
 
+  const resolvedWindow = resolveTimeWindowRange(windowPreset ?? windowDays, referenceDate);
   const sections: AiPromptContextSections = {
     ...DEFAULT_AI_CONTEXT_SECTIONS,
     ...(input.sections ?? {}),
   };
 
-  const blocks: string[] = [];
+  const reportPeriodLabel = reportPeriod
+    ? `${REPORT_MONTH_LABELS[reportPeriod.month] ?? "Mes"} ${reportPeriod.year}`
+    : null;
 
-  if (preset === "pauta_diagnostico") {
-    blocks.push(
-      [
-        `Actuá como estratega senior de Performance Marketing (Meta Ads + E-commerce / Tiendanube) de una agencia digital en Argentina.`,
-        `Necesito un diagnóstico accionable para el cliente **${client.name}** (fecha de corte: ${formatReferenceDate(referenceDate)}, ventana analizada: últimos ${windowDays} días).`,
-        ``,
-        `Por favor entregá:`,
-        `1. **Diagnóstico ejecutivo (3-5 bullets)**: qué está traccionando bien y dónde está el cuello de botella (teniendo en cuenta cambios recientes en la cuenta y notas del equipo si hay).`,
-        `2. **Lectura de presupuesto y pacing**: si conviene acelerar, sostener, frenar o reasignar inversión según el ritmo actual.`,
-        `3. **Análisis de ROAS / eficiencia y anuncios**: cruzá ROAS real (MER de Tiendanube) vs atribución de Meta si está disponible; identificá qué campañas/anuncios escalar, iterar o pausar.`,
-        `4. **Plan de acción para los próximos 7 días**: 3 a 5 acciones concretas ordenadas por impacto, indicando qué tocar y qué hipótesis validamos.`,
-        `5. **Alertas o datos que faltan**: cualquier riesgo de cuenta, brecha de atribución o información clave a confirmar.`,
-        ``,
-        `Usá español rioplatense claro y profesional, sin relleno ni generalidades. Basate estrictamente en los datos provistos abajo; si falta un dato, indicalo sin inventarlo.`,
-      ].join("\n"),
-    );
-  } else if (preset === "resumen_cliente") {
-    blocks.push(
-      [
-        `Actuá como Account Manager de una agencia de marketing digital en Argentina.`,
-        `Necesito redactar un **resumen de avances y resultados** para enviarle al cliente **${client.name}** (fecha: ${formatReferenceDate(referenceDate)}, período: últimos ${windowDays} días).`,
-        ``,
-        `Por favor entregá:`,
-        `1. **Versión WhatsApp (lista para copiar y mandar)**: cercana, clara, escaneable con bullets cortos, traduciendo las métricas a impacto de negocio (evitá jerga técnica innecesaria).`,
-        `2. **Versión breve para Email / bloque ejecutivo**: un poco más formal y estructurada (3-4 párrafos cortos o bullets).`,
-        `3. **Próximos pasos de la semana**: qué vamos a priorizar desde la agencia y qué necesitamos del cliente (si corresponde por tareas pendientes, notas o promos).`,
-        ``,
-        `Usá español rioplatense natural, tono profesional y humano (sin sonar robótico ni exagerar logros). No inventes cifras que no figuren en el contexto.`,
-      ].join("\n"),
-    );
-  } else {
-    blocks.push(
-      [
-        `Actuá como director creativo + estratega de Performance Creative de una agencia digital en Argentina.`,
-        `Necesito **ideas de creativos para pauta y contenido orgánico** para el cliente **${client.name}** (fecha: ${formatReferenceDate(referenceDate)}, ventana de referencia: últimos ${windowDays} días).`,
-        ``,
-        `Por favor entregá:`,
-        `1. **3 a 5 ángulos creativos para anuncios (Meta Ads)**: para cada uno indicá formato sugerido (Reel/Video, Carrusel, Imagen estática, Catálogo), hook de los primeros 3 segundos o titular visual, copy principal sugerido y CTA.`,
-        `2. **3 ideas de contenido orgánico / Reels**: aprovechando huecos o tendencias de los competidores monitoreados y las promociones activas.`,
-        `3. **Lectura de anuncios actuales**: si hay anuncios activos listados abajo, qué iteraciones o variantes de hook/formato probarías para evitar fatiga.`,
-        ``,
-        `Usá español rioplatense alineado con la estrategia de comunicación del cliente. Sé específico y accionable (nada de "mostrá el producto en uso" genérico).`,
-      ].join("\n"),
-    );
-  }
+  const blocks: string[] = [
+    buildPresetHeader(preset, {
+      clientName: client.name,
+      refDateStr: formatReferenceDate(referenceDate),
+      windowLabel: resolvedWindow.label,
+      customQuestion,
+      reportPeriodLabel,
+      toneInstruction: tone ? buildOutputToneInstruction(tone) : null,
+    }),
+  ];
 
   const contextParts: string[] = [];
 
   if (sections.strategy) {
-    const lines = buildStrategySection(client);
+    const lines = buildStrategySection(client, compact);
     if (lines.length > 0) {
       contextParts.push(`### Cliente & Estrategia\n${lines.join("\n")}`);
+    }
+    const extraProtocol = buildProtocolAndChangelogsLines(client, compact);
+    if (extraProtocol.length > 0) {
+      contextParts.push(`### Protocolo & Cambios del dossier\n${extraProtocol.join("\n")}`);
     }
   }
 
   if (sections.meta) {
-    const lines = buildBudgetAndMetaSection(client, meta, metaChanges, windowDays);
+    const lines = buildBudgetAndMetaSection(
+      client,
+      meta,
+      metaChanges,
+      resolvedWindow.label,
+      compact,
+    );
     if (lines.length > 0) {
-      contextParts.push(`### Meta Ads & Presupuesto (últimos ${windowDays} días)\n${lines.join("\n")}`);
+      contextParts.push(
+        `### Meta Ads & Presupuesto (${resolvedWindow.label})\n${lines.join("\n")}`,
+      );
     }
   }
 
   if (sections.tiendanube) {
     const lines = buildTiendanubeSection(tiendanube);
     if (lines.length > 0) {
-      contextParts.push(`### Tiendanube & ROAS Real (últimos ${windowDays} días)\n${lines.join("\n")}`);
+      contextParts.push(
+        `### Tiendanube & ROAS Real (${resolvedWindow.label})\n${lines.join("\n")}`,
+      );
     }
   }
 
   if (sections.competitors) {
-    const lines = buildCompetitorsSection(competitors);
+    const lines = buildCompetitorsSection(competitors, compact);
     if (lines.length > 0) {
       contextParts.push(`### Competidores monitoreados\n${lines.join("\n")}`);
     }
   }
 
   if (sections.tasks) {
-    const lines = buildTasksSection(tasks);
+    const lines = buildTasksSection(tasks, compact);
     if (lines.length > 0) {
       contextParts.push(`### Tareas y entregables\n${lines.join("\n")}`);
     }
   }
 
   if (sections.notes) {
-    const lines = buildNotesSection(notes);
+    const lines = buildNotesSection(notes, compact);
     if (lines.length > 0) {
       contextParts.push(`### Notas internas recientes\n${lines.join("\n")}`);
+    }
+  }
+
+  if (preset === "creativos_contenido" || preset === "estrategia_kickoff") {
+    const holidayLines = buildUpcomingHolidaysLines(referenceDate, 45);
+    if (holidayLines.length > 0) {
+      contextParts.push(
+        `### Próximos feriados / fechas (Argentina)\n${holidayLines.join("\n")}`,
+      );
     }
   }
 

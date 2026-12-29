@@ -3,7 +3,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Printer, X } from "lucide-react";
+import { Printer, Sparkles, X } from "lucide-react";
+import { openAiPromptDrawer } from "@/lib/ai/aiDrawerEvents";
 import { useAppStore } from "@/lib/store";
 import {
   Client,
@@ -404,6 +405,28 @@ export function MonthlyReportModal({
             </div>
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const monthIdx = Math.max(0, REPORT_MONTHS.indexOf(monthLabel));
+                  const now = new Date();
+                  const isCurrentMonth =
+                    year === now.getFullYear() && monthIdx === now.getMonth();
+                  openAiPromptDrawer({
+                    scope: selectedClientId === "all" ? "portfolio" : "client",
+                    clientId: selectedClientId === "all" ? null : selectedClientId,
+                    preset: "informe_mensual",
+                    portfolioPreset: "cartera_priorizacion",
+                    windowPreset: isCurrentMonth ? "mtd" : "last_month",
+                    reportPeriod: { year, month: monthIdx },
+                  });
+                }}
+                title="Generar borrador de resumen ejecutivo para este informe"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E2D8] bg-[#FAF8F3] px-3 py-2 text-xs font-bold text-[#141413] cursor-pointer transition-colors hover:bg-[#F2EFE9]"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Resumen IA</span>
+              </button>
               <button
                 type="button"
                 onClick={handlePrintPdf}

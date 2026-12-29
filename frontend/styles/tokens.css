@@ -198,6 +198,8 @@
   --accent-olive: #A09C3E;
   --accent-rose: #D9A7A8;
 
+  --ui-action-bg: #6B1F42;
+  --ui-action-text: #F7F2E4;
   --ui-hover: color-mix(in srgb, #A09C3E 8%, #F7F2E4);
 
   --chat-own-bg: #6B1F42;
@@ -322,6 +324,8 @@
   --accent-olive: #FACC15;
   --accent-rose: #FEF08A;
 
+  --ui-action-bg: #0D0D0F;
+  --ui-action-text: #FAFAFA;
   --ui-hover: color-mix(in srgb, #12367A 6%, #FAFAFA);
 
   --chat-own-bg: #0D0D0F;
@@ -500,3 +504,14 @@
 }
 
 [data-flavor="companion"][data-theme="night"] { --ui-accent-ink: #93c5fd; }
+
+/* Fallbacks opacos para texto de botones .ui-action cuando Liquid Glass vuelve translúcido --bg-surface sin data-flavor */
+html[data-glass-theme="on"][data-theme="morning"]:not([data-flavor]) {
+  --ui-action-text: #FFFFFF;
+}
+html[data-glass-theme="on"][data-theme="afternoon"]:not([data-flavor]) {
+  --ui-action-text: #FCF9F4;
+}
+html[data-glass-theme="on"][data-theme="night"]:not([data-flavor]) {
+  --ui-action-text: #141413;
+}

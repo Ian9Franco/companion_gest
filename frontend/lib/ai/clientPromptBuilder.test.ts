@@ -5,6 +5,7 @@ import {
   buildClientAiPrompt,
   extractTopAds,
 } from "./clientPromptBuilder";
+import { buildPortfolioAiPrompt } from "./portfolioPromptBuilder";
 import type { Client, TaskItem } from "@/lib/types";
 import type { ClientMetaOverviewData } from "@/lib/meta/useClientMetaOverview";
 import type { WebMetaRoasSummary } from "@/lib/meta/webMetaRoas";
@@ -435,5 +436,172 @@ describe("buildAiProviderLaunch", () => {
     const gm = buildAiProviderLaunch("gemini", "Prompt corto");
     expect(gm.passedViaUrl).toBe(false);
     expect(gm.url).toBe("https://gemini.google.com/app");
+  });
+});
+
+describe("extended presets, tone, compact mode and portfolio builder", () => {
+  it("supports all 4 new client presets with enriched context", () => {
+    const client = makeClient({
+      dossier: {
+        ...makeClient().dossier,
+        responseProtocol: "Responder con tono cálido en menos de 2h.",
+        budgetChangelog: [
+          {
+            id: "b1",
+            target: "Meta Ads diario",
+            previousValue: "$25.000",
+            newValue: "$30.000",
+            changedBy: "Ian",
+            changedAt: "2026-12-20T12:00:00Z",
+          },
+        ],
+        webChangelog: [
+          {
+            id: "w1",
+            date: "2026-12-22",
+            version: "v2.1",
+            summary: "Banner cuotas sin interés en hero mobile.",
+            author: "Ian",
+          },
+        ],
+      },
+    });
+    const refDate = new Date("2026-12-20T12:00:00Z");
+
+    const freePrompt = buildClientAiPrompt("pregunta_libre", {
+      client,
+      windowPreset: 14,
+      customQuestion: "¿Conviene pausar tapados y escalar abrigos?",
+      tone: "whatsapp_corto",
+      referenceDate: refDate,
+    });
+    expect(freePrompt).toContain("¿Conviene pausar tapados y escalar abrigos?");
+    expect(freePrompt).toContain("últimos 14 días");
+    expect(freePrompt).toContain("WhatsApp corto");
+    expect(freePrompt).toContain("Protocolo de respuesta");
+    expect(freePrompt).toContain("Meta Ads diario: $25.000 → $30.000");
+    expect(freePrompt).toContain("Banner cuotas sin interés");
+
+    const meetingPrompt = buildClientAiPrompt("prep_reunion", {
+      client,
+      windowPreset: "mtd",
+      referenceDate: refDate,
+    });
+    expect(meetingPrompt).toContain("preparar una reunión");
+    expect(meetingPrompt).toContain("Manejo de objeciones probables");
+    expect(meetingPrompt).toContain("mes en curso");
+
+    const reportPrompt = buildClientAiPrompt("informe_mensual", {
+      client,
+      windowPreset: "last_month",
+      reportPeriod: { year: 2026, month: 10 },
+      referenceDate: refDate,
+    });
+    expect(reportPrompt).toContain("Informe Mensual PDF");
+    expect(reportPrompt).toContain("Noviembre 2026");
+
+    const kickoffPrompt = buildClientAiPrompt("estrategia_kickoff", {
+      client,
+      referenceDate: refDate,
+    });
+    expect(kickoffPrompt).toContain("Kickoff de 30 días");
+    expect(kickoffPrompt).toContain("Próximos feriados / fechas (Argentina)");
+    expect(kickoffPrompt).toContain("Navidad");
+  });
+
+  it("reduces prompt length in compact mode", () => {
+    const base = makeClient();
+    const client = makeClient({
+      dossier: {
+        ...base.dossier,
+        brief: "B".repeat(400),
+        communicationStrategy: "E".repeat(340),
+        activePromos: "P".repeat(260),
+      },
+    });
+    const full = buildClientAiPrompt("pauta_diagnostico", {
+      client,
+      windowPreset: 30,
+      meta: makeMetaOverview(),
+      compact: false,
+      referenceDate: new Date("2026-12-20T12:00:00Z"),
+    });
+    const compact = buildClientAiPrompt("pauta_diagnostico", {
+      client,
+      windowPreset: 30,
+      meta: makeMetaOverview(),
+      compact: true,
+      referenceDate: new Date("2026-12-20T12:00:00Z"),
+    });
+    expect(compact.length).toBeLessThan(full.length);
+  });
+
+  it("builds portfolio prioritization and free prompts ordered by urgency", () => {
+    const alertClient = makeClient({
+      id: "cli_alert",
+      name: "Marca Con Alerta",
+      dossier: {
+        ...makeClient().dossier,
+        activeCampaigns: [
+          {
+            id: "c_alert",
+            name: "Campaña Error",
+            channel: "Meta Ads",
+            monthlyBudget: "$500.000",
+            status: "activa",
+            adSets: [
+              {
+                id: "s1",
+                name: "Set",
+                status: "activo",
+                ads: [
+                  {
+                    id: "a_err",
+                    name: "Ad rechazado",
+                    format: "Imagen",
+                    primaryText: "",
+                    headline: "",
+                    cta: "",
+                    url: "",
+                    utmParams: "",
+                    status: "DISAPPROVED" as unknown as "activo",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const calmClient = makeClient({
+      id: "cli_calm",
+      name: "Marca Tranquila",
+      dossier: {
+        ...makeClient().dossier,
+        activeCampaigns: [],
+      },
+    });
+
+    const prompt = buildPortfolioAiPrompt("cartera_priorizacion", {
+      agencyName: "Palo Alto",
+      clients: [calmClient, alertClient],
+      tasks: [],
+      tone: "profundo_interno",
+      referenceDate: new Date("2026-12-29T12:00:00Z"),
+    });
+    expect(prompt).toContain("Palo Alto");
+    expect(prompt).toContain("Top 3 clientes");
+    expect(prompt).toContain("⚠ 1 anuncio(s) con alerta");
+    expect(prompt.indexOf("Marca Con Alerta")).toBeLessThan(
+      prompt.indexOf("Marca Tranquila"),
+    );
+
+    const freePortfolio = buildPortfolioAiPrompt("cartera_libre", {
+      agencyName: "Fanger Design",
+      clients: [alertClient],
+      tasks: [],
+      customQuestion: "¿Dónde reasignamos horas esta semana?",
+    });
+    expect(freePortfolio).toContain("¿Dónde reasignamos horas esta semana?");
   });
 });

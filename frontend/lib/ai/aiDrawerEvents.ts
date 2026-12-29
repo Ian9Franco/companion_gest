@@ -1,0 +1,25 @@
+import type {
+  AiPortfolioPresetId,
+  AiPromptPresetId,
+  AiReportPeriod,
+  AiTimeWindowId,
+} from "./aiPromptTypes";
+
+export const AI_DRAWER_OPEN_EVENT = "companion:open-ai-drawer";
+
+export interface OpenAiDrawerDetail {
+  scope?: "client" | "portfolio";
+  clientId?: string | null;
+  preset?: AiPromptPresetId;
+  portfolioPreset?: AiPortfolioPresetId;
+  windowPreset?: AiTimeWindowId;
+  reportPeriod?: AiReportPeriod | null;
+  extraNotes?: string;
+}
+
+export function openAiPromptDrawer(detail: OpenAiDrawerDetail = {}): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent<OpenAiDrawerDetail>(AI_DRAWER_OPEN_EVENT, { detail }),
+  );
+}

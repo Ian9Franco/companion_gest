@@ -10,8 +10,11 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Sparkles,
   X,
 } from "lucide-react";
+import { openAiPromptDrawer } from "@/lib/ai/aiDrawerEvents";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { useAppStore } from "@/lib/store";
 import { EXPAND_PANEL_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
 import type { SeasonPicker } from "./SeasonPicker";
@@ -287,6 +290,19 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
             </Suspense>
 
             <NotificationCenter />
+
+            <motion.button
+              type="button"
+              transition={MOTION_SPRINGS.snappy}
+              onClick={() => openAiPromptDrawer()}
+              {...edgeLightProps<HTMLButtonElement>()}
+              title="Abrir Estudio de Prompts IA (cliente actual o cartera)"
+              aria-label="Abrir Estudio de Prompts IA"
+              className="ui-edge-light inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--ui-accent-border)] hover:text-[var(--text-primary)]"
+            >
+              <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--ui-accent-ink)" }} />
+              <span className="hidden xl:inline">IA</span>
+            </motion.button>
           </div>
 
           <motion.button data-tour="create"

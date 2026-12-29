@@ -13,8 +13,10 @@ import {
   Megaphone,
   Plus,
   Sliders,
+  Sparkles,
   Trash2,
 } from "lucide-react";
+import { openAiPromptDrawer } from "@/lib/ai/aiDrawerEvents";
 import { AdsTrackingEntry, Client } from "@/lib/types";
 import { ClientMetaCampaignsPanel } from "./ClientMetaCampaignsPanel";
 import { ClientBudgetIntegrationsPanel } from "./ClientBudgetIntegrationsPanel";
@@ -494,6 +496,26 @@ export function ClientDossierMarketingTab({
                 </button>
               ))}
             </SlidingGroup>
+
+            <button
+              type="button"
+              onClick={() =>
+                openAiPromptDrawer({
+                  scope: "client",
+                  clientId: client.id,
+                  preset: "pauta_diagnostico",
+                  windowPreset: windowDays,
+                })
+              }
+              title="Diagnosticar estas métricas en tu IA"
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--text-primary)] cursor-pointer transition-colors hover:border-[var(--ui-accent-border)]"
+            >
+              <Sparkles
+                className="w-3 h-3"
+                style={{ color: "var(--ui-accent-ink)" }}
+              />
+              <span className="hidden sm:inline">Diagnosticar IA</span>
+            </button>
 
             <button
               type="button"

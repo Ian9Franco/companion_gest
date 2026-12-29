@@ -15,6 +15,7 @@
 ## Producto y estrategia
 
 - **Contrato de producto — Inteligencia y operaciones**: [CONTRATO-PRODUCTO-INTELIGENCIA-Y-OPERACIONES.md](./CONTRATO-PRODUCTO-INTELIGENCIA-Y-OPERACIONES.md) — centro de operaciones vs Frankenstein, capas Ops / Performance / Inteligencia, prioridad Meta → TikTok → LinkedIn / YouTube → Google Ads, Pinterest como inspiración, modelo de datos, checklist anti–“tech for tech” y alcance de Inteligencia v1.
+- **IA en Companion — Roadmap técnico (Etapas 2 y 3)**: [IA-ROADMAP-ETAPAS-2-Y-3.md](./IA-ROADMAP-ETAPAS-2-Y-3.md) — evolución desde Etapa 1 («Analizar en tu IA») hacia Etapa 2 (BYOK cifrado por flavor con Gemini/OpenRouter, borrador ejecutivo PDF, diagnóstico estructurado JSON) y Etapa 3 (radar proactivo post-sync, memoria histórica y copiloto multi-cliente).
 - **Google Drive — go-live definitivo**: [DRIVE-GO-LIVE.md](./DRIVE-GO-LIVE.md) — carpeta raíz `companion` (`1wyL3qoxk8HhYfXG6MkusYHECelQBgoXG`), variables Vercel, bloqueo por enlace público y secuencia de vinculación.
 
 ## Guías operativas y de despliegue
