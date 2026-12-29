@@ -18,10 +18,12 @@ import {
   FileText,
   Pencil,
   RotateCcw,
+  Sparkles,
   Trash2,
   TrendingUp,
 } from "lucide-react";
 import { MonthlyReportModal } from "@/components/planner/MonthlyReportModal";
+import { AnalyzeClientAiModal } from "./AnalyzeClientAiModal";
 import { useAppStore } from "@/lib/store";
 import { patchLastView, usePersistView } from "@/lib/viewCache";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -125,6 +127,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
   const [pdfPeriod, setPdfPeriod] = useState<{ year: number; month: number } | null>(null);
   const [typedName, setTypedName] = useState("");
   const [deleteError, setDeleteError] = useState("");
@@ -438,6 +441,16 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
           <button
             type="button"
+            onClick={() => setAiModalOpen(true)}
+            className="keep-light inline-flex items-center gap-1.5 rounded-full bg-white/85 hover:bg-white border border-black/10 px-3.5 py-2 text-xs font-bold text-[#141413] cursor-pointer transition-colors"
+            title="Armar prompt con contexto del cliente para ChatGPT, Claude o Gemini"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Analizar en tu IA</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               const now = new Date();
               setPdfPeriod({ year: now.getFullYear(), month: now.getMonth() });
@@ -707,6 +720,15 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           />
         </div>
       </div>
+
+      {/* Modal Analizar en tu IA */}
+      {aiModalOpen && (
+        <AnalyzeClientAiModal
+          client={client}
+          clientTasks={clientTasks}
+          onClose={() => setAiModalOpen(false)}
+        />
+      )}
 
       {/* Modal Informe PDF */}
       {pdfPeriod && (
