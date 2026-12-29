@@ -317,6 +317,7 @@ describe("buildClientAiPrompt", () => {
 
     expect(prompt).toContain("DaMilan");
     expect(prompt).toContain("Diagnóstico ejecutivo");
+    expect(prompt).toContain("Problemas detectados → Solución recomendada");
     expect(prompt).toContain("ROAS real (MER): 5.00x");
     expect(prompt).toContain("Ventas · Catálogo Advantage+");
     expect(prompt).not.toContain("Tráfico viejo");
@@ -350,6 +351,27 @@ describe("buildClientAiPrompt", () => {
     expect(prompt).toContain("3 a 5 ángulos creativos");
     expect(prompt).toContain("Reel Unboxing Abrigos");
     expect(prompt).toContain("@ciervonegro.ar");
+  });
+
+  it("builds mejoras_proactivas preset oriented to quick wins, opportunities and A/B tests", () => {
+    const prompt = buildClientAiPrompt("mejoras_proactivas", {
+      client: makeClient(),
+      windowDays: 30,
+      meta: makeMetaOverview(),
+      tiendanube: {
+        connected: true,
+        storeName: "DaMilan Oficial",
+        currency: "ARS",
+        roas: makeRoas(),
+      },
+      referenceDate: new Date("2026-12-20T12:00:00Z"),
+    });
+
+    expect(prompt).toContain("oportunidades concretas de mejora y crecimiento");
+    expect(prompt).toContain("Quick Wins");
+    expect(prompt).toContain("experimentos A/B proactivos");
+    expect(prompt).toContain("Matriz de prioridad (Impacto × Esfuerzo)");
+    expect(prompt).toContain("Próximos feriados / fechas (Argentina)");
   });
 
   it("handles resumen_cliente gracefully when Meta, Tiendanube and competitors are missing", () => {

@@ -4,6 +4,7 @@ import React from "react";
 import { motion } from "framer-motion";
 import {
   FileText,
+  Lightbulb,
   MessageSquarePlus,
   MessageSquareText,
   Rocket,
@@ -20,6 +21,7 @@ import {
 
 const PRESET_ICON: Record<AiPromptPresetId, React.ComponentType<{ className?: string }>> = {
   pauta_diagnostico: TrendingUp,
+  mejoras_proactivas: Lightbulb,
   resumen_cliente: MessageSquareText,
   creativos_contenido: Wand2,
   pregunta_libre: MessageSquarePlus,
@@ -40,7 +42,7 @@ export function AiPresetSelector({ value, onChange }: AiPresetSelectorProps) {
 
   return (
     <div className="space-y-2" role="radiogroup" aria-label="Tipo de análisis IA">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {corePresets.map((item) => {
           const active = value === item.id;
           const Icon = PRESET_ICON[item.id];

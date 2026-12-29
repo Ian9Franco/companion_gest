@@ -509,17 +509,36 @@ function buildPresetHeader(
 
   if (preset === "pauta_diagnostico") {
     lines.push(
-      `Actuá como estratega senior de Performance Marketing (Meta Ads + E-commerce / Tiendanube) de una agencia digital en Argentina.`,
-      `Necesito un diagnóstico accionable para el cliente **${clientName}** (fecha de corte: ${refDateStr}, ventana analizada: ${windowLabel}).`,
+      `Actuá como estratega senior de Performance Marketing (Meta Ads + E-commerce / Tiendanube) enfocado en **resolver problemas y ejecutar soluciones concretas** para una agencia digital en Argentina.`,
+      `Necesito un diagnóstico con plan de resolución para el cliente **${clientName}** (fecha de corte: ${refDateStr}, ventana analizada: ${windowLabel}).`,
       ``,
       `Por favor entregá:`,
-      `1. **Diagnóstico ejecutivo (3-5 bullets)**: qué está traccionando bien y dónde está el cuello de botella (teniendo en cuenta cambios recientes en la cuenta y notas del equipo si hay).`,
-      `2. **Lectura de presupuesto y pacing**: si conviene acelerar, sostener, frenar o reasignar inversión según el ritmo actual.`,
-      `3. **Análisis de ROAS / eficiencia y anuncios**: cruzá ROAS real (MER de Tiendanube) vs atribución de Meta si está disponible; identificá qué campañas/anuncios escalar, iterar o pausar.`,
-      `4. **Plan de acción para los próximos 7 días**: 3 a 5 acciones concretas ordenadas por impacto, indicando qué tocar y qué hipótesis validamos.`,
-      `5. **Alertas o datos que faltan**: cualquier riesgo de cuenta, brecha de atribución o información clave a confirmar.`,
+      `1. **Diagnóstico ejecutivo (3-5 bullets)**: qué está traccionando bien y cuáles son los cuellos de botella concretos (cruzando cambios recientes en la cuenta, alertas activas y notas del equipo si hay).`,
+      `2. **Problemas detectados → Solución recomendada**: para cada desvío (CPA alto, caída de ROAS, pacing desalineado, fatiga creativa, recomendaciones/alertas de Meta o brecha de atribución), indicá **causa probable**, **solución exacta a ejecutar hoy** y **cómo medir si se resolvió**.`,
+      `3. **Presupuesto y pacing**: qué decisión tomar ya (acelerar, sostener, frenar o reasignar inversión) con montos/porcentajes orientativos según el ritmo actual.`,
+      `4. **Acciones sobre campañas y anuncios**: qué escalar, iterar, diversificar en formato o pausar, cruzando ROAS real (MER de Tiendanube) vs atribución de Meta si está disponible.`,
+      `5. **Plan de resolución 7 días**: 3 a 5 acciones ordenadas por **Impacto × Urgencia**, con responsable sugerido (Pauta / Diseño / Web / Cliente) y KPI objetivo.`,
+      `6. **Riesgos o datos faltantes**: alertas de cuenta o información clave a confirmar antes de escalar.`,
       ``,
-      `Usá español rioplatense claro y profesional, sin relleno ni generalidades. Basate estrictamente en los datos provistos abajo; si falta un dato, indicalo sin inventarlo.`,
+      `Usá español rioplatense claro, directo y orientado a acción (sin relleno ni generalidades). Basate estrictamente en los datos provistos abajo; si falta un dato, indicalo sin inventarlo.`,
+    );
+  } else if (preset === "mejoras_proactivas") {
+    lines.push(
+      `Actuá como Growth Strategist + Director de Performance de una agencia digital en Argentina con mirada **100% proactiva**.`,
+      `Más allá de si algo está funcionando bien o mal, necesito que detectes **oportunidades concretas de mejora y crecimiento** para el cliente **${clientName}** (fecha de corte: ${refDateStr}, ventana de referencia: ${windowLabel}).`,
+      ``,
+      `Por favor entregá:`,
+      `1. **Quick Wins (próximos 7 días · alto impacto / bajo esfuerzo)**: 3 a 5 mejoras rápidas aplicables en pauta, creativos, oferta, web o seguimiento comercial.`,
+      `2. **Oportunidades de optimización por frente**:`,
+      `   - **Pauta y presupuesto**: reasignaciones, consolidación o nuevas pruebas de audiencia/estructura.`,
+      `   - **Creativos y formatos**: diversidad de formatos (evitar depender solo de video o solo de estática), nuevos ángulos y ganchos.`,
+      `   - **Conversión / Web / Oferta**: mejoras sugeridas en landing, catálogo, cuotas/promos, checkout o tiempo de respuesta.`,
+      `   - **Diferenciación frente a competidores**: huecos que los competidores monitoreados no están explotando.`,
+      `3. **2 a 3 experimentos A/B proactivos**: para cada uno indicá **hipótesis**, **qué testear**, **métrica ganadora** y **criterio para escalar o descartar**.`,
+      `4. **Matriz de prioridad (Impacto × Esfuerzo)**: ordená las mejoras recomendadas en *Hacer ya*, *Planificar este mes* y *Testear luego*.`,
+      `5. **Aprovechamiento de fechas/promos próximas**: acciones preventivas para capitalizar feriados o lanzamientos antes que la competencia.`,
+      ``,
+      `Usá español rioplatense concreto y accionable, orientado a resultados de negocio. No inventes métricas que no estén en el contexto; diferenciá claramente qué surge de datos y qué es hipótesis estratégica.`,
     );
   } else if (preset === "resumen_cliente") {
     lines.push(
@@ -699,7 +718,11 @@ export function buildClientAiPrompt(
     }
   }
 
-  if (preset === "creativos_contenido" || preset === "estrategia_kickoff") {
+  if (
+    preset === "creativos_contenido" ||
+    preset === "estrategia_kickoff" ||
+    preset === "mejoras_proactivas"
+  ) {
     const holidayLines = buildUpcomingHolidaysLines(referenceDate, 45);
     if (holidayLines.length > 0) {
       contextParts.push(

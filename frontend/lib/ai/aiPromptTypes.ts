@@ -4,6 +4,7 @@ import type { Client, TaskItem } from "@/lib/types";
 
 export type AiPromptPresetId =
   | "pauta_diagnostico"
+  | "mejoras_proactivas"
   | "resumen_cliente"
   | "creativos_contenido"
   | "pregunta_libre"
@@ -30,10 +31,18 @@ export interface AiPromptPresetMeta {
 export const AI_PROMPT_PRESETS: AiPromptPresetMeta[] = [
   {
     id: "pauta_diagnostico",
-    label: "Diagnóstico de pauta",
+    label: "Diagnóstico y soluciones",
     shortLabel: "Diagnóstico",
     description:
-      "Evalúa ROAS real vs Meta, pacing, cambios recientes, top anuncios y propone próximos pasos accionables.",
+      "Detecta problemas raíz (CPA, ROAS, pacing, alertas, fatiga) y propone soluciones concretas priorizadas para resolverlos.",
+    category: "core",
+  },
+  {
+    id: "mejoras_proactivas",
+    label: "Mejoras proactivas",
+    shortLabel: "Mejoras",
+    description:
+      "Propone oportunidades de crecimiento, quick wins, diversidad creativa, oferta/web y experimentos A/B ordenados por impacto × esfuerzo.",
     category: "core",
   },
   {
