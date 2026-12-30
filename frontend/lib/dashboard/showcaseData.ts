@@ -169,6 +169,7 @@ export interface ShowcaseCacheRowInput {
   client_id: string;
   client_name: string;
   client_palette?: string | null;
+  href_override?: string;
   posts: OrganicMediaItem[];
   stories: ApifyInstagramStoryItem[];
   last_synced_at?: string | null;
@@ -195,7 +196,7 @@ export function buildShowcaseItemsFromCacheRows(
   for (const row of rows) {
     const palette = normalizePalette(row.client_palette);
     const clientInitials = initialsFromName(row.client_name);
-    const href = `/clients/${encodeURIComponent(row.client_id)}`;
+    const href = row.href_override || `/clients/${encodeURIComponent(row.client_id)}`;
 
     // Stories
     for (const story of row.stories ?? []) {

@@ -182,6 +182,7 @@ export function StoryPlayer({
   );
   const [storyQueue, setStoryQueue] = useState<ShowcaseItem[]>(initialStories);
   const [selectedClientFilter, setSelectedClientFilter] = useState<string>("all");
+  const [shuffleSeed] = useState<number>(() => Math.floor(Math.random() * 1_000_000) + 1);
   const [index, setIndex] = useState(0);
   const [reelIndex, setReelIndex] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -235,9 +236,20 @@ export function StoryPlayer({
     const nonStories = catalog.filter(
       (it) => (it.kind === "post" || it.kind === "reel") && !failedIds[it.id],
     );
-    if (selectedClientFilter === "all") return nonStories;
-    return nonStories.filter((it) => it.clientId === selectedClientFilter);
-  }, [catalog, failedIds, selectedClientFilter]);
+    const scoped =
+      selectedClientFilter === "all"
+        ? nonStories
+        : nonStories.filter((it) => it.clientId === selectedClientFilter);
+    // Mezcla determinista por sesión (cada publicación/carrusel es un único item, nunca se divide)
+    const hashOrder = (id: string) => {
+      let h = shuffleSeed;
+      for (let i = 0; i < id.length; i += 1) {
+        h = (Math.imul(h, 31) + id.charCodeAt(i)) | 0;
+      }
+      return h;
+    };
+    return [...scoped].sort((a, b) => hashOrder(a.id) - hashOrder(b.id));
+  }, [catalog, failedIds, selectedClientFilter, shuffleSeed]);
 
   // Clientes únicos con separación de sus historias vs publicaciones
   const clients = useMemo(() => {
