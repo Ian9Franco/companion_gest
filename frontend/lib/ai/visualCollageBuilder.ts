@@ -1,7 +1,10 @@
 import type { AiCompetitorSnapshot } from "./aiPromptTypes";
 
+export type VisualCollageMode = "covers" | "carousels";
+
 export interface CollagePostItem {
   imageUrl: string;
+  mediaUrls?: string[];
   mediaType?: string;
   caption?: string;
   likesCount?: number;
@@ -23,6 +26,7 @@ export interface BuildVisualCollageInput {
   clientPosts: CollagePostItem[];
   competitors: AiCompetitorSnapshot[];
   maxPerRow?: number;
+  mode?: VisualCollageMode;
 }
 
 export interface VisualCollageResult {
@@ -181,6 +185,24 @@ function wrapCaptionLines(
   return lines;
 }
 
+function isVideoUrl(url: string): boolean {
+  return /\.(mp4|mov|webm)(\?|$)/i.test(url);
+}
+
+function isReelType(mediaType?: string): boolean {
+  const upper = (mediaType ?? "").trim().toUpperCase();
+  return upper === "VIDEO" || upper === "REEL" || upper === "REELS";
+}
+
+function getSlideImageUrls(post: CollagePostItem): string[] {
+  const fromArray = (post.mediaUrls ?? [])
+    .map((u) => u.trim())
+    .filter((u) => Boolean(u) && !isVideoUrl(u));
+  if (fromArray.length > 0) return fromArray;
+  const fallback = post.imageUrl.trim();
+  return fallback && !isVideoUrl(fallback) ? [fallback] : [];
+}
+
 function buildRows(input: BuildVisualCollageInput): CollageAccountRow[] {
   const maxPerRow = input.maxPerRow ?? 4;
   const rows: CollageAccountRow[] = [];
@@ -198,13 +220,14 @@ function buildRows(input: BuildVisualCollageInput): CollageAccountRow[] {
     const items: CollagePostItem[] = (comp.posts ?? [])
       .map((p) => ({
         imageUrl: (p.thumbnailUrl || p.mediaUrl || "").trim(),
+        mediaUrls: p.mediaUrls,
         mediaType: p.mediaType,
         caption: p.caption,
         likesCount: p.likesCount,
         commentsCount: p.commentsCount,
         viewsCount: p.viewsCount,
       }))
-      .filter((p) => Boolean(p.imageUrl) && !/\.mp4(\?|$)/i.test(p.imageUrl))
+      .filter((p) => Boolean(p.imageUrl) && !isVideoUrl(p.imageUrl))
       .slice(0, maxPerRow);
 
     if (items.length > 0) {
@@ -220,6 +243,181 @@ function buildRows(input: BuildVisualCollageInput): CollageAccountRow[] {
   return rows;
 }
 
+function buildMetricSummary(post: CollagePostItem, slideCount?: number): string {
+  const baseLabel = formatMediaTypeLabel(post.mediaType);
+  const typeLabel =
+    slideCount && slideCount > 1 && baseLabel === "CARRUSEL"
+      ? `${baseLabel} (${slideCount})`
+      : baseLabel;
+  const tokens: string[] = [typeLabel];
+  const likes = formatCompactCount(post.likesCount);
+  const comments = formatCompactCount(post.commentsCount);
+  const views = formatCompactCount(post.viewsCount);
+  const shares = formatCompactCount(post.sharesCount);
+  if (likes) tokens.push(`♥ ${likes}`);
+  if (comments) tokens.push(`💬 ${comments}`);
+  if (views) tokens.push(`👁 ${views}`);
+  if (shares) tokens.push(`↗ ${shares}`);
+  return tokens.join(" · ");
+}
+
+async function buildExpandedCarouselsBlob(
+  input: BuildVisualCollageInput,
+  rows: CollageAccountRow[],
+): Promise<VisualCollageResult> {
+  const maxSlidesPerPost = 10;
+  type ExpandedGroup = {
+    rowLabel: string;
+    isClient: boolean;
+    post: CollagePostItem;
+    images: HTMLImageElement[];
+    totalSlides: number;
+  };
+
+  const groups: ExpandedGroup[] = [];
+  let loadedCount = 0;
+  let skippedCount = 0;
+
+  for (const row of rows) {
+    // En modo carruseles omitimos reels/videos para enfocarnos en piezas estáticas y slides
+    const staticPosts = row.posts.filter((p) => !isReelType(p.mediaType));
+    for (let pIdx = 0; pIdx < staticPosts.length; pIdx += 1) {
+      const post = staticPosts[pIdx]!;
+      const slideUrls = getSlideImageUrls(post).slice(0, maxSlidesPerPost);
+      if (slideUrls.length === 0) continue;
+
+      const loaded = await Promise.all(
+        slideUrls.map((url) => loadImageElement(proxiedMediaUrl(url)).catch(() => null)),
+      );
+      const validImgs = loaded.filter((im): im is HTMLImageElement => Boolean(im));
+      skippedCount += loaded.length - validImgs.length;
+      if (validImgs.length > 0) {
+        loadedCount += validImgs.length;
+        groups.push({
+          rowLabel: `${row.label} · ${formatMediaTypeLabel(post.mediaType)} ${pIdx + 1}/${staticPosts.length}`,
+          isClient: row.isClient,
+          post,
+          images: validImgs,
+          totalSlides: validImgs.length,
+        });
+      }
+    }
+  }
+
+  if (loadedCount === 0 || groups.length === 0) {
+    throw new Error(
+      "No se pudieron cargar imágenes de carruseles o posts estáticos (los reels se omiten en este modo).",
+    );
+  }
+
+  const maxCols = 5;
+  const cols = Math.min(maxCols, Math.max(...groups.map((g) => g.images.length), 1));
+  const pad = 28;
+  const tileW = 240;
+  const tileH = 300; // 4:5 vertical nítido
+  const gap = 12;
+  const headerH = 68;
+  const groupLabelH = 44;
+  const groupGap = 24;
+
+  const totalHeightForGroup = (imgCount: number) => {
+    const linesOfTiles = Math.ceil(imgCount / maxCols);
+    return groupLabelH + linesOfTiles * tileH + (linesOfTiles - 1) * gap;
+  };
+
+  const width = pad * 2 + cols * tileW + (cols - 1) * gap;
+  const height =
+    pad * 2 +
+    headerH +
+    groups.reduce((sum, g) => sum + totalHeightForGroup(g.images.length), 0) +
+    Math.max(0, groups.length - 1) * groupGap;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("No se pudo inicializar el canvas.");
+
+  ctx.fillStyle = "#f8f9fb";
+  ctx.fillRect(0, 0, width, height);
+
+  const dateStr = new Date().toLocaleDateString("es-AR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+  ctx.fillStyle = "#111827";
+  ctx.font = "800 22px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`Carruseles completos · ${input.clientName}`, pad, pad + 24);
+
+  ctx.fillStyle = "#6b7280";
+  ctx.font = "500 12.5px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    `${groups.length} publicaciones estáticas/carruseles · ${loadedCount} slides (reels omitidos) · ${dateStr}`,
+    pad,
+    pad + 46,
+  );
+
+  let curY = pad + headerH;
+  for (const g of groups) {
+    ctx.fillStyle = g.isClient ? "#047857" : "#6d28d9";
+    ctx.font = "800 13px system-ui, -apple-system, sans-serif";
+    ctx.fillText(
+      `${g.rowLabel}  ·  ${buildMetricSummary(g.post, g.totalSlides)}`,
+      pad,
+      curY + 16,
+      width - pad * 2,
+    );
+
+    const captionPreview = wrapCaptionLines(ctx, g.post.caption, width - pad * 2, 1)[0] ?? "";
+    if (captionPreview) {
+      ctx.fillStyle = "#4b5563";
+      ctx.font = "500 11.5px system-ui, -apple-system, sans-serif";
+      ctx.fillText(captionPreview, pad, curY + 34, width - pad * 2);
+    }
+
+    const startY = curY + groupLabelH;
+    g.images.forEach((img, idx) => {
+      const r = Math.floor(idx / maxCols);
+      const c = idx % maxCols;
+      const x = pad + c * (tileW + gap);
+      const y = startY + r * (tileH + gap);
+
+      ctx.save();
+      drawRoundedRect(ctx, x, y, tileW, tileH, 12);
+      ctx.clip();
+      drawCoverImage(ctx, img, x, y, tileW, tileH);
+      ctx.restore();
+
+      ctx.strokeStyle = g.isClient ? "rgba(4,120,87,0.35)" : "rgba(17,24,39,0.12)";
+      ctx.lineWidth = 1.5;
+      drawRoundedRect(ctx, x, y, tileW, tileH, 12);
+      ctx.stroke();
+
+      // Número de slide discreto en esquina superior izquierda (fuera del centro visual)
+      ctx.fillStyle = "rgba(17,24,39,0.72)";
+      drawRoundedRect(ctx, x + 8, y + 8, 28, 20, 6);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 10.5px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${idx + 1}`, x + 22, y + 21.5);
+      ctx.textAlign = "left";
+    });
+
+    curY += totalHeightForGroup(g.images.length) + groupGap;
+  }
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("No se pudo generar el PNG."))),
+      "image/png",
+    );
+  });
+
+  return { blob, loadedCount, skippedCount, rowsCount: groups.length };
+}
+
 /**
  * Construye una grilla comparativa PNG en `<canvas>` con el feed reciente del cliente
  * y los competidores monitoreados, lista para pegar (`Ctrl+V`) en ChatGPT / Claude / Gemini.
@@ -231,6 +429,10 @@ export async function buildVisualCollageBlob(
   const rows = buildRows({ ...input, maxPerRow });
   if (rows.length === 0) {
     throw new Error("No hay miniaturas disponibles del cliente ni de competidores.");
+  }
+
+  if (input.mode === "carousels") {
+    return buildExpandedCarouselsBlob(input, rows);
   }
 
   // Precargar imágenes primero para omitir filas/tiles expirados en vez de dibujar cajas vacías
@@ -337,21 +539,11 @@ export async function buildVisualCollageBlob(
       drawRoundedRect(ctx, x, tileY, tileW, tileH, 16);
       ctx.stroke();
 
-      // Fila 1 debajo de la foto: tipo + métricas reales (likes, comentarios, views, compartidos)
-      const typeLabel = formatMediaTypeLabel(post.mediaType);
-      const metricTokens: string[] = [typeLabel];
-      const likes = formatCompactCount(post.likesCount);
-      const comments = formatCompactCount(post.commentsCount);
-      const views = formatCompactCount(post.viewsCount);
-      const shares = formatCompactCount(post.sharesCount);
-      if (likes) metricTokens.push(`♥ ${likes}`);
-      if (comments) metricTokens.push(`💬 ${comments}`);
-      if (views) metricTokens.push(`👁 ${views}`);
-      if (shares) metricTokens.push(`↗ ${shares}`);
-
+      // Fila 1 debajo de la foto: tipo (+ total slides si es carrusel) + métricas reales
+      const slideCount = getSlideImageUrls(post).length;
       ctx.fillStyle = "#1f2937";
       ctx.font = "700 12px system-ui, -apple-system, sans-serif";
-      ctx.fillText(metricTokens.join(" · "), x + 2, tileY + tileH + 20, tileW - 4);
+      ctx.fillText(buildMetricSummary(post, slideCount), x + 2, tileY + tileH + 20, tileW - 4);
 
       // Fila 2-3: descripción / caption truncada a 2 líneas para dar contexto visual + copy
       ctx.fillStyle = "#6b7280";

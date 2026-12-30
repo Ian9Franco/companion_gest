@@ -279,6 +279,7 @@ export interface AiCompetitorPostSnapshot {
   viewsCount?: number;
   thumbnailUrl?: string;
   mediaUrl?: string;
+  mediaUrls?: string[];
 }
 
 export interface AiCompetitorSnapshot {

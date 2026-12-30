@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Check, Download, ImagePlus, Loader2 } from "lucide-react";
+import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import type { AiCompetitorSnapshot } from "@/lib/ai/clientPromptBuilder";
 import {
@@ -9,6 +10,7 @@ import {
   copyCollageToClipboard,
   downloadCollagePng,
   type CollagePostItem,
+  type VisualCollageMode,
 } from "@/lib/ai/visualCollageBuilder";
 
 interface AiVisualCollageBarProps {
@@ -20,6 +22,7 @@ interface AiVisualCollageBarProps {
 interface OrganicApiPost {
   thumbnail_url?: string;
   media_url?: string;
+  media_urls?: string[];
   media_type?: string;
   caption?: string;
   like_count?: number;
@@ -44,6 +47,7 @@ export function AiVisualCollageBar({
   clientName,
   competitors,
 }: AiVisualCollageBarProps) {
+  const [mode, setMode] = useState<VisualCollageMode>("covers");
   const [busy, setBusy] = useState<"copy" | "download" | null>(null);
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -63,6 +67,7 @@ export function AiVisualCollageBar({
         clientPosts = (json.posts ?? [])
           .map((p) => ({
             imageUrl: (p.thumbnail_url || p.media_url || "").trim(),
+            mediaUrls: p.media_urls,
             mediaType: p.media_type,
             caption: p.caption,
             likesCount: p.like_count ?? p.likes_count,
@@ -82,6 +87,7 @@ export function AiVisualCollageBar({
       clientPosts,
       competitors,
       maxPerRow: 4,
+      mode,
     });
   };
 
@@ -141,7 +147,30 @@ export function AiVisualCollageBar({
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <SlidingGroup
+            aria-label="Modo de collage visual"
+            className="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-0.5 text-[10.5px] font-bold"
+          >
+            <button
+              type="button"
+              aria-pressed={mode === "covers"}
+              onClick={() => setMode("covers")}
+              className="ui-option rounded-lg px-2 py-1 text-[10px] font-bold cursor-pointer whitespace-nowrap"
+            >
+              Portadas
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === "carousels"}
+              onClick={() => setMode("carousels")}
+              className="ui-option rounded-lg px-2 py-1 text-[10px] font-bold cursor-pointer whitespace-nowrap"
+              title="Incluye todos los slides de cada carrusel/post estático (omite reels)"
+            >
+              Carruseles
+            </button>
+          </SlidingGroup>
+
           <button
             type="button"
             disabled={busy !== null}
