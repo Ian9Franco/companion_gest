@@ -1,38 +1,38 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { SpotifyMediaState } from "@/components/spotify/SpotifyMediaProvider";
 
+/**
+ * Calcula el progreso suavizado de reproducción sin leer `ref.current` ni `Date.now()` en render.
+ */
 export function useSpotifyPlaybackProgress(media: SpotifyMediaState) {
-  const anchorRef = useRef({ progressMs: 0, at: Date.now() });
-  const [tick, setTick] = useState(0);
+  const durationMs = media.durationMs ?? 0;
+  const [progressMs, setProgressMs] = useState(() => media.progressMs ?? 0);
 
   useEffect(() => {
-    anchorRef.current = {
-      progressMs: media.progressMs ?? 0,
-      at: Date.now(),
+    const base = media.progressMs ?? 0;
+    const anchorAt = Date.now();
+
+    const compute = () => {
+      const elapsed = media.playing ? Date.now() - anchorAt : 0;
+      const next = Math.max(0, base + elapsed);
+      return durationMs > 0 ? Math.min(next, durationMs) : next;
     };
-  }, [media.progressMs, media.title, media.playing]);
 
-  useEffect(() => {
-    if (!media.playing) return;
-    const id = window.setInterval(() => setTick((t) => t + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [media.playing]);
+    const initTimer = window.setTimeout(() => setProgressMs(compute()), 0);
+    if (!media.playing) {
+      return () => window.clearTimeout(initTimer);
+    }
 
-  return useMemo(() => {
-    const durationMs = media.durationMs ?? 0;
-    let progressMs = anchorRef.current.progressMs;
-    if (media.playing) {
-      progressMs += Date.now() - anchorRef.current.at;
-    }
-    if (durationMs > 0) {
-      progressMs = Math.min(Math.max(0, progressMs), durationMs);
-    } else {
-      progressMs = Math.max(0, progressMs);
-    }
-    const percent = durationMs > 0 ? (progressMs / durationMs) * 100 : 0;
-    void tick;
-    return { progressMs, durationMs, percent };
-  }, [media.durationMs, media.playing, media.progressMs, tick]);
+    const id = window.setInterval(() => setProgressMs(compute()), 1000);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(id);
+    };
+  }, [media.progressMs, media.title, media.playing, durationMs]);
+
+  const clamped = durationMs > 0 ? Math.min(Math.max(0, progressMs), durationMs) : Math.max(0, progressMs);
+  const percent = durationMs > 0 ? (clamped / durationMs) * 100 : 0;
+  return { progressMs: clamped, durationMs, percent };
 }

@@ -92,13 +92,15 @@ export function ResourcesView() {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const status = params.get("pinterest");
-    if (status) {
+    if (!status) return;
+    params.delete("pinterest");
+    const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}${window.location.hash}`;
+    window.history.replaceState({}, "", next);
+    const t = window.setTimeout(() => {
       setPinterestStatus(status);
       setPinterestOpen(true);
-      params.delete("pinterest");
-      const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}${window.location.hash}`;
-      window.history.replaceState({}, "", next);
-    }
+    }, 0);
+    return () => window.clearTimeout(t);
   }, []);
   const [entryType, setEntryType] = useState<"link" | "sop">("link");
   const [title, setTitle] = useState("");

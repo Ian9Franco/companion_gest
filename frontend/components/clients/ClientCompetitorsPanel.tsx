@@ -162,7 +162,8 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
   }, [clientId]);
 
   useEffect(() => {
-    void loadCache();
+    const t = window.setTimeout(() => void loadCache(), 0);
+    return () => window.clearTimeout(t);
   }, [loadCache]);
 
   useEffect(() => {

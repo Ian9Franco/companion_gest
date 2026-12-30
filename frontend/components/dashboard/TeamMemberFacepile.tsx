@@ -86,7 +86,8 @@ export function TeamMemberFacepile({
   const [tooltip, setTooltip] = useState<FacepileTooltipState | null>(null);
 
   useEffect(() => {
-    setMounted(true);
+    const t = window.setTimeout(() => setMounted(true), 0);
+    return () => window.clearTimeout(t);
   }, []);
 
   const hideTooltip = useCallback(() => {

@@ -93,7 +93,8 @@ export function ClientPublicationPresetsPanel({
   }, [client, clientId, selectedFlavorId]);
 
   useEffect(() => {
-    loadDraftFromStore();
+    const t = window.setTimeout(() => loadDraftFromStore(), 0);
+    return () => window.clearTimeout(t);
   }, [loadDraftFromStore]);
 
   const persistLocal = useCallback(
@@ -301,10 +302,7 @@ export function ClientPublicationPresetsPanel({
     }));
   };
 
-  const summary = useMemo(() => {
-    const links = slots.filter((s) => s.url.trim()).length;
-    return `${links}/${slots.length} enlaces · ${presets.length} rutina${presets.length === 1 ? "" : "s"}`;
-  }, [slots, presets.length]);
+  const summary = `${slots.filter((s) => s.url.trim()).length}/${slots.length} enlaces · ${presets.length} rutina${presets.length === 1 ? "" : "s"}`;
 
   const slotPlaceholder = slots[0]
     ? `{{slot:${slots[0].key}}}`

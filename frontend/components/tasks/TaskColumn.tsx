@@ -566,13 +566,17 @@ export const TaskCard = React.memo(function TaskCard({
   const measureKeyRef = useRef(measureKey);
 
   useEffect(() => {
-    setShellHeight(null);
+    const t = window.setTimeout(() => setShellHeight(null), 0);
+    return () => window.clearTimeout(t);
   }, [task.id]);
 
   useEffect(() => {
     if (measureKeyRef.current === measureKey) return;
     measureKeyRef.current = measureKey;
-    if (!open) setShellHeight(null);
+    if (!open) {
+      const t = window.setTimeout(() => setShellHeight(null), 0);
+      return () => window.clearTimeout(t);
+    }
   }, [measureKey, open]);
 
   useLayoutEffect(() => {

@@ -31,7 +31,9 @@ export function IslandSpotifyJam({ ui, flavorId, currentUser, media, engaged }: 
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    setShareJam(localStorage.getItem(SPOTIFY_JAM_SHARE_STORAGE_KEY) === "1");
+    const next = localStorage.getItem(SPOTIFY_JAM_SHARE_STORAGE_KEY) === "1";
+    const t = window.setTimeout(() => setShareJam(next), 0);
+    return () => window.clearTimeout(t);
   }, []);
 
   const toggleShare = () => {

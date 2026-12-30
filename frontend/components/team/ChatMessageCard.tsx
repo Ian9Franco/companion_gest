@@ -143,8 +143,8 @@ export function ChatMessageCard({
 
   useLayoutEffect(() => {
     if (!replyMenuOpen) {
-      setReplyMenuFixed(null);
-      return;
+      const t = window.setTimeout(() => setReplyMenuFixed(null), 0);
+      return () => window.clearTimeout(t);
     }
     const btn = replyBtnRef.current;
     if (!btn) return;
@@ -172,8 +172,8 @@ export function ChatMessageCard({
 
   useLayoutEffect(() => {
     if (!memberMenuOpen) {
-      setMemberMenuFixed(null);
-      return;
+      const t = window.setTimeout(() => setMemberMenuFixed(null), 0);
+      return () => window.clearTimeout(t);
     }
     const btn = memberBtnRef.current;
     if (!btn) return;

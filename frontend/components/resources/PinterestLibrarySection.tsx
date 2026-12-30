@@ -169,7 +169,8 @@ export function PinterestLibrarySection({ oauthStatus }: { oauthStatus?: string 
   }, [boardFilter, dateFilter, favoritesOnly, memberFilter, search]);
 
   useEffect(() => {
-    void loadAll();
+    const t = window.setTimeout(() => void loadAll(), 0);
+    return () => window.clearTimeout(t);
   }, [loadAll]);
 
   const members = useMemo(() => {

@@ -36,10 +36,13 @@ export function useMetaAdsHeaderQuickView(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled) return;
-    void load();
+    const init = window.setTimeout(() => void load(), 0);
     const onSynced = () => void load(true);
     window.addEventListener(META_SYNCED_EVENT, onSynced);
-    return () => window.removeEventListener(META_SYNCED_EVENT, onSynced);
+    return () => {
+      window.clearTimeout(init);
+      window.removeEventListener(META_SYNCED_EVENT, onSynced);
+    };
   }, [enabled, load]);
 
   return { rows, loading };

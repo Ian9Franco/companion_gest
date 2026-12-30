@@ -103,11 +103,13 @@ export function TeamMembersPanel({
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
-    setMyUsername(currentUser?.username ?? "");
+    const t = window.setTimeout(() => setMyUsername(currentUser?.username ?? ""), 0);
+    return () => window.clearTimeout(t);
   }, [currentUser?.username, currentUser?.id]);
 
   useEffect(() => {
-    setMyMeetEmail(currentUser?.meetEmail ?? "");
+    const t = window.setTimeout(() => setMyMeetEmail(currentUser?.meetEmail ?? ""), 0);
+    return () => window.clearTimeout(t);
   }, [currentUser?.meetEmail, currentUser?.id]);
 
   useEffect(() => {

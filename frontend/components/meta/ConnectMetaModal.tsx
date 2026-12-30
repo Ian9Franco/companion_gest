@@ -196,19 +196,22 @@ export function ConnectMetaModal({ open, onClose, onChanged }: ConnectMetaModalP
 
   useEffect(() => {
     if (!open) return;
-    setError(null);
-    setNotice(null);
-    setTestedToken(null);
-    setTestedAccounts(null);
-    setSelectedAccountIds([]);
-    setEditingFilterId(null);
-    setFilterDraftIds([]);
-    setToken("");
-    setLabel("");
-    setShowToken(false);
-    setFormMode("closed");
-    setReplacingId(null);
-    void loadStatus();
+    const t = window.setTimeout(() => {
+      setError(null);
+      setNotice(null);
+      setTestedToken(null);
+      setTestedAccounts(null);
+      setSelectedAccountIds([]);
+      setEditingFilterId(null);
+      setFilterDraftIds([]);
+      setToken("");
+      setLabel("");
+      setShowToken(false);
+      setFormMode("closed");
+      setReplacingId(null);
+      void loadStatus();
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [open, loadStatus]);
 
   const handleTest = async () => {

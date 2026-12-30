@@ -67,11 +67,11 @@ export function NewItemModal() {
 
   useEffect(() => {
     if (!isNewModalOpen) return;
-    setPublication("pendiente");
-    setAssigneeIds([]);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const timer = window.setTimeout(() => {
+      setPublication("pendiente");
+      setAssigneeIds([]);
       if (newModalInitialDate) {
         setDateStr(
           formatDateInput(

@@ -238,7 +238,8 @@ function HangingBadgeCard({
   }, []);
 
   useEffect(() => {
-    resetZoom();
+    const t = window.setTimeout(() => resetZoom(), 0);
+    return () => window.clearTimeout(t);
   }, [badge.payload.activeIndex, slideIndex, resetZoom]);
 
   const initialAnchor = defaultAnchorForSlot(badge.slot);
@@ -606,20 +607,19 @@ function HangingBadgeCard({
   const hasNext = payload.activeIndex < payload.items.length - 1;
 
   useEffect(() => {
-    setSlideIndex(0);
-    setManualCarousel(false);
-    setShowMetaEmbed(false);
+    const t = window.setTimeout(() => {
+      setSlideIndex(0);
+      setManualCarousel(false);
+      setShowMetaEmbed(false);
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [active?.id]);
 
   useEffect(() => {
     if (!metaVideoIntent || metaResolved.loading) return;
-    if (metaResolved.videoUrl) {
-      setShowMetaEmbed(false);
-      return;
-    }
-    if (metaResolved.embedIframeSrc) {
-      setShowMetaEmbed(true);
-    }
+    const nextEmbed = !metaResolved.videoUrl && Boolean(metaResolved.embedIframeSrc);
+    const t = window.setTimeout(() => setShowMetaEmbed(nextEmbed), 0);
+    return () => window.clearTimeout(t);
   }, [
     metaVideoIntent,
     metaResolved.loading,

@@ -121,7 +121,7 @@ function healAdSets(adSets: ClientAdSet[]): ClientAdSet[] {
     byId.set(as.id, list);
   }
 
-  let mergedSets: ClientAdSet[] = [];
+  const mergedSets: ClientAdSet[] = [];
   for (const [, group] of byId) {
     if (group.length === 1) {
       mergedSets.push({ ...group[0], ads: healAds(group[0].ads ?? []) });
@@ -173,7 +173,7 @@ export function healMetaCampaigns(campaigns: ClientCampaign[]): ClientCampaign[]
     byId.set(c.id, list);
   }
 
-  let mergedCampaigns: ClientCampaign[] = [];
+  const mergedCampaigns: ClientCampaign[] = [];
   for (const [, group] of byId) {
     if (group.length === 1) {
       mergedCampaigns.push({

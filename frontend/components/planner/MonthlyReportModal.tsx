@@ -159,8 +159,11 @@ export function MonthlyReportModal({
 
   useEffect(() => {
     if (!open) return;
-    setPdfSections(loadMonthlyPdfSections(activeFlavor.id));
-    setPdfAppearance(loadMonthlyPdfAppearance(activeFlavor.id));
+    const t = window.setTimeout(() => {
+      setPdfSections(loadMonthlyPdfSections(activeFlavor.id));
+      setPdfAppearance(loadMonthlyPdfAppearance(activeFlavor.id));
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [open, activeFlavor.id]);
 
   const patchPdfAppearance = (patch: Partial<typeof pdfAppearance>) => {
@@ -595,15 +598,16 @@ export function MonthlyReportModal({
                     style={{ background: headerMotifPresentation.gradient }}
                     aria-hidden
                   />
-                  <IndustryMotifIcon
-                    aria-hidden
-                    strokeWidth={1.15}
-                    className="pdf-report-header-motif pointer-events-none absolute -bottom-6 -right-2 size-[9.5rem] sm:size-[10.5rem] print:opacity-[inherit]"
-                    style={{
+                  {React.createElement(getIndustryMotifIcon(activeClient.industryCategory), {
+                    "aria-hidden": true,
+                    strokeWidth: 1.15,
+                    className:
+                      "pdf-report-header-motif pointer-events-none absolute -bottom-6 -right-2 size-[9.5rem] sm:size-[10.5rem] print:opacity-[inherit]",
+                    style: {
                       color: headerMotifPresentation.iconColor,
                       opacity: headerMotifPresentation.iconOpacity,
-                    }}
-                  />
+                    },
+                  })}
                 </>
               )}
               <div className="pdf-report-header-grid relative z-10 grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(10.5rem,14rem)] gap-x-4 items-center">

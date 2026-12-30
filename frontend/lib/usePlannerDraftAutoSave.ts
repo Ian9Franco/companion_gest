@@ -12,7 +12,9 @@ const IDLE_MS = 30_000;
  */
 export function usePlannerDraftAutoSave(deps: PlannerDraftFlushDeps) {
   const depsRef = useRef(deps);
-  depsRef.current = deps;
+  useEffect(() => {
+    depsRef.current = deps;
+  });
 
   const idleTimerRef = useRef<number | null>(null);
 

@@ -450,7 +450,7 @@ export function ClientDossierSidebar({
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const id = params.get("metaChangeId");
-    if (id) setHighlightedMetaChangeId(id);
+    const initTimer = id ? window.setTimeout(() => setHighlightedMetaChangeId(id), 0) : null;
 
     const onHighlight = (e: Event) => {
       const detail = (e as CustomEvent<{ changeId?: string }>).detail;
@@ -459,22 +459,30 @@ export function ClientDossierSidebar({
       }
     };
     window.addEventListener("companion:meta-highlight-entity", onHighlight);
-    return () => window.removeEventListener("companion:meta-highlight-entity", onHighlight);
+    return () => {
+      if (initTimer !== null) window.clearTimeout(initTimer);
+      window.removeEventListener("companion:meta-highlight-entity", onHighlight);
+    };
   }, []);
 
   useEffect(() => {
     if (!highlightedMetaChangeId) return;
-    setExpandedIds((prev) =>
-      prev[`meta:${highlightedMetaChangeId}`]
-        ? prev
-        : { ...prev, [`meta:${highlightedMetaChangeId}`]: true },
-    );
+    const expandTimer = window.setTimeout(() => {
+      setExpandedIds((prev) =>
+        prev[`meta:${highlightedMetaChangeId}`]
+          ? prev
+          : { ...prev, [`meta:${highlightedMetaChangeId}`]: true },
+      );
+    }, 0);
     const timer = window.setTimeout(() => {
       document
         .getElementById(`git-meta-${highlightedMetaChangeId}`)
         ?.scrollIntoView({ behavior: "smooth", block: "center" });
     }, 360);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(expandTimer);
+      window.clearTimeout(timer);
+    };
   }, [highlightedMetaChangeId]);
 
   // Historial Git unificado: en la solapa Marketing & Ads se suman los
@@ -521,7 +529,7 @@ export function ClientDossierSidebar({
 
   useEffect(() => {
     if (!isMarketingTab) return;
-    void loadMetaHistory();
+    const initTimer = window.setTimeout(() => void loadMetaHistory(), 0);
     const onSynced = (e: Event) => {
       const detail = (e as CustomEvent<{ clientId?: string }>).detail;
       if (!detail?.clientId || detail.clientId === clientId) {
@@ -529,7 +537,10 @@ export function ClientDossierSidebar({
       }
     };
     window.addEventListener(META_SYNCED_EVENT, onSynced);
-    return () => window.removeEventListener(META_SYNCED_EVENT, onSynced);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.removeEventListener(META_SYNCED_EVENT, onSynced);
+    };
   }, [clientId, isMarketingTab, loadMetaHistory]);
 
   useEffect(() => {
