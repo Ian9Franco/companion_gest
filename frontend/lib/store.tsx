@@ -106,427 +106,56 @@ import {
   reconcileFailedTaskSave,
 } from "@/lib/taskOptimisticRollback";
 
-export interface FloatingVideoItem {
-  videoId: string;
-  url: string;
-  title: string;
-}
+import {
+  MAX_TASK_UNDO,
+  type AppContextValue,
+  type AppState,
+  type FloatingVideoItem,
+  type NewTaskDatePreset,
+  type SearchScope,
+  type TaskUndoEntry,
+  type ThemePreference,
+  type TimeTheme,
+  APP_BUILD_REF,
+  APP_VERSION,
+} from "./store/types";
+import {
+  AUTH_STORAGE_KEY_PREFIX,
+  DELETED_CLIENTS_KEY,
+  FLAVOR_COOKIE_NAME,
+  FLAVOR_STORAGE_KEY,
+  STORAGE_KEY_PREFIX,
+  accountStorageKey,
+  clearCachedFlavor,
+  detectCurrentSection,
+  detectTimeTheme,
+  readCachedFlavor,
+  readDeletedClientIds,
+  readStoredStringList,
+  rememberDeletedClient,
+  removeLocalEntries,
+  storageKeyFor,
+  writeCachedFlavor,
+  writeStoredStringList,
+} from "./store/storageHelpers";
+import {
+  applyRow,
+  mergeServerMessages,
+  mergeTaskRow,
+  messagesForLocalPersistence,
+  sanitizeOutboundMessages,
+} from "./store/mergeHelpers";
 
-export interface NewTaskDatePreset {
-  year: number;
-  month: number; // 0..11
-  day: number; // 1..31
-}
+export {
+  APP_BUILD_REF,
+  APP_VERSION,
+  type FloatingVideoItem,
+  type NewTaskDatePreset,
+  type SearchScope,
+  type ThemePreference,
+  type TimeTheme,
+};
 
-type TaskUndoEntry =
-  | { kind: "create"; taskId: string; label: string; timestamp: number }
-  | { kind: "delete"; previous: TaskItem; label: string; timestamp: number }
-  | {
-      kind: "update";
-      previous: TaskItem;
-      label: string;
-      timestamp: number;
-      coalesceKey?: string;
-    };
-
-const MAX_TASK_UNDO = 30;
-
-function detectCurrentSection(fallback: AppSection = "general"): AppSection {
-  if (typeof window === "undefined") return fallback;
-  const p = window.location.pathname || "/";
-  if (p.startsWith("/planner")) return "planner";
-  if (p.startsWith("/clients")) return "clients";
-  if (p.startsWith("/tasks")) return "tasks";
-  if (p.startsWith("/resources")) return "resources";
-  if (p.startsWith("/team")) return "team";
-  if (p.startsWith("/commissions")) return "commissions";
-  if (p === "/") return "general";
-  return fallback;
-}
-
-function readStoredStringList(key: string, defaults: readonly string[]): string[] {
-  if (typeof window === "undefined") return [...defaults];
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return [...defaults];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed.filter((v): v is string => typeof v === "string" && v.trim().length > 0);
-    }
-  } catch {
-    // Ignorar localStorage corrupto
-  }
-  return [...defaults];
-}
-
-function writeStoredStringList(key: string, list: string[]): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(key, JSON.stringify(list));
-  } catch {
-    // Ignorar error de cuota
-  }
-}
-
-function mergeServerMessages(prev: TeamMessage[], server: TeamMessage[]): TeamMessage[] {
-  const serverIds = new Set(server.map((message) => message.id));
-  const pending = prev.filter((message) => !serverIds.has(message.id));
-  return [...server, ...pending];
-}
-
-function mergeTaskRow(
-  prev: TaskItem[],
-  event: "INSERT" | "UPDATE" | "DELETE",
-  row: TaskItem | null,
-  id: string,
-  prepend = false
-): TaskItem[] {
-  if (event === "DELETE") return prev.filter((item) => item.id !== id);
-  if (!row) return prev;
-  const index = prev.findIndex((item) => item.id === id);
-  if (index === -1) return prepend ? [row, ...prev] : [...prev, row];
-  const prior = prev[index];
-  const merged: TaskItem = { ...prior, ...row };
-  if (!row.itemType && prior.itemType) merged.itemType = prior.itemType;
-  if (!row.contentType && prior.contentType) merged.contentType = prior.contentType;
-  const next = prev.slice();
-  next[index] = merged;
-  return next;
-}
-
-function sanitizeOutboundMessages(messages: TeamMessage[], currentUserId: string | null): TeamMessage[] {
-  return messages.map((message) => {
-    const outbound =
-      message.sendState === "sending" || message.sendState === "failed" || message.pendingSync;
-    if (!outbound) return message;
-    if (!currentUserId || message.authorId !== currentUserId) {
-      const { sendState: _s, sendError: _e, pendingSync: _p, ...rest } = message;
-      return rest;
-    }
-    if (message.sendState === "sending") {
-      return {
-        ...message,
-        sendState: "failed" as const,
-        pendingSync: false,
-        sendError: message.sendError ?? "Envío interrumpido — tocá Reintentar si corresponde.",
-      };
-    }
-    if (message.sendState === "failed") {
-      const { pendingSync: _p, sendError, ...rest } = message;
-      return {
-        ...rest,
-        sendState: "failed" as const,
-        pendingSync: false,
-        sendError: sendError ?? "Envío no completado — usá Reintentar si querés subirlo.",
-      };
-    }
-    return message;
-  });
-}
-
-function messagesForLocalPersistence(messages: TeamMessage[], currentUserId: string | null): TeamMessage[] {
-  return messages.slice(-200).map((message) => {
-    const outbound =
-      message.sendState === "sending" || message.sendState === "failed" || message.pendingSync;
-    if (!outbound) return message;
-    if (!currentUserId || message.authorId !== currentUserId) {
-      const { sendState: _s, sendError: _e, pendingSync: _p, ...rest } = message;
-      return rest;
-    }
-    return { ...message, pendingSync: false };
-  });
-}
-
-function applyRow<T extends { id: string }>(
-  prev: T[],
-  event: "INSERT" | "UPDATE" | "DELETE",
-  row: T | null,
-  id: string,
-  prepend = false
-): T[] {
-  if (event === "DELETE") return prev.filter((item) => item.id !== id);
-  if (!row) return prev;
-  const index = prev.findIndex((item) => item.id === id);
-  if (index === -1) return prepend ? [row, ...prev] : [...prev, row];
-  const next = prev.slice();
-  next[index] = row;
-  return next;
-}
-
-export type SearchScope = "all" | "clients" | "tasks" | "resources" | "messages";
-export type TimeTheme = "morning" | "afternoon" | "night";
-export type ThemePreference = "auto" | TimeTheme;
-
-export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "v0.6.0";
-export const APP_BUILD_REF = process.env.NEXT_PUBLIC_APP_BUILD_REF || "";
-
-function detectTimeTheme(): TimeTheme {
-  const h = new Date().getHours();
-  if (h >= 6 && h < 13) return "morning";
-  if (h >= 13 && h < 20) return "afternoon";
-  return "night";
-}
-
-interface AppState {
-  selectedFlavorId: string | null;
-  activeFlavor: AgencyFlavor;
-  members: TeamMember[];
-  currentUserId: string | null;
-  currentUser: TeamMember | null;
-  clients: Client[];
-  tasks: TaskItem[];
-  resources: ResourceItem[];
-  messages: TeamMessage[];
-  notifications: NotificationItem[];
-  auditLog: AuditEntry[];
-  activeClientFilter: string | "all";
-  onlyMyTasks: boolean;
-  searchQuery: string;
-  searchScope: SearchScope;
-  themePreference: ThemePreference;
-  resolvedTheme: TimeTheme;
-  isOffline: boolean;
-  /** Modo ocupado / en llamada (silencia avisos y muestra estado al equipo) */
-  isBusy: boolean;
-  pendingMutations: number;
-  isNewModalOpen: boolean;
-  newModalInitialDate: NewTaskDatePreset | null;
-  floatingVideo: FloatingVideoItem | null;
-  resourceCategories: string[];
-  industryCategories: string[];
-  recentClientIds: string[];
-  /** Clientes que el usuario marcó como prioridad (avisos push). */
-  prioritizedClientIds: string[];
-  pushPermission: NotificationPermission | "unsupported";
-  syncError: string | null;
-  /** True una vez leída la caché local (incluye flavor guardado) */
-  hydrated: boolean;
-  /** True cuando Supabase terminó de restaurar la sesión persistida (o no aplica modo mock/local) */
-  authReady: boolean;
-  /** Mapa taskId -> userIds que ya leyeron la tarea */
-  taskReads: Record<string, string[]>;
-  /** Mapa channelId -> { userId: lastReadAtIso } */
-  channelReads: ChannelReadMap;
-  /** Flavors/agencias a los que tiene acceso la cuenta autenticada */
-  allowedFlavorIds: string[];
-  /** Bloqueo por aprobación manual de registro */
-  accountApprovalGate: "pending" | "rejected" | null;
-}
-
-interface AppContextValue extends AppState {
-  selectFlavor: (flavorId: string) => void;
-  switchAgency: (flavorId: string) => Promise<{ ok: boolean; error?: string }>;
-  clearFlavor: () => void;
-  loginAs: (memberId: string) => void;
-  loginWithEmail: (
-    identifier: string,
-    password: string
-  ) => Promise<{
-    ok: boolean;
-    error?: string;
-    canRequestFlavorAccess?: boolean;
-    targetFlavorId?: string;
-  }>;
-  requestFlavorAccessWithCredentials: (
-    identifier: string,
-    password: string,
-    targetFlavorId: string
-  ) => Promise<{ ok: boolean; error?: string; notice?: string }>;
-  registerMember: (input: {
-    name: string;
-    email: string;
-    password?: string;
-    role: string;
-    icon: ProfileIconId;
-    color: string;
-    avatarUrl?: string;
-    anydeskId?: string;
-  }) => Promise<{ ok: boolean; error?: string; notice?: string }>;
-  updateOwnProfile: (icon: ProfileIconId, color: string) => { ok: boolean; error?: string };
-  updateOwnAvatar: (avatarUrl: string) => Promise<void>;
-  updateAnydeskId: (anydeskId: string) => void;
-  updateMeetEmail: (meetEmail: string) => void;
-  updateOwnUsername: (username: string) => Promise<{ ok: boolean; error?: string }>;
-  changeOwnPassword: (
-    currentPassword: string,
-    newPassword: string
-  ) => Promise<{ ok: boolean; error?: string }>;
-  notifyIncomingEmail: (fromName: string, subject: string) => void;
-  logout: () => void;
-  setActiveClientFilter: (clientId: string | "all") => void;
-  touchRecentClient: (clientId?: string | null) => void;
-  isClientPrioritized: (clientId: string) => boolean;
-  toggleClientPriority: (clientId: string) => Promise<void>;
-  setOnlyMyTasks: (val: boolean) => void;
-  setSearchQuery: (q: string) => void;
-  setSearchScope: (scope: SearchScope) => void;
-  setThemePreference: (pref: ThemePreference) => void;
-  toggleBusy: () => void;
-  setNewModalOpen: (open: boolean) => void;
-  openNewTaskModal: (date?: NewTaskDatePreset) => void;
-  openFloatingVideo: (video: FloatingVideoItem) => void;
-  closeFloatingVideo: () => void;
-  toggleSubtask: (taskId: string, subtaskId: string) => void;
-  updateTaskStatus: (taskId: string, status: TaskStatus) => void;
-  assignTaskTo: (taskId: string, memberId: string) => void;
-  moveTaskDay: (taskId: string, dayIndex: number) => void;
-  moveTaskToDayOfMonth: (taskId: string, planDay: number) => void;
-  moveTaskToDate: (taskId: string, year: number, month: number, day: number) => void;
-  updateTaskFields: (taskId: string, patch: Partial<TaskItem>) => void;
-  duplicateTask: (taskId: string) => void;
-  deleteTask: (taskId: string) => void;
-  addTask: (task: Omit<TaskItem, "id" | "createdBy">) => string;
-  canUndoTask: boolean;
-  undoTaskCount: number;
-  lastUndoTaskLabel: string | null;
-  undoLastTaskAction: () => string | null;
-  addClient: (client: Omit<Client, "id">) => void;
-  archiveClient: (clientId: string) => Promise<string | null>;
-  restoreClient: (clientId: string) => Promise<string | null>;
-  deleteClient: (clientId: string) => Promise<string | null>;
-  previewClientDelete: (
-    clientId: string
-  ) => Promise<{ chats: number; messages: number; tasks: number; notes: number; resources: number } | null>;
-  updateClientFields: (clientId: string, patch: Partial<Client>) => void;
-  updateClientDossier: (clientId: string, dossier: ClientDossier) => void;
-  patchClientDossier: (
-    clientId: string,
-    updater: (dossier: ClientDossier) => ClientDossier
-  ) => void;
-  recordDossierHistory: (clientId: string, sectionLabel: string, previousText: string, newText: string) => void;
-  addDirectClientNote: (clientId: string, body: string, sectionKey?: string, pinned?: boolean) => Promise<boolean>;
-  toggleClientNotePinned: (noteId: string, pinned: boolean) => Promise<void>;
-  addResource: (resource: Omit<ResourceItem, "id" | "updatedAt">) => void;
-  updateResource: (resourceId: string, patch: Partial<ResourceItem>) => void;
-  deleteResource: (resourceId: string) => void;
-  addResourceCategory: (name: string) => void;
-  removeResourceCategory: (name: string) => void;
-  addIndustryCategory: (name: string) => void;
-  removeIndustryCategory: (name: string) => void;
-  markTaskRead: (taskId: string) => void;
-  updateOwnCommissionRates: (rates: CommissionRates) => Promise<string | null>;
-  sendMessage: (
-    channelId: string,
-    content: string,
-    options?: { linkedTaskId?: string; isMeetingInvite?: boolean; replyToId?: string }
-  ) => void;
-  markChannelRead: (channelId: string) => void;
-  chatChannels: ChatChannel[];
-  openDirectMessage: (otherId: string) => Promise<string | null>;
-  createClientChat: (input: { clientId?: string; name?: string; memberIds?: string[] | null }) => Promise<string | null>;
-  updateChatMembers: (channelId: string, memberIds: string[] | null) => Promise<boolean>;
-  setChannelArchived: (channelId: string, archived: boolean) => Promise<boolean>;
-  deleteChatChannel: (channelId: string) => Promise<boolean>;
-  focusChannel: (channelId: string) => Promise<void>;
-  loadOlderMessages: (channelId: string) => Promise<void>;
-  revealMessage: (channelId: string, messageId: string) => Promise<boolean>;
-  addTaskComment: (taskId: string, body: string) => Promise<string | null>;
-  markNotificationsMatching: (needle: string) => void;
-  retryMessage: (messageId: string) => Promise<void>;
-  clientNotes: ClientSavedNote[];
-  loadClientNotes: (clientId: string) => Promise<void>;
-  saveMessageToClient: (messageId: string, clientId: string) => Promise<boolean>;
-  removeClientNote: (noteId: string) => Promise<void>;
-  markNotificationRead: (id: string) => void;
-  markAllNotificationsRead: () => void;
-  requestPushPermission: () => Promise<string | null>;
-  clearSyncError: () => void;
-  syncNow: () => void;
-}
-
-const STORAGE_KEY_PREFIX = "companion_gest_state_v3_";
-const storageKeyFor = (flavorId: string) => `${STORAGE_KEY_PREFIX}${flavorId || "palo-alto"}`;
-const AUTH_STORAGE_KEY_PREFIX = "companion_workspace_v4_";
-const accountStorageKey = (userId: string, flavorId: string) =>
-  `${AUTH_STORAGE_KEY_PREFIX}${userId}_${flavorId}`;
-
-function removeLocalEntries(prefixes: string[]) {
-  try {
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key && prefixes.some((prefix) => key.startsWith(prefix))) localStorage.removeItem(key);
-    }
-  } catch {
-    // Storage is unavailable in some browser modes.
-  }
-}
-
-const FLAVOR_STORAGE_KEY = "companion_selected_flavor_v1";
-const FLAVOR_COOKIE_NAME = "companion_flavor";
-const DELETED_CLIENTS_KEY = "companion_deleted_client_ids";
-
-function readCachedFlavor(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const fromStorage = localStorage.getItem(FLAVOR_STORAGE_KEY);
-    if (fromStorage) return fromStorage;
-  } catch {
-    // Ignorar error de acceso a localStorage
-  }
-  try {
-    const match = document.cookie
-      .split("; ")
-      .find((entry) => entry.startsWith(`${FLAVOR_COOKIE_NAME}=`));
-    if (match) {
-      const value = decodeURIComponent(match.split("=").slice(1).join("="));
-      if (value) {
-        try {
-          localStorage.setItem(FLAVOR_STORAGE_KEY, value);
-        } catch {
-          // Ignorar
-        }
-        return value;
-      }
-    }
-  } catch {
-    // Ignorar
-  }
-  return null;
-}
-
-function writeCachedFlavor(flavorId: string) {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(FLAVOR_STORAGE_KEY, flavorId);
-  } catch {
-    // Ignorar cuota excedida
-  }
-  try {
-    document.cookie = `${FLAVOR_COOKIE_NAME}=${encodeURIComponent(flavorId)}; path=/; max-age=31536000; SameSite=Lax`;
-  } catch {
-    // Ignorar
-  }
-}
-
-function clearCachedFlavor() {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.removeItem(FLAVOR_STORAGE_KEY);
-  } catch {
-    // Ignorar
-  }
-  try {
-    document.cookie = `${FLAVOR_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
-  } catch {
-    // Ignorar
-  }
-}
-
-function readDeletedClientIds(): Set<string> {
-  if (typeof window === "undefined") return new Set();
-  try {
-    const raw = JSON.parse(localStorage.getItem(DELETED_CLIENTS_KEY) || "[]");
-    return new Set(Array.isArray(raw) ? raw.map(String) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function rememberDeletedClient(id: string) {
-  const ids = readDeletedClientIds();
-  ids.add(id);
-  localStorage.setItem(DELETED_CLIENTS_KEY, JSON.stringify([...ids]));
-}
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
