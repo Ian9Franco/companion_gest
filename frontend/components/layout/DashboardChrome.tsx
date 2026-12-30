@@ -11,6 +11,7 @@ import { GlobalTopbar } from "./GlobalTopbar";
 import { NewItemModal } from "./NewItemModal";
 import { GlobalAiPromptDrawer } from "@/components/ai/GlobalAiPromptDrawer";
 import { AiAgentSessionDrawer } from "@/components/ai/AiAgentSessionDrawer";
+import { GlobalRightDock } from "./GlobalRightDock";
 import { FloatingMediaPlayer } from "./FloatingMediaPlayer";
 import { GlobalInstagramPhonePreview } from "@/components/clients/InstagramPhonePreview";
 import { GlobalDrivePreviewWindows } from "@/components/team/GlobalDrivePreviewWindows";
@@ -215,6 +216,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
       <NewItemModal />
       <GlobalAiPromptDrawer />
       <AiAgentSessionDrawer />
+      <GlobalRightDock />
       <FloatingMediaPlayer />
       <GlobalInstagramPhonePreview />
       <GlobalDrivePreviewWindows />

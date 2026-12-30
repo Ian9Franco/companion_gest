@@ -66,7 +66,7 @@ export function GlobalThemedTooltip() {
         const placeAbove = rect.bottom + 48 > window.innerHeight && rect.top > 48;
         const cx = rect.left + rect.width / 2;
         const align: TipState["align"] =
-          cx > vw - 148 ? "right" : cx < 148 ? "left" : "center";
+          cx > vw - 180 ? "right" : cx < 180 ? "left" : "center";
         const x =
           align === "right"
             ? Math.max(12, vw - rect.right)
