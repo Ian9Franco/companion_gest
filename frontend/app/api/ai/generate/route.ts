@@ -31,6 +31,7 @@ export async function POST(request: NextRequest) {
     );
 
     const body = (await request.json().catch(() => ({}))) as {
+      credentialId?: string | null;
       clientId?: string | null;
       preset?: string;
       windowDays?: number;
@@ -51,20 +52,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Buscar credencial activa del flavor
-    let query = db
+    const { data: credRows, error: credError } = await db
       .from("flavor_ai_credentials")
-      .select("provider, model_id, encrypted_api_key, enabled, daily_request_limit")
+      .select(
+        "id, provider, model_id, encrypted_api_key, enabled, daily_request_limit, owner_user_id, owner_name, is_shared",
+      )
       .eq("flavor_id", flavor)
-      .eq("enabled", true);
-
-    if (body.provider === "gemini" || body.provider === "openrouter") {
-      query = query.eq("provider", body.provider);
-    }
-
-    const { data: credRows, error: credError } = await query
-      .order("updated_at", { ascending: false })
-      .limit(1);
+      .eq("enabled", true)
+      .order("updated_at", { ascending: false });
 
     if (credError) {
       if (isSupabaseSchemaCacheMiss(credError)) {
@@ -76,13 +71,24 @@ export async function POST(request: NextRequest) {
       throw credError;
     }
 
-    const cred = credRows?.[0];
+    const usable = (credRows ?? []).filter((r) => {
+      const ownerId = r.owner_user_id ? String(r.owner_user_id) : null;
+      return ownerId === uid || Boolean(r.is_shared) || ownerId === null;
+    });
+
+    const requestedId = typeof body.credentialId === "string" ? body.credentialId.trim() : "";
+    const cred =
+      (requestedId ? usable.find((r) => String(r.id) === requestedId) : null) ??
+      usable.find((r) => r.owner_user_id && String(r.owner_user_id) === uid) ??
+      usable[0] ??
+      null;
+
     if (!cred) {
       return NextResponse.json(
         {
           ok: false,
           code: "not_configured",
-          error: "Este flavor no tiene una API key de IA activa configurada.",
+          error: "No hay una API key activa (ni propia ni compartida) en este flavor.",
         },
         { status: 422 },
       );
@@ -125,7 +131,10 @@ export async function POST(request: NextRequest) {
         ? await generateWithGemini(reqPayload)
         : await generateWithOpenRouter(reqPayload);
 
-    // Registrar ejecución para auditoría y memoria histórica (Etapa 3)
+    const ownerId = cred.owner_user_id ? String(cred.owner_user_id) : null;
+    const isMine = ownerId === uid;
+    const ownerName = cred.owner_name ? String(cred.owner_name) : ownerId === null ? "Equipo" : "Usuario";
+
     const { data: runRow } = await db
       .from("client_ai_runs")
       .insert({
@@ -152,6 +161,12 @@ export async function POST(request: NextRequest) {
       runId: runRow?.id ? String(runRow.id) : null,
       provider,
       modelId,
+      usedCredential: {
+        id: String(cred.id),
+        ownerName,
+        isMine,
+        isShared: ownerId === null ? true : Boolean(cred.is_shared),
+      },
       text: result.text,
       json: result.json ?? null,
       usage: {

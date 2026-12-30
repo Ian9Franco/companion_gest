@@ -17,11 +17,33 @@ interface AiGenerateInlinePanelProps {
   onSaveResult: (text: string) => Promise<boolean>;
 }
 
+function prefKey(flavorId: string): string {
+  return `companion:ai-selected-cred:${flavorId}`;
+}
+
+function readSelectedCred(flavorId: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(prefKey(flavorId)) || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSelectedCred(flavorId: string, id: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (id) window.localStorage.setItem(prefKey(flavorId), id);
+    else window.localStorage.removeItem(prefKey(flavorId));
+  } catch {
+    /* ignore */
+  }
+}
+
 /**
  * Panel reutilizable "Generar acá" (Etapa 2B).
- * Si el flavor tiene una API key BYOK activa, ejecuta el prompt server-side
- * vía `/api/ai/generate` y guarda el run en `client_ai_runs`.
- * Si no, mantiene intacto el flujo gratuito de Etapa 1 (copiar / abrir en ChatGPT/Claude/Gemini).
+ * Cualquier miembro puede cargar su propia API key (privada o compartida)
+ * o elegir una compartida por un compañero.
  */
 export function AiGenerateInlinePanel({
   clientId,
@@ -30,10 +52,12 @@ export function AiGenerateInlinePanel({
   prompt,
   onSaveResult,
 }: AiGenerateInlinePanelProps) {
-  const { currentUser, activeFlavor } = useAppStore();
-  const isAdmin = currentUser?.appRole === "admin";
+  const { activeFlavor } = useAppStore();
 
   const [status, setStatus] = useState<AiCredentialsStatus | null>(null);
+  const [selectedCredId, setSelectedCredId] = useState<string | null>(() =>
+    readSelectedCred(activeFlavor.id),
+  );
   const [modalOpen, setModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,8 +95,27 @@ export function AiGenerateInlinePanel({
     };
   }, [activeFlavor.id]);
 
+  const handleSelectCred = (id: string | null) => {
+    setSelectedCredId(id);
+    writeSelectedCred(activeFlavor.id, id);
+  };
+
+  const activeCred =
+    status?.credentials.find((c) => c.enabled && c.id === selectedCredId) ??
+    status?.credentials.find((c) => c.enabled && c.isMine) ??
+    status?.credentials.find((c) => c.enabled) ??
+    null;
+
+  const canGenerate = Boolean(activeCred);
+
+  const usageLabel = activeCred
+    ? activeCred.isMine
+      ? `Usando tu API (${activeCred.provider} · ${activeCred.modelId})`
+      : `Usando API de ${activeCred.ownerName ?? "Equipo"} (${activeCred.provider} · ${activeCred.modelId})`
+    : "Sin API key activa. Cargá la tuya o seguí copiando el prompt (Etapa 1).";
+
   const handleGenerate = async () => {
-    if (!prompt.trim() || loading) return;
+    if (!prompt.trim() || loading || !activeCred) return;
     setLoading(true);
     setError(null);
     setSaved(false);
@@ -81,6 +124,7 @@ export function AiGenerateInlinePanel({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          credentialId: activeCred.id,
           clientId,
           preset,
           windowDays,
@@ -101,7 +145,7 @@ export function AiGenerateInlinePanel({
       }
       setOutput({
         text: data.text,
-        modelId: data.modelId ?? status?.modelId ?? "IA",
+        modelId: data.modelId ?? activeCred.modelId ?? "IA",
         latencyMs: data.usage?.latencyMs ?? null,
       });
       void loadStatus();
@@ -112,8 +156,6 @@ export function AiGenerateInlinePanel({
     }
   };
 
-  const canGenerate = Boolean(status?.configured && status?.enabled);
-
   return (
     <>
       <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-3 space-y-2.5">
@@ -123,24 +165,18 @@ export function AiGenerateInlinePanel({
               <Sparkles className="h-3.5 w-3.5 text-[var(--ui-accent-ink)]" />
               IA in-app ({activeFlavor.agencyName})
             </p>
-            <p className="text-[10.5px] text-[var(--text-muted)]">
-              {canGenerate
-                ? `${status?.provider} · ${status?.modelId} · ${status?.todayCount ?? 0}/${status?.dailyRequestLimit ?? 100} hoy`
-                : "Sin API key activa. Podés seguir copiando el prompt abajo (Etapa 1)."}
-            </p>
+            <p className="text-[10.5px] text-[var(--text-muted)]">{usageLabel}</p>
           </div>
 
           <div className="flex items-center gap-1.5">
-            {isAdmin ? (
-              <button
-                type="button"
-                onClick={() => setModalOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              >
-                <KeyRound className="h-3 w-3" />
-                {status?.configured ? "API Key" : "Conectar key"}
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <KeyRound className="h-3 w-3" />
+              {status?.configured ? "API Keys" : "Conectar key"}
+            </button>
 
             <button
               type="button"
@@ -211,14 +247,14 @@ export function AiGenerateInlinePanel({
         ) : null}
       </div>
 
-      {isAdmin ? (
-        <AiCredentialsModal
-          open={modalOpen}
-          onClose={() => setModalOpen(false)}
-          onUpdated={() => void loadStatus()}
-          flavorName={activeFlavor.agencyName}
-        />
-      ) : null}
+      <AiCredentialsModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onUpdated={() => void loadStatus()}
+        flavorName={activeFlavor.agencyName}
+        selectedCredentialId={selectedCredId}
+        onSelectCredential={handleSelectCred}
+      />
     </>
   );
 }

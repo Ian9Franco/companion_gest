@@ -13,9 +13,9 @@ import {
   type AiProviderId,
 } from "@/lib/ai/providers/types";
 import { ensure } from "@/lib/drive/server";
-import { DriveError, metaAdminSession, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
-import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 import { isSupabaseSchemaCacheMiss } from "@/lib/meta/supabaseSchema";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
 function isProvider(raw: unknown): raw is AiProviderId {
   return raw === "gemini" || raw === "openrouter";
@@ -37,20 +37,38 @@ async function pingProvider(provider: AiProviderId, apiKey: string, modelId: str
   else await generateWithOpenRouter(req);
 }
 
+async function loadOwnerProfileInfo(
+  db: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
+  uid: string,
+): Promise<{ name: string; isAdmin: boolean }> {
+  const { data } = await db
+    .from("profiles")
+    .select("name, app_role")
+    .eq("id", uid)
+    .maybeSingle();
+  const rawName = typeof data?.name === "string" ? data.name.trim() : "";
+  return {
+    name: rawName || "Usuario",
+    isAdmin: data?.app_role === "admin",
+  };
+}
+
 /**
- * Devuelve el estado no-secreto de la credencial de IA del flavor activo.
+ * Devuelve las credenciales de IA visibles para el usuario actual en el flavor:
+ * - sus propias API keys (privadas o compartidas)
+ * - API keys compartidas por otros miembros del equipo (o legacy sin dueño)
  * Nunca expone la API key cifrada ni descifrada.
  */
 export async function GET() {
   try {
-    const { flavor } = await metaFlavorMemberSession();
+    const { flavor, uid } = await metaFlavorMemberSession();
     const db = getSupabaseAdminClient();
     ensure(db, "Falta configurar Supabase en el servidor.", 503);
 
     const { data: rows, error } = await db
       .from("flavor_ai_credentials")
       .select(
-        "id, provider, model_id, key_last4, enabled, daily_request_limit, last_tested_at, last_error, updated_at",
+        "id, provider, model_id, key_last4, enabled, daily_request_limit, last_tested_at, last_error, updated_at, owner_user_id, owner_name, is_shared",
       )
       .eq("flavor_id", flavor)
       .order("updated_at", { ascending: false });
@@ -70,40 +88,60 @@ export async function GET() {
       throw error;
     }
 
-    const credentials = (rows ?? []).map((r) => ({
-      id: String(r.id),
-      provider: String(r.provider) as AiProviderId,
-      modelId: String(r.model_id),
-      keyLast4: String(r.key_last4),
-      enabled: Boolean(r.enabled),
-      dailyRequestLimit: Number(r.daily_request_limit ?? 100),
-      lastTestedAt: r.last_tested_at ? String(r.last_tested_at) : null,
-      lastError: r.last_error ? String(r.last_error) : null,
-      updatedAt: r.updated_at ? String(r.updated_at) : null,
-    }));
+    const visible = (rows ?? []).filter((r) => {
+      const ownerId = r.owner_user_id ? String(r.owner_user_id) : null;
+      const isShared = Boolean(r.is_shared);
+      return ownerId === uid || isShared || ownerId === null;
+    });
 
-    const primary = credentials.find((c) => c.enabled) ?? credentials[0] ?? null;
+    const credentials = visible.map((r) => {
+      const ownerId = r.owner_user_id ? String(r.owner_user_id) : null;
+      const isMine = ownerId === uid;
+      const isLegacy = ownerId === null;
+      return {
+        id: String(r.id),
+        provider: String(r.provider) as AiProviderId,
+        modelId: String(r.model_id),
+        keyLast4: String(r.key_last4),
+        enabled: Boolean(r.enabled),
+        dailyRequestLimit: Number(r.daily_request_limit ?? 100),
+        lastTestedAt: r.last_tested_at ? String(r.last_tested_at) : null,
+        lastError: r.last_error ? String(r.last_error) : null,
+        updatedAt: r.updated_at ? String(r.updated_at) : null,
+        ownerUserId: ownerId,
+        ownerName: r.owner_name ? String(r.owner_name) : isLegacy ? "Equipo" : "Usuario",
+        isShared: isLegacy ? true : Boolean(r.is_shared),
+        isMine,
+        isLegacy,
+      };
+    });
 
-    let todayCount = 0;
+    // Prioriza la key propia activa, si no la primera compartida activa
+    const primary =
+      credentials.find((c) => c.isMine && c.enabled) ??
+      credentials.find((c) => c.enabled) ??
+      credentials[0] ??
+      null;
+
     const { count } = await db
       .from("client_ai_runs")
       .select("id", { count: "exact", head: true })
       .eq("flavor_id", flavor)
       .gte("created_at", startOfUtcDayIso());
-    todayCount = count ?? 0;
 
     return NextResponse.json({
       ok: true,
       encryptionReady: hasAiEncryptionKey(),
       configured: credentials.length > 0,
       enabled: Boolean(primary?.enabled),
+      primaryId: primary?.id ?? null,
       provider: primary?.provider ?? null,
       modelId: primary?.modelId ?? null,
       keyLast4: primary?.keyLast4 ?? null,
       dailyRequestLimit: primary?.dailyRequestLimit ?? 100,
       lastTestedAt: primary?.lastTestedAt ?? null,
       lastError: primary?.lastError ?? null,
-      todayCount,
+      todayCount: count ?? 0,
       credentials,
     });
   } catch (err) {
@@ -118,11 +156,12 @@ export async function GET() {
 }
 
 /**
- * Carga o rota la API key del flavor (solo admin). Prueba la key antes de cifrarla y guardarla.
+ * Carga o reemplaza la API key del usuario actual (admin o no) dentro del flavor.
+ * Opcionalmente se puede marcar `isShared: true` para compartirla con el equipo del flavor.
  */
 export async function POST(request: NextRequest) {
   try {
-    const { db, flavor, uid } = await metaAdminSession();
+    const { db, flavor, uid } = await metaFlavorMemberSession();
     ensure(
       hasAiEncryptionKey(),
       "Falta configurar AI_CREDENTIAL_ENCRYPTION_KEY (o META_TOKEN_ENCRYPTION_KEY) en el servidor.",
@@ -134,6 +173,7 @@ export async function POST(request: NextRequest) {
       apiKey?: unknown;
       modelId?: unknown;
       dailyRequestLimit?: unknown;
+      isShared?: unknown;
       skipTest?: unknown;
     };
 
@@ -163,48 +203,71 @@ export async function POST(request: NextRequest) {
         ? Math.round(rawLimit)
         : 100;
 
+    const isShared = Boolean(body.isShared);
+    const ownerInfo = await loadOwnerProfileInfo(db, uid);
+
     if (body.skipTest !== true) {
       await pingProvider(body.provider, apiKey, modelId);
     }
 
     const now = new Date().toISOString();
-    const { error } = await db.from("flavor_ai_credentials").upsert(
-      {
-        flavor_id: flavor,
-        provider: body.provider,
-        model_id: modelId,
-        encrypted_api_key: sealAiApiKey(apiKey, flavor),
-        key_fingerprint: fingerprintAiApiKey(apiKey),
-        key_last4: aiKeyLast4(apiKey),
-        enabled: true,
-        daily_request_limit: dailyRequestLimit,
-        last_tested_at: body.skipTest === true ? null : now,
-        last_error: null,
-        updated_by: uid ?? null,
-        updated_at: now,
-      },
-      { onConflict: "flavor_id,provider" },
-    );
+    const { data: existing } = await db
+      .from("flavor_ai_credentials")
+      .select("id")
+      .eq("flavor_id", flavor)
+      .eq("owner_user_id", uid)
+      .eq("provider", body.provider)
+      .maybeSingle();
 
-    if (error) {
-      if (isSupabaseSchemaCacheMiss(error)) {
+    const payload = {
+      flavor_id: flavor,
+      owner_user_id: uid,
+      owner_name: ownerInfo.name,
+      is_shared: isShared,
+      provider: body.provider,
+      model_id: modelId,
+      encrypted_api_key: sealAiApiKey(apiKey, flavor),
+      key_fingerprint: fingerprintAiApiKey(apiKey),
+      key_last4: aiKeyLast4(apiKey),
+      enabled: true,
+      daily_request_limit: dailyRequestLimit,
+      last_tested_at: body.skipTest === true ? null : now,
+      last_error: null,
+      updated_by: uid,
+      updated_at: now,
+    };
+
+    const result = existing?.id
+      ? await db
+          .from("flavor_ai_credentials")
+          .update(payload)
+          .eq("id", existing.id)
+          .select("id")
+          .single()
+      : await db.from("flavor_ai_credentials").insert(payload).select("id").single();
+
+    if (result.error) {
+      if (isSupabaseSchemaCacheMiss(result.error)) {
         return NextResponse.json(
           {
             ok: false,
-            error: "Falta aplicar la migración 20261230003000_ai_credentials_and_runs.sql en Supabase.",
+            error: "Falta aplicar las migraciones de IA en Supabase.",
           },
           { status: 503 },
         );
       }
-      throw error;
+      throw result.error;
     }
 
     return NextResponse.json({
       ok: true,
+      id: result.data?.id ? String(result.data.id) : null,
       provider: body.provider,
       modelId,
       keyLast4: aiKeyLast4(apiKey),
       enabled: true,
+      isShared,
+      ownerName: ownerInfo.name,
       dailyRequestLimit,
     });
   } catch (err) {
@@ -222,27 +285,52 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * Actualiza enabled (kill-switch), modelo o límite diario sin reingresar la key (solo admin).
+ * Actualiza enabled / isShared / modelo / límite diario solo en una key propia
+ * (o legacy sin dueño si el usuario es admin).
  */
 export async function PATCH(request: NextRequest) {
   try {
-    const { db, flavor, uid } = await metaAdminSession();
+    const { db, flavor, uid } = await metaFlavorMemberSession();
+    const ownerInfo = await loadOwnerProfileInfo(db, uid);
     const body = (await request.json().catch(() => ({}))) as {
-      provider?: unknown;
+      id?: unknown;
       enabled?: unknown;
+      isShared?: unknown;
       modelId?: unknown;
       dailyRequestLimit?: unknown;
     };
 
-    if (!isProvider(body.provider)) {
-      return NextResponse.json({ ok: false, error: "Proveedor inválido." }, { status: 400 });
+    const id = typeof body.id === "string" ? body.id.trim() : "";
+    if (!id) {
+      return NextResponse.json({ ok: false, error: "Indicá id de la credencial." }, { status: 400 });
+    }
+
+    const { data: target, error: findErr } = await db
+      .from("flavor_ai_credentials")
+      .select("id, owner_user_id")
+      .eq("id", id)
+      .eq("flavor_id", flavor)
+      .maybeSingle();
+
+    if (findErr || !target) {
+      return NextResponse.json({ ok: false, error: "Credencial no encontrada." }, { status: 404 });
+    }
+
+    const ownerId = target.owner_user_id ? String(target.owner_user_id) : null;
+    const canEdit = ownerId === uid || (ownerId === null && ownerInfo.isAdmin);
+    if (!canEdit) {
+      return NextResponse.json(
+        { ok: false, error: "Solo podés modificar tus propias API keys." },
+        { status: 403 },
+      );
     }
 
     const updates: Record<string, unknown> = {
-      updated_by: uid ?? null,
+      updated_by: uid,
       updated_at: new Date().toISOString(),
     };
     if (typeof body.enabled === "boolean") updates.enabled = body.enabled;
+    if (typeof body.isShared === "boolean") updates.is_shared = body.isShared;
     if (typeof body.modelId === "string" && body.modelId.trim()) {
       updates.model_id = body.modelId.trim().slice(0, 120);
     }
@@ -254,8 +342,8 @@ export async function PATCH(request: NextRequest) {
     const { error } = await db
       .from("flavor_ai_credentials")
       .update(updates)
-      .eq("flavor_id", flavor)
-      .eq("provider", body.provider);
+      .eq("id", id)
+      .eq("flavor_id", flavor);
 
     if (error) throw error;
     return NextResponse.json({ ok: true });
@@ -271,21 +359,42 @@ export async function PATCH(request: NextRequest) {
 }
 
 /**
- * Revoca y elimina la credencial de IA del flavor (solo admin).
+ * Elimina una API key propia (o legacy sin dueño si el usuario es admin).
  */
 export async function DELETE(request: NextRequest) {
   try {
-    const { db, flavor } = await metaAdminSession();
-    const provider = request.nextUrl.searchParams.get("provider");
-    if (!isProvider(provider)) {
-      return NextResponse.json({ ok: false, error: "Indicá ?provider=gemini u openrouter." }, { status: 400 });
+    const { db, flavor, uid } = await metaFlavorMemberSession();
+    const ownerInfo = await loadOwnerProfileInfo(db, uid);
+    const id = request.nextUrl.searchParams.get("id")?.trim();
+    if (!id) {
+      return NextResponse.json({ ok: false, error: "Indicá ?id=..." }, { status: 400 });
+    }
+
+    const { data: target } = await db
+      .from("flavor_ai_credentials")
+      .select("id, owner_user_id")
+      .eq("id", id)
+      .eq("flavor_id", flavor)
+      .maybeSingle();
+
+    if (!target) {
+      return NextResponse.json({ ok: false, error: "Credencial no encontrada." }, { status: 404 });
+    }
+
+    const ownerId = target.owner_user_id ? String(target.owner_user_id) : null;
+    const canDelete = ownerId === uid || (ownerId === null && ownerInfo.isAdmin);
+    if (!canDelete) {
+      return NextResponse.json(
+        { ok: false, error: "Solo podés eliminar tus propias API keys." },
+        { status: 403 },
+      );
     }
 
     const { error } = await db
       .from("flavor_ai_credentials")
       .delete()
-      .eq("flavor_id", flavor)
-      .eq("provider", provider);
+      .eq("id", id)
+      .eq("flavor_id", flavor);
 
     if (error) throw error;
     return NextResponse.json({ ok: true });
