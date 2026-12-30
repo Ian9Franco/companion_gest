@@ -328,13 +328,15 @@ async function renderAccountCarouselsPage(
 
   const maxCols = 5;
   const cols = Math.min(maxCols, Math.max(...groups.map((g) => g.images.length), 1));
-  const pad = 28;
-  const tileW = 240;
-  const tileH = 300; // 4:5 vertical nítido
-  const gap = 12;
-  const headerH = 68;
-  const groupLabelH = 44;
-  const groupGap = 22;
+  // 2× más resolución (480×600 por slide = 4× más píxeles) para mantener nitidez total al hacer zoom
+  const s = 2;
+  const pad = 28 * s;
+  const tileW = 240 * s;
+  const tileH = 300 * s;
+  const gap = 12 * s;
+  const headerH = 68 * s;
+  const groupLabelH = 44 * s;
+  const groupGap = 22 * s;
 
   const totalHeightForGroup = (imgCount: number) => {
     const linesOfTiles = Math.ceil(imgCount / maxCols);
@@ -353,6 +355,8 @@ async function renderAccountCarouselsPage(
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("No se pudo inicializar el canvas.");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
 
   ctx.fillStyle = "#f8f9fb";
   ctx.fillRect(0, 0, width, height);
@@ -363,33 +367,33 @@ async function renderAccountCarouselsPage(
     year: "numeric",
   });
   ctx.fillStyle = row.isClient ? "#047857" : "#6d28d9";
-  ctx.font = "800 22px system-ui, -apple-system, sans-serif";
-  ctx.fillText(row.label, pad, pad + 24);
+  ctx.font = `800 ${22 * s}px system-ui, -apple-system, sans-serif`;
+  ctx.fillText(row.label, pad, pad + 24 * s);
 
   ctx.fillStyle = "#6b7280";
-  ctx.font = "500 12.5px system-ui, -apple-system, sans-serif";
+  ctx.font = `500 ${12.5 * s}px system-ui, -apple-system, sans-serif`;
   ctx.fillText(
     `Página ${pageIndex + 1}/${totalPages} · ${clientName} · ${groups.length} publicaciones · ${loadedCount} slides · ${dateStr}`,
     pad,
-    pad + 46,
+    pad + 46 * s,
   );
 
   let curY = pad + headerH;
   for (const g of groups) {
     ctx.fillStyle = "#111827";
-    ctx.font = "800 13px system-ui, -apple-system, sans-serif";
+    ctx.font = `800 ${13 * s}px system-ui, -apple-system, sans-serif`;
     ctx.fillText(
       `${g.rowLabel}  ·  ${buildMetricSummary(g.post, g.totalSlides)}`,
       pad,
-      curY + 16,
+      curY + 16 * s,
       width - pad * 2,
     );
 
     const captionPreview = wrapCaptionLines(ctx, g.post.caption, width - pad * 2, 1)[0] ?? "";
     if (captionPreview) {
       ctx.fillStyle = "#4b5563";
-      ctx.font = "500 11.5px system-ui, -apple-system, sans-serif";
-      ctx.fillText(captionPreview, pad, curY + 34, width - pad * 2);
+      ctx.font = `500 ${11.5 * s}px system-ui, -apple-system, sans-serif`;
+      ctx.fillText(captionPreview, pad, curY + 34 * s, width - pad * 2);
     }
 
     const startY = curY + groupLabelH;
@@ -400,23 +404,23 @@ async function renderAccountCarouselsPage(
       const y = startY + r * (tileH + gap);
 
       ctx.save();
-      drawRoundedRect(ctx, x, y, tileW, tileH, 12);
+      drawRoundedRect(ctx, x, y, tileW, tileH, 12 * s);
       ctx.clip();
       drawCoverImage(ctx, img, x, y, tileW, tileH);
       ctx.restore();
 
       ctx.strokeStyle = row.isClient ? "rgba(4,120,87,0.35)" : "rgba(17,24,39,0.12)";
-      ctx.lineWidth = 1.5;
-      drawRoundedRect(ctx, x, y, tileW, tileH, 12);
+      ctx.lineWidth = 1.5 * s;
+      drawRoundedRect(ctx, x, y, tileW, tileH, 12 * s);
       ctx.stroke();
 
       ctx.fillStyle = "rgba(17,24,39,0.72)";
-      drawRoundedRect(ctx, x + 8, y + 8, 28, 20, 6);
+      drawRoundedRect(ctx, x + 8 * s, y + 8 * s, 28 * s, 20 * s, 6 * s);
       ctx.fill();
       ctx.fillStyle = "#ffffff";
-      ctx.font = "700 10.5px system-ui, -apple-system, sans-serif";
+      ctx.font = `700 ${10.5 * s}px system-ui, -apple-system, sans-serif`;
       ctx.textAlign = "center";
-      ctx.fillText(`${idx + 1}`, x + 22, y + 21.5);
+      ctx.fillText(`${idx + 1}`, x + 22 * s, y + 21.5 * s);
       ctx.textAlign = "left";
     });
 
@@ -547,14 +551,16 @@ export async function buildVisualCollageBlob(
   }
 
   const cols = Math.max(...preloadedRows.map((r) => r.items.length), 1);
-  const pad = 32;
-  const tileW = 320;
-  const tileH = 400; // Proporción 4:5 vertical (Feed de Instagram) para no recortar texto ni composición
-  const captionH = 68; // Tipo + métricas (likes/comentarios/views/compartidos) + descripción 2 líneas
-  const gap = 18;
-  const headerH = 70;
-  const rowLabelH = 34;
-  const rowGap = 28;
+  // Escala 2× (640×800 por portada) para máxima nitidez al hacer zoom
+  const s = 2;
+  const pad = 32 * s;
+  const tileW = 320 * s;
+  const tileH = 400 * s; // Proporción 4:5 vertical (Feed de Instagram)
+  const captionH = 68 * s;
+  const gap = 18 * s;
+  const headerH = 70 * s;
+  const rowLabelH = 34 * s;
+  const rowGap = 28 * s;
 
   const width = pad * 2 + cols * tileW + (cols - 1) * gap;
   const height =
@@ -568,6 +574,8 @@ export async function buildVisualCollageBlob(
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("No se pudo inicializar el canvas.");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
 
   // Fondo claro neutro de estudio para máxima fidelidad de color y lectura en IA vision
   ctx.fillStyle = "#f8f9fb";
@@ -580,23 +588,23 @@ export async function buildVisualCollageBlob(
     year: "numeric",
   });
   ctx.fillStyle = "#111827";
-  ctx.font = "800 24px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`Referencia visual · ${input.clientName}`, pad, pad + 26);
+  ctx.font = `800 ${24 * s}px system-ui, -apple-system, sans-serif`;
+  ctx.fillText(`Referencia visual · ${input.clientName}`, pad, pad + 26 * s);
 
   ctx.fillStyle = "#6b7280";
-  ctx.font = "500 13px system-ui, -apple-system, sans-serif";
+  ctx.font = `500 ${13 * s}px system-ui, -apple-system, sans-serif`;
   ctx.fillText(
     `Comparativa 4:5 feed cliente vs competencia · ${loadedCount} piezas · ${dateStr}`,
     pad,
-    pad + 48,
+    pad + 48 * s,
   );
 
   let curY = pad + headerH;
   for (const { row, items } of preloadedRows) {
     // Etiqueta de fila
     ctx.fillStyle = row.isClient ? "#047857" : "#6d28d9";
-    ctx.font = "800 14px system-ui, -apple-system, sans-serif";
-    ctx.fillText(row.label, pad, curY + 20);
+    ctx.font = `800 ${14 * s}px system-ui, -apple-system, sans-serif`;
+    ctx.fillText(row.label, pad, curY + 20 * s);
 
     const tileY = curY + rowLabelH;
 
@@ -605,28 +613,28 @@ export async function buildVisualCollageBlob(
 
       // Imagen 100% limpia sin overlays encima
       ctx.save();
-      drawRoundedRect(ctx, x, tileY, tileW, tileH, 16);
+      drawRoundedRect(ctx, x, tileY, tileW, tileH, 16 * s);
       ctx.clip();
       drawCoverImage(ctx, img, x, tileY, tileW, tileH);
       ctx.restore();
 
       ctx.strokeStyle = row.isClient ? "rgba(4,120,87,0.35)" : "rgba(17,24,39,0.12)";
-      ctx.lineWidth = 2;
-      drawRoundedRect(ctx, x, tileY, tileW, tileH, 16);
+      ctx.lineWidth = 2 * s;
+      drawRoundedRect(ctx, x, tileY, tileW, tileH, 16 * s);
       ctx.stroke();
 
       // Fila 1 debajo de la foto: tipo (+ total slides si es carrusel) + métricas reales
       const slideCount = getSlideImageUrls(post).length;
       ctx.fillStyle = "#1f2937";
-      ctx.font = "700 12px system-ui, -apple-system, sans-serif";
-      ctx.fillText(buildMetricSummary(post, slideCount), x + 2, tileY + tileH + 20, tileW - 4);
+      ctx.font = `700 ${12 * s}px system-ui, -apple-system, sans-serif`;
+      ctx.fillText(buildMetricSummary(post, slideCount), x + 2 * s, tileY + tileH + 20 * s, tileW - 4 * s);
 
       // Fila 2-3: descripción / caption truncada a 2 líneas para dar contexto visual + copy
       ctx.fillStyle = "#6b7280";
-      ctx.font = "500 11px system-ui, -apple-system, sans-serif";
-      const captionLines = wrapCaptionLines(ctx, post.caption, tileW - 4, 2);
+      ctx.font = `500 ${11 * s}px system-ui, -apple-system, sans-serif`;
+      const captionLines = wrapCaptionLines(ctx, post.caption, tileW - 4 * s, 2);
       captionLines.forEach((line, lineIdx) => {
-        ctx.fillText(line, x + 2, tileY + tileH + 38 + lineIdx * 15, tileW - 4);
+        ctx.fillText(line, x + 2 * s, tileY + tileH + 38 * s + lineIdx * 15 * s, tileW - 4 * s);
       });
     });
 
