@@ -1,10 +1,9 @@
 import type { MetadataRoute } from "next";
-import { ACTIVE_FLAVOR } from "@/lib/flavors";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: `${ACTIVE_FLAVOR.agencyName} · ${ACTIVE_FLAVOR.baseProduct}_gest`,
-    short_name: ACTIVE_FLAVOR.agencyName,
+    name: "Companion",
+    short_name: "Companion",
     description:
       "Gestión de clientes, tareas, planificador, recursos y equipo.",
     start_url: "/",
@@ -13,15 +12,15 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#121212",
     icons: [
       {
-        src: ACTIVE_FLAVOR.logoDarkBg,
+        src: "/companion.jpg",
         sizes: "192x192",
-        type: "image/png",
+        type: "image/jpeg",
         purpose: "any",
       },
       {
-        src: ACTIVE_FLAVOR.logoDarkBg,
+        src: "/companion.jpg",
         sizes: "512x512",
-        type: "image/png",
+        type: "image/jpeg",
         purpose: "maskable",
       },
     ],

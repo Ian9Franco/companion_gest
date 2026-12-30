@@ -2,7 +2,6 @@
 
 import React from "react";
 import { Camera, Eye, EyeOff, Loader2 } from "lucide-react";
-import type { AgencyFlavor } from "@/lib/flavors";
 import {
   PROFILE_COLORS,
   ProfileAvatar,
@@ -13,7 +12,6 @@ const INPUT_CLASS =
   "h-11 w-full rounded-xl border border-[#d6cfc0] bg-white px-3.5 text-xs text-[#151310] placeholder:text-[#6e675d] outline-none transition-[border-color,background-color,box-shadow] hover:border-[#b8afa0] focus:border-[#151310]/60 focus:bg-white focus:ring-4 focus:ring-[#151310]/[0.08] [&:-webkit-autofill]:[-webkit-text-fill-color:#151310] [&:-webkit-autofill]:shadow-[inset_0_0_0_100px_#ffffff]";
 
 interface LoginRegisterFormProps {
-  activeFlavor: AgencyFlavor;
   hasSupabase: boolean;
   name: string;
   onChangeName: (v: string) => void;
@@ -39,7 +37,6 @@ interface LoginRegisterFormProps {
 }
 
 export function LoginRegisterForm({
-  activeFlavor,
   hasSupabase,
   name,
   onChangeName,
@@ -98,7 +95,7 @@ export function LoginRegisterForm({
         </div>
         <div>
           <label className="mb-1 block text-[11px] font-bold text-[#4a4640]">
-            Rol en {activeFlavor.agencyName}
+            Rol / área
           </label>
           <input
             type="text"
@@ -119,11 +116,7 @@ export function LoginRegisterForm({
             required
             value={email}
             onChange={(e) => onChangeEmail(e.target.value)}
-            placeholder={
-              activeFlavor.id === "fanger"
-                ? "nombre@fangerdesign.com.ar"
-                : "nombre@paloalto.agencia"
-            }
+            placeholder="tu@email.com"
             className={INPUT_CLASS}
           />
         </div>
@@ -211,14 +204,13 @@ export function LoginRegisterForm({
       <button
         type="submit"
         disabled={loading}
-        style={{ backgroundColor: activeFlavor.colors.primary }}
-        className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-45"
+        className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#141413] text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-45"
       >
         {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
         {loading
           ? "Enviando solicitud..."
           : hasSupabase
-            ? "Crear cuenta y solicitar acceso"
+            ? "Solicitar acceso"
             : "Crear perfil y entrar"}
       </button>
     </form>

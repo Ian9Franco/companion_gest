@@ -1,5 +1,6 @@
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { sendAdminSignupNotification } from "@/lib/signupApproval/email";
+import { buildTokenExpiryIso } from "@/lib/signupApproval/validation";
 
 export async function notifyAdminForPendingUser(
   userId: string,
@@ -32,7 +33,7 @@ export async function notifyAdminForPendingUser(
   if (!token) {
     const { data: inserted } = await admin
       .from("signup_approval_tokens")
-      .insert({ user_id: userId })
+      .insert({ user_id: userId, expires_at: buildTokenExpiryIso() })
       .select("token")
       .single();
     token = inserted?.token as string | undefined;
@@ -42,7 +43,7 @@ export async function notifyAdminForPendingUser(
   return sendAdminSignupNotification({
     name: String(profile.display_name || "Usuario"),
     email: String(profile.email || ""),
-    flavorId: String(profile.flavor_id || ""),
+    flavorId: profile.flavor_id ? String(profile.flavor_id) : null,
     token,
     createdAt: profile.created_at,
     origin,
@@ -103,7 +104,11 @@ export async function notifyAdminForFlavorAccess(
   if (!token) {
     const { data: inserted } = await admin
       .from("signup_approval_tokens")
-      .insert({ user_id: userId, target_flavor_id: cleanFlavor })
+      .insert({
+        user_id: userId,
+        target_flavor_id: cleanFlavor,
+        expires_at: buildTokenExpiryIso(),
+      })
       .select("token")
       .single();
     token = inserted?.token as string | undefined;

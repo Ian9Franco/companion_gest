@@ -1,75 +1,118 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { sendApplicantDecisionEmail } from "@/lib/signupApproval/email";
-import { signupApprovalHtmlPage } from "@/lib/signupApproval/html";
+import {
+  validateSignupDecisionInput,
+  type SignupTokenRow,
+} from "@/lib/signupApproval/validation";
 
+/**
+ * GET nunca aprueba ni rechaza: redirige a la pantalla de confirmación `/signup-approval/confirm`
+ * para evitar que escáneres automáticos de enlaces (ej. Gmail/Outlook) ejecuten la decisión.
+ */
 export async function GET(request: NextRequest) {
-  const token = request.nextUrl.searchParams.get("token")?.trim();
-  const action = request.nextUrl.searchParams.get("action")?.trim();
+  const token = request.nextUrl.searchParams.get("token")?.trim() ?? "";
+  const action = request.nextUrl.searchParams.get("action")?.trim() ?? "";
+  const flavor = request.nextUrl.searchParams.get("flavor")?.trim() ?? "";
 
-  if (!token || (action !== "approve" && action !== "reject")) {
-    return signupApprovalHtmlPage(
-      "Enlace inválido",
-      "<p>El enlace de aprobación no es válido.</p>",
-      400
-    );
-  }
+  const confirmUrl = new URL("/signup-approval/confirm", request.nextUrl.origin);
+  if (token) confirmUrl.searchParams.set("token", token);
+  if (action) confirmUrl.searchParams.set("action", action);
+  if (flavor) confirmUrl.searchParams.set("flavor", flavor);
+
+  return NextResponse.redirect(confirmUrl, { status: 303 });
+}
+
+export async function POST(request: NextRequest) {
+  const body = (await request.json().catch(() => ({}))) as {
+    token?: string;
+    action?: string;
+    flavor?: string;
+  };
+
+  const token = String(body.token ?? "").trim();
+  const action = String(body.action ?? "").trim();
+  const flavor = typeof body.flavor === "string" ? body.flavor.trim() : null;
 
   const admin = getSupabaseAdminClient();
   if (!admin) {
-    return signupApprovalHtmlPage(
-      "Error del servidor",
-      "<p>Falta configurar el acceso del servidor a Supabase.</p>",
-      503
+    return NextResponse.json(
+      { ok: false, error: "Falta configurar el acceso del servidor a Supabase." },
+      { status: 503 },
     );
   }
 
-  const decision = action === "approve" ? "approved" : "rejected";
+  const { data: tokenRow } = token
+    ? await admin
+        .from("signup_approval_tokens")
+        .select("token, user_id, used_at, expires_at, target_flavor_id")
+        .eq("token", token)
+        .maybeSingle()
+    : { data: null };
+
+  const validation = validateSignupDecisionInput({
+    token,
+    action,
+    flavor,
+    row: (tokenRow as SignupTokenRow | null) ?? null,
+  });
+
+  if (!validation.ok) {
+    return NextResponse.json(
+      { ok: false, code: validation.code, error: validation.message },
+      { status: 400 },
+    );
+  }
+
   const { data, error } = await admin.rpc("apply_signup_approval_decision", {
     p_token: token,
-    p_decision: decision,
+    p_decision: validation.decision,
+    p_target_flavor: validation.targetFlavorId,
   });
 
   if (error || !data?.ok) {
-    return signupApprovalHtmlPage(
-      "No se pudo procesar",
-      "<p>El enlace expiró o ya fue utilizado. Pedile al usuario que vuelva a registrarse o contactá soporte.</p>",
-      400
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "No se pudo aplicar la decisión. Verificá que el enlace siga vigente.",
+      },
+      { status: 400 },
     );
   }
 
   const userId = String(data.user_id || "");
   const isFlavorAccess = data.request_type === "flavor_access";
+  const resolvedFlavorId =
+    validation.decision === "approved"
+      ? String(data.target_flavor_id || validation.targetFlavorId || "")
+      : null;
+
   const { data: profile } = await admin
     .from("profiles")
-    .select("email, display_name, flavor_id")
+    .select("email, display_name")
     .eq("id", userId)
     .maybeSingle();
-
-  const resolvedFlavorId = String(data.target_flavor_id || profile?.flavor_id || "");
 
   if (profile?.email) {
     await sendApplicantDecisionEmail({
       email: String(profile.email),
       name: String(profile.display_name || "Usuario"),
       flavorId: resolvedFlavorId,
-      decision: decision === "approved" ? "approved" : "rejected",
+      decision: validation.decision,
+      origin: request.nextUrl.origin,
     });
   }
 
-  if (decision === "approved") {
-    return signupApprovalHtmlPage(
-      isFlavorAccess ? "Acceso a agencia aprobado" : "Cuenta aceptada",
-      isFlavorAccess
-        ? "<p>Se habilitó el acceso de esta cuenta a la agencia solicitada. Ya puede ingresar desde el selector de flavor.</p>"
-        : "<p>La solicitud fue aprobada. La persona ya puede iniciar sesión en la app.</p>"
-    );
-  }
-
-  return signupApprovalHtmlPage(
-    "Solicitud rechazada",
-    isFlavorAccess
-      ? "<p>La solicitud de acceso a esta agencia fue rechazada. La cuenta conserva su acceso previo en sus otras agencias.</p>"
-      : "<p>La solicitud quedó marcada como rechazada. No podrá ingresar al espacio de trabajo.</p>"
-  );
+  return NextResponse.json({
+    ok: true,
+    decision: validation.decision,
+    requestType: isFlavorAccess ? "flavor_access" : "signup",
+    flavorId: resolvedFlavorId,
+    message:
+      validation.decision === "approved"
+        ? isFlavorAccess
+          ? "Se habilitó el acceso de esta cuenta al espacio solicitado."
+          : "La solicitud fue aprobada y se envió el email al usuario."
+        : "La solicitud quedó marcada como rechazada.",
+  });
 }

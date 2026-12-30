@@ -147,9 +147,17 @@ export const FLAVORS: Record<string, AgencyFlavor> = {
   },
 };
 
-export const ACTIVE_FLAVOR: AgencyFlavor = FLAVORS["palo-alto"];
+export const ACTIVE_FLAVOR: AgencyFlavor = FLAVORS["companion"];
 
 export function getFlavorById(id?: string | null): AgencyFlavor {
   if (id && FLAVORS[id]) return FLAVORS[id];
-  return FLAVORS["palo-alto"];
+  return FLAVORS["companion"];
+}
+
+export function isValidFlavorId(id?: string | null): id is string {
+  return Boolean(id && Object.prototype.hasOwnProperty.call(FLAVORS, id));
+}
+
+export function listConfiguredFlavors(): AgencyFlavor[] {
+  return Object.values(FLAVORS);
 }
