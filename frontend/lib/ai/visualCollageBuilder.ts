@@ -36,6 +36,17 @@ export interface VisualCollageResult {
   rowsCount: number;
 }
 
+export interface VisualCollagePage {
+  id: string;
+  label: string;
+  filename: string;
+  isClient: boolean;
+  blob: Blob;
+  loadedCount: number;
+  skippedCount: number;
+  postsCount: number;
+}
+
 function proxiedMediaUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) return "";
@@ -261,14 +272,24 @@ function buildMetricSummary(post: CollagePostItem, slideCount?: number): string 
   return tokens.join(" · ");
 }
 
-async function buildExpandedCarouselsBlob(
-  input: BuildVisualCollageInput,
-  rows: CollageAccountRow[],
-): Promise<VisualCollageResult> {
+function slugifyPart(raw: string): string {
+  return (
+    raw
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "cuenta"
+  );
+}
+
+async function renderAccountCarouselsPage(
+  clientName: string,
+  row: CollageAccountRow,
+  pageIndex: number,
+  totalPages: number,
+): Promise<VisualCollagePage | null> {
   const maxSlidesPerPost = 10;
   type ExpandedGroup = {
     rowLabel: string;
-    isClient: boolean;
     post: CollagePostItem;
     images: HTMLImageElement[];
     totalSlides: number;
@@ -278,36 +299,31 @@ async function buildExpandedCarouselsBlob(
   let loadedCount = 0;
   let skippedCount = 0;
 
-  for (const row of rows) {
-    // En modo carruseles omitimos reels/videos para enfocarnos en piezas estáticas y slides
-    const staticPosts = row.posts.filter((p) => !isReelType(p.mediaType));
-    for (let pIdx = 0; pIdx < staticPosts.length; pIdx += 1) {
-      const post = staticPosts[pIdx]!;
-      const slideUrls = getSlideImageUrls(post).slice(0, maxSlidesPerPost);
-      if (slideUrls.length === 0) continue;
+  // En modo carruseles omitimos reels/videos para enfocarnos en piezas estáticas y slides
+  const staticPosts = row.posts.filter((p) => !isReelType(p.mediaType));
+  for (let pIdx = 0; pIdx < staticPosts.length; pIdx += 1) {
+    const post = staticPosts[pIdx]!;
+    const slideUrls = getSlideImageUrls(post).slice(0, maxSlidesPerPost);
+    if (slideUrls.length === 0) continue;
 
-      const loaded = await Promise.all(
-        slideUrls.map((url) => loadImageElement(proxiedMediaUrl(url)).catch(() => null)),
-      );
-      const validImgs = loaded.filter((im): im is HTMLImageElement => Boolean(im));
-      skippedCount += loaded.length - validImgs.length;
-      if (validImgs.length > 0) {
-        loadedCount += validImgs.length;
-        groups.push({
-          rowLabel: `${row.label} · ${formatMediaTypeLabel(post.mediaType)} ${pIdx + 1}/${staticPosts.length}`,
-          isClient: row.isClient,
-          post,
-          images: validImgs,
-          totalSlides: validImgs.length,
-        });
-      }
+    const loaded = await Promise.all(
+      slideUrls.map((url) => loadImageElement(proxiedMediaUrl(url)).catch(() => null)),
+    );
+    const validImgs = loaded.filter((im): im is HTMLImageElement => Boolean(im));
+    skippedCount += loaded.length - validImgs.length;
+    if (validImgs.length > 0) {
+      loadedCount += validImgs.length;
+      groups.push({
+        rowLabel: `${formatMediaTypeLabel(post.mediaType)} ${pIdx + 1}/${staticPosts.length}`,
+        post,
+        images: validImgs,
+        totalSlides: validImgs.length,
+      });
     }
   }
 
   if (loadedCount === 0 || groups.length === 0) {
-    throw new Error(
-      "No se pudieron cargar imágenes de carruseles o posts estáticos (los reels se omiten en este modo).",
-    );
+    return null;
   }
 
   const maxCols = 5;
@@ -318,7 +334,7 @@ async function buildExpandedCarouselsBlob(
   const gap = 12;
   const headerH = 68;
   const groupLabelH = 44;
-  const groupGap = 24;
+  const groupGap = 22;
 
   const totalHeightForGroup = (imgCount: number) => {
     const linesOfTiles = Math.ceil(imgCount / maxCols);
@@ -346,21 +362,21 @@ async function buildExpandedCarouselsBlob(
     month: "2-digit",
     year: "numeric",
   });
-  ctx.fillStyle = "#111827";
+  ctx.fillStyle = row.isClient ? "#047857" : "#6d28d9";
   ctx.font = "800 22px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`Carruseles completos · ${input.clientName}`, pad, pad + 24);
+  ctx.fillText(row.label, pad, pad + 24);
 
   ctx.fillStyle = "#6b7280";
   ctx.font = "500 12.5px system-ui, -apple-system, sans-serif";
   ctx.fillText(
-    `${groups.length} publicaciones estáticas/carruseles · ${loadedCount} slides (reels omitidos) · ${dateStr}`,
+    `Página ${pageIndex + 1}/${totalPages} · ${clientName} · ${groups.length} publicaciones · ${loadedCount} slides · ${dateStr}`,
     pad,
     pad + 46,
   );
 
   let curY = pad + headerH;
   for (const g of groups) {
-    ctx.fillStyle = g.isClient ? "#047857" : "#6d28d9";
+    ctx.fillStyle = "#111827";
     ctx.font = "800 13px system-ui, -apple-system, sans-serif";
     ctx.fillText(
       `${g.rowLabel}  ·  ${buildMetricSummary(g.post, g.totalSlides)}`,
@@ -389,12 +405,11 @@ async function buildExpandedCarouselsBlob(
       drawCoverImage(ctx, img, x, y, tileW, tileH);
       ctx.restore();
 
-      ctx.strokeStyle = g.isClient ? "rgba(4,120,87,0.35)" : "rgba(17,24,39,0.12)";
+      ctx.strokeStyle = row.isClient ? "rgba(4,120,87,0.35)" : "rgba(17,24,39,0.12)";
       ctx.lineWidth = 1.5;
       drawRoundedRect(ctx, x, y, tileW, tileH, 12);
       ctx.stroke();
 
-      // Número de slide discreto en esquina superior izquierda (fuera del centro visual)
       ctx.fillStyle = "rgba(17,24,39,0.72)";
       drawRoundedRect(ctx, x + 8, y + 8, 28, 20, 6);
       ctx.fill();
@@ -415,7 +430,61 @@ async function buildExpandedCarouselsBlob(
     );
   });
 
-  return { blob, loadedCount, skippedCount, rowsCount: groups.length };
+  const shortHandle = row.label.includes("@")
+    ? row.label.slice(row.label.indexOf("@"))
+    : row.label;
+
+  return {
+    id: `${pageIndex + 1}-${slugifyPart(shortHandle)}`,
+    label: shortHandle,
+    filename: `carruseles-${slugifyPart(clientName)}-p${pageIndex + 1}-${slugifyPart(shortHandle)}.png`,
+    isClient: row.isClient,
+    blob,
+    loadedCount,
+    skippedCount,
+    postsCount: groups.length,
+  };
+}
+
+/**
+ * Genera 1 página PNG por cuenta en modo `carousels`, o 1 grilla comparativa en modo `covers`.
+ */
+export async function buildVisualCollagePages(
+  input: BuildVisualCollageInput,
+): Promise<VisualCollagePage[]> {
+  const maxPerRow = input.maxPerRow ?? 4;
+  const rows = buildRows({ ...input, maxPerRow });
+  if (rows.length === 0) {
+    throw new Error("No hay miniaturas disponibles del cliente ni de competidores.");
+  }
+
+  if (input.mode === "carousels") {
+    const pages: VisualCollagePage[] = [];
+    for (let i = 0; i < rows.length; i += 1) {
+      const page = await renderAccountCarouselsPage(input.clientName, rows[i]!, i, rows.length);
+      if (page) pages.push(page);
+    }
+    if (pages.length === 0) {
+      throw new Error(
+        "No se pudieron cargar imágenes de carruseles o posts estáticos (los reels se omiten en este modo).",
+      );
+    }
+    return pages;
+  }
+
+  const single = await buildVisualCollageBlob({ ...input, mode: "covers" });
+  return [
+    {
+      id: "covers",
+      label: "Portadas",
+      filename: `collage-visual-${slugifyPart(input.clientName)}.png`,
+      isClient: true,
+      blob: single.blob,
+      loadedCount: single.loadedCount,
+      skippedCount: single.skippedCount,
+      postsCount: single.rowsCount,
+    },
+  ];
 }
 
 /**
@@ -432,7 +501,14 @@ export async function buildVisualCollageBlob(
   }
 
   if (input.mode === "carousels") {
-    return buildExpandedCarouselsBlob(input, rows);
+    const pages = await buildVisualCollagePages(input);
+    const first = pages[0]!;
+    return {
+      blob: first.blob,
+      loadedCount: first.loadedCount,
+      skippedCount: first.skippedCount,
+      rowsCount: pages.length,
+    };
   }
 
   // Precargar imágenes primero para omitir filas/tiles expirados en vez de dibujar cajas vacías

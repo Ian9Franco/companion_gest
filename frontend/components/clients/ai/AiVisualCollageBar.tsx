@@ -6,11 +6,12 @@ import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import type { AiCompetitorSnapshot } from "@/lib/ai/clientPromptBuilder";
 import {
-  buildVisualCollageBlob,
+  buildVisualCollagePages,
   copyCollageToClipboard,
   downloadCollagePng,
   type CollagePostItem,
   type VisualCollageMode,
+  type VisualCollagePage,
 } from "@/lib/ai/visualCollageBuilder";
 
 interface AiVisualCollageBarProps {
@@ -50,9 +51,11 @@ export function AiVisualCollageBar({
   const [mode, setMode] = useState<VisualCollageMode>("covers");
   const [busy, setBusy] = useState<"copy" | "download" | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedPageId, setCopiedPageId] = useState<string | null>(null);
+  const [pages, setPages] = useState<VisualCollagePage[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const fetchCollage = async () => {
+  const fetchPages = async (): Promise<VisualCollagePage[]> => {
     let clientHandle: string | null = null;
     let clientPosts: CollagePostItem[] = [];
 
@@ -81,7 +84,7 @@ export function AiVisualCollageBar({
       /* si no hay feed IG cacheado, seguimos con competidores si hay */
     }
 
-    return buildVisualCollageBlob({
+    return buildVisualCollagePages({
       clientName,
       clientHandle,
       clientPosts,
@@ -91,38 +94,70 @@ export function AiVisualCollageBar({
     });
   };
 
-  const slugName = clientName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+  const handleCopySinglePage = async (page: VisualCollagePage) => {
+    const ok = await copyCollageToClipboard(page.blob);
+    if (ok) {
+      setCopiedPageId(page.id);
+      setFeedback(`Página ${page.label} copiada (${page.loadedCount} slides). Pegala con Ctrl+V.`);
+      window.setTimeout(() => setCopiedPageId((cur) => (cur === page.id ? null : cur)), 2400);
+    } else {
+      downloadCollagePng(page.blob, page.filename);
+      setFeedback(`Tu navegador bloqueó copiar imagen: se descargó ${page.label}.`);
+    }
+  };
 
-  const handleAction = async (mode: "copy" | "download") => {
+  const handleAction = async (action: "copy" | "download") => {
     if (busy) return;
-    setBusy(mode);
+    setBusy(action);
     setFeedback(null);
     setCopied(false);
 
     try {
-      const result = await fetchCollage();
-      const imgLabel = result.loadedCount === 1 ? "1 imagen" : `${result.loadedCount} imágenes`;
-      const rowLabel = result.rowsCount === 1 ? "1 fila" : `${result.rowsCount} filas`;
+      const built = await fetchPages();
+      setPages(mode === "carousels" ? built : []);
+      const totalLoaded = built.reduce((sum, p) => sum + p.loadedCount, 0);
+      const totalSkipped = built.reduce((sum, p) => sum + p.skippedCount, 0);
       const skippedLabel =
-        result.skippedCount > 0
-          ? ` · ${result.skippedCount} ${result.skippedCount === 1 ? "expirada omitida" : "expiradas omitidas"}`
+        totalSkipped > 0
+          ? ` · ${totalSkipped} ${totalSkipped === 1 ? "expirada omitida" : "expiradas omitidas"}`
           : "";
 
-      if (mode === "copy") {
-        const ok = await copyCollageToClipboard(result.blob);
+      if (built.length > 1) {
+        if (action === "download") {
+          built.forEach((p, idx) => {
+            window.setTimeout(() => downloadCollagePng(p.blob, p.filename), idx * 250);
+          });
+          setFeedback(
+            `Descargando ${built.length} páginas PNG (${totalLoaded} slides en total).${skippedLabel}`,
+          );
+        } else {
+          const first = built[0]!;
+          const ok = await copyCollageToClipboard(first.blob);
+          setCopiedPageId(ok ? first.id : null);
+          setFeedback(
+            ok
+              ? `${built.length} páginas listas (${totalLoaded} slides). ${first.label} ya está copiada; tocá las demás abajo para ir pegando.`
+              : `${built.length} páginas listas (${totalLoaded} slides). Tocá cada página abajo para copiar o descargar.`,
+          );
+        }
+        return;
+      }
+
+      const page = built[0]!;
+      const imgLabel = page.loadedCount === 1 ? "1 imagen" : `${page.loadedCount} imágenes`;
+
+      if (action === "copy") {
+        const ok = await copyCollageToClipboard(page.blob);
         if (ok) {
           setCopied(true);
-          setFeedback(`Collage listo (${imgLabel} en ${rowLabel}). Pegalo con Ctrl+V junto al prompt.${skippedLabel}`);
+          setFeedback(`Collage listo (${imgLabel}). Pegalo con Ctrl+V junto al prompt.${skippedLabel}`);
           window.setTimeout(() => setCopied(false), 2600);
         } else {
-          downloadCollagePng(result.blob, `collage-visual-${slugName || "cliente"}.png`);
+          downloadCollagePng(page.blob, page.filename);
           setFeedback(`Tu navegador bloqueó copiar imagen: se descargó el PNG (${imgLabel}).${skippedLabel}`);
         }
       } else {
-        downloadCollagePng(result.blob, `collage-visual-${slugName || "cliente"}.png`);
+        downloadCollagePng(page.blob, page.filename);
         setFeedback(`PNG descargado (${imgLabel}).${skippedLabel}`);
       }
     } catch (err) {
@@ -155,7 +190,11 @@ export function AiVisualCollageBar({
             <button
               type="button"
               aria-pressed={mode === "covers"}
-              onClick={() => setMode("covers")}
+              onClick={() => {
+                setMode("covers");
+                setPages([]);
+                setFeedback(null);
+              }}
               className="ui-option rounded-lg px-2 py-1 text-[10px] font-bold cursor-pointer whitespace-nowrap"
             >
               Portadas
@@ -163,7 +202,11 @@ export function AiVisualCollageBar({
             <button
               type="button"
               aria-pressed={mode === "carousels"}
-              onClick={() => setMode("carousels")}
+              onClick={() => {
+                setMode("carousels");
+                setPages([]);
+                setFeedback(null);
+              }}
               className="ui-option rounded-lg px-2 py-1 text-[10px] font-bold cursor-pointer whitespace-nowrap"
               title="Incluye todos los slides de cada carrusel/post estático (omite reels)"
             >
@@ -206,6 +249,30 @@ export function AiVisualCollageBar({
           </button>
         </div>
       </div>
+
+      {pages.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          {pages.map((p, idx) => {
+            const isCopied = copiedPageId === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => void handleCopySinglePage(p)}
+                data-state={isCopied ? "active" : "empty"}
+                className="ai-context-chip inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[10.5px] font-bold cursor-pointer"
+                title={`Copiar página ${idx + 1} (${p.loadedCount} slides)`}
+              >
+                {isCopied ? <Check className="size-3 text-[var(--ui-accent-ink)]" /> : null}
+                <span>
+                  {idx + 1} · {p.label}
+                </span>
+                <span className="opacity-70">({p.loadedCount})</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       {feedback ? (
         <p className="text-[10.5px] font-medium text-[var(--text-secondary)]">
