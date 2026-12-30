@@ -1,12 +1,18 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
 import { iosPushHint } from "@/lib/push/register";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, BellRing, CheckCheck, GitCommitHorizontal, Loader2, X } from "lucide-react";
+import { Bell, BellRing, Check, CheckCheck, GitCommitHorizontal, Loader2, X } from "lucide-react";
+import {
+  loadNotifSeenState,
+  saveNotifSeenState,
+  type NotifSeenState,
+} from "@/lib/notifications/seenState";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { useAppStore } from "@/lib/store";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -71,12 +77,42 @@ export function NotificationCenter() {
     pushPermission,
     requestPushPermission,
   } = useAppStore();
+  const pathname = usePathname() ?? "/";
   const [open, setOpen] = useState(false);
   const [notifTab, setNotifTab] = useState<NotifCategory>("all");
   const [hasOpened, setHasOpened] = useState(false);
+  const [seenStateMap, setSeenStateMap] = useState<Record<string, NotifSeenState>>({});
+  const seenKey = currentUserId ?? "__anon__";
+  const seenState = useMemo(
+    () => seenStateMap[seenKey] ?? loadNotifSeenState(currentUserId),
+    [seenStateMap, seenKey, currentUserId],
+  );
   const { rows: metaQuickView, loading: metaQuickViewLoading } = useMetaAdsHeaderQuickView(
     hasOpened || open,
   );
+
+  const seenMetaSet = useMemo(() => new Set(seenState.metaIds), [seenState.metaIds]);
+  const seenGitSet = useMemo(() => new Set(seenState.gitIds), [seenState.gitIds]);
+
+  const markMetaSeen = (ids: string[]) => {
+    if (ids.length === 0) return;
+    setSeenStateMap((prev) => {
+      const base = prev[seenKey] ?? loadNotifSeenState(currentUserId);
+      const next = { ...base, metaIds: Array.from(new Set([...base.metaIds, ...ids])).slice(-300) };
+      saveNotifSeenState(next, currentUserId);
+      return { ...prev, [seenKey]: next };
+    });
+  };
+
+  const markGitSeen = (ids: string[]) => {
+    if (ids.length === 0) return;
+    setSeenStateMap((prev) => {
+      const base = prev[seenKey] ?? loadNotifSeenState(currentUserId);
+      const next = { ...base, gitIds: Array.from(new Set([...base.gitIds, ...ids])).slice(-300) };
+      saveNotifSeenState(next, currentUserId);
+      return { ...prev, [seenKey]: next };
+    });
+  };
 
   // Las notificaciones leídas se ocultan automáticamente; el chat solo notifica si te mencionan
   const myNotifs = useMemo(
@@ -145,6 +181,27 @@ export function NotificationCenter() {
 
   const unread = myNotifs.length;
   const unreadMentions = mentionNotifs.length;
+  const unseenMetaCount = useMemo(
+    () => sortedMetaQuickView.filter((row) => !seenMetaSet.has(row.id)).length,
+    [sortedMetaQuickView, seenMetaSet],
+  );
+  const unseenGitCount = useMemo(
+    () => gitEntries.filter((entry) => !seenGitSet.has(entry.id)).length,
+    [gitEntries, seenGitSet],
+  );
+
+  // Marca como leídas automáticamente las notificaciones si el usuario navega manualmente a su destino
+  useEffect(() => {
+    if (!pathname || pathname === "/") return;
+    const basePath = pathname.split("?")[0];
+    for (const n of myNotifs) {
+      const targetBase = (n.href || "").split("?")[0];
+      if (targetBase && (basePath === targetBase || basePath.startsWith(`${targetBase}/`))) {
+        markNotificationRead(n.id);
+      }
+    }
+  }, [pathname, myNotifs, markNotificationRead]);
+
   const hint = typeof window !== "undefined" ? iosPushHint() : "";
   const [hasSubscription, setHasSubscription] = useState(false);
   const [hasDbSubscription, setHasDbSubscription] = useState(false);
@@ -257,10 +314,18 @@ export function NotificationCenter() {
             Notificaciones ({unread})
           </h3>
           <div className="flex items-center gap-2">
-            {unread > 0 && (
+            {(unread > 0 || unseenMetaCount > 0 || unseenGitCount > 0) && (
               <button
                 type="button"
-                onClick={markAllNotificationsRead}
+                onClick={() => {
+                  if (notifTab === "meta") {
+                    markMetaSeen(sortedMetaQuickView.map((r) => r.id));
+                  } else if (notifTab === "git") {
+                    markGitSeen(gitEntries.map((e) => e.id));
+                  } else {
+                    markAllNotificationsRead();
+                  }
+                }}
                 className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#5C5A55] hover:text-[#141413]"
               >
                 <CheckCheck className="h-3.5 w-3.5" /> Marcar leídas
@@ -285,8 +350,8 @@ export function NotificationCenter() {
                 ["all", "Todas", unread],
                 ["mentions", "@ Menciones", unreadMentions],
                 ["tasks", "Tareas & Plan", taskNotifs.length],
-                ["meta", "Meta Ads", sortedMetaQuickView.length],
-                ["git", "Git", gitEntries.length],
+                ["meta", "Meta Ads", unseenMetaCount],
+                ["git", "Git", unseenGitCount],
               ] as const
             ).map(([id, label, count]) => {
               const active = notifTab === id;
@@ -410,11 +475,14 @@ export function NotificationCenter() {
                   const client = clients.find((c) => c.id === row.client_id);
                   const kindMeta = CHANGE_KIND_META[row.change_kind];
                   const timeStr = formatArtTime(getMetaChangeEventIso(row));
+                  const isSeen = seenMetaSet.has(row.id);
                   return (
                     <div
                       key={row.id}
                       {...edgeLightProps()}
-                      className="ui-edge-light rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 transition-colors hover:border-[var(--border-strong)]"
+                      className={`ui-edge-light rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 transition-all hover:border-[var(--border-strong)] ${
+                        isSeen ? "opacity-60" : ""
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <Link
@@ -426,6 +494,7 @@ export function NotificationCenter() {
                             metaChangeKind: row.change_kind,
                           }).toString()}`}
                           onClick={() => {
+                            markMetaSeen([row.id]);
                             setOpen(false);
                             window.setTimeout(() => {
                               window.dispatchEvent(
@@ -448,6 +517,12 @@ export function NotificationCenter() {
                             >
                               {kindMeta.label}
                             </span>
+                            {isSeen && (
+                              <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-[var(--text-muted)]">
+                                <Check className="size-2.5" />
+                                Visto
+                              </span>
+                            )}
                             <span className="text-[11px] font-bold text-[var(--text-primary)] truncate">
                               {client?.name ?? "Cliente"} · {ENTITY_LEVEL_LABEL[row.entity_level]}
                             </span>
@@ -473,38 +548,52 @@ export function NotificationCenter() {
                   Todavía no hay cambios Git registrados en clientes.
                 </p>
               ) : (
-                gitEntries.map((entry) => (
-                  <Link
-                    key={entry.id}
-                    href={`/clients/${entry.clientId}`}
-                    onClick={() => setOpen(false)}
-                    {...edgeLightProps()}
-                    className="ui-edge-light block rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 transition-colors hover:border-[var(--border-strong)]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)] truncate">
-                        <GitCommitHorizontal className="size-3.5 shrink-0 text-[var(--text-muted)]" />
-                        {entry.clientName}
-                      </span>
-                      <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
-                        {entry.createdAt
-                          ? new Date(entry.createdAt).toLocaleDateString("es-AR", {
-                              day: "2-digit",
-                              month: "short",
-                            })
-                          : ""}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[10.5px] font-semibold text-[var(--text-secondary)]">
-                      {entry.sectionLabel} · por {entry.authorName}
-                    </p>
-                    {entry.newText && (
-                      <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)] line-clamp-2">
-                        {entry.newText}
+                gitEntries.map((entry) => {
+                  const isSeen = seenGitSet.has(entry.id);
+                  return (
+                    <Link
+                      key={entry.id}
+                      href={`/clients/${entry.clientId}`}
+                      onClick={() => {
+                        markGitSeen([entry.id]);
+                        setOpen(false);
+                      }}
+                      {...edgeLightProps()}
+                      className={`ui-edge-light block rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 transition-all hover:border-[var(--border-strong)] ${
+                        isSeen ? "opacity-60" : ""
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)] truncate">
+                          <GitCommitHorizontal className="size-3.5 shrink-0 text-[var(--text-muted)]" />
+                          {entry.clientName}
+                          {isSeen && (
+                            <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-[var(--text-muted)]">
+                              <Check className="size-2.5" />
+                              Visto
+                            </span>
+                          )}
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
+                          {entry.createdAt
+                            ? new Date(entry.createdAt).toLocaleDateString("es-AR", {
+                                day: "2-digit",
+                                month: "short",
+                              })
+                            : ""}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[10.5px] font-semibold text-[var(--text-secondary)]">
+                        {entry.sectionLabel} · por {entry.authorName}
                       </p>
-                    )}
-                  </Link>
-                ))
+                      {entry.newText && (
+                        <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)] line-clamp-2">
+                          {entry.newText}
+                        </p>
+                      )}
+                    </Link>
+                  );
+                })
               )
             ) : (
               <AnimatePresence mode="popLayout">

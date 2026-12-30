@@ -1,0 +1,86 @@
+import type { TourStep } from "@/lib/tour/tourSteps";
+
+export const WHATS_NEW_START_EVENT = "companion:start-whats-new";
+
+export function startWhatsNewTour() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(WHATS_NEW_START_EVENT));
+  }
+}
+
+export interface WhatsNewRelease {
+  /** Identificador único de la actualización visual (cambiar para volver a mostrar el tour). */
+  id: string;
+  date: string;
+  label: string;
+  /** Solo novedades visuales / funcionales visibles para el equipo (no bugs ni backend). */
+  steps: TourStep[];
+}
+
+/**
+ * Changelog interactivo visual de Companion Gest.
+ * Agregar una entrada nueva al principio solo cuando haya una mejora visual o funcional relevante.
+ */
+export const WHATS_NEW_RELEASES: WhatsNewRelease[] = [
+  {
+    id: "2026-12-30-ai-collage-y-feed",
+    date: "2026-12-30",
+    label: "Estudio IA, Collage PNG y Feed de Competencia",
+    steps: [
+      {
+        id: "island",
+        route: "/",
+        section: "Novedad · 30 dic",
+        title: "Estudio IA y Chat directo",
+        body: "Ahora podés combinar varias intenciones en un mismo prompt (ej. Diagnóstico + Mejoras + Creativos). Tareas, estrategia y notas arrancan opcionales para no generar ruido.",
+        mobileBody: "Abrí la isla para acceder al Chat IA directo o al Estudio de Prompts con intenciones combinables.",
+      },
+      {
+        id: "dossier",
+        route: "/clients",
+        section: "Novedad · 30 dic",
+        title: "Collage PNG 2× y Carruseles",
+        body: "En el Estudio de Prompts (con Creativos o Competencia activos) podés copiar o descargar grillas 4:5 en alta nitidez, con likes, comentarios y caption. En modo Carruseles arma 1 página por perfil.",
+      },
+      {
+        id: "scope",
+        route: "/",
+        section: "Novedad · 30 dic",
+        title: "Competencia en el celular y orden aleatorio",
+        body: "El celular del inicio ahora también muestra feed y stories de competencia. El tab Feed mezcla las publicaciones al azar en cada visita respetando cada carrusel completo.",
+      },
+    ],
+  },
+];
+
+const STORAGE_PREFIX = "companion:whats-new-seen:v1";
+
+function storageKey(userId?: string | null): string {
+  return userId ? `${STORAGE_PREFIX}:${userId}` : STORAGE_PREFIX;
+}
+
+export function getLatestWhatsNewRelease(): WhatsNewRelease | null {
+  return WHATS_NEW_RELEASES[0] ?? null;
+}
+
+export function getUnseenWhatsNewRelease(userId?: string | null): WhatsNewRelease | null {
+  if (typeof window === "undefined") return null;
+  const latest = getLatestWhatsNewRelease();
+  if (!latest) return null;
+  try {
+    const raw = window.localStorage.getItem(storageKey(userId));
+    if (raw === latest.id) return null;
+    return latest;
+  } catch {
+    return null;
+  }
+}
+
+export function markWhatsNewSeen(releaseId: string, userId?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(storageKey(userId), releaseId);
+  } catch {
+    /* ignore storage quota */
+  }
+}

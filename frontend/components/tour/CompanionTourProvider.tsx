@@ -5,6 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useReducedMotion } from "framer-motion";
 import { useAppStore } from "@/lib/store";
 import { COMPANION_TOUR_STEPS, TOUR_START_EVENT, type TourStep } from "@/lib/tour/tourSteps";
+import {
+  WHATS_NEW_START_EVENT,
+  getLatestWhatsNewRelease,
+  getUnseenWhatsNewRelease,
+  markWhatsNewSeen,
+} from "@/lib/tour/whatsNewUpdates";
 import { intersect, type TourRect } from "@/lib/tour/geometry";
 import { TourSpotlight } from "./TourSpotlight";
 import { TourTooltip } from "./TourTooltip";
@@ -132,13 +138,24 @@ function useTarget(step: TourStep, reduced: boolean) {
   return focus?.step === step && (pathname === step.route || !focus.rect) ? focus : null;
 }
 
-function Tour({ onClose }: { onClose: () => void }) {
+function Tour({
+  steps: customSteps,
+  ariaLabel = "Tour guiado",
+  onClose,
+}: {
+  steps?: TourStep[];
+  ariaLabel?: string;
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const reduced = Boolean(useReducedMotion());
   const { activeFlavor } = useAppStore();
-  const [steps] = useState(() => COMPANION_TOUR_STEPS.filter(step =>
-    step.id !== "fees" || activeFlavor.features.commissions
-  ));
+  const [steps] = useState(() =>
+    customSteps ??
+    COMPANION_TOUR_STEPS.filter(
+      (step) => step.id !== "fees" || activeFlavor.features.commissions,
+    ),
+  );
   const [index, setIndex] = useState(0);
   const step = steps[index];
   const focus = useTarget(step, reduced);
@@ -155,7 +172,7 @@ function Tour({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <dialog ref={dialog} aria-label="Tour guiado" onCancel={onClose}
+    <dialog ref={dialog} aria-label={ariaLabel} onCancel={onClose}
       onClick={event => { if (event.target === event.currentTarget) onClose(); }}
       onKeyDown={event => {
         event.stopPropagation();
@@ -173,11 +190,61 @@ function Tour({ onClose }: { onClose: () => void }) {
 }
 
 export function CompanionTourProvider({ children }: { children: React.ReactNode }) {
-  const [active, setActive] = useState(false);
+  const pathname = usePathname();
+  const { currentUserId } = useAppStore();
+  const [mode, setMode] = useState<"full" | "whats-new" | null>(null);
+  const [activeReleaseId, setActiveReleaseId] = useState<string | null>(null);
+
   useEffect(() => {
-    const start = () => setActive(true);
-    window.addEventListener(TOUR_START_EVENT, start);
-    return () => window.removeEventListener(TOUR_START_EVENT, start);
+    const startFull = () => setMode("full");
+    const startWhatsNew = () => {
+      const latest = getLatestWhatsNewRelease();
+      if (!latest) return;
+      setActiveReleaseId(latest.id);
+      setMode("whats-new");
+    };
+    window.addEventListener(TOUR_START_EVENT, startFull);
+    window.addEventListener(WHATS_NEW_START_EVENT, startWhatsNew);
+    return () => {
+      window.removeEventListener(TOUR_START_EVENT, startFull);
+      window.removeEventListener(WHATS_NEW_START_EVENT, startWhatsNew);
+    };
   }, []);
-  return <>{children}{active && <Tour onClose={() => setActive(false)} />}</>;
+
+  // Auto-dispara el recorrido visual de novedades UNA sola vez por usuario cuando hay update visual nueva
+  useEffect(() => {
+    if (mode !== null || pathname !== "/") return;
+    const unseen = getUnseenWhatsNewRelease(currentUserId);
+    if (!unseen) return;
+
+    const timer = window.setTimeout(() => {
+      if (document.hidden) return;
+      if (document.querySelector("dialog[open]")) return;
+      setActiveReleaseId(unseen.id);
+      setMode("whats-new");
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [currentUserId, mode, pathname]);
+
+  const whatsNewRelease = getLatestWhatsNewRelease();
+  const closeTour = () => {
+    if (mode === "whats-new" && activeReleaseId) {
+      markWhatsNewSeen(activeReleaseId, currentUserId);
+    }
+    setMode(null);
+  };
+
+  return (
+    <>
+      {children}
+      {mode === "full" && <Tour onClose={closeTour} />}
+      {mode === "whats-new" && whatsNewRelease && (
+        <Tour
+          steps={whatsNewRelease.steps}
+          ariaLabel={`Novedades: ${whatsNewRelease.label}`}
+          onClose={closeTour}
+        />
+      )}
+    </>
+  );
 }
