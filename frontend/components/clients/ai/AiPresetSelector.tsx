@@ -1,9 +1,10 @@
 "use client";
 
 import React from "react";
-import { motion } from "framer-motion";
 import {
+  Check,
   FileText,
+  Layers,
   Lightbulb,
   MessageSquarePlus,
   MessageSquareText,
@@ -13,7 +14,6 @@ import {
   Wand2,
 } from "lucide-react";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
-import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import {
   AI_PROMPT_PRESETS,
   type AiPromptPresetId,
@@ -31,29 +31,42 @@ const PRESET_ICON: Record<AiPromptPresetId, React.ComponentType<{ className?: st
 };
 
 interface AiPresetSelectorProps {
-  value: AiPromptPresetId;
-  onChange: (next: AiPromptPresetId) => void;
+  values: AiPromptPresetId[];
+  onToggle: (id: AiPromptPresetId) => void;
 }
 
-export function AiPresetSelector({ value, onChange }: AiPresetSelectorProps) {
+export function AiPresetSelector({ values, onToggle }: AiPresetSelectorProps) {
   const corePresets = AI_PROMPT_PRESETS.filter((p) => p.category === "core");
   const morePresets = AI_PROMPT_PRESETS.filter((p) => p.category === "more");
-  const activeMore = morePresets.find((p) => p.id === value) ?? null;
+  const selectedLabels = values
+    .map((id) => AI_PROMPT_PRESETS.find((p) => p.id === id)?.shortLabel)
+    .filter((x): x is string => Boolean(x));
 
   return (
-    <div className="space-y-2" role="radiogroup" aria-label="Tipo de análisis IA">
+    <div className="space-y-2" role="group" aria-label="Intenciones de análisis IA (combinables)">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+        <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+          Intenciones (podés combinar varias)
+        </span>
+        {values.length > 1 ? (
+          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-soft)]/60 px-2 py-0.5 text-[10px] font-bold text-[var(--ui-accent-ink)]">
+            <Layers className="size-2.5" />
+            {values.length} combinadas · {selectedLabels.join(" + ")}
+          </span>
+        ) : null}
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {corePresets.map((item) => {
-          const active = value === item.id;
+          const active = values.includes(item.id);
           const Icon = PRESET_ICON[item.id];
           return (
             <button
               key={item.id}
               type="button"
-              role="radio"
-              aria-checked={active}
+              aria-pressed={active}
               data-active={active ? "true" : "false"}
-              onClick={() => onChange(item.id)}
+              onClick={() => onToggle(item.id)}
               {...edgeLightProps<HTMLButtonElement>()}
               className="ui-edge-light ai-preset-card group relative text-left rounded-2xl p-3 cursor-pointer motion-safe:hover:-translate-y-0.5"
             >
@@ -73,14 +86,16 @@ export function AiPresetSelector({ value, onChange }: AiPresetSelectorProps) {
                   </span>
                 </span>
 
-                {active && (
-                  <motion.span
-                    layoutId="ai-preset-active-dot"
-                    transition={MOTION_SPRINGS.snappy}
-                    className="size-2 rounded-full shrink-0"
-                    style={{ backgroundColor: "var(--ui-accent-ink)" }}
-                  />
-                )}
+                <span
+                  aria-hidden="true"
+                  className={`flex size-4 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                    active
+                      ? "border-[var(--ui-accent-ink)] bg-[var(--ui-accent-ink)] text-[var(--bg-surface)]"
+                      : "border-[var(--border-subtle)] bg-transparent"
+                  }`}
+                >
+                  {active ? <Check className="size-2.5 stroke-[3]" /> : null}
+                </span>
               </div>
 
               <p className="mt-1.5 text-[11px] text-[var(--text-muted)] leading-snug line-clamp-2">
@@ -94,41 +109,26 @@ export function AiPresetSelector({ value, onChange }: AiPresetSelectorProps) {
       {/* Presets adicionales en pills compactos */}
       <div className="flex flex-wrap items-center gap-1.5">
         {morePresets.map((item) => {
-          const active = value === item.id;
+          const active = values.includes(item.id);
           const Icon = PRESET_ICON[item.id];
           return (
             <button
               key={item.id}
               type="button"
-              role="radio"
-              aria-checked={active}
+              aria-pressed={active}
               data-active={active ? "true" : "false"}
-              onClick={() => onChange(item.id)}
+              onClick={() => onToggle(item.id)}
               title={item.description}
               {...edgeLightProps<HTMLButtonElement>()}
               className="ui-edge-light ai-preset-pill relative inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold cursor-pointer"
             >
               <Icon className="w-3 h-3 shrink-0" />
               <span>{item.shortLabel}</span>
-              {active && (
-                <motion.span
-                  layoutId="ai-preset-active-dot"
-                  transition={MOTION_SPRINGS.snappy}
-                  className="size-1.5 rounded-full shrink-0"
-                  style={{ backgroundColor: "var(--ui-accent-ink)" }}
-                />
-              )}
+              {active ? <Check className="size-3 shrink-0 text-[var(--ui-accent-ink)]" /> : null}
             </button>
           );
         })}
       </div>
-
-      {activeMore && (
-        <p className="text-[11px] text-[var(--text-muted)] leading-snug px-0.5">
-          <strong className="text-[var(--text-primary)]">{activeMore.label}:</strong>{" "}
-          {activeMore.description}
-        </p>
-      )}
     </div>
   );
 }

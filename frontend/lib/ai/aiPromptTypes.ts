@@ -171,13 +171,104 @@ export interface AiPromptContextSections {
 }
 
 export const DEFAULT_AI_CONTEXT_SECTIONS: AiPromptContextSections = {
-  strategy: true,
+  strategy: false,
   meta: true,
   tiendanube: true,
-  competitors: true,
-  tasks: true,
-  notes: true,
+  competitors: false,
+  tasks: false,
+  notes: false,
 };
+
+export const PRESET_DEFAULT_SECTIONS: Record<AiPromptPresetId, AiPromptContextSections> = {
+  pauta_diagnostico: {
+    strategy: false,
+    meta: true,
+    tiendanube: true,
+    competitors: false,
+    tasks: false,
+    notes: false,
+  },
+  mejoras_proactivas: {
+    strategy: false,
+    meta: true,
+    tiendanube: true,
+    competitors: true,
+    tasks: false,
+    notes: false,
+  },
+  resumen_cliente: {
+    strategy: false,
+    meta: true,
+    tiendanube: true,
+    competitors: false,
+    tasks: false,
+    notes: false,
+  },
+  creativos_contenido: {
+    strategy: true,
+    meta: true,
+    tiendanube: false,
+    competitors: true,
+    tasks: false,
+    notes: false,
+  },
+  pregunta_libre: {
+    strategy: false,
+    meta: true,
+    tiendanube: true,
+    competitors: false,
+    tasks: false,
+    notes: false,
+  },
+  prep_reunion: {
+    strategy: false,
+    meta: true,
+    tiendanube: true,
+    competitors: false,
+    tasks: true,
+    notes: true,
+  },
+  informe_mensual: {
+    strategy: false,
+    meta: true,
+    tiendanube: true,
+    competitors: false,
+    tasks: false,
+    notes: false,
+  },
+  estrategia_kickoff: {
+    strategy: true,
+    meta: true,
+    tiendanube: true,
+    competitors: true,
+    tasks: false,
+    notes: false,
+  },
+};
+
+export function getDefaultSectionsForPresets(
+  presets: AiPromptPresetId[],
+): AiPromptContextSections {
+  const active = presets.length > 0 ? presets : ["pauta_diagnostico" as AiPromptPresetId];
+  const merged: AiPromptContextSections = {
+    strategy: false,
+    meta: false,
+    tiendanube: false,
+    competitors: false,
+    tasks: false,
+    notes: false,
+  };
+  for (const id of active) {
+    const def = PRESET_DEFAULT_SECTIONS[id] ?? DEFAULT_AI_CONTEXT_SECTIONS;
+    merged.strategy = merged.strategy || def.strategy;
+    merged.meta = merged.meta || def.meta;
+    merged.tiendanube = merged.tiendanube || def.tiendanube;
+    merged.competitors = merged.competitors || def.competitors;
+    merged.tasks = merged.tasks || def.tasks;
+    merged.notes = merged.notes || def.notes;
+  }
+  return merged;
+}
 
 export interface AiCompetitorPostSnapshot {
   mediaType?: string;
@@ -186,6 +277,8 @@ export interface AiCompetitorPostSnapshot {
   likesCount?: number;
   commentsCount?: number;
   viewsCount?: number;
+  thumbnailUrl?: string;
+  mediaUrl?: string;
 }
 
 export interface AiCompetitorSnapshot {
@@ -246,6 +339,7 @@ export interface AiPromptUserPrefs {
   windowDays: 7 | 30;
   windowPreset: AiTimeWindowId;
   preset: AiPromptPresetId;
+  presets: AiPromptPresetId[];
   tone: AiOutputToneId;
   compact: boolean;
 }
@@ -257,6 +351,7 @@ export const DEFAULT_AI_USER_PREFS: AiPromptUserPrefs = {
   windowDays: 7,
   windowPreset: 7,
   preset: "pauta_diagnostico",
+  presets: ["pauta_diagnostico"],
   tone: "ejecutivo",
   compact: false,
 };
@@ -286,12 +381,17 @@ export function loadAiPromptPrefs(): AiPromptUserPrefs {
       parsed.preset !== undefined && VALID_PRESET_IDS.has(parsed.preset)
         ? parsed.preset
         : DEFAULT_AI_USER_PREFS.preset;
+    const rawPresets = Array.isArray(parsed.presets)
+      ? parsed.presets.filter((id): id is AiPromptPresetId => VALID_PRESET_IDS.has(id))
+      : [];
+    const presets: AiPromptPresetId[] =
+      rawPresets.length > 0 ? Array.from(new Set(rawPresets)) : [preset];
     const tone: AiOutputToneId =
       parsed.tone !== undefined && VALID_TONES.has(parsed.tone)
         ? parsed.tone
         : DEFAULT_AI_USER_PREFS.tone;
     const compact = Boolean(parsed.compact);
-    return { provider, windowDays, windowPreset, preset, tone, compact };
+    return { provider, windowDays, windowPreset, preset: presets[0]!, presets, tone, compact };
   } catch {
     return DEFAULT_AI_USER_PREFS;
   }

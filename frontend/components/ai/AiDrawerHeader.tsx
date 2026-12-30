@@ -4,6 +4,7 @@ import React from "react";
 import { BrainCircuit, Building2, Layers, X } from "lucide-react";
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
+import { AiClientDropdown } from "./AiClientDropdown";
 import type { Client } from "@/lib/types";
 
 interface AiDrawerHeaderProps {
@@ -26,7 +27,7 @@ export function AiDrawerHeader({
   onClose,
 }: AiDrawerHeaderProps) {
   return (
-    <header className="ui-modal-header shrink-0 px-5 pt-4 pb-3.5 space-y-3">
+    <header className="ui-modal-header relative z-30 shrink-0 px-5 pt-4 pb-3.5 space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
           <div className="ui-modal-icon-badge mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-2xl">
@@ -83,18 +84,11 @@ export function AiDrawerHeader({
         </SlidingGroup>
 
         {scope === "client" && clients.length > 0 && (
-          <select
-            value={selectedClientId ?? clients[0]?.id ?? ""}
-            onChange={(e) => onSelectClient(e.target.value)}
-            aria-label="Elegir cliente"
-            className="ai-prompt-surface min-w-[160px] flex-1 rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer"
-          >
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} · {c.industryCategory}
-              </option>
-            ))}
-          </select>
+          <AiClientDropdown
+            clients={clients}
+            selectedClientId={selectedClientId}
+            onSelect={onSelectClient}
+          />
         )}
       </div>
     </header>

@@ -5,9 +5,9 @@ import { useAppStore } from "@/lib/store";
 import {
   AI_PROMPT_PRESETS,
   AI_PROVIDERS,
-  DEFAULT_AI_CONTEXT_SECTIONS,
   buildAiProviderLaunch,
   buildClientAiPrompt,
+  getDefaultSectionsForPresets,
   loadAiPromptPrefs,
   saveAiPromptPrefs,
   type AiOutputToneId,
@@ -23,6 +23,7 @@ import {
 } from "@/lib/ai/useClientAiContext";
 import { AiPresetSelector } from "@/components/clients/ai/AiPresetSelector";
 import { AiContextControls } from "@/components/clients/ai/AiContextControls";
+import { AiVisualCollageBar } from "@/components/clients/ai/AiVisualCollageBar";
 import { AiPromptEditor } from "@/components/clients/ai/AiPromptEditor";
 import { AiSaveReplyPanel } from "@/components/clients/ai/AiSaveReplyPanel";
 import { AiGenerateInlinePanel } from "@/components/ai/AiGenerateInlinePanel";
@@ -51,9 +52,11 @@ export function AiClientStudioBody({
   const { addDirectClientNote } = useAppStore();
 
   const initialPrefs = useMemo(() => loadAiPromptPrefs(), []);
-  const [preset, setPreset] = useState<AiPromptPresetId>(
-    initialPreset ?? initialPrefs.preset,
+  const initialPresets = useMemo<AiPromptPresetId[]>(
+    () => (initialPreset ? [initialPreset] : initialPrefs.presets),
+    [initialPreset, initialPrefs.presets],
   );
+  const [presets, setPresets] = useState<AiPromptPresetId[]>(initialPresets);
   const [windowPreset, setWindowPreset] = useState<AiTimeWindowId>(
     initialWindowPreset ?? initialPrefs.windowPreset,
   );
@@ -62,8 +65,8 @@ export function AiClientStudioBody({
   const [favoriteProvider, setFavoriteProvider] = useState<AiProviderId>(
     initialPrefs.provider,
   );
-  const [sections, setSections] = useState<AiPromptContextSections>(
-    DEFAULT_AI_CONTEXT_SECTIONS,
+  const [sections, setSections] = useState<AiPromptContextSections>(() =>
+    getDefaultSectionsForPresets(initialPresets),
   );
   const [extraNotes, setExtraNotes] = useState(initialExtraNotes);
   const [customQuestion, setCustomQuestion] = useState("");
@@ -86,9 +89,18 @@ export function AiClientStudioBody({
     enabled: active,
   });
 
+  const primaryPreset = presets[0] ?? "pauta_diagnostico";
+  const combinedLabel = useMemo(
+    () =>
+      presets
+        .map((id) => AI_PROMPT_PRESETS.find((p) => p.id === id)?.shortLabel ?? id)
+        .join(" + "),
+    [presets],
+  );
+
   const generatedPrompt = useMemo(
     () =>
-      buildClientAiPrompt(preset, {
+      buildClientAiPrompt(presets, {
         client,
         windowPreset,
         windowDays: windowPreset === 30 ? 30 : 7,
@@ -106,7 +118,7 @@ export function AiClientStudioBody({
         reportPeriod,
       }),
     [
-      preset,
+      presets,
       client,
       windowPreset,
       metaOverview,
@@ -133,9 +145,15 @@ export function AiClientStudioBody({
     return fav ? [fav, ...rest] : AI_PROVIDERS;
   }, [favoriteProvider]);
 
-  const handleSelectPreset = (nextPreset: AiPromptPresetId) => {
-    setPreset(nextPreset);
-    saveAiPromptPrefs({ preset: nextPreset });
+  const handleTogglePreset = (id: AiPromptPresetId) => {
+    setPresets((prev) => {
+      const exists = prev.includes(id);
+      if (exists && prev.length === 1) return prev; // mantener al menos 1 intención activa
+      const next = exists ? prev.filter((item) => item !== id) : [...prev, id];
+      saveAiPromptPrefs({ preset: next[0]!, presets: next });
+      setSections(getDefaultSectionsForPresets(next));
+      return next;
+    });
     setCustomPrompt(null);
     setLaunchNotice(null);
   };
@@ -195,14 +213,13 @@ export function AiClientStudioBody({
   };
 
   const handleSaveReply = async (replyText: string): Promise<boolean> => {
-    const presetMeta = AI_PROMPT_PRESETS.find((p) => p.id === preset);
     const dateTag = new Date().toLocaleDateString("es-AR", {
       day: "2-digit",
       month: "2-digit",
     });
-    const noteBody = `[IA · ${presetMeta?.shortLabel ?? "Análisis"} · ${dateTag}]\n${replyText}`;
+    const noteBody = `[IA · ${combinedLabel} · ${dateTag}]\n${replyText}`;
     const targetSection =
-      preset === "pauta_diagnostico" || preset === "prep_reunion"
+      presets.includes("pauta_diagnostico") || presets.includes("prep_reunion")
         ? "marketing"
         : "summary";
     return addDirectClientNote(client.id, noteBody, targetSection, false);
@@ -211,7 +228,7 @@ export function AiClientStudioBody({
   return (
     <div className="flex flex-1 min-h-0 flex-col">
       <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-        <AiPresetSelector value={preset} onChange={handleSelectPreset} />
+        <AiPresetSelector values={presets} onToggle={handleTogglePreset} />
 
         <AiContextControls
           chips={contextChips}
@@ -228,13 +245,21 @@ export function AiClientStudioBody({
             setExtraNotes(next);
             setCustomPrompt(null);
           }}
-          showCustomQuestion={preset === "pregunta_libre"}
+          showCustomQuestion={presets.includes("pregunta_libre")}
           customQuestion={customQuestion}
           onChangeCustomQuestion={(next) => {
             setCustomQuestion(next);
             setCustomPrompt(null);
           }}
         />
+
+        {(presets.includes("creativos_contenido") || sections.competitors) && (
+          <AiVisualCollageBar
+            clientId={client.id}
+            clientName={client.name}
+            competitors={competitors}
+          />
+        )}
 
         <AiPromptEditor
           value={activePrompt}
@@ -248,8 +273,8 @@ export function AiClientStudioBody({
         <AiGenerateInlinePanel
           clientId={client.id}
           clientName={client.name}
-          preset={preset}
-          presetLabel={AI_PROMPT_PRESETS.find((p) => p.id === preset)?.shortLabel ?? "Análisis"}
+          preset={primaryPreset}
+          presetLabel={combinedLabel}
           windowDays={windowPreset === 30 ? 30 : 7}
           prompt={activePrompt}
         />

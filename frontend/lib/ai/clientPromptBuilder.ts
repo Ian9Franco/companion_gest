@@ -11,8 +11,8 @@ import {
 import type { ClientMetaOverviewData } from "@/lib/meta/useClientMetaOverview";
 import { isMetaCampaignCompleted } from "@/lib/meta/campaignDeliveryFilters";
 import {
+  AI_PROMPT_PRESETS,
   AI_PROVIDERS,
-  DEFAULT_AI_CONTEXT_SECTIONS,
   MAX_PROMPT_URL_LENGTH,
   type AiClientNoteSnapshot,
   type AiClientPromptInput,
@@ -183,6 +183,17 @@ export function extractTopAds(client: Client, limit = 5): ExtractedTopAd[] {
     .slice(0, limit);
 }
 
+function buildCompactIdentityLine(client: Client): string {
+  const parts = [`Cliente: ${client.name}`];
+  const rubro = [client.industryCategory, client.industry]
+    .filter(Boolean)
+    .filter((v, i, arr) => arr.indexOf(v) === i)
+    .join(" · ");
+  if (rubro) parts.push(`Rubro: ${rubro}`);
+  if (client.websiteUrl?.trim()) parts.push(`Web: ${client.websiteUrl.trim()}`);
+  return `- ${parts.join(" · ")}`;
+}
+
 function buildStrategySection(client: Client, compact: boolean): string[] {
   const dossier = client.dossier;
   const lines: string[] = [];
@@ -279,6 +290,48 @@ function buildBudgetAndMetaSection(
     lines.push(
       `- Alcance / Impresiones / Clics: ${formatNumber(t.reach)} alcance · ${formatNumber(t.impressions)} impr. · ${formatNumber(t.clicks)} clics (${formatPct(d.clicks.pctChange, true)}) · CTR ${t.ctr.toFixed(2)}% · CPC ${formatMoney(t.cpc, currency)}`,
     );
+
+    if (t.reach > 0 && t.impressions > 0) {
+      const avgFreq = t.impressions / t.reach;
+      const peakFreq = meta.windowRows.reduce(
+        (max, row) =>
+          Math.max(
+            max,
+            typeof row.frequency === "number" && Number.isFinite(row.frequency)
+              ? row.frequency
+              : 0,
+          ),
+        0,
+      );
+      const fatigueFlag =
+        avgFreq >= 3.2 || peakFreq >= 4 ? " (alerta: posible fatiga creativa)" : "";
+      lines.push(
+        `- Frecuencia Meta: promedio ${avgFreq.toFixed(2)}${peakFreq > 0 ? ` · pico diario ${peakFreq.toFixed(2)}` : ""}${fatigueFlag}`,
+      );
+    }
+
+    if (meta.windowRows.length >= 6) {
+      const mid = Math.floor(meta.windowRows.length / 2);
+      const firstHalf = meta.windowRows.slice(0, mid);
+      const secondHalf = meta.windowRows.slice(mid);
+      const sum = (rows: typeof meta.windowRows, key: "spend" | "results" | "purchase_value") =>
+        rows.reduce((acc, r) => acc + (Number(r[key]) || 0), 0);
+      const s1 = sum(firstHalf, "spend");
+      const s2 = sum(secondHalf, "spend");
+      const r1 = sum(firstHalf, "results");
+      const r2 = sum(secondHalf, "results");
+      const pct = (a: number, b: number) =>
+        a > 0 ? formatPct(((b - a) / a) * 100, true) : "—";
+      const pv1 = sum(firstHalf, "purchase_value");
+      const pv2 = sum(secondHalf, "purchase_value");
+      const roasPart =
+        s1 > 0 && s2 > 0 && (pv1 > 0 || pv2 > 0)
+          ? ` · ROAS ${(pv1 / s1).toFixed(2)}x → ${(pv2 / s2).toFixed(2)}x`
+          : "";
+      lines.push(
+        `- Tendencia intra-ventana (1ra mitad → 2da mitad): gasto ${pct(s1, s2)} · resultados ${pct(r1, r2)}${roasPart}`,
+      );
+    }
 
     if (meta.resultBreakdown.length > 0) {
       const breakdownStr = meta.resultBreakdown
@@ -688,10 +741,87 @@ function buildPresetHeader(
   return lines.join("\n");
 }
 
+const COMBINED_OBJECTIVE_SUMMARIES: Record<AiPromptPresetId, string> = {
+  pauta_diagnostico:
+    "**Diagnóstico y soluciones**: detectá cuellos de botella raíz (CPA, ROAS, frecuencia/fatiga, pacing, alertas o brecha de atribución), causa probable, solución exacta a ejecutar hoy y KPI para medir si se resolvió.",
+  mejoras_proactivas:
+    "**Mejoras proactivas**: quick wins (7d), oportunidades por frente (pauta, creativos/formatos, web/oferta, competidores) y 2-3 experimentos A/B priorizados por Impacto × Esfuerzo.",
+  resumen_cliente:
+    "**Resumen para el cliente**: versión lista para WhatsApp (escaneable y en lenguaje de negocio) + versión breve para mail y próximos pasos.",
+  creativos_contenido:
+    "**Creativos y contenido**: 3-5 ángulos concretos para Meta Ads (formato, hook, copy y CTA) + ideas orgánicas/Reels e iteraciones sobre anuncios actuales.",
+  pregunta_libre:
+    "**Consulta puntual**: respondé de forma directa la pregunta específica del equipo usando los datos incluidos.",
+  prep_reunion:
+    "**Prep de reunión**: guion de apertura, manejo de 3 objeciones probables con datos y 3 preguntas estratégicas para el cliente.",
+  informe_mensual:
+    "**Borrador informe mensual PDF**: resumen ejecutivo sobrio (3-4 párrafos), 3 hitos del período y foco del próximo mes.",
+  estrategia_kickoff:
+    "**Estrategia / Kickoff 30d**: posicionamiento, arquitectura sugerida de campañas, 3 pilares de contenido y checklist de semana 1.",
+};
+
+function buildCombinedPresetHeader(
+  presets: AiPromptPresetId[],
+  params: {
+    clientName: string;
+    refDateStr: string;
+    windowLabel: string;
+    customQuestion?: string;
+    reportPeriodLabel?: string | null;
+    toneInstruction?: string | null;
+  },
+): string {
+  const {
+    clientName,
+    refDateStr,
+    windowLabel,
+    customQuestion,
+    reportPeriodLabel,
+    toneInstruction,
+  } = params;
+
+  const labels = presets
+    .map((id) => AI_PROMPT_PRESETS.find((p) => p.id === id)?.shortLabel ?? id)
+    .join(" + ");
+
+  const lines: string[] = [
+    `Actuá como equipo senior de Performance Marketing, Growth y Contenidos de una agencia digital en Argentina.`,
+    `Necesito un análisis integrado (**${labels}**) para el cliente **${clientName}** (fecha de corte: ${refDateStr}, período: ${reportPeriodLabel || windowLabel}).`,
+    ``,
+    `Por favor estructurá la respuesta cubriendo estos objetivos combinados (sin repetir información entre secciones):`,
+  ];
+
+  presets.forEach((id, idx) => {
+    lines.push(`${idx + 1}. ${COMBINED_OBJECTIVE_SUMMARIES[id]}`);
+  });
+
+  if (presets.includes("pregunta_libre") && customQuestion?.trim()) {
+    lines.push(``, `Consulta puntual a responder:`, `> ${customQuestion.trim()}`);
+  }
+
+  lines.push(
+    ``,
+    `Usá español rioplatense claro, directo y accionable. Basate estrictamente en los datos incluidos abajo; si un bloque no aparece o falta un dato, indicalo sin inventarlo.`,
+  );
+
+  if (toneInstruction) {
+    lines.push(``, toneInstruction);
+  }
+
+  return lines.join("\n");
+}
+
 export function buildClientAiPrompt(
-  preset: AiPromptPresetId,
+  presetOrPresets: AiPromptPresetId | AiPromptPresetId[],
   input: AiClientPromptInput,
 ): string {
+  const presetList = Array.isArray(presetOrPresets)
+    ? Array.from(new Set(presetOrPresets))
+    : [presetOrPresets];
+  const activePresets: AiPromptPresetId[] =
+    presetList.length > 0 ? presetList : ["pauta_diagnostico"];
+  const primaryPreset = activePresets[0]!;
+
   const {
     client,
     windowDays = 7,
@@ -712,7 +842,12 @@ export function buildClientAiPrompt(
 
   const resolvedWindow = resolveTimeWindowRange(windowPreset ?? windowDays, referenceDate);
   const sections: AiPromptContextSections = {
-    ...DEFAULT_AI_CONTEXT_SECTIONS,
+    strategy: true,
+    meta: true,
+    tiendanube: true,
+    competitors: true,
+    tasks: true,
+    notes: true,
     ...(input.sections ?? {}),
   };
 
@@ -720,15 +855,19 @@ export function buildClientAiPrompt(
     ? `${REPORT_MONTH_LABELS[reportPeriod.month] ?? "Mes"} ${reportPeriod.year}`
     : null;
 
+  const headerParams = {
+    clientName: client.name,
+    refDateStr: formatReferenceDate(referenceDate),
+    windowLabel: resolvedWindow.label,
+    customQuestion,
+    reportPeriodLabel,
+    toneInstruction: tone ? buildOutputToneInstruction(tone) : null,
+  };
+
   const blocks: string[] = [
-    buildPresetHeader(preset, {
-      clientName: client.name,
-      refDateStr: formatReferenceDate(referenceDate),
-      windowLabel: resolvedWindow.label,
-      customQuestion,
-      reportPeriodLabel,
-      toneInstruction: tone ? buildOutputToneInstruction(tone) : null,
-    }),
+    activePresets.length > 1
+      ? buildCombinedPresetHeader(activePresets, headerParams)
+      : buildPresetHeader(primaryPreset, headerParams),
   ];
 
   const contextParts: string[] = [];
@@ -742,6 +881,8 @@ export function buildClientAiPrompt(
     if (extraProtocol.length > 0) {
       contextParts.push(`### Protocolo & Cambios del dossier\n${extraProtocol.join("\n")}`);
     }
+  } else {
+    contextParts.push(buildCompactIdentityLine(client));
   }
 
   if (sections.meta) {
@@ -790,9 +931,12 @@ export function buildClientAiPrompt(
   }
 
   if (
-    preset === "creativos_contenido" ||
-    preset === "estrategia_kickoff" ||
-    preset === "mejoras_proactivas"
+    activePresets.some(
+      (id) =>
+        id === "creativos_contenido" ||
+        id === "estrategia_kickoff" ||
+        id === "mejoras_proactivas",
+    )
   ) {
     const holidayLines = buildUpcomingHolidaysLines(referenceDate, 45);
     if (holidayLines.length > 0) {
@@ -806,7 +950,12 @@ export function buildClientAiPrompt(
     contextParts.push(`### Notas adicionales del equipo\n${extraNotes.trim()}`);
   }
 
-  blocks.push(`---\n## Contexto de ${client.name}\n\n${contextParts.join("\n\n")}`);
+  const body =
+    contextParts.length > 0
+      ? contextParts.join("\n\n")
+      : "_(Sin bloques de datos seleccionados.)_";
+
+  blocks.push(`---\n## Contexto de ${client.name}\n\n${body}`);
 
   return blocks.join("\n\n");
 }
