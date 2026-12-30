@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ratePassword } from "./slingshot-field";
+import { ratePassword } from "@/components/ui/slingshot-field";
 
 describe("ratePassword (change-password mode)", () => {
   it("treats >= minLength as strong when strictStrength is false", () => {
