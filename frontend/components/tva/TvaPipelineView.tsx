@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
+  AlertTriangle,
   Crosshair,
+  Crown,
   Database,
   GitBranch,
   Lock,
@@ -15,6 +17,7 @@ import {
   Shield,
   Sparkles,
   Square,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -35,6 +38,7 @@ import {
   type TvaEdge,
   type TvaNode,
 } from "@/lib/tva/tvaPipelineData";
+import { useTvaAnomalies } from "@/lib/tva/useTvaAnomalies";
 import { MissMinutesPreloader } from "./MissMinutesPreloader";
 import "./tva.css";
 
@@ -72,9 +76,15 @@ function connectNodesPath(from: TvaNode, to: TvaNode, isStraightTrunk = false): 
 }
 
 export function TvaPipelineView() {
-  const { activeFlavor } = useAppStore();
+  const { activeFlavor, clients, selectedFlavorId } = useAppStore();
   const apiActivity = useApiActivity();
   const metaSync = useMetaSyncOptional();
+  const { anomalies, severityByNode, hasCritical } = useTvaAnomalies({
+    flavorId: selectedFlavorId,
+    clients,
+    metaTokenExpired: metaSync?.tokenExpired,
+  });
+  const [alertsOpen, setAlertsOpen] = useState(false);
 
   const [preloaderDone, setPreloaderDone] = useState(false);
   const [selectedId, setSelectedId] = useState<string>("sacred-tenant-router");
@@ -90,6 +100,10 @@ export function TvaPipelineView() {
   const [activeSimId, setActiveSimId] = useState<string | null>(null);
   const [simStepIndex, setSimStepIndex] = useState(0);
   const [simRunKey, setSimRunKey] = useState(0);
+
+  // Easter egg / dossier de He Who Remains (Ciudadela al Final del Tiempo)
+  const [citadelOpen, setCitadelOpen] = useState(false);
+  const [citadelChoice, setCitadelChoice] = useState<"throne" | "multiverse" | null>(null);
 
   const dragRef = useRef<{
     active: boolean;
@@ -241,6 +255,12 @@ export function TvaPipelineView() {
     setIsDragging(false);
   };
 
+  const handleWheelZoom = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.14 : -0.14;
+    setZoom((z) => Math.max(0.6, Math.min(2.4, Number((z + delta).toFixed(2)))));
+  };
+
   const resetView = () => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
@@ -269,7 +289,7 @@ export function TvaPipelineView() {
             className="tva-shell tva-crt-grid tva-scanlines p-4 sm:p-6 space-y-4"
           >
             {/* Header TVA con logo oficial de Miss Minutes */}
-            <header className="relative z-10 flex flex-wrap items-start justify-between gap-4 border-b border-[#e8751a]/30 pb-4">
+            <header className="relative z-30 flex flex-wrap items-start justify-between gap-4 border-b border-[#e8751a]/30 pb-4">
               <div className="flex items-start gap-3.5 min-w-0">
                 <div className="relative size-12 shrink-0 overflow-hidden rounded-full border-2 border-[#ff9d3b] bg-[#140c07] shadow-[0_0_24px_rgba(232,117,26,0.45)]">
                   <img
@@ -301,20 +321,103 @@ export function TvaPipelineView() {
                   alt="Miss Minutes"
                   className="hidden sm:block h-14 w-auto object-contain drop-shadow-[0_0_14px_rgba(255,157,59,0.42)] select-none"
                 />
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
-                    liveNodeIds.size > 0
-                      ? "border-[#ff9d3b] bg-[#e8751a]/25 text-[#fce5be]"
-                      : "border-[#e8751a]/40 bg-[#160f0a] text-[#d1a26d]"
-                  }`}
-                >
-                  <Radio
-                    className={`size-3 ${liveNodeIds.size > 0 ? "text-[#ff9d3b] animate-pulse" : "text-[#a87643]"}`}
-                  />
-                  {liveNodeIds.size > 0
-                    ? `Nexus activo · ${apiActivity.inFlight || 1} proc.`
-                    : "Línea estable"}
-                </span>
+                {anomalies.length > 0 ? (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setAlertsOpen((v) => !v)}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition-all ${
+                        hasCritical
+                          ? "border-[#ef4444] bg-[#ef4444]/25 text-[#fecaca] shadow-[0_0_16px_rgba(239,68,68,0.45)] hover:bg-[#ef4444]/35"
+                          : "border-[#f59e0b] bg-[#f59e0b]/20 text-[#fde68a] shadow-[0_0_14px_rgba(245,158,11,0.35)] hover:bg-[#f59e0b]/30"
+                      }`}
+                    >
+                      <AlertTriangle
+                        className={`size-3 animate-pulse ${hasCritical ? "text-[#fca5a5]" : "text-[#fbbf24]"}`}
+                      />
+                      <span>
+                        {anomalies.length} {anomalies.length === 1 ? "Alerta Nexus" : "Alertas Nexus"}
+                      </span>
+                    </button>
+
+                    <AnimatePresence>
+                      {alertsOpen ? (
+                        <motion.div
+                          key="tva-alerts-popover"
+                          initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: -4, scale: 0.97 }}
+                          transition={{ duration: 0.16 }}
+                          className="absolute right-0 top-9 z-50 w-[310px] max-w-[90vw] rounded-2xl border border-[#ef4444]/65 bg-[#120907] p-3 shadow-[0_18px_50px_rgba(0,0,0,0.92)] space-y-2"
+                        >
+                          <div className="flex items-center justify-between border-b border-[#e8751a]/25 pb-1.5">
+                            <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[#fca5a5]">
+                              Anomalías detectadas
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setAlertsOpen(false)}
+                              aria-label="Cerrar alertas"
+                              className="cursor-pointer rounded p-0.5 text-[#d1a26d] hover:bg-[#e8751a]/20 hover:text-[#fce5be]"
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </div>
+                          <div className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
+                            {anomalies.map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => {
+                                  setActiveSimId(null);
+                                  setDomainFilter("all");
+                                  setSearchQuery("");
+                                  setSelectedId(item.nodeId);
+                                  setAlertsOpen(false);
+                                }}
+                                className={`flex w-full cursor-pointer flex-col gap-0.5 rounded-xl border p-2 text-left transition-colors ${
+                                  item.severity === "critical"
+                                    ? "border-[#ef4444]/45 bg-[#2a0d0d]/70 hover:bg-[#3a1212]"
+                                    : "border-[#f59e0b]/40 bg-[#2a1d0b]/70 hover:bg-[#3a2810]"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-black uppercase tracking-wider text-[#fce5be]">
+                                    {item.source}
+                                  </span>
+                                  <span
+                                    className={`text-[9px] font-bold uppercase ${
+                                      item.severity === "critical" ? "text-[#fca5a5]" : "text-[#fcd34d]"
+                                    }`}
+                                  >
+                                    {item.severity === "critical" ? "Crítico" : "Aviso"}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] font-bold text-[#fce5be]">{item.title}</p>
+                                <p className="text-[10px] leading-snug text-[#f2d4a6]/85">{item.detail}</p>
+                              </button>
+                            ))}
+                          </div>
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
+                  </div>
+                ) : (
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                      liveNodeIds.size > 0
+                        ? "border-[#ff9d3b] bg-[#e8751a]/25 text-[#fce5be]"
+                        : "border-[#e8751a]/40 bg-[#160f0a] text-[#d1a26d]"
+                    }`}
+                  >
+                    <Radio
+                      className={`size-3 ${liveNodeIds.size > 0 ? "text-[#ff9d3b] animate-pulse" : "text-[#a87643]"}`}
+                    />
+                    {liveNodeIds.size > 0
+                      ? `Nexus activo · ${apiActivity.inFlight || 1} proc.`
+                      : "Línea estable"}
+                  </span>
+                )}
 
                 <button
                   type="button"
@@ -435,7 +538,7 @@ export function TvaPipelineView() {
                     <div className="inline-flex items-center rounded-lg border border-[#e8751a]/40 bg-[#140d08] p-0.5">
                       <button
                         type="button"
-                        onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.12).toFixed(2))))}
+                        onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.16).toFixed(2))))}
                         aria-label="Alejar"
                         className="cursor-pointer rounded p-1 text-[#ff9d3b] hover:bg-[#e8751a]/25"
                       >
@@ -446,7 +549,7 @@ export function TvaPipelineView() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => setZoom((z) => Math.min(1.5, Number((z + 0.12).toFixed(2))))}
+                        onClick={() => setZoom((z) => Math.min(2.4, Number((z + 0.16).toFixed(2))))}
                         aria-label="Acercar"
                         className="cursor-pointer rounded p-1 text-[#ff9d3b] hover:bg-[#e8751a]/25"
                       >
@@ -486,22 +589,151 @@ export function TvaPipelineView() {
               </div>
             ) : null}
 
-            {/* Canvas Multiversal con Pan & Zoom */}
+            {/* Canvas Multiversal compacto con Pan & Zoom (rueda + botones) */}
             <div
+              data-lenis-prevent
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              className="tva-bezel relative z-10 overflow-hidden rounded-2xl cursor-grab active:cursor-grabbing select-none"
+              onWheel={handleWheelZoom}
+              className="tva-bezel relative z-10 flex h-[320px] sm:h-[380px] lg:h-[410px] items-center justify-center overflow-hidden rounded-2xl cursor-grab active:cursor-grabbing select-none"
               style={{ touchAction: "none" }}
             >
               <div className="pointer-events-none absolute left-3 top-2.5 z-20 flex items-center gap-2 text-[9px] font-bold uppercase tracking-[0.2em] text-[#d1a26d]/80">
                 <span>
                   {activeSim
                     ? `Simulando: ${activeSim.label} (${activeSim.steps.length} nodos activos)`
-                    : "Arrastrá para mover · Click en nodo para inspeccionar"}
+                    : "Arrastrá para mover · Rueda para zoom · Click en nodo"}
                 </span>
               </div>
+
+              {/* Botón discreto: Ciudadela al Final del Tiempo (He Who Remains) */}
+              <button
+                type="button"
+                data-tva-node="true"
+                onClick={() => setCitadelOpen((v) => !v)}
+                title="Transmisión desde la Ciudadela al Final del Tiempo"
+                className="absolute right-3 top-2 z-20 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#f6c471]/40 bg-[#140c07]/85 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-[0.16em] text-[#f6c471] backdrop-blur-sm transition-all hover:border-[#fce5be] hover:bg-[#e8751a]/25 hover:text-[#fce5be]"
+              >
+                <Crown className="size-2.5 text-[#ff9d3b]" />
+                <span>End of Time</span>
+              </button>
+
+              {/* Controles de zoom flotantes en esquina inferior izquierda */}
+              <div
+                data-tva-node="true"
+                className="absolute bottom-2.5 left-3 z-20 inline-flex items-center gap-0.5 rounded-lg border border-[#e8751a]/40 bg-[#120b07]/85 p-0.5 backdrop-blur-sm"
+              >
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.16).toFixed(2))))}
+                  aria-label="Alejar mapa"
+                  className="cursor-pointer rounded p-1 text-[#ff9d3b] hover:bg-[#e8751a]/25"
+                >
+                  <ZoomOut className="size-3" />
+                </button>
+                <span className="px-1.5 text-[9.5px] font-bold text-[#fce5be] tabular-nums">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(2.4, Number((z + 0.16).toFixed(2))))}
+                  aria-label="Acercar mapa"
+                  className="cursor-pointer rounded p-1 text-[#ff9d3b] hover:bg-[#e8751a]/25"
+                >
+                  <ZoomIn className="size-3" />
+                </button>
+              </div>
+
+              {/* Firma sutil de He Who Remains */}
+              <span className="pointer-events-none absolute bottom-2.5 right-3 z-20 font-mono text-[8.5px] font-bold uppercase tracking-[0.22em] text-[#d1a26d]/55">
+                {citadelChoice === "multiverse"
+                  ? "“See you soon.” · Ramas libres"
+                  : citadelChoice === "throne"
+                    ? "Línea Sagrada custodiada · 0 variantes"
+                    : "Citadel · “See you soon.”"}
+              </span>
+
+              {/* Dossier / Transmisión de He Who Remains */}
+              <AnimatePresence>
+                {citadelOpen ? (
+                  <motion.div
+                    key="he-who-remains-dossier"
+                    data-tva-node="true"
+                    initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                    transition={{ duration: 0.2 }}
+                    className="absolute right-3 top-9 z-30 w-[290px] max-w-[calc(100%-24px)] rounded-2xl border border-[#f6c471]/60 bg-[#0d0805]/95 p-3.5 shadow-[0_18px_50px_rgba(0,0,0,0.85),0_0_24px_rgba(232,117,26,0.28)] backdrop-blur-md"
+                  >
+                    <div className="flex items-start justify-between gap-2 border-b border-[#e8751a]/30 pb-2">
+                      <div>
+                        <p className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-[0.2em] text-[#ff9d3b]">
+                          <Crown className="size-3" />
+                          La Ciudadela al Final del Tiempo
+                        </p>
+                        <h3 className="mt-0.5 text-xs font-black tracking-wider text-[#fce5be]">
+                          HE WHO REMAINS
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCitadelOpen(false)}
+                        aria-label="Cerrar dossier"
+                        className="cursor-pointer rounded p-0.5 text-[#d1a26d] hover:bg-[#e8751a]/20 hover:text-[#fce5be]"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+
+                    <p className="mt-2.5 text-[11px] italic leading-relaxed text-[#f2d4a6]">
+                      “No es casualidad que estés mirando el mapa. Yo pavimenté cada rama del
+                      pipeline… ahora la elección es tuya.”
+                    </p>
+
+                    <div className="mt-3 grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCitadelChoice("throne");
+                          setZoom(1);
+                          setPan({ x: 0, y: 0 });
+                        }}
+                        className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[10px] font-bold transition-all ${
+                          citadelChoice === "throne"
+                            ? "border-[#fce5be] bg-[#e8751a]/35 text-[#fce5be]"
+                            : "border-[#e8751a]/40 bg-[#1a1008] text-[#f6c471] hover:border-[#ff9d3b]"
+                        }`}
+                      >
+                        Tomar el trono
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCitadelChoice("multiverse");
+                          setZoom(1.18);
+                        }}
+                        className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[10px] font-bold transition-all ${
+                          citadelChoice === "multiverse"
+                            ? "border-[#ff4e2a] bg-[#ff4e2a]/25 text-[#fce5be]"
+                            : "border-[#e8751a]/40 bg-[#1a1008] text-[#f6c471] hover:border-[#ff4e2a]"
+                        }`}
+                      >
+                        Abrir ramas
+                      </button>
+                    </div>
+
+                    <p className="mt-2.5 border-t border-[#e8751a]/20 pt-2 text-center text-[9px] font-bold uppercase tracking-[0.2em] text-[#d1a26d]">
+                      {citadelChoice === "throne"
+                        ? "Línea Sagrada restaurada · Un solo flujo."
+                        : citadelChoice === "multiverse"
+                          ? "“I’ll be seeing you.” · Variantes sueltas."
+                          : "Un solo flujo. O el caos del multiverso."}
+                    </p>
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
 
               <div
                 style={{
@@ -509,11 +741,12 @@ export function TvaPipelineView() {
                   transformOrigin: "center center",
                   transition: isDragging ? "none" : "transform 160ms ease-out",
                 }}
-                className="w-full"
+                className="flex h-full w-full items-center justify-center p-2"
               >
                 <svg
                   viewBox={`0 0 ${TVA_CANVAS_WIDTH} ${TVA_CANVAS_HEIGHT}`}
-                  className="block h-auto w-full"
+                  preserveAspectRatio="xMidYMid meet"
+                  className="block h-full w-full"
                   role="img"
                   aria-label="Sagrada Línea del Tiempo TVA ramificada"
                 >
@@ -600,32 +833,48 @@ export function TvaPipelineView() {
                         const inLineage = Boolean(lineage?.edgeIds.has(edge.id));
                         const isLiveEdge =
                           liveNodeIds.has(edge.from) && liveNodeIds.has(edge.to);
+                        const edgeAlertSeverity =
+                          severityByNode.get(edge.to) === "critical" ||
+                          severityByNode.get(edge.from) === "critical"
+                            ? "critical"
+                            : severityByNode.get(edge.to) === "warning" ||
+                                severityByNode.get(edge.from) === "warning"
+                              ? "warning"
+                              : undefined;
                         const bothMatch =
                           matchingNodeIds.has(edge.from) && matchingNodeIds.has(edge.to);
 
                         const faded =
-                          (isolateBranch && !inLineage) ||
-                          (!bothMatch && (domainFilter !== "all" || Boolean(normalizedSearch)));
+                          !edgeAlertSeverity &&
+                          ((isolateBranch && !inLineage) ||
+                            (!bothMatch && (domainFilter !== "all" || Boolean(normalizedSearch))));
 
-                        const stroke = isLiveEdge
-                          ? "#fce5be"
-                          : edge.trunk
-                            ? "#fce5be"
-                            : inLineage
-                              ? "#ff9d3b"
-                              : edge.nexus
-                                ? "#e8751a"
-                                : "#8c5a2b";
+                        const stroke =
+                          edgeAlertSeverity === "critical"
+                            ? "#ff2e4c"
+                            : edgeAlertSeverity === "warning"
+                              ? "#facc15"
+                              : isLiveEdge
+                                ? "#fce5be"
+                                : edge.trunk
+                                  ? "#fce5be"
+                                  : inLineage
+                                    ? "#ff9d3b"
+                                    : edge.nexus
+                                      ? "#e8751a"
+                                      : "#8c5a2b";
 
-                        const opacity = isLiveEdge
-                          ? 1
-                          : faded
-                            ? 0.08
-                            : edge.trunk
-                              ? 0.92
-                              : inLineage
-                                ? 0.9
-                                : 0.36;
+                        const opacity = edgeAlertSeverity
+                          ? 0.95
+                          : isLiveEdge
+                            ? 1
+                            : faded
+                              ? 0.08
+                              : edge.trunk
+                                ? 0.92
+                                : inLineage
+                                  ? 0.9
+                                  : 0.36;
 
                         return (
                           <g key={edge.id}>
@@ -634,24 +883,40 @@ export function TvaPipelineView() {
                               fill="none"
                               stroke={stroke}
                               strokeWidth={
-                                isLiveEdge ? 3 : edge.trunk ? 2.8 : inLineage ? 2.2 : 1.35
+                                edgeAlertSeverity
+                                  ? 2.8
+                                  : isLiveEdge
+                                    ? 3
+                                    : edge.trunk
+                                      ? 2.8
+                                      : inLineage
+                                        ? 2.2
+                                        : 1.35
                               }
                               opacity={opacity}
                               filter={
-                                edge.trunk || inLineage || isLiveEdge
+                                edgeAlertSeverity || edge.trunk || inLineage || isLiveEdge
                                   ? "url(#tva-glow-soft)"
                                   : undefined
                               }
                             />
-                            {(edge.trunk || inLineage || isLiveEdge) && !faded && (
+                            {(edgeAlertSeverity || edge.trunk || inLineage || isLiveEdge) && !faded && (
                               <path
                                 d={d}
                                 fill="none"
-                                stroke="#fff4db"
-                                strokeWidth={isLiveEdge ? 2.2 : edge.trunk ? 1.8 : 1.4}
-                                opacity={isLiveEdge ? 0.98 : 0.72}
+                                stroke={
+                                  edgeAlertSeverity === "critical"
+                                    ? "#ffd1d9"
+                                    : edgeAlertSeverity === "warning"
+                                      ? "#fef9c3"
+                                      : "#fff4db"
+                                }
+                                strokeWidth={edgeAlertSeverity || isLiveEdge ? 2.1 : edge.trunk ? 1.8 : 1.4}
+                                opacity={edgeAlertSeverity || isLiveEdge ? 0.96 : 0.72}
                                 className={
-                                  isLiveEdge ? "tva-edge-live" : "tva-edge-animated"
+                                  edgeAlertSeverity || isLiveEdge
+                                    ? "tva-edge-live"
+                                    : "tva-edge-animated"
                                 }
                               />
                             )}
@@ -711,37 +976,47 @@ export function TvaPipelineView() {
                       ? isSimReached
                       : Boolean(lineage?.nodeIds.has(node.id));
                     const isMatched = activeSim ? true : matchingNodeIds.has(node.id);
+                    const anomalySeverity = activeSim ? undefined : severityByNode.get(node.id);
                     const isLive = isSimCurrent || liveNodeIds.has(node.id);
 
                     const dimmed =
                       !activeSim &&
+                      !anomalySeverity &&
                       (!isMatched ||
                         (isolateBranch && !isInLineage) ||
                         (Boolean(hoveredId) && !isInLineage));
 
                     const fill = isSimCurrent
                       ? "#3b1c08"
-                      : isSelected
-                        ? "#2f1809"
-                        : isLive
-                          ? "#2b1609"
-                          : node.zone === "trunk"
-                            ? "#1b1008"
-                            : "#110b07";
+                      : anomalySeverity === "critical"
+                        ? "#3b0a12"
+                        : anomalySeverity === "warning"
+                          ? "#352606"
+                          : isSelected
+                            ? "#2f1809"
+                            : isLive
+                              ? "#2b1609"
+                              : node.zone === "trunk"
+                                ? "#1b1008"
+                                : "#110b07";
 
                     const stroke = isSimCurrent
                       ? "#fff4db"
-                      : isLive
-                        ? "#fce5be"
-                        : isSelected || isHovered
-                          ? "#ff9d3b"
-                          : activeSim && !isSimReached
-                            ? "#6b431e"
-                            : node.zone === "trunk"
+                      : anomalySeverity === "critical"
+                        ? "#ff2e4c"
+                        : anomalySeverity === "warning"
+                          ? "#facc15"
+                          : isLive
+                            ? "#fce5be"
+                            : isSelected || isHovered
                               ? "#ff9d3b"
-                              : isInLineage
-                                ? "#e8751a"
-                                : "#6b431e";
+                              : activeSim && !isSimReached
+                                ? "#6b431e"
+                                : node.zone === "trunk"
+                                  ? "#ff9d3b"
+                                  : isInLineage
+                                    ? "#e8751a"
+                                    : "#6b431e";
 
                     return (
                       <g
@@ -764,8 +1039,29 @@ export function TvaPipelineView() {
                           opacity: dimmed ? 0.16 : activeSim && !isSimReached ? 0.42 : 1,
                           transition: "opacity 220ms ease",
                         }}
-                        className={isLive ? "tva-node-live" : undefined}
+                        className={
+                          anomalySeverity === "critical"
+                            ? "tva-node-alert"
+                            : anomalySeverity === "warning"
+                              ? "tva-node-warn"
+                              : isLive
+                                ? "tva-node-live"
+                                : undefined
+                        }
                       >
+                        {!activeSim && anomalySeverity ? (
+                          <rect
+                            x={rx - 3}
+                            y={ry - 3}
+                            width={w + 6}
+                            height={h + 6}
+                            rx={node.zone === "trunk" ? "16" : "12"}
+                            fill="none"
+                            stroke={anomalySeverity === "critical" ? "#ff2e4c" : "#facc15"}
+                            className="tva-beacon-ring"
+                            pointerEvents="none"
+                          />
+                        ) : null}
                         <rect
                           x={rx}
                           y={ry}
@@ -775,8 +1071,8 @@ export function TvaPipelineView() {
                           fill={fill}
                           stroke={stroke}
                           strokeWidth={
-                            isSimCurrent || isSelected || isLive
-                              ? 2.6
+                            anomalySeverity || isSimCurrent || isSelected || isLive
+                              ? 2.8
                               : node.zone === "trunk"
                                 ? 1.8
                                 : 1.25
@@ -832,7 +1128,31 @@ export function TvaPipelineView() {
                           {node.code}
                         </text>
 
-                        {!activeSim && node.badge ? (
+                        {!activeSim && anomalySeverity ? (
+                          <g pointerEvents="none">
+                            <rect
+                              x={rx + w - 64}
+                              y={ry - 11}
+                              width="64"
+                              height="17"
+                              rx="8.5"
+                              fill={anomalySeverity === "critical" ? "#ff2e4c" : "#facc15"}
+                              stroke="#120907"
+                              strokeWidth="1.5"
+                            />
+                            <text
+                              x={rx + w - 32}
+                              y={ry + 1}
+                              textAnchor="middle"
+                              fill="#120907"
+                              fontSize="8.2"
+                              fontWeight="900"
+                              letterSpacing="0.8"
+                            >
+                              {anomalySeverity === "critical" ? "⚠ ERROR" : "⚠ AVISO"}
+                            </text>
+                          </g>
+                        ) : !activeSim && node.badge ? (
                           <text
                             x={rx + w - 10}
                             y={ry + 16}
@@ -1065,9 +1385,14 @@ export function TvaPipelineView() {
                   </div>
                 </div>
 
-                <p className="border-t border-[#e8751a]/25 pt-2 text-center text-[9.5px] font-bold tracking-[0.22em] text-[#d1a26d]">
-                  FOR ALL TIME. ALWAYS.
-                </p>
+                <div className="border-t border-[#e8751a]/25 pt-2 text-center space-y-0.5">
+                  <p className="text-[9.5px] font-bold tracking-[0.22em] text-[#d1a26d]">
+                    FOR ALL TIME. ALWAYS.
+                  </p>
+                  <p className="text-[8.5px] italic tracking-[0.14em] text-[#a87643]">
+                    “See you soon.” — He Who Remains · End of Time
+                  </p>
+                </div>
               </div>
             </div>
           </motion.section>

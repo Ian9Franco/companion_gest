@@ -1,0 +1,52 @@
+# Companion Gest
+
+> Plataforma web y PWA de gestión operativa multi-flavor (marca blanca) para agencias de marketing, diseño y desarrollo web. Construida con Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion y Supabase (Auth, PostgreSQL con RLS, Realtime, Storage y Edge Functions).
+
+- Versión de `frontend/package.json`: `v0.6.36`
+- Demo en vivo: https://companion-gest.vercel.app/
+- Repositorio: https://github.com/Ian9Franco/companion_gest
+- Actualizado: 2026-12-30
+
+## Contexto completo en un solo archivo
+
+- [llms-full.txt (GitHub raw)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt): README + mapa técnico completo de TVA (23 nodos, 33 conexiones, 9 simulaciones) + 25 documentos técnicos de `docs/` en un único archivo.
+- [llms-full.txt (Vercel)](https://companion-gest.vercel.app/llms-full.txt): misma versión servida desde el despliegue.
+
+## Qué incluye la arquitectura TVA
+
+- **Tronco obligatorio:** App UI → Auth & RLS Guard → Tenant Router (`active_flavor_id`) → Sync Policy / Locks / Circuit Breaker → Cifrado AES-256-GCM → Supabase PostgreSQL (66 tablas con RLS).
+- **Ramas superiores:** Realtime & cola optimista, política automática (System User Token + cron diario 13:00 ART), Meta Ads & Alertas/Recommendations, Instagram orgánico & competencia (3rd-party), Tiendanube OAuth & ROAS web.
+- **Ramas inferiores:** política manual (User Token), bóvedas criptográficas Meta/Pinterest, Google Drive API v3, Pinterest API v5, Resend, Web Push VAPID y tablas de clientes/equipo/cloud.
+- Fuente técnica en texto plano: [frontend/lib/tva/tvaPipelineData.ts](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/frontend/lib/tva/tvaPipelineData.ts)
+
+## Documentación técnica (`docs/`)
+
+- [Arquitectura UI y Módulos Funcionales — `companion_gest`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/ARQUITECTURA-UI-Y-MODULOS.md): Este documento describe la arquitectura actual del frontend en frontend/ (Next.js 16 App Router, React 19, TypeScript, Tailwind CSS v4 y Framer Motion), alineada con el sistema...
+- [Flavors, Temas por Horario y Escalabilidad — `companion_gest`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/FLAVORS-TEMAS-Y-ESCALABILIDAD.md): Arquitectura de marca blanca, identidad visual dinámica y aislamiento multi-agencia en Supabase.
+- [Estrategia de Almacenamiento: Supabase DB, Storage, Drive y Caché Local](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/ESTRATEGIA-STORAGE-DB-Y-LOCAL-INDEX.md): Para mantener la base de datos de Supabase rápida, segura y eficiente dentro de cuotas moderadas, companiongest distribuye los datos según su naturaleza y tamaño:
+- [Contrato de producto — Inteligencia, operaciones y anti-Frankenstein](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/CONTRATO-PRODUCTO-INTELIGENCIA-Y-OPERACIONES.md): Documento de referencia para el equipo y para quien implemente features en Companion Gest. Define qué es Companion, qué no debe ser, cómo priorizar plataformas de marketing y có...
+- [Chat integrado (`/team`)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/CHAT-INTEGRADO.md): El chat de Companion Gest es el eje operativo del equipo: reemplaza hilos de WhatsApp sueltos y enlaces copiados desde otras pantallas. No es un clon de WhatsApp: se parece más...
+- [Acceso a clientes](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/CLIENT-ACCESS.md): - En Clientes o Equipo → Acceso a clientes, elegí Solicitar acceso. Buscá un cliente activo de tu agencia y elegí el cliente completo o varias plataformas y servicios. Hay un pe...
+- [Aprobación manual de registros](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/SIGNUP-APPROVAL.md): Cuando alguien crea cuenta, queda en profiles.approvalstatus = pending y no puede usar el workspace hasta que un administrador apruebe (email o panel en Equipo para approle = ad...
+- [Meta Ads — Onboarding seguro de agencias, flavors y cuentas](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/meta-ads-onboarding.md): Guía operativa para conectar una agencia (flavor), una cuenta publicitaria de Meta o un token nuevo sin romper el aislamiento entre agencias ni exponer permisos de escritura. La...
+- [Meta Ads — Compliance, Aislamiento de Tokens y Blindaje Anti-Ban](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/meta-ads-compliance-and-tokens.md): Documentación formal de arquitectura, seguridad de credenciales, cumplimiento de políticas de Meta y protección anti-spam/anti-ban en companiongest.
+- [Integración Tiendanube en Companion](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/tiendanube-integration.md): TIENDANUBEAPPID=
+- [Drive en Companion](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/drive.md): Go-live en producción: checklist, carpeta raíz companion (pontornoian@gmail.com) y estado de Vercel → DRIVE-GO-LIVE.md.
+- [Google Drive — Go-live definitivo en Companion](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/DRIVE-GO-LIVE.md): Checklist para dejar Drive operativo en producción (companion-gest.vercel.app) para el equipo. El código (/api/drive, TeamDrive, vínculos en tareas/planificador) ya está en el r...
+- [Flavor por cuenta y login neutro (sin dominios)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/FLAVOR-POR-CUENTA-LOGIN-NEUTRO.md): Estado: planificado (18 dic 2025) — no implementado en main al redactar este doc.
+- [IA en Companion — Roadmap técnico (Etapas 2 y 3)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/IA-ROADMAP-ETAPAS-2-Y-3.md): Documento de diseño e implementación para evolucionar la capa de IA de companiongest a partir de la Etapa 1 ya en producción.
+- [Asignación de tareas: creador vs responsable](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/ASIGNACION-TAREAS.md): Complementa TOMAR-TAREA.md.
+- [Tomar una tarea (asignación rápida)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/TOMAR-TAREA.md): El botón Tomar se muestra solo si iniciaste sesión y la tarea no tiene ningún responsable asignado (assigneeids vacío).
+- [Estilo Artístico y Sistema Visual — `companion_gest`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/ESTILO-ARTISTICO-Y-SISTEMA-VISUAL.md): Este documento define la dirección de arte, la identidad visual y los Design Tokens de companiongest. Surge de sintetizar las cuatro referencias visuales del proyecto para logra...
+- [Sistema de Animaciones y Microinteracciones — `companion_gest`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/SISTEMA-DE-ANIMACIONES-Y-MICROINTERACCIONES.md): La fluidez animada es parte central de la identidad del producto: cada interacción debe sentirse táctil, orgánica y con respuesta inmediata (especialmente importante en una app...
+- [Estado migraciones SQL (repo vs Supabase `companion`)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/SUPABASE-MIGRATIONS-STATUS.md): Proyecto Supabase: ealoanvogcbyrgdoimje (companion, Palo Alto org).
+- [Auditoría técnica y roadmap de Companion Gest](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/AUDITORIA-ROADMAP.md): Revisión del 17 de diciembre de 2026 sobre el commit 0613d3e. Incluye revisión del código, build, TypeScript, lint, Vitest y una prueba local de acceso a clientes. La configurac...
+- [Conectar IA directamente en la interfaz de Companion](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/CONECTAR-IA-EN-COMPANION.md): Guía práctica para integrar ejecución de IA adentro de la propia interfaz de Companion (Estudio de Prompts IA en GlobalAiPromptDrawer, fichas de cliente y panel de Pauta), reuti...
+- [Telemetría operativa hacia Copenhagen Intelligence](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/copenhagen-telemetry.md): Companion Gest envía eventos operativos (presencia, pantallas visitadas, auth, tareas, clientes, chat, syncs de Meta/Tiendanube y cuotas de scraping) a Copenhagen (POST /api/com...
+- [Drive — Guía de velocidad e interacción](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/DRIVE-GUIA-INTERACCION.md): Complementa drive.md (privacidad, OAuth, go-live) y DRIVE-GO-LIVE.md. Este documento describe cómo funciona hoy el flujo de tokens y las llamadas a Google, dónde se pierde tiemp...
+- [Piloto — contenido orgánico Instagram (Palo Alto)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/meta-organic-pilot.md): Prueba técnica para leer últimas publicaciones de un perfil Business y validar tokens/permisos antes de ficha 360, dashboard y notificaciones.
+- [MVP de tareas offline y sincronización bidireccional](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/MVP-TAREAS-OFFLINE.md): Nota de estado (especificación fundacional): Este documento describe el diseño original pensado para una arquitectura offline-first con Tauri + SQLite y Dexie/IndexedDB. La apli...
+
+## Nota de exclusión
+
+Este índice excluye `docs/env/` y archivos de entorno/credenciales ignorados por `.gitignore`.

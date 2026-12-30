@@ -340,7 +340,7 @@ export function CommissionsView() {
       className="space-y-5"
       itemClassName={(index) =>
         index === 0
-          ? "section-sticky-header lg:sticky lg:-top-4 lg:z-30 lg:-mx-1 px-1 lg:pt-4 pb-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          ? "section-sticky-header px-1 pb-3 lg:pt-2"
           : undefined
       }
     >

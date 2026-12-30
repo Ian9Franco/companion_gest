@@ -7,12 +7,13 @@ describe("shouldShowDashboardShowcaseToggle", () => {
     expect(shouldShowDashboardShowcaseToggle(false, true, true)).toBe(true);
   });
 
-  it("en desktop solo cuando el showcase está cerrado", () => {
-    expect(shouldShowDashboardShowcaseToggle(true, false, true)).toBe(false);
+  it("en desktop también permanece visible cuando el showcase está abierto", () => {
+    expect(shouldShowDashboardShowcaseToggle(true, false, true)).toBe(true);
     expect(shouldShowDashboardShowcaseToggle(false, false, true)).toBe(true);
   });
 
   it("oculto sin piezas", () => {
     expect(shouldShowDashboardShowcaseToggle(false, true, false)).toBe(false);
+    expect(shouldShowDashboardShowcaseToggle(true, false, false)).toBe(false);
   });
 });

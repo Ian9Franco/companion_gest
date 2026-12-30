@@ -169,7 +169,7 @@ export function ResourcesView() {
       className="min-w-0 w-full max-w-full overflow-x-clip space-y-3 lg:space-y-5"
       itemClassName={(index) =>
         index === 0
-          ? "section-sticky-header min-w-0 lg:sticky lg:-top-4 lg:z-30 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          ? "section-sticky-header min-w-0 px-1 pb-2 lg:pt-2 lg:pb-3"
           : "min-w-0"
       }
     >

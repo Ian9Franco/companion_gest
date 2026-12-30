@@ -29,9 +29,11 @@ import { patchLastView, usePersistView } from "@/lib/viewCache";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
 import { getIndustryPaletteTokens, getPaletteForIndustry } from "@/lib/types";
-import { getIndustryMotifIcon } from "@/lib/industryMotif";
 import { isMetaCampaignCompleted } from "@/lib/meta/campaignDeliveryFilters";
 import { ClientAvatar } from "@/components/clients/ClientAvatar";
+import { ClientBannerBackground } from "@/components/clients/ClientBannerBackground";
+import { resolveClientBannerMedia } from "@/lib/clients/clientBannerMedia";
+import { useClientBannerReels } from "@/lib/clients/useClientBannerReels";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { useWorkspacePresence } from "@/lib/supabase/useWorkspacePresence";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
@@ -104,6 +106,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
 
   const router = useRouter();
   const client = clients.find((c) => c.id === clientId);
+  const feedReelMap = useClientBannerReels(selectedFlavorId);
   useViewedClients(selectedFlavorId,currentUser?.id,client?.archivedAt ? undefined : client?.id);
   const activeClientsList = useMemo(
     () => clients.filter((c) => !c.archivedAt).sort((a, b) => a.name.localeCompare(b.name)),
@@ -219,6 +222,7 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
   }
 
   const palette = getIndustryPaletteTokens(client.industryCategory);
+  const bannerMedia = resolveClientBannerMedia(client, feedReelMap);
   const dossier = client.dossier;
   const clientTasks = tasks.filter((t) => t.clientId === client.id);
   const clientTasksCount = clientTasks.length;
@@ -295,18 +299,14 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
           color: palette.textOnPastel,
         }}
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-hidden rounded-[24px]"
-        >
-          {React.createElement(getIndustryMotifIcon(client.industryCategory), {
-            "aria-hidden": true,
-            strokeWidth: 1.3,
-            className:
-              "client-industry-motif pointer-events-none absolute -bottom-6 right-4 size-36 opacity-25",
-            style: { color: palette.accent },
-          })}
-        </div>
+        <ClientBannerBackground
+          media={bannerMedia}
+          palette={palette}
+          industryCategory={client.industryCategory}
+          variant="dossier"
+          roundedClass="rounded-[24px]"
+          seed={client.id}
+        />
         <div className="relative z-20 space-y-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Link

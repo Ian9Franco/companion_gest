@@ -12,8 +12,10 @@ import {
   Moon,
   Sun,
   Sunset,
+  Waves,
 } from "lucide-react";
 import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
+import { useAmbientBackgroundMode } from "@/lib/ambientBackgroundMode";
 import { MENU_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -128,6 +130,7 @@ export function IslandQuickActions({
   } = state;
 
   const { enabled: liquidGlass, toggle: toggleLiquidGlass } = useLiquidGlassTheme();
+  const { isAsciiLiquid, toggle: toggleAmbientBg } = useAmbientBackgroundMode();
   const [themeOpen, setThemeOpen] = useState(false);
   const [portalReady, setPortalReady] = useState(false);
   const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
@@ -162,7 +165,7 @@ export function IslandQuickActions({
         : themePreference === "afternoon"
           ? "Tarde"
           : "Noche"
-  }${liquidGlass ? " · Liquid Glass" : ""}`;
+  }${liquidGlass ? " · Liquid Glass" : ""}${isAsciiLiquid ? " · Agua ASCII" : ""}`;
 
   const extraDisplayClass = desktopOnlyExtras ? "hidden lg:inline-flex" : "inline-flex";
 
@@ -350,7 +353,7 @@ export function IslandQuickActions({
                     })}
                   </div>
 
-                  <div className={`mt-2.5 border-t pt-2.5 ${divider}`}>
+                  <div className={`mt-2.5 space-y-1.5 border-t pt-2.5 ${divider}`}>
                     <button
                       type="button"
                       role="switch"
@@ -384,6 +387,42 @@ export function IslandQuickActions({
                         <span
                           className={`keep-light block size-4 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${
                             liquidGlass ? "translate-x-4" : "translate-x-0"
+                          }`}
+                        />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isAsciiLiquid}
+                      onClick={toggleAmbientBg}
+                      className={`flex w-full min-h-10 cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-all ${
+                        isAsciiLiquid ? menuTileActive : menuTile
+                      } ${focusRing}`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Waves className="size-3.5 shrink-0 opacity-90" aria-hidden />
+                        <span className="min-w-0">
+                          <span className="block truncate text-[11.5px] font-extrabold leading-tight">
+                            Fondo Agua ASCII
+                          </span>
+                          <span className="block truncate text-[9.5px] leading-tight opacity-75">
+                            {isAsciiLiquid ? "Volver a ferrofluido" : "Usar fondo del login"}
+                          </span>
+                        </span>
+                      </span>
+                      <span
+                        aria-hidden
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                          isAsciiLiquid
+                            ? "bg-emerald-400/90"
+                            : "bg-black/20 dark:bg-white/30 ring-1 ring-white/45"
+                        }`}
+                      >
+                        <span
+                          className={`keep-light block size-4 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${
+                            isAsciiLiquid ? "translate-x-4" : "translate-x-0"
                           }`}
                         />
                       </span>

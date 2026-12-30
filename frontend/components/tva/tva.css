@@ -131,14 +131,64 @@
   animation: tva-synapse-flow 0.65s linear infinite;
 }
 
+@keyframes tva-alert-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 8px rgba(255, 46, 76, 0.65));
+  }
+  50% {
+    filter: drop-shadow(0 0 24px rgba(255, 46, 76, 1));
+  }
+}
+
+@keyframes tva-warn-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.55));
+  }
+  50% {
+    filter: drop-shadow(0 0 22px rgba(250, 204, 21, 0.98));
+  }
+}
+
+@keyframes tva-beacon-ping {
+  0% {
+    opacity: 0.9;
+    stroke-width: 2.8;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    stroke-width: 0.6;
+    transform: scale(1.16);
+  }
+}
+
 .tva-node-live {
   animation: tva-node-pulse 1.6s ease-in-out infinite;
+}
+
+.tva-node-alert {
+  animation: tva-alert-pulse 1.2s ease-in-out infinite;
+}
+
+.tva-node-warn {
+  animation: tva-warn-pulse 1.45s ease-in-out infinite;
+}
+
+.tva-beacon-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tva-beacon-ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tva-edge-animated,
   .tva-edge-live,
-  .tva-node-live {
+  .tva-node-live,
+  .tva-node-alert,
+  .tva-node-warn,
+  .tva-beacon-ring {
     animation: none !important;
   }
 }

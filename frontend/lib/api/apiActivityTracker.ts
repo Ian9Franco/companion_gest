@@ -49,6 +49,7 @@ export interface ApiActivitySnapshot {
 }
 
 const IGNORED_PATH_PREFIXES = [
+  "/api/activity",
   "/api/instagram-organic/media",
   "/api/spotify/now-playing",
   "/api/meta/sync-status",

@@ -8,8 +8,9 @@
 
 - **Demo en vivo:** [companion-gest.vercel.app](https://companion-gest.vercel.app/)
 - **Política de Privacidad:** [companion-gest.vercel.app/privacy](https://companion-gest.vercel.app/privacy)
-- **Versión actual:** `v0.5.66` (calculada automáticamente en build como `v<version>+<sha>` desde `frontend/package.json`)
+- **Versión actual:** `v0.6.36` (calculada automáticamente en build como `v<version>+<sha>` desde `frontend/package.json`)
 - **Stack principal:** Next.js 16 (App Router + precarga explícita de secciones) · React 19 · TypeScript · Tailwind CSS v4 · Framer Motion · Lucide React · Resend · Vitest · Supabase (Auth, PostgreSQL + RLS, Realtime, Storage, Edge Functions)
+- **Contexto completo para IAs / LLMs:** [`llms.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms.txt) (índice compacto) · [`llms-full.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt) (README + mapa técnico TVA + 25 docs en un solo archivo) · también servido en [companion-gest.vercel.app/llms.txt](https://companion-gest.vercel.app/llms.txt) y [companion-gest.vercel.app/llms-full.txt](https://companion-gest.vercel.app/llms-full.txt).
 
 ---
 
@@ -44,7 +45,8 @@ Los 3 flavors tienen habilitados los módulos operativos completos (`commissions
 - Directorio con vista de **Activos / Archivados**, búsqueda instantánea y agrupación/gestión de **rubros personalizados**.
 - Solapa **Resumen & Radar**: contactos, locales, protocolo de respuestas, brief, estrategia, promociones, presupuesto/fee, **Instagram orgánico propio** (con historias del día bajo demanda y cooldown), y **Radar de competencia** que muestra hasta 3 perfiles públicos en simultáneo con redundancia de proveedores, caché en Supabase, métricas y alertas de cuota.
 - **Visor colgante interactivo** (hasta 2 credenciales simultáneas en desktop, adaptable en mobile): física de péndulo, arrastre desde el cordón superior, reproducción de video/reels, carrusel con auto-avance y navegación entre posts, y compartir directo a tareas/planificador/chat.
-- **Marketing & Ads** (Meta Ads cacheado con gráficos área/línea, **Historial Git → Ver en campañas** con toggle para mostrar/ocultar inactivas/completadas, **tandas manuales de hasta 10** con selector supermanual y ciclo persistido en `localStorage`, aislamiento estricto de tokens por flavor `META_TOKEN_ENV_BY_FLAVOR` + System User Token para crons automáticos y User Token solo manual en `fanger`, carga inicial opcional de **30 días** para comparativas semanales/mensuales), **Sitio web** (Tiendanube OAuth 2.0 con métricas y tabla de ventas colapsable), **Historial Git** unificado y **solapas personalizadas**.
+- **Marketing & Ads** (Meta Ads cacheado con gráficos área/línea, **Historial Git → Ver en campañas** con toggle para mostrar/ocultar inactivas/completadas, **tandas manuales de hasta 10** con selector supermanual y ciclo persistido en `localStorage`, **soporte multi-token por flavor** con filtro de cuentas `allowed_account_ids`, **previews HD/video multi-token**, detección de token vencido (código 190), **recomendaciones oficiales de Meta AI** (`/{ad_account_id}/recommendations`) + alertas de salud/fatiga, accesos rápidos a *System Users*, *Graph Explorer* y *Token Debugger*, aislamiento estricto `META_TOKEN_ENV_BY_FLAVOR` + System User Token para crons automáticos y User Token solo manual en `fanger` con límite 1×día AR no-admin), **Sitio web** (Tiendanube OAuth 2.0 con métricas y tabla de ventas colapsable), **Historial Git** unificado y **solapas personalizadas**.
+- **Radar de competencia y Stories on-demand:** perfiles públicos en simultáneo con redundancia de proveedores, caché en Supabase, **stories on-demand** para filas de competidores vía InstaGapi/APIs 3rd-party, proxy de media (`/api/instagram-organic/media`) y alertas de cuota diaria (`/api/instagram-providers/quota`).
 - **Acceso granular a clientes:** los integrantes sin acceso completo pueden solicitar acceso total o parcial por plataforma/servicio, con aprobación de administradores (ver [docs/CLIENT-ACCESS.md](./docs/CLIENT-ACCESS.md)).
 
 ### 4. Tablero de Tareas (`/tasks`)
@@ -62,7 +64,7 @@ Los 3 flavors tienen habilitados los módulos operativos completos (`commissions
 - **Chat en tiempo real:** canales generales, chats por cliente (con selección de participantes) y mensajes directos (DM), respuestas citadas, `@menciones`, recibos de lectura (`Visto por...`), presencia / `last_seen`, guardado de mensajes como nota de cliente e invitación rápida a **Google Meet** con notificación push y email. Los mensajes se guardan en Postgres y se propagan al instante vía **WebSockets de Supabase Realtime** (`broadcast` en `team:<agencia>` y `dm:<canal>`).
 - **Adjuntos multimedia optimizados:** selector de emojis, buscador de GIFs (Giphy vía `/api/giphy`) y subida/pegado (`Ctrl+V`) de imágenes comprimidas en cliente a **WebP** (`≤ 880px`) hacia el bucket privado **`chat-media-private`** de Supabase Storage.
 - **Google Drive integrado (`docs/drive.md`):** conexión OAuth limitada (`drive.file`), espacios compartidos de equipo y espacios privados, Google Picker, cifrado AES-256-GCM en servidor y vinculación de archivos en tareas y publicaciones.
-- **Control de acceso y altas:** aprobación manual de registros por email o panel admin (`/cuenta-pendiente`, `/cuenta-rechazada`, ver [docs/SIGNUP-APPROVAL.md](./docs/SIGNUP-APPROVAL.md)), solicitudes de acceso cross-flavor y panel de accesos a clientes.
+- **Control de acceso, altas y contraseñas:** aprobación manual de registros por email o panel admin (`/cuenta-pendiente`, `/cuenta-rechazada`, ver [docs/SIGNUP-APPROVAL.md](./docs/SIGNUP-APPROVAL.md)), solicitudes de acceso cross-flavor, panel de accesos a clientes y **cambio de contraseña desde el panel de equipo** (`/api/auth/change-password`).
 
 ### 7. Bitácora de Trabajo (`/bitacora`)
 - Accesible desde el menú desplegable del avatar del usuario en la sidebar (*Bitácora* / *Editar perfil*).
@@ -73,12 +75,29 @@ Los 3 flavors tienen habilitados los módulos operativos completos (`commissions
 ### 8. Comisiones & Honorarios (`/commissions`)
 - Cálculo automático mensual de entregables `PUB / DIS / VID` desde el Planificador (contabilizando piezas donde el integrante figura como responsable o creador) multiplicado por tarifas unitarias configurables por integrante + registro de trabajos adicionales.
 
-### 9. Dynamic Island, Performance, Temas, Clima, Push y Herramientas Locales
+### 9. Dynamic Island, AgentRelay, Liquid Glass, Temas, Tour, Push y Herramientas Locales
+- **AgentRelay en vivo (Dynamic Island):** monitor multi-proceso en tiempo real para APIs, DB, Auth, Meta, Web y Sync (`apiActivityTracker`), con auto-cierre a los 3s, badge/motivo visible en isla contraída y cooldown para ignorar lecturas pasivas de caché.
+- **Liquid Glass UI, Ferrofluid y Login ASCII Liquid:** toggle **Liquid Glass** persistido en desktop (modo sólido por defecto, sidebar estilo cristal, mapas ópticos SVG cacheados, GPU budget en WebGL), fondo ferrofluid por flavor y escenario/login con efecto **ASCII Liquid**.
 - **Temas horarios, estacionales y clima real:** 3 temas automáticos (`morning`, `afternoon`, `night`) en `styles/tokens.css`, 4 estaciones de Argentina + overlay de lluvia y **ícono animado de clima en Buenos Aires** dentro de la Dynamic Island (vía OpenWeather server-side, sin geolocalización de usuario).
-- **Sidebar viva:** íconos con rotación suave contextual en **Recursos** (carpeta, Pinterest, YouTube, Drive) y **Clientes** (equipo, Facebook, Tiendanube, Instagram), además de acceso a `/privacy`.
+- **Tour guiado y Sidebar viva:** onboarding interactivo (`components/tour`), íconos con rotación suave contextual en **Recursos** (carpeta, Pinterest, YouTube, Drive) y **Clientes** (equipo, Facebook, Tiendanube, Instagram), además de acceso a `/privacy`.
 - **Caché SWR y Realtime:** caché local *stale-while-revalidate* (`localStorage`/`sessionStorage`) por agencia (incluyendo **Google Drive instantáneo** con revalidación en segundo plano), carga incremental (*delta*) de mensajes por canal y presencia en memoria.
 - **PWA & Web Push:** Web App Manifest (`app/manifest.ts`), Service Worker *push-only* (`public/sw.js`) y Edge Function `edge/task-push` para notificaciones push y correos de Meet.
 - **Integraciones nativas locales (solo dev):** con `COMPANION_NATIVE_TOOLS=true`, apertura segura de carpetas locales (`/api/open-path`) y widget de control multimedia del sistema operativo para Spotify / YouTube (`/api/media-control`).
+
+### 10. TVA — Mapa Técnico y Timeline de Arquitectura (`/tva`)
+- Vista interactiva interna (protegida bajo sesión) que modela el flujo real de Companion Gest con **23 nodos**, **12 dominios**, conexiones causales y **9 simulaciones end-to-end** definidas en [`frontend/lib/tva/tvaPipelineData.ts`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/frontend/lib/tva/tvaPipelineData.ts), acompañada por `MissMinutesPreloader` con globo de diálogo y barra superior interactiva.
+- **Tronco central obligatorio (`SLT-00` → `SLT-05`):** App Principal (Next.js 16 + Zustand + `apiActivityTracker` + `MetaSyncProvider`) → Login, Auth & RLS Guard (JWT SSR, `user_flavors`, `is_flavor_admin`, `approval_status === 'approved'`) → Aislamiento Multi-Tenant (`active_flavor_id`) → Sync Policy / Locks atómicos / Circuit Breaker (cooldown 90s y códigos de rate limit Meta) → Núcleo criptográfico **AES-256-GCM** (IV 12B, AuthTag 16B, AAD por tenant/OAuth) → **Supabase PostgreSQL (66 tablas con RLS)**.
+- **Ramas superiores (auto-sync & inteligencia):** Realtime & cola optimista (`sync_changes`, `sync_cursors`), política automática con **System User Token** + cron diario en GitHub Actions (`0 16 * * *`, 13:00 ART), pipeline `/api/meta/*` + Meta Graph (`insights`, `recommendations`, `activities`), feed/stories/competencia vía APIs 3rd-party (Apify + fallback con control de cuota) y Tiendanube OAuth para ROAS web.
+- **Ramas inferiores (manual, bóvedas & cloud):** política manual con **User Token** (tandas de 10 y repetir solo admin; 1 refresh/día AR no-admin), bóvedas criptográficas dedicadas para Meta y Pinterest, **Google Drive API v3**, **Pinterest API v5**, **Resend** (aprobación de cuentas), **Web Push VAPID** y persistencia segmentada (clientes/dossier, equipo, Drive, Pinterest y push).
+- **Flujos simulados en TVA:** `Traer Ads + Recommendations`, `Feed & Stories (3rd-Party)`, `Monitorear Competencia`, `Subir Tarea`, `Sync Tiendanube`, `Subir a Drive`, `Sync Pinterest`, `Cron 13:00 ART` y `Aprobar Cuenta`.
+
+### 11. Pauta (`/pauta`) y Estudio de Prompts IA (`GlobalAiPromptDrawer`)
+- **Panel de Pauta (`/pauta`):** tablero dedicado (`PautaDashboard`) para seguimiento consolidado de cuentas publicitarias, métricas y estado de sincronización Meta Ads por cliente.
+- **«Analizar en tu IA»:** drawer transversal (`GlobalAiPromptDrawer`, `AiClientStudioBody`, `AiPortfolioStudioBody`) que arma prompts con contexto real del workspace (**Meta Ads + AdSets + mix de formatos + Tiendanube + notas**) por cliente o cartera, ventanas temporales configurables y presets (`pauta_diagnostico`, `mejoras_proactivas`, `resumen_cliente`, `creativos_contenido`, `prep_reunion`, `informe_mensual`, `estrategia_kickoff`, `pregunta_libre`), con apertura en 1 clic en **ChatGPT / Claude / Gemini** y guardado de la respuesta como nota. Ver [docs/CONECTAR-IA-EN-COMPANION.md](./docs/CONECTAR-IA-EN-COMPANION.md) y [docs/IA-ROADMAP-ETAPAS-2-Y-3.md](./docs/IA-ROADMAP-ETAPAS-2-Y-3.md).
+
+### 12. Telemetría operativa hacia Copenhagen Intelligence
+- Emisor server-side *fire-and-forget* (`frontend/lib/activity/emitter.ts` usando `after()` de Next.js con timeout de 2s) y tracker cliente (`POST /api/activity/track` vía `useActivityTracker`, con `sendBeacon` al cerrar pestaña).
+- Redacción obligatoria en `frontend/lib/activity/redact.ts`: nunca se envían contraseñas, tokens de Meta, API keys, emails de terceros ni texto de mensajes de chat (solo metadata estructural). Es *no-op* silencioso si faltan `COPENHAGEN_EVENTS_URL` o `COMPANION_INGEST_SECRET`. Ver [docs/copenhagen-telemetry.md](./docs/copenhagen-telemetry.md).
 
 ---
 
@@ -86,24 +105,30 @@ Los 3 flavors tienen habilitados los módulos operativos completos (`commissions
 
 ```text
 companion_gest/
+├── .github/
+│   └── workflows/
+│       └── meta-sync.yml     # Cron diario 13:00 ART (0 16 * * *) + workflow_dispatch
 ├── frontend/
-│   ├── app/                  # Next.js 16 App Router (/, /planner, /clients, /tasks, /bitacora, /resources, /team, /commissions, /cuenta-pendiente, /cuenta-rechazada, /api/*)
-│   ├── components/           # Módulos UI por dominio (auth, bitacora, clients, commissions, dashboard, layout, motion, planner, resources, tasks, team, ui)
-│   ├── lib/                  # Store global, flavors, drive, push, signupApproval, caché SWR, compresión WebP y clientes Supabase
-│   ├── public/               # Assets por flavor, íconos y Service Worker push-only (sw.js)
+│   ├── app/                  # Next.js 16 App Router (/, /planner, /clients, /pauta, /tasks, /bitacora, /resources, /team, /commissions, /tva, /privacy, /cuenta-pendiente, /cuenta-rechazada, /api/*)
+│   ├── components/           # Módulos UI (ai, auth, bitacora, clients, commissions, dashboard, dynamicIsland, layout, meta, motion, pauta, planner, resources, spotify, tasks, team, tour, tva, ui)
+│   ├── lib/                  # Store global, flavors, ai, activity, api, meta, tva, tiendanube, pinterest, drive, push, signupApproval, instagram-providers, caché SWR y clientes Supabase
+│   ├── public/               # Assets por flavor, íconos, Service Worker push-only (sw.js), llms.txt y llms-full.txt
 │   ├── scripts/              # Scripts de verificación (privacidad Drive, rendimiento RSC, navegación móvil)
 │   └── styles/               # Design tokens multi-flavor, temas horarios y estilos estacionales
 ├── db/
 │   ├── scripts/              # Scripts SQL auxiliares / demo
 │   └── tests/                # Pruebas de DB en memoria (client-access.mjs con PGlite)
 ├── supabase/
-│   └── migrations/           # Migraciones SQL canónicas (Supabase CLI)
+│   └── migrations/           # 67 migraciones SQL canónicas (Supabase CLI)
 ├── edge/
 │   ├── task-push/            # Edge Function para Web Push (tareas, comentarios, menciones, chat, Meet + email)
 │   └── signup-approval/      # Edge Function legacy de respaldo para aprobación de registros
 ├── scripts/
-│   └── bump-version.mjs      # Actualizador semver de frontend/package.json
-├── docs/                     # Documentación técnica, visual y operativa
+│   ├── bump-version.mjs      # Actualizador semver de frontend/package.json
+│   └── generate-llms-txt.mjs # Generador de llms.txt y llms-full.txt (raíz y frontend/public/)
+├── docs/                     # Documentación técnica, visual y operativa (docs/env/ ignorado en git)
+├── llms.txt                  # Índice compacto para LLMs con links raw a GitHub
+├── llms-full.txt             # Bundle único: README + mapa técnico TVA + 25 docs técnicos
 └── README.md
 ```
 
@@ -154,7 +179,7 @@ Abrir [http://localhost:3000](http://localhost:3000). Si antes usaste mocks y ah
 - **Aprobación de registros:** requiere `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `SIGNUP_APPROVAL_SECRET`, `NEXT_PUBLIC_APP_URL` y opcionalmente `SIGNUP_APPROVAL_EMAIL` / `RESEND_FROM`. Ver [docs/SIGNUP-APPROVAL.md](./docs/SIGNUP-APPROVAL.md).
 - **Google Drive:** requiere `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET`, `DRIVE_ENCRYPTION_KEY`, `DRIVE_PICKER_API_KEY`, `DRIVE_TEAM_ROOT_ID`, además de `NEXT_PUBLIC_APP_URL` y `SUPABASE_SERVICE_ROLE_KEY`. Ver [docs/drive.md](./docs/drive.md).
 - **Pinterest API v5 (solo lectura):** `PINTEREST_CLIENT_ID`, `PINTEREST_CLIENT_SECRET`, `PINTEREST_REDIRECT_URI` y `PINTEREST_TOKEN_ENCRYPTION_KEY` (cifrado AES-256-GCM; soporta rotación de token desde la UI mientras *Acceso trial* está pendiente).
-- **Meta Ads / Tiendanube / Inteligencia competitiva / Clima:** ver plantilla completa en [frontend/.env.example](./frontend/.env.example).
+- **Meta Ads / Tiendanube / Inteligencia competitiva / Clima / Telemetría Copenhagen:** ver plantilla completa en [frontend/.env.example](./frontend/.env.example) y [docs/copenhagen-telemetry.md](./docs/copenhagen-telemetry.md).
 - **Herramientas nativas en dev (`localhost`):** `COMPANION_NATIVE_TOOLS=true` y `COMPANION_NATIVE_ROOTS` (rutas absolutas autorizadas separadas por `;` en Windows).
 
 ### Scripts útiles
@@ -162,7 +187,9 @@ Abrir [http://localhost:3000](http://localhost:3000). Si antes usaste mocks y ah
 ```bash
 npm --prefix frontend run lint
 npm --prefix frontend run typecheck
+npm --prefix frontend run test
 npm --prefix frontend run build
+node scripts/generate-llms-txt.mjs
 node scripts/bump-version.mjs patch   # patch | minor | major
 ```
 
@@ -170,7 +197,10 @@ node scripts/bump-version.mjs patch   # patch | minor | major
 
 ## Documentación adicional
 
-Consultá el índice completo en [docs/README.md](./docs/README.md).
+- Índice completo de `docs/`: [docs/README.md](./docs/README.md)
+- Índice compacto para LLMs: [llms.txt](./llms.txt) ([versión raw](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms.txt))
+- Contexto técnico completo (README + TVA + 25 docs): [llms-full.txt](./llms-full.txt) ([versión raw](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt))
+- Regenerar ambos archivos tras actualizar `docs/` o `tvaPipelineData.ts`: `node scripts/generate-llms-txt.mjs`
 
 ---
 

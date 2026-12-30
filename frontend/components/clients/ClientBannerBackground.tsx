@@ -1,0 +1,243 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import { getIndustryMotifIcon } from "@/lib/industryMotif";
+import type { ClientBannerMedia } from "@/lib/clients/clientBannerMedia";
+import type { IndustryCategory } from "@/lib/types";
+import {
+  GLYPHS,
+  MONO_FONT,
+  clamp,
+  prefersReducedMotion,
+  sampleAt,
+  type WaterEngine,
+} from "@/lib/asciiLiquidWater";
+
+interface ClientBannerBackgroundProps {
+  media: ClientBannerMedia | null;
+  palette: {
+    bg: string;
+    motif: string;
+    accent: string;
+    textOnPastel: string;
+  };
+  industryCategory: IndustryCategory;
+  variant: "card" | "dossier";
+  roundedClass: string;
+  /** Semilla opcional para variar ligeramente el instante del estanque ASCII entre tarjetas. */
+  seed?: string;
+}
+
+function hashSeed(seed: string): number {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) {
+    h = (h * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h % 1000) / 100;
+}
+
+function AsciiDefaultWaterLayer({
+  variant,
+  seed = "",
+}: {
+  variant: "card" | "dossier";
+  seed?: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const eng: WaterEngine = {
+      time: 1.8 + hashSeed(seed),
+      speed: variant === "dossier" && !prefersReducedMotion() ? 0.55 : 0,
+      glyphStyle: "ascii",
+      chop: 1.2,
+      glare: 1.12,
+      wakeIntensity: 0,
+      vw: 600,
+      vh: 220,
+      dpr: 1,
+      lensRect: { left: 0, top: 0, width: 600, height: 220 },
+      ripples: [],
+      lastPointer: { x: -1, y: -1 },
+      art: null,
+      artSource: null,
+      maxTexture: 1024,
+      texDirty: false,
+      dirty: true,
+      hold: { active: false, x: 0, y: 0, start: 0, lastEmit: 0 },
+      fx: null,
+    };
+
+    const draw = () => {
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(80, Math.round(rect.width));
+      const h = Math.max(60, Math.round(rect.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      eng.vw = w;
+      eng.vh = h;
+      eng.dpr = dpr;
+
+      const chars = GLYPHS.ascii.chars;
+      const cellH = variant === "dossier" ? 11 : 10;
+      const cellW = cellH * 0.62;
+      const cols = Math.ceil(w / cellW);
+      const rows = Math.ceil(h / cellH);
+      const len = chars.length;
+
+      ctx.fillStyle = "#08141f";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.font = `700 ${cellH}px ${MONO_FONT}`;
+      ctx.textBaseline = "top";
+
+      for (let r = 0; r < rows; r++) {
+        const py = r * cellH;
+        const v = clamp((py + cellH * 0.5) / h, 0, 1);
+        for (let c = 0; c < cols; c++) {
+          const px = c * cellW;
+          const u = clamp((px + cellW * 0.5) / w, 0, 1);
+          const col = sampleAt(eng, u, v, true, false, 1);
+          const lum = Math.pow((0.299 * col.r + 0.587 * col.g + 0.114 * col.b) / 255, 0.86);
+          const idx = clamp(Math.floor(lum * (len - 1) + 0.5), 1, len - 1);
+          ctx.fillStyle = `rgb(${Math.min(255, col.r * 1.05 + 32) | 0},${
+            Math.min(255, col.g * 1.05 + 32) | 0
+          },${Math.min(255, col.b * 1.05 + 36) | 0})`;
+          ctx.fillText(chars[idx]!, px, py);
+        }
+      }
+    };
+
+    draw();
+
+    const ro = new ResizeObserver(() => {
+      draw();
+    });
+    ro.observe(canvas);
+
+    if (eng.speed <= 0) {
+      return () => ro.disconnect();
+    }
+
+    let raf = 0;
+    let lastDraw = 0;
+    let lastTime = performance.now();
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      if (document.hidden) {
+        lastTime = now;
+        return;
+      }
+      if (now - lastDraw < 55) return; // ~18fps suave
+      const dt = Math.min(0.08, (now - lastTime) / 1000);
+      lastTime = now;
+      lastDraw = now;
+      eng.time += dt * eng.speed;
+      draw();
+    };
+    raf = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [variant, seed]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="h-full w-full block opacity-35"
+    />
+  );
+}
+
+/**
+ * Fondo reutilizable del banner de cliente (tarjeta y cabecera 360°):
+ * - Prioridad 1: último Reel del feed de Instagram del cliente.
+ * - Prioridad 2: último anuncio de video/Reel de Meta Ads.
+ * - Fallback: estanque de agua ASCII por defecto (NUNCA hereda imagen del login).
+ * Siempre mantiene el motivo SVG según el rubro y un velo protector para legibilidad.
+ */
+export function ClientBannerBackground({
+  media,
+  palette,
+  industryCategory,
+  variant,
+  roundedClass,
+  seed = "",
+}: ClientBannerBackgroundProps) {
+  const srcKey = media ? `${media.src}|${media.fallbackSrc ?? ""}` : "";
+  const [failedState, setFailedState] = useState<{ key: string; usedFallback: boolean; dead: boolean }>({
+    key: "",
+    usedFallback: false,
+    dead: false,
+  });
+
+  const activeFailed = failedState.key === srcKey ? failedState : { key: srcKey, usedFallback: false, dead: false };
+  const resolvedImgSrc =
+    media && !activeFailed.dead
+      ? activeFailed.usedFallback && media.fallbackSrc
+        ? media.fallbackSrc
+        : media.src
+      : null;
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClass}`}
+    >
+      {resolvedImgSrc ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={resolvedImgSrc}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => {
+            if (media?.fallbackSrc && !activeFailed.usedFallback) {
+              setFailedState({ key: srcKey, usedFallback: true, dead: false });
+            } else {
+              setFailedState({ key: srcKey, usedFallback: true, dead: true });
+            }
+          }}
+          className="h-full w-full scale-[1.32] object-cover opacity-55 blur-[13px] saturate-[1.08] transition-opacity duration-500"
+        />
+      ) : (
+        <AsciiDefaultWaterLayer variant={variant} seed={seed} />
+      )}
+
+      {/* Velo tintado con la paleta del cliente para garantizar legibilidad de botones y textos */}
+      <div
+        className="absolute inset-0"
+        style={{
+          background: resolvedImgSrc
+            ? `linear-gradient(135deg, color-mix(in srgb, ${palette.bg} 78%, transparent) 0%, color-mix(in srgb, ${palette.motif} 62%, transparent) 55%, color-mix(in srgb, ${palette.bg} 72%, transparent) 100%)`
+            : `linear-gradient(135deg, color-mix(in srgb, ${palette.bg} 82%, transparent) 0%, color-mix(in srgb, ${palette.motif} 66%, transparent) 100%)`,
+        }}
+      />
+
+      {/* Motivo según rubro (siempre visible arriba del fondo) */}
+      {React.createElement(getIndustryMotifIcon(industryCategory), {
+        "aria-hidden": true,
+        strokeWidth: variant === "dossier" ? 1.3 : 1.4,
+        className:
+          variant === "dossier"
+            ? "client-industry-motif pointer-events-none absolute -bottom-6 right-4 size-36 opacity-28"
+            : "client-industry-motif pointer-events-none absolute -bottom-4 right-0 size-28 opacity-28",
+        style: { color: variant === "dossier" ? palette.accent : palette.textOnPastel },
+      })}
+    </div>
+  );
+}

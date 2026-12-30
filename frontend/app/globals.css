@@ -588,7 +588,7 @@ body {
 /* ============================================================================
  * Adaptación automática del Modo Noche sin romper superficies pastel/claras
  * ============================================================================ */
-[data-theme="night"] .bg-white:not(.keep-light) {
+[data-theme="night"] .bg-white:not(.keep-light):not(.keep-light *) {
   background-color: var(--bg-surface) !important;
   color: var(--text-primary);
 }

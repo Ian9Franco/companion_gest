@@ -58,6 +58,7 @@ export function ShowcaseColumn({
   const containerRef = useRef<HTMLDivElement>(null);
   const railWrapperRef = useRef<HTMLDivElement>(null);
   const phoneSlotRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLDivElement>(null);
   const morphTimerRef = useRef<number | null>(null);
   const rawGooId = useId();
   const gooFilterId = `showcase-goo-${rawGooId.replace(/:/g, "")}`;
@@ -275,6 +276,9 @@ export function ShowcaseColumn({
         setPinned(true);
         return;
       }
+      if (toggleRef.current?.contains(target)) {
+        return;
+      }
       swallowNextClick = true;
       e.preventDefault();
       e.stopPropagation();
@@ -306,37 +310,11 @@ export function ShowcaseColumn({
   const useGoo = Boolean(origin) && !reducedMotion;
 
   return (
-    <div
-      ref={containerRef}
-      className="relative min-w-0 w-full [perspective:1200px]"
-    >
-      {/* Filtro SVG goo montado SOLO durante la transición */}
-      {isMorphing && useGoo && (
-        <svg
-          aria-hidden="true"
-          width="0"
-          height="0"
-          className="pointer-events-none absolute"
-        >
-          <defs>
-            <filter id={gooFilterId}>
-              <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="blur" />
-              <feColorMatrix
-                in="blur"
-                mode="matrix"
-                values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"
-                result="goo"
-              />
-              <feComposite in="SourceGraphic" in2="goo" operator="atop" />
-            </filter>
-          </defs>
-        </svg>
-      )}
-
-      {/* Toggle manual calendario / publicaciones (siempre visible en mobile y tablet) */}
+    <div className="min-w-0 w-full">
+      {/* Toggle manual calendario / publicaciones (visible en desktop, tablet y mobile) */}
       {shouldShowDashboardShowcaseToggle(open, isCompactViewport, hasAnyItems) && (
-        <div className="mb-2 flex items-center justify-end">
-          {open && isCompactViewport ? (
+        <div ref={toggleRef} className="relative z-30 mb-2 flex items-center justify-end">
+          {open ? (
             <button
               type="button"
               onClick={() => {
@@ -344,13 +322,13 @@ export function ShowcaseColumn({
                 closeShowcase();
               }}
               title="Volver al mini-calendario"
-              aria-pressed={false}
+              aria-pressed={true}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-canvas-alt)] px-3 py-1 text-[11px] font-bold text-[var(--text-primary)] cursor-pointer transition-colors"
             >
               <CalendarDays className="size-3.5 text-[var(--ui-accent-ink)]" />
               <span>Calendario</span>
             </button>
-          ) : !open ? (
+          ) : (
             <button
               type="button"
               onClick={() => {
@@ -368,9 +346,36 @@ export function ShowcaseColumn({
               <Smartphone className="size-3.5 text-[var(--ui-accent-ink)]" />
               <span>{isTodayFallback ? "Ver recientes" : "Ver publicado hoy"}</span>
             </button>
-          ) : null}
+          )}
         </div>
       )}
+
+      <div
+        ref={containerRef}
+        className="relative min-w-0 w-full [perspective:1200px]"
+      >
+        {/* Filtro SVG goo montado SOLO durante la transición */}
+        {isMorphing && useGoo && (
+          <svg
+            aria-hidden="true"
+            width="0"
+            height="0"
+            className="pointer-events-none absolute"
+          >
+            <defs>
+              <filter id={gooFilterId}>
+                <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="blur" />
+                <feColorMatrix
+                  in="blur"
+                  mode="matrix"
+                  values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"
+                  result="goo"
+                />
+                <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+              </filter>
+            </defs>
+          </svg>
+        )}
 
       {/* Capa de fondo "goo" liquid lens (solo formas planas, solo durante la transición) */}
       {isMorphing && useGoo && origin && (
@@ -669,6 +674,7 @@ export function ShowcaseColumn({
           </AnimatePresence>,
           document.body,
         )}
+      </div>
     </div>
   );
 }
