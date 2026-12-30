@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Companion Side Panel</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="brand">
+        <span class="dot"></span>
+        <span>Companion Panel</span>
+      </div>
+      <span class="hint">Sesión real del navegador</span>
+    </header>
+
+    <form id="search-form" class="search-bar">
+      <input
+        id="url-input"
+        type="text"
+        placeholder="Buscar en Google o pegar URL…"
+        autocomplete="off"
+      />
+      <button type="submit">Ir</button>
+    </form>
+
+    <nav id="tabs" class="tabs" aria-label="Accesos rápidos"></nav>
+
+    <section class="card">
+      <div class="card-head">
+        <span>Ventana lateral acoplada</span>
+      </div>
+      <p class="muted">
+        Abre el sitio elegido en una ventana compacta a la derecha con tus cookies y sesiones reales (ChatGPT Plus, Gemini, Claude, Google, YouTube).
+      </p>
+      <div class="actions">
+        <button id="open-popup" type="button" class="primary">Abrir ventana lateral</button>
+        <button id="open-tab" type="button" class="secondary">Abrir pestaña</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span>Notas rápidas / Prompt</span>
+        <button id="paste-btn" type="button" class="link-btn">Pegar</button>
+      </div>
+      <textarea
+        id="scratchpad"
+        rows="8"
+        placeholder="Pegá acá el prompt de Companion o apuntes mientras trabajás en otra pestaña…"
+      ></textarea>
+      <div class="actions">
+        <button id="copy-btn" type="button" class="secondary">Copiar</button>
+        <button id="clear-btn" type="button" class="secondary">Limpiar</button>
+      </div>
+    </section>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>
