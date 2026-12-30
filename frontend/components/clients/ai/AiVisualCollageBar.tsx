@@ -21,7 +21,12 @@ interface OrganicApiPost {
   thumbnail_url?: string;
   media_url?: string;
   media_type?: string;
+  caption?: string;
+  like_count?: number;
   likes_count?: number;
+  comments_count?: number;
+  views_count?: number;
+  shares_count?: number;
 }
 
 interface OrganicApiResponse {
@@ -59,7 +64,11 @@ export function AiVisualCollageBar({
           .map((p) => ({
             imageUrl: (p.thumbnail_url || p.media_url || "").trim(),
             mediaType: p.media_type,
-            likesCount: p.likes_count,
+            caption: p.caption,
+            likesCount: p.like_count ?? p.likes_count,
+            commentsCount: p.comments_count,
+            viewsCount: p.views_count,
+            sharesCount: p.shares_count,
           }))
           .filter((p) => Boolean(p.imageUrl) && !/\.mp4(\?|$)/i.test(p.imageUrl));
       }

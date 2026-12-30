@@ -3,7 +3,11 @@ import type { AiCompetitorSnapshot } from "./aiPromptTypes";
 export interface CollagePostItem {
   imageUrl: string;
   mediaType?: string;
+  caption?: string;
   likesCount?: number;
+  commentsCount?: number;
+  viewsCount?: number;
+  sharesCount?: number;
 }
 
 export interface CollageAccountRow {
@@ -133,6 +137,50 @@ function drawCoverImage(
   ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
+function wrapCaptionLines(
+  ctx: CanvasRenderingContext2D,
+  rawText: string | undefined,
+  maxWidth: number,
+  maxLines = 2,
+): string[] {
+  const clean = (rawText ?? "").replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  const words = clean.split(" ");
+  const lines: string[] = [];
+  let current = "";
+
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i]!;
+    const candidate = current ? `${current} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+      continue;
+    }
+    if (current) {
+      lines.push(current);
+      if (lines.length === maxLines) {
+        const last = lines[maxLines - 1]!;
+        lines[maxLines - 1] = last.length > 3 ? `${last.slice(0, -1).trimEnd()}…` : `${last}…`;
+        return lines;
+      }
+      current = word;
+    } else {
+      // Palabra muy larga
+      let cut = word;
+      while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) {
+        cut = cut.slice(0, -1);
+      }
+      lines.push(`${cut}…`);
+      if (lines.length === maxLines) return lines;
+      current = "";
+    }
+  }
+  if (current && lines.length < maxLines) {
+    lines.push(current);
+  }
+  return lines;
+}
+
 function buildRows(input: BuildVisualCollageInput): CollageAccountRow[] {
   const maxPerRow = input.maxPerRow ?? 4;
   const rows: CollageAccountRow[] = [];
@@ -151,7 +199,10 @@ function buildRows(input: BuildVisualCollageInput): CollageAccountRow[] {
       .map((p) => ({
         imageUrl: (p.thumbnailUrl || p.mediaUrl || "").trim(),
         mediaType: p.mediaType,
+        caption: p.caption,
         likesCount: p.likesCount,
+        commentsCount: p.commentsCount,
+        viewsCount: p.viewsCount,
       }))
       .filter((p) => Boolean(p.imageUrl) && !/\.mp4(\?|$)/i.test(p.imageUrl))
       .slice(0, maxPerRow);
@@ -221,7 +272,7 @@ export async function buildVisualCollageBlob(
   const pad = 32;
   const tileW = 320;
   const tileH = 400; // Proporción 4:5 vertical (Feed de Instagram) para no recortar texto ni composición
-  const captionH = 30;
+  const captionH = 68; // Tipo + métricas (likes/comentarios/views/compartidos) + descripción 2 líneas
   const gap = 18;
   const headerH = 70;
   const rowLabelH = 34;
@@ -286,13 +337,29 @@ export async function buildVisualCollageBlob(
       drawRoundedRect(ctx, x, tileY, tileW, tileH, 16);
       ctx.stroke();
 
-      // Etiqueta debajo de la foto (formato + likes) para no tapar la pieza
-      const likes = formatCompactCount(post.likesCount);
+      // Fila 1 debajo de la foto: tipo + métricas reales (likes, comentarios, views, compartidos)
       const typeLabel = formatMediaTypeLabel(post.mediaType);
-      const metaText = likes ? `${typeLabel} · ♥ ${likes}` : typeLabel;
-      ctx.fillStyle = "#374151";
+      const metricTokens: string[] = [typeLabel];
+      const likes = formatCompactCount(post.likesCount);
+      const comments = formatCompactCount(post.commentsCount);
+      const views = formatCompactCount(post.viewsCount);
+      const shares = formatCompactCount(post.sharesCount);
+      if (likes) metricTokens.push(`♥ ${likes}`);
+      if (comments) metricTokens.push(`💬 ${comments}`);
+      if (views) metricTokens.push(`👁 ${views}`);
+      if (shares) metricTokens.push(`↗ ${shares}`);
+
+      ctx.fillStyle = "#1f2937";
       ctx.font = "700 12px system-ui, -apple-system, sans-serif";
-      ctx.fillText(metaText, x + 4, tileY + tileH + 20);
+      ctx.fillText(metricTokens.join(" · "), x + 2, tileY + tileH + 20, tileW - 4);
+
+      // Fila 2-3: descripción / caption truncada a 2 líneas para dar contexto visual + copy
+      ctx.fillStyle = "#6b7280";
+      ctx.font = "500 11px system-ui, -apple-system, sans-serif";
+      const captionLines = wrapCaptionLines(ctx, post.caption, tileW - 4, 2);
+      captionLines.forEach((line, lineIdx) => {
+        ctx.fillText(line, x + 2, tileY + tileH + 38 + lineIdx * 15, tileW - 4);
+      });
     });
 
     curY = tileY + tileH + captionH + rowGap;
