@@ -25,6 +25,7 @@ import { AiPresetSelector } from "@/components/clients/ai/AiPresetSelector";
 import { AiContextControls } from "@/components/clients/ai/AiContextControls";
 import { AiPromptEditor } from "@/components/clients/ai/AiPromptEditor";
 import { AiSaveReplyPanel } from "@/components/clients/ai/AiSaveReplyPanel";
+import { AiGenerateInlinePanel } from "@/components/ai/AiGenerateInlinePanel";
 import { AiProviderFooter } from "@/components/clients/ai/AiProviderFooter";
 import type { Client, TaskItem } from "@/lib/types";
 
@@ -242,6 +243,14 @@ export function AiClientStudioBody({
           isEdited={isEdited}
           onReset={() => setCustomPrompt(null)}
           launchNotice={launchNotice}
+        />
+
+        <AiGenerateInlinePanel
+          clientId={client.id}
+          preset={preset}
+          windowDays={windowPreset === 30 ? 30 : 7}
+          prompt={activePrompt}
+          onSaveResult={handleSaveReply}
         />
 
         <AiSaveReplyPanel onSave={handleSaveReply} />

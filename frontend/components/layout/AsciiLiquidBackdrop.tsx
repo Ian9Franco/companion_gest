@@ -182,7 +182,8 @@ export function AsciiLiquidBackdrop({ paused = false }: AsciiLiquidBackdropProps
     const fullRect = (): WaterRect => ({ left: 0, top: 0, width: eng.vw, height: eng.vh });
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      // DPR 1 en el fondo ambiental: luce idéntico detrás de las cards y reduce 2.25× el fillrate GPU
+      const dpr = 1;
       eng.dpr = dpr;
       eng.vw = Math.max(320, window.innerWidth);
       eng.vh = Math.max(320, window.innerHeight);
@@ -227,14 +228,13 @@ export function AsciiLiquidBackdrop({ paused = false }: AsciiLiquidBackdropProps
     window.addEventListener("pointerdown", onPointerDown, { passive: true });
 
     let imageMode = false;
-    let frameNo = 0;
     let lastGlyphKey = "";
+    let lastGlyphAt = 0;
     let lastDraw = 0;
     let lastTime = performance.now();
     let raf = 0;
 
-    const render = () => {
-      frameNo++;
+    const render = (now: number) => {
       if (eng.texDirty && eng.artSource) {
         if (glr) glr.upload(eng.artSource);
         eng.texDirty = false;
@@ -249,15 +249,18 @@ export function AsciiLiquidBackdrop({ paused = false }: AsciiLiquidBackdropProps
 
       if (useGL && glr) glr.draw(eng, fullRect(), false, true);
       else if (hasImage && eng.artSource) drawImageSharp(bgCtx, eng.artSource, eng);
-      else drawPainted(bgCtx, bgSurface, eng, 0, 0, eng.vw, eng.vh, 8);
+      // scale 18 en vez de 8: ~5× menos evaluaciones CPU por frame manteniendo agua suave
+      else drawPainted(bgCtx, bgSurface, eng, 0, 0, eng.vw, eng.vh, 18);
 
       const key = `${eng.vw}x${eng.vh}|${eng.glyphStyle}|${hasImage}|${eng.art ? eng.art.w : 0}`;
       const glyphsDue = hasImage
         ? key !== lastGlyphKey || bgRipple || eng.dirty
-        : key !== lastGlyphKey || eng.speed === 0 || frameNo % 4 === 0 || eng.dirty;
+        : key !== lastGlyphKey || eng.speed === 0 || now - lastGlyphAt >= 260 || eng.dirty;
       if (glyphsDue) {
-        drawBackgroundGlyphs(glyphCtx, eng, 0.24, hasImage ? readStill : readPainted);
+        // cellH 19 en el fondo ambiental: >50% menos fillText y mucho más liviano con Liquid Glass
+        drawBackgroundGlyphs(glyphCtx, eng, 0.24, hasImage ? readStill : readPainted, 19);
         lastGlyphKey = key;
+        lastGlyphAt = now;
       }
     };
 
@@ -267,8 +270,9 @@ export function AsciiLiquidBackdrop({ paused = false }: AsciiLiquidBackdropProps
         lastTime = now;
         return;
       }
-      if (now - lastDraw < 33 && !eng.dirty && !eng.texDirty) return; // ~30fps
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      // ~18fps: movimiento de agua fluido con mucho menor costo de recomposición GPU / Liquid Glass
+      if (now - lastDraw < 55 && !eng.dirty && !eng.texDirty) return;
+      const dt = Math.min(0.08, (now - lastTime) / 1000);
       lastTime = now;
       lastDraw = now;
       eng.time += dt * eng.speed;
@@ -280,7 +284,7 @@ export function AsciiLiquidBackdrop({ paused = false }: AsciiLiquidBackdropProps
       }
 
       if (eng.speed > 0 || eng.dirty || eng.texDirty) {
-        render();
+        render(now);
         eng.dirty = false;
       }
     };
@@ -307,7 +311,11 @@ export function AsciiLiquidBackdrop({ paused = false }: AsciiLiquidBackdropProps
     <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden transition-opacity duration-500"
-      style={{ opacity: layerOpacity }}
+      style={{
+        opacity: layerOpacity,
+        contain: "strict",
+        transform: "translateZ(0)",
+      }}
     >
       <canvas ref={bgCanvasRef} className="absolute inset-0 h-full w-full" />
       <canvas
