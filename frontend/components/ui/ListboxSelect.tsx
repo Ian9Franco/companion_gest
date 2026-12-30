@@ -74,8 +74,11 @@ export function ListboxSelect<T extends string | number>({
 
   useEffect(() => {
     if (!open) return;
-    setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
-    updateMenuPos();
+    const t = window.setTimeout(() => {
+      setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+      updateMenuPos();
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [open, selectedIndex, updateMenuPos]);
 
   useEffect(() => {

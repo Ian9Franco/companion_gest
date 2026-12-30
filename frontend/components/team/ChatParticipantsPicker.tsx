@@ -151,7 +151,11 @@ export function ChatParticipantsButton({
 
   useEffect(() => {
     if (!open) return;
-    setDraft(memberIds && memberIds.length > 0 ? [...memberIds] : null);
+    const t = window.setTimeout(
+      () => setDraft(memberIds && memberIds.length > 0 ? [...memberIds] : null),
+      0,
+    );
+    return () => window.clearTimeout(t);
   }, [open, memberIds]);
 
   useEffect(() => {

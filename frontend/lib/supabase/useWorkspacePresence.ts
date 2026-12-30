@@ -67,8 +67,8 @@ export function useWorkspacePresence({
   useEffect(() => {
     const supabase = getSupabaseClient();
     if (!supabase || !flavorId || !room || !userId) {
-      setOthers([]);
-      return;
+      const t = window.setTimeout(() => setOthers([]), 0);
+      return () => window.clearTimeout(t);
     }
 
     let cancelled = false;

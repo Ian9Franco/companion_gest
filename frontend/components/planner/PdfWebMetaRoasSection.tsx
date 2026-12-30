@@ -66,9 +66,9 @@ export function PdfWebMetaRoasSection({
 
   useEffect(() => {
     let cancelled = false;
-    setLoaded(false);
 
     void (async () => {
+      setLoaded(false);
       try {
         // 1) Métricas Tiendanube (desde caché API)
         const tnRes = await fetch(

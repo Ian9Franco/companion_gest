@@ -88,19 +88,23 @@ export function useTeamSpotifyJam({
     });
   }, [shareEnabled, engaged, userId, currentUser, media]);
 
-  publishRef.current = publishSnapshot;
+  useEffect(() => {
+    publishRef.current = publishSnapshot;
+  }, [publishSnapshot]);
 
   useEffect(() => {
     const supabase = getSupabaseClient();
     if (!supabase || !flavorId || !userId) {
-      setPeers([]);
-      return;
+      const t = window.setTimeout(() => setPeers([]), 0);
+      return () => window.clearTimeout(t);
     }
 
     let cancelled = false;
     joinedRef.current = false;
     mapRef.current = new Map();
-    setPeers([]);
+    const clearTimer = window.setTimeout(() => {
+      if (!cancelled) setPeers([]);
+    }, 0);
 
     const flush = () => {
       const list = [...mapRef.current.values()].filter(
@@ -142,11 +146,11 @@ export function useTeamSpotifyJam({
     return () => {
       cancelled = true;
       joinedRef.current = false;
+      window.clearTimeout(clearTimer);
       window.clearInterval(pruneTimer);
       if (ch) void supabase.removeChannel(ch);
       channelRef.current = null;
       mapRef.current = new Map();
-      setPeers([]);
     };
   }, [flavorId, userId]);
 

@@ -106,9 +106,12 @@ export function IslandShell({
   const [spotifyMorph, setSpotifyMorph] = useState(false);
   useEffect(() => {
     if (expandedMode !== "spotify") return;
-    setSpotifyMorph(true);
+    const on = window.setTimeout(() => setSpotifyMorph(true), 0);
     const id = window.setTimeout(() => setSpotifyMorph(false), 520);
-    return () => window.clearTimeout(id);
+    return () => {
+      window.clearTimeout(on);
+      window.clearTimeout(id);
+    };
   }, [expandedMode]);
   const dragControls = useDragControls();
   const dragY = useMotionValue(0);

@@ -300,14 +300,18 @@ function PlannerViewInner() {
 
   useEffect(() => {
     const scope = parseTaskAssigneeScope(qpAssignee);
-    if (scope === "unassigned") {
-      setOnlyUnassigned(true);
-      setOnlyMine(false);
-    } else if (scope === "mine") {
-      setOnlyMine(true);
-      setOnlyUnassigned(false);
-      if (!selectedClientId) setSelectedClientId("all");
-    }
+    if (!scope) return;
+    const t = window.setTimeout(() => {
+      if (scope === "unassigned") {
+        setOnlyUnassigned(true);
+        setOnlyMine(false);
+      } else if (scope === "mine") {
+        setOnlyMine(true);
+        setOnlyUnassigned(false);
+        if (!selectedClientId) setSelectedClientId("all");
+      }
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [qpAssignee, selectedClientId]);
 
   // Cierra el selector de clientes al clickear afuera o presionar Escape
@@ -424,7 +428,8 @@ function PlannerViewInner() {
       clientMonthTasks.find((t) => t.id === selectedId) ??
       clientScopedTasks.find((t) => t.id === selectedId);
     if (task && task.clientId !== selectedClient.id) {
-      clearPieceSelection();
+      const t = window.setTimeout(() => clearPieceSelection(), 0);
+      return () => window.clearTimeout(t);
     }
   }, [
     selectedId,

@@ -31,7 +31,7 @@ export function useSidebarSide(): [SidebarSide, (next: SidebarSide) => void] {
   const [side, setSide] = useState<SidebarSide>("left");
 
   useEffect(() => {
-    setSide(readSidebarSide());
+    const init = window.setTimeout(() => setSide(readSidebarSide()), 0);
     const onSync = (e: Event) => {
       const detail = (e as CustomEvent<SidebarSide>).detail;
       if (detail === "left" || detail === "right") {
@@ -41,7 +41,10 @@ export function useSidebarSide(): [SidebarSide, (next: SidebarSide) => void] {
       }
     };
     window.addEventListener(EVENT_NAME, onSync);
-    return () => window.removeEventListener(EVENT_NAME, onSync);
+    return () => {
+      window.clearTimeout(init);
+      window.removeEventListener(EVENT_NAME, onSync);
+    };
   }, []);
 
   const update = useCallback((next: SidebarSide) => {

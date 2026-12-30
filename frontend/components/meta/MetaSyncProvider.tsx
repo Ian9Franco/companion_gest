@@ -273,12 +273,15 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const saved = readBatchCycle(selectedFlavorId);
-    setCompletedClientIds(saved.completedClientIds);
-    setLastBatchClientIds(saved.lastBatchClientIds);
     const doneSet = new Set(saved.completedClientIds);
-    setBatchRemainingCount(
-      accountsRef.current.filter((acc) => !doneSet.has(acc.clientId)).length,
-    );
+    const t = window.setTimeout(() => {
+      setCompletedClientIds(saved.completedClientIds);
+      setLastBatchClientIds(saved.lastBatchClientIds);
+      setBatchRemainingCount(
+        accountsRef.current.filter((acc) => !doneSet.has(acc.clientId)).length,
+      );
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [selectedFlavorId]);
 
   const resetBatchCycle = useCallback(() => {
@@ -397,8 +400,11 @@ export function MetaSyncProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     dispatch({ type: "reset" });
-    setLocalTokenExpired(false);
-    void refreshLinkedCount();
+    const t = window.setTimeout(() => {
+      setLocalTokenExpired(false);
+      void refreshLinkedCount();
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [currentUserId, selectedFlavorId, refreshLinkedCount]);
 
   useEffect(() => {

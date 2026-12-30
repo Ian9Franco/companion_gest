@@ -62,14 +62,18 @@ export function DashboardDriveFoldersCard({ tasks }: { tasks: TaskItem[] }) {
   useEffect(() => {
     const cached = readCachedSpaces(cacheKey);
     if (cached) {
-      setSpaces(cached);
-      setLoading(false);
-      return;
+      const t = window.setTimeout(() => {
+        setSpaces(cached);
+        setLoading(false);
+      }, 0);
+      return () => window.clearTimeout(t);
     }
 
     const controller = new AbortController();
-    setLoading(true);
-    setUnavailable(false);
+    const tStart = window.setTimeout(() => {
+      setLoading(true);
+      setUnavailable(false);
+    }, 0);
 
     fetch("/api/drive", {
       method: "POST",

@@ -159,8 +159,11 @@ export function ImportMetaClientsModal({ open, onClose }: ImportMetaClientsModal
 
   useEffect(() => {
     if (!open) return;
-    setQuery("");
-    void load();
+    const t = window.setTimeout(() => {
+      setQuery("");
+      void load();
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [open, selectedFlavorId, load]);
 
   useEffect(() => {

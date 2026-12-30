@@ -34,13 +34,14 @@ export function useIslandPopoverLayout(
 
   useEffect(() => {
     if (!active) {
-      setLayout(null);
-      return;
+      const t = window.setTimeout(() => setLayout(null), 0);
+      return () => window.clearTimeout(t);
     }
-    measure();
+    const init = window.setTimeout(() => measure(), 0);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     return () => {
+      window.clearTimeout(init);
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };

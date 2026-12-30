@@ -145,7 +145,11 @@ export function DashboardView() {
   const clientFilter = selectedClientFilter;
 
   useEffect(() => {
-    setLayoutPrefs(readDashboardLayout(selectedFlavorId, currentUser?.id ?? null));
+    const t = window.setTimeout(
+      () => setLayoutPrefs(readDashboardLayout(selectedFlavorId, currentUser?.id ?? null)),
+      0,
+    );
+    return () => window.clearTimeout(t);
   }, [selectedFlavorId, currentUser?.id]);
 
   const toggleSection = (id: DashboardSectionId) => {
@@ -158,8 +162,8 @@ export function DashboardView() {
 
   useEffect(() => {
     if (!clientMenuOpen) {
-      setClientMenuPos(null);
-      return;
+      const t = window.setTimeout(() => setClientMenuPos(null), 0);
+      return () => window.clearTimeout(t);
     }
     updateClientMenuPos();
     const raf = requestAnimationFrame(() => updateClientMenuPos());

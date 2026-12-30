@@ -198,10 +198,13 @@ export function TasksView() {
   }, [activeClients, clientSearch]);
 
   useEffect(() => {
-    setSelectedClientIds((prev) => {
-      const pruned = prev.filter((id) => activeClientIdSet.has(id));
-      return pruned.length === prev.length ? prev : pruned;
-    });
+    const t = window.setTimeout(() => {
+      setSelectedClientIds((prev) => {
+        const pruned = prev.filter((id) => activeClientIdSet.has(id));
+        return pruned.length === prev.length ? prev : pruned;
+      });
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [activeClientIdSet]);
 
   useEffect(() => {
@@ -225,8 +228,11 @@ export function TasksView() {
 
   useEffect(() => {
     if (sortBy !== "client") {
-      setClientDropdownOpen(false);
-      setClientSearch("");
+      const t = window.setTimeout(() => {
+        setClientDropdownOpen(false);
+        setClientSearch("");
+      }, 0);
+      return () => window.clearTimeout(t);
     }
   }, [sortBy]);
 
@@ -235,21 +241,25 @@ export function TasksView() {
     const allDates = searchParams.get("allDates") === "1";
     const typeParam = searchParams.get("type");
     const pendingParam = searchParams.get("pendingOnly") === "1";
+    if (!fromUrl && !allDates && !typeParam && !pendingParam) return;
 
-    if (fromUrl) {
-      setAssigneeScope(fromUrl);
-      if (fromUrl === "unassigned") {
-        setOnlyToday(false);
-        setPreferredMode((current) => current ?? "list");
+    const t = window.setTimeout(() => {
+      if (fromUrl) {
+        setAssigneeScope(fromUrl);
+        if (fromUrl === "unassigned") {
+          setOnlyToday(false);
+          setPreferredMode((current) => current ?? "list");
+        }
       }
-    }
-    if (allDates) setOnlyToday(false);
-    if (typeParam === "all" || typeParam === "task" || typeParam === "publication") {
-      setTypeFilter(typeParam);
-    }
-    if (pendingParam) {
-      setPendingOnly(true);
-    }
+      if (allDates) setOnlyToday(false);
+      if (typeParam === "all" || typeParam === "task" || typeParam === "publication") {
+        setTypeFilter(typeParam);
+      }
+      if (pendingParam) {
+        setPendingOnly(true);
+      }
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [searchParams]);
 
   useEffect(() => {

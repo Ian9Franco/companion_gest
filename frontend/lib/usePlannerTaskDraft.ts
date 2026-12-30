@@ -31,7 +31,8 @@ export function usePlannerTaskDraft(task: TaskItem | undefined, flavorId: string
   }, [serverTask, flavorId, tick]);
 
   useEffect(() => {
-    setTick((n) => n + 1);
+    const t = window.setTimeout(() => setTick((n) => n + 1), 0);
+    return () => window.clearTimeout(t);
   }, [serverTask?.id, flavorId]);
 
   useEffect(() => {

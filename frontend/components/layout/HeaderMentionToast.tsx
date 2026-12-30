@@ -35,7 +35,8 @@ export function HeaderMentionToast() {
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    setMounted(true);
+    const t = window.setTimeout(() => setMounted(true), 0);
+    return () => window.clearTimeout(t);
   }, []);
 
   useEffect(() => {

@@ -138,15 +138,18 @@ export function UpcomingInspector({
   const dayPresets = clientPresetBundle?.forThisDay ?? [];
 
   useEffect(() => {
-    if (clientPresets.length === 0) {
-      setSelectedPresetId("");
-      return;
-    }
-    setSelectedPresetId((prev) => {
-      if (clientPresets.some((p) => p.id === prev)) return prev;
-      if (dayPresets.length > 0) return dayPresets[0].id;
-      return clientPresets[0].id;
-    });
+    const t = window.setTimeout(() => {
+      if (clientPresets.length === 0) {
+        setSelectedPresetId("");
+        return;
+      }
+      setSelectedPresetId((prev) => {
+        if (clientPresets.some((p) => p.id === prev)) return prev;
+        if (dayPresets.length > 0) return dayPresets[0].id;
+        return clientPresets[0].id;
+      });
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [task?.id, clientPresets, dayPresets]);
 
   const totalSubtasks = tasks.reduce((acc, t) => acc + t.subtasks.length, 0);

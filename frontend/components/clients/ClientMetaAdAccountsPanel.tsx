@@ -97,7 +97,8 @@ export function ClientMetaAdAccountsPanel({
   }, [clientId]);
 
   useEffect(() => {
-    void loadLinks();
+    const t = window.setTimeout(() => void loadLinks(), 0);
+    return () => window.clearTimeout(t);
   }, [loadLinks]);
 
   const loadRemote = async () => {
