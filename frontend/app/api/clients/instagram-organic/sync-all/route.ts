@@ -3,6 +3,7 @@ import {
   apifyInstagramConfigured,
   fetchInstagramOrganicBatchViaApify,
 } from "@/lib/apify/instagramOrganic";
+import { writeInstagramOrganicCache } from "@/lib/apify/instagramOrganicCache";
 import { syncClientInstagramOrganic } from "@/lib/apify/syncClientInstagramOrganic";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
 import { loadMetaCredentialState } from "@/lib/meta/credentials";
@@ -103,26 +104,23 @@ export async function POST() {
             failed.push({ clientId: target.clientId, message: "not_authorized_in_meta_token" });
             continue;
           }
-          const fetchedAt = new Date().toISOString();
-          await db.from("client_instagram_organic_cache").upsert(
-            {
-              client_id: target.clientId,
-              flavor_id: target.flavorId,
-              instagram_username: target.username,
-              posts: metaResult.posts,
-              stories: metaResult.stories,
-              stories_note:
-                metaResult.stories.length === 0
-                  ? "No hay historias activas en este momento (últimas 24 h)."
-                  : null,
-              fetched_at: fetchedAt,
-              last_sync_source: "manual",
-              sync_status: "idle",
-              last_error: null,
-              updated_at: fetchedAt,
-            },
-            { onConflict: "client_id" },
-          );
+          const storiesNote =
+            metaResult.stories.length === 0
+              ? "No hay historias activas en este momento (últimas 24 h)."
+              : undefined;
+          await writeInstagramOrganicCache(db, {
+            clientId: target.clientId,
+            flavorId: target.flavorId,
+            username: target.username,
+            postsLimit: 4,
+            source: "manual",
+            posts: metaResult.posts,
+            stories: metaResult.stories,
+            storiesNote,
+            hints: [],
+            syncStatus: "idle",
+            lastError: null,
+          });
           synced.push(target.clientId);
         } catch (e) {
           failed.push({
