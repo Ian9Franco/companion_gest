@@ -81,6 +81,7 @@ export async function POST(request: NextRequest) {
 
   const body = (await request.json().catch(() => ({}))) as {
     credentialId?: string | null;
+    modelOverride?: string | null;
     clientId?: string | null;
     preset?: string;
     windowDays?: number;
@@ -143,7 +144,10 @@ export async function POST(request: NextRequest) {
   }
 
   const provider = String(cred.provider) as AiProviderId;
-  const modelId = String(cred.model_id);
+  const modelId =
+    typeof body.modelOverride === "string" && body.modelOverride.trim()
+      ? body.modelOverride.trim().slice(0, 120)
+      : String(cred.model_id);
   const apiKey = unsealAiApiKey(String(cred.encrypted_api_key), flavor);
   const ownerId = cred.owner_user_id ? String(cred.owner_user_id) : null;
   const ownerName = cred.owner_name ? String(cred.owner_name) : ownerId === null ? "Equipo" : "Usuario";

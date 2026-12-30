@@ -10,29 +10,30 @@ import {
   ChevronUp,
   Copy,
   GitFork,
-  Sparkles,
+  History,
   X,
 } from "lucide-react";
 import { FluidDrawer } from "@/components/ui/FluidDrawer";
 import { AiMarkdownView } from "@/components/ui/AiMarkdownView";
+import { AiProviderLogo } from "@/components/ui/AiProviderLogo";
 import { MetalPromptBar } from "@/components/ui/metal-prompt-bar";
+import {
+  AiConversationsHistoryPopover,
+  type SavedAiConversation,
+  type SavedAiTurn,
+} from "@/components/ai/AiConversationsHistoryPopover";
 import {
   AI_AGENT_OPEN_EVENT,
   openAiPromptDrawer,
   type OpenAiAgentDrawerDetail,
 } from "@/lib/ai/aiDrawerEvents";
+import { AI_PROVIDER_DEFAULTS, type AiProviderId } from "@/lib/ai/providers/types";
 import { copyTextToClipboard } from "@/lib/ai/useClientAiContext";
 import { useAppStore } from "@/lib/store";
 
 type AgentStatus = "idle" | "branching" | "choosing" | "answering" | "done" | "error";
 
-interface AgentTurn {
-  id: string;
-  role: "user" | "assistant";
-  displayLabel: string;
-  content: string;
-  thinking?: string;
-  latencyMs?: number | null;
+interface AgentTurn extends SavedAiTurn {
   status: AgentStatus;
   error?: string | null;
 }
@@ -48,7 +49,11 @@ export function AiAgentSessionDrawer() {
 
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState<OpenAiAgentDrawerDetail | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [selectedModel, setSelectedModel] = useState<string>("gemini-3.5-flash-lite");
   const [turns, setTurns] = useState<AgentTurn[]>([]);
+  const [savedChats, setSavedChats] = useState<SavedAiConversation[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [showThinking, setShowThinking] = useState(true);
   const [branchesExpanded, setBranchesExpanded] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -58,6 +63,68 @@ export function AiAgentSessionDrawer() {
 
   const busy = turns.some(
     (t) => t.role === "assistant" && (t.status === "branching" || t.status === "choosing" || t.status === "answering"),
+  );
+
+  const loadConversations = useCallback(async () => {
+    try {
+      const res = await fetch("/api/ai/conversations", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { ok?: boolean; conversations?: SavedAiConversation[] };
+      if (data.ok && Array.isArray(data.conversations)) {
+        setSavedChats(data.conversations);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const persistConversation = useCallback(
+    async (
+      detail: OpenAiAgentDrawerDetail,
+      model: string,
+      allTurns: AgentTurn[],
+      existingId: string | null,
+    ) => {
+      const serializable: SavedAiTurn[] = allTurns
+        .filter((t) => t.content.trim())
+        .map((t) => ({
+          id: t.id,
+          role: t.role,
+          content: t.content,
+          thinking: t.thinking,
+          displayLabel: t.displayLabel,
+          timestamp: t.timestamp,
+          latencyMs: t.latencyMs ?? null,
+        }));
+      if (serializable.length === 0) return;
+
+      const title = `${detail.clientName} · ${detail.presetLabel}`;
+      try {
+        const res = await fetch("/api/ai/conversations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: existingId,
+            clientId: detail.clientId,
+            clientName: detail.clientName,
+            preset: detail.preset,
+            presetLabel: detail.presetLabel,
+            provider: detail.provider,
+            modelId: model,
+            title,
+            messages: serializable,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string | null };
+        if (data.ok && data.id) {
+          setConversationId(data.id);
+          void loadConversations();
+        }
+      } catch {
+        /* ignore */
+      }
+    },
+    [loadConversations],
   );
 
   const stopStream = useCallback(() => {
@@ -73,36 +140,51 @@ export function AiAgentSessionDrawer() {
   }, []);
 
   const runStream = useCallback(
-    async (detail: OpenAiAgentDrawerDetail, promptToSend: string, userLabel: string, isInitial: boolean) => {
+    async (
+      detail: OpenAiAgentDrawerDetail,
+      promptToSend: string,
+      userLabel: string,
+      isInitial: boolean,
+      modelToUse: string,
+      currentConvId: string | null,
+      priorTurns: AgentTurn[],
+    ) => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
 
+      const nowIso = new Date().toISOString();
       const assistantId = `a-${Date.now()}`;
       const newAssistant: AgentTurn = {
         id: assistantId,
         role: "assistant",
-        displayLabel: detail.modelId,
+        displayLabel: modelToUse,
         content: "",
         thinking: "",
+        timestamp: nowIso,
         status: "branching",
       };
 
-      setTurns((prev) => {
-        const base = isInitial ? [] : prev;
-        if (isInitial) return [newAssistant];
-        return [
-          ...base,
-          {
-            id: `u-${Date.now()}`,
-            role: "user",
-            displayLabel: "Vos",
-            content: userLabel,
-            status: "done",
-          },
-          newAssistant,
-        ];
-      });
+      const nextBase: AgentTurn[] = isInitial
+        ? [newAssistant]
+        : [
+            ...priorTurns,
+            {
+              id: `u-${Date.now()}`,
+              role: "user",
+              displayLabel: "Vos",
+              content: userLabel,
+              timestamp: nowIso,
+              status: "done",
+            },
+            newAssistant,
+          ];
+      setTurns(nextBase);
+
+      let latestContent = "";
+      let latestThinking = "";
+      let latestModel = modelToUse;
+      let latestLatency: number | null = null;
 
       try {
         const res = await fetch("/api/ai/generate/stream", {
@@ -111,6 +193,7 @@ export function AiAgentSessionDrawer() {
           signal: controller.signal,
           body: JSON.stringify({
             credentialId: detail.credentialId,
+            modelOverride: modelToUse,
             clientId: detail.clientId,
             preset: detail.preset,
             windowDays: detail.windowDays,
@@ -158,37 +241,42 @@ export function AiAgentSessionDrawer() {
                 error?: string;
               };
               if (currentEvent === "meta" && payload.modelId) {
+                latestModel = payload.modelId;
                 setTurns((prev) =>
                   prev.map((t) =>
-                    t.id === assistantId
-                      ? { ...t, displayLabel: payload.modelId!, status: "choosing" }
-                      : t,
+                    t.id === assistantId ? { ...t, displayLabel: latestModel, status: "choosing" } : t,
                   ),
                 );
               } else if (currentEvent === "thinking" && payload.delta) {
+                latestThinking += payload.delta;
                 setTurns((prev) =>
                   prev.map((t) =>
-                    t.id === assistantId
-                      ? { ...t, thinking: (t.thinking ?? "") + payload.delta, status: "choosing" }
-                      : t,
+                    t.id === assistantId ? { ...t, thinking: latestThinking, status: "choosing" } : t,
                   ),
                 );
               } else if (currentEvent === "text" && payload.delta) {
+                latestContent += payload.delta;
                 setTurns((prev) =>
                   prev.map((t) =>
-                    t.id === assistantId
-                      ? { ...t, content: t.content + payload.delta, status: "answering" }
-                      : t,
+                    t.id === assistantId ? { ...t, content: latestContent, status: "answering" } : t,
                   ),
                 );
               } else if (currentEvent === "done") {
-                setTurns((prev) =>
-                  prev.map((t) =>
-                    t.id === assistantId
-                      ? { ...t, latencyMs: payload.latencyMs ?? null, status: "done" }
-                      : t,
-                  ),
+                latestLatency = payload.latencyMs ?? null;
+                const finalized = nextBase.map((t) =>
+                  t.id === assistantId
+                    ? {
+                        ...t,
+                        displayLabel: latestModel,
+                        content: latestContent,
+                        thinking: latestThinking,
+                        latencyMs: latestLatency,
+                        status: "done" as AgentStatus,
+                      }
+                    : t,
                 );
+                setTurns(finalized);
+                void persistConversation(detail, latestModel, finalized, currentConvId);
               } else if (currentEvent === "error" && payload.error) {
                 setTurns((prev) =>
                   prev.map((t) =>
@@ -214,7 +302,7 @@ export function AiAgentSessionDrawer() {
         if (abortRef.current === controller) abortRef.current = null;
       }
     },
-    [],
+    [persistConversation],
   );
 
   useEffect(() => {
@@ -222,19 +310,22 @@ export function AiAgentSessionDrawer() {
       const detail = (ev as CustomEvent<OpenAiAgentDrawerDetail>).detail;
       if (!detail?.prompt) return;
       setSession(detail);
+      setConversationId(null);
+      setSelectedModel(detail.modelId || "gemini-3.5-flash-lite");
+      setHistoryOpen(false);
       setOpen(true);
       setSavedId(null);
       setCopiedId(null);
-      void runStream(detail, detail.prompt, detail.presetLabel, true);
+      void loadConversations();
+      void runStream(detail, detail.prompt, detail.presetLabel, true, detail.modelId || "gemini-3.5-flash-lite", null, []);
     };
     window.addEventListener(AI_AGENT_OPEN_EVENT, onOpen);
     return () => {
       window.removeEventListener(AI_AGENT_OPEN_EVENT, onOpen);
       abortRef.current?.abort();
     };
-  }, [runStream]);
+  }, [runStream, loadConversations]);
 
-  // Auto-scroll suave mientras llega texto
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !busy) return;
@@ -252,7 +343,33 @@ export function AiAgentSessionDrawer() {
     ]
       .filter(Boolean)
       .join("\n");
-    void runStream(session, composed, question, false);
+    void runStream(session, composed, question, false, selectedModel, conversationId, turns);
+  };
+
+  const handleSelectSavedChat = (conv: SavedAiConversation) => {
+    stopStream();
+    setConversationId(conv.id);
+    setSelectedModel(conv.model_id);
+    setSession((prev) => ({
+      clientId: conv.client_id,
+      clientName: conv.client_name,
+      preset: conv.preset,
+      presetLabel: conv.preset_label,
+      windowDays: prev?.windowDays ?? 30,
+      prompt: prev?.prompt ?? `Seguimiento sobre ${conv.client_name}`,
+      credentialId: prev?.credentialId ?? "",
+      provider: conv.provider,
+      modelId: conv.model_id,
+      usageLabel: prev?.usageLabel ?? `Chat guardado · ${conv.provider}`,
+    }));
+    setTurns(conv.messages.map((m) => ({ ...m, status: "done" })));
+    setHistoryOpen(false);
+  };
+
+  const handleDeleteChat = async (id: string) => {
+    setSavedChats((prev) => prev.filter((c) => c.id !== id));
+    if (conversationId === id) setConversationId(null);
+    await fetch(`/api/ai/conversations?id=${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
   };
 
   const handleSaveLatestNote = async (turn: AgentTurn) => {
@@ -264,6 +381,11 @@ export function AiAgentSessionDrawer() {
     if (ok) setSavedId(turn.id);
   };
 
+  const activeProvider: AiProviderId =
+    session?.provider === "openrouter" ? "openrouter" : "gemini";
+  const modelOptions = Array.from(
+    new Set([selectedModel, ...AI_PROVIDER_DEFAULTS[activeProvider].models]),
+  );
   const lastAssistant = [...turns].reverse().find((t) => t.role === "assistant" && t.content);
 
   return (
@@ -279,11 +401,11 @@ export function AiAgentSessionDrawer() {
       zIndexClassName="z-[96]"
       panelClassName="ui-modal-surface !p-0 border-[var(--border-subtle)] flex flex-col"
     >
-      {/* Header agéntico */}
-      <header className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5 shrink-0">
+      {/* Header agéntico con logo del proveedor, selector de modelo e historial */}
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3 shrink-0">
         <div className="min-w-0 flex items-center gap-2.5">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--ui-accent-ink)]">
-            <Sparkles className={`size-4 ${busy ? "animate-pulse" : ""}`} />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+            <AiProviderLogo provider={activeProvider} className={`size-5 ${busy ? "animate-pulse" : ""}`} />
           </div>
           <div className="min-w-0">
             <h2 className="truncate text-sm font-extrabold text-[var(--text-primary)]">
@@ -294,21 +416,51 @@ export function AiAgentSessionDrawer() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <select
+            aria-label="Modelo de IA"
+            value={selectedModel}
+            onChange={(e) => setSelectedModel(e.target.value)}
+            className="h-8 max-w-[165px] cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-[11px] font-bold text-[var(--text-primary)] focus:border-[var(--ui-accent)] focus:outline-none"
+          >
+            {modelOptions.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !historyOpen;
+              setHistoryOpen(next);
+              if (next) void loadConversations();
+            }}
+            className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition-colors ${
+              historyOpen
+                ? "border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]/50 text-[var(--ui-accent-ink)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <History className="size-3" />
+            <span className="hidden sm:inline">Chats</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
               stopStream();
               setOpen(false);
-              if (session) {
-                openAiPromptDrawer({ scope: "client", clientId: session.clientId });
-              }
+              if (session) openAiPromptDrawer({ scope: "client", clientId: session.clientId });
             }}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <ArrowLeft className="size-3" />
             <span className="hidden sm:inline">Prompts</span>
           </button>
+
           <button
             type="button"
             onClick={() => {
@@ -323,9 +475,18 @@ export function AiAgentSessionDrawer() {
         </div>
       </header>
 
-      {/* Transcript con enfoque Branching Reasoning */}
+      {historyOpen ? (
+        <AiConversationsHistoryPopover
+          conversations={savedChats}
+          activeId={conversationId}
+          onSelect={handleSelectSavedChat}
+          onDelete={(id) => void handleDeleteChat(id)}
+          onClose={() => setHistoryOpen(false)}
+        />
+      ) : null}
+
+      {/* Transcript */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-        {/* Mini deck de enfoques estilo Branching Reasoning */}
         <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-3">
           <button
             type="button"
@@ -334,9 +495,7 @@ export function AiAgentSessionDrawer() {
           >
             <span className="inline-flex items-center gap-1.5">
               <GitFork className="size-3.5 text-[var(--ui-accent-ink)]" />
-              {busy
-                ? "Evaluando 3 enfoques sobre el contexto…"
-                : "Enfoque seleccionado: Plan ejecutable"}
+              {busy ? "Evaluando 3 enfoques sobre el contexto…" : "Enfoque seleccionado: Plan ejecutable"}
             </span>
             {branchesExpanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
           </button>
@@ -353,9 +512,7 @@ export function AiAgentSessionDrawer() {
                         : "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
                     }`}
                   >
-                    <p className="text-[11px] font-bold text-[var(--text-primary)]">
-                      {branch.title}
-                    </p>
+                    <p className="text-[11px] font-bold text-[var(--text-primary)]">{branch.title}</p>
                     <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">{branch.note}</p>
                     <div className="mt-2 flex items-center gap-1.5">
                       <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--border-subtle)]">
@@ -375,10 +532,12 @@ export function AiAgentSessionDrawer() {
           ) : null}
         </div>
 
-        {/* Turnos */}
         {turns.map((turn) =>
           turn.role === "user" ? (
-            <div key={turn.id} className="ml-auto max-w-[85%] rounded-2xl rounded-br-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs text-[var(--text-primary)]">
+            <div
+              key={turn.id}
+              className="ml-auto max-w-[85%] rounded-2xl rounded-br-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs text-[var(--text-primary)]"
+            >
               {turn.content}
             </div>
           ) : (
@@ -402,13 +561,23 @@ export function AiAgentSessionDrawer() {
               ) : (
                 <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
                   <AiMarkdownView
-                    content={turn.content || (turn.status === "branching" || turn.status === "choosing" ? "Preparando análisis…" : "")}
-                    streaming={turn.status === "branching" || turn.status === "choosing" || turn.status === "answering"}
+                    content={
+                      turn.content ||
+                      (turn.status === "branching" || turn.status === "choosing"
+                        ? "Preparando análisis…"
+                        : "")
+                    }
+                    streaming={
+                      turn.status === "branching" ||
+                      turn.status === "choosing" ||
+                      turn.status === "answering"
+                    }
                   />
 
                   {turn.content && turn.status === "done" ? (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                        <AiProviderLogo provider={activeProvider} className="size-3" />
                         {turn.displayLabel}
                         {turn.latencyMs ? ` · ${(turn.latencyMs / 1000).toFixed(1)}s` : ""}
                       </span>

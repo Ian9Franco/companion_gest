@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { KeyRound, Sparkles } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { AiProviderLogo } from "@/components/ui/AiProviderLogo";
 import { openAiAgentDrawer } from "@/lib/ai/aiDrawerEvents";
 import {
   AiCredentialsModal,
@@ -129,7 +130,7 @@ export function AiGenerateInlinePanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
-              <Sparkles className="h-3.5 w-3.5 text-[var(--ui-accent-ink)]" />
+              <AiProviderLogo provider={activeCred?.provider ?? "gemini"} className="h-3.5 w-3.5" />
               IA in-app ({activeFlavor.agencyName})
             </p>
             <p className="text-[10.5px] text-[var(--text-muted)]">{usageLabel}</p>
@@ -151,7 +152,7 @@ export function AiGenerateInlinePanel({
               onClick={handleLaunchAgent}
               className="ui-action inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-bold disabled:cursor-not-allowed disabled:opacity-45"
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <AiProviderLogo provider={activeCred?.provider ?? "gemini"} className="h-3.5 w-3.5" />
               Generar acá
             </button>
           </div>
