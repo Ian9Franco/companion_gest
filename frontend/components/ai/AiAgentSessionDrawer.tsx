@@ -470,12 +470,12 @@ export function AiAgentSessionDrawer() {
       closeAriaLabel="Cerrar asistente IA"
       maxWidthClassName="sm:max-w-[42rem]"
       zIndexClassName="z-[96]"
-      panelClassName="ui-modal-surface ai-metal-border !p-0 flex flex-col"
+      panelClassName="ui-modal-surface !p-0 border-[var(--border-subtle)] flex flex-col"
     >
       {/* Header agéntico con logo del proveedor, selector de modelo e historial */}
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3 shrink-0">
         <div className="min-w-0 flex items-center gap-2.5">
-          <div className="ai-metal-border flex size-9 shrink-0 items-center justify-center rounded-xl">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
             <AiProviderLogo provider={activeProvider} className={`size-5 ${busy ? "animate-pulse" : ""}`} />
           </div>
           <div className="min-w-0">
@@ -519,10 +519,10 @@ export function AiAgentSessionDrawer() {
               setHistoryOpen(next);
               if (next) void loadConversations();
             }}
-            className={`ai-metal-btn inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
+            className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition-colors ${
               historyOpen
-                ? "text-[var(--ui-accent-ink)]"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                ? "border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]/50 text-[var(--ui-accent-ink)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             <History className="size-3" />
@@ -536,7 +536,7 @@ export function AiAgentSessionDrawer() {
               setOpen(false);
               if (session) openAiPromptDrawer({ scope: "client", clientId: session.clientId });
             }}
-            className="ai-metal-btn inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <ArrowLeft className="size-3" />
             <span className="hidden sm:inline">Prompts</span>
@@ -549,7 +549,7 @@ export function AiAgentSessionDrawer() {
               setOpen(false);
             }}
             aria-label="Cerrar"
-            className="ai-metal-btn grid size-8 cursor-pointer place-items-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="grid size-8 cursor-pointer place-items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <X className="size-4" />
           </button>
@@ -707,7 +707,7 @@ export function AiAgentSessionDrawer() {
                   {turn.error}
                 </p>
               ) : (
-                <div className="ai-metal-border rounded-2xl p-4">
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
                   <AiMarkdownView
                     content={
                       turn.content ||
