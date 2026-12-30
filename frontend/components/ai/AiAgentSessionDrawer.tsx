@@ -7,10 +7,8 @@ import {
   BookmarkPlus,
   Brain,
   Check,
-  ChevronDown,
-  ChevronUp,
   Copy,
-  GitFork,
+  Globe,
   History,
   X,
 } from "lucide-react";
@@ -43,12 +41,6 @@ interface AgentTurn extends SavedAiTurn {
   error?: string | null;
 }
 
-const DEFAULT_BRANCHES = [
-  { id: "context", title: "Cruzar contexto", note: "Meta, Tiendanube, notas y cambios.", score: 86 },
-  { id: "diagnose", title: "Detectar cuellos", note: "ROAS, pacing, fatiga y alertas.", score: 93 },
-  { id: "plan", title: "Plan ejecutable", note: "Priorizar acciones por impacto.", score: 96 },
-];
-
 export function AiAgentSessionDrawer() {
   const { addDirectClientNote, selectedFlavorId, activeFlavor } = useAppStore();
   const aiConn = useAiConnectionStatus(selectedFlavorId);
@@ -61,7 +53,6 @@ export function AiAgentSessionDrawer() {
   const [savedChats, setSavedChats] = useState<SavedAiConversation[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [showThinking, setShowThinking] = useState(true);
-  const [branchesExpanded, setBranchesExpanded] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -596,56 +587,22 @@ export function AiAgentSessionDrawer() {
 
       {/* Transcript */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-3">
-          <button
-            type="button"
-            onClick={() => setBranchesExpanded((v) => !v)}
-            className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[11px] font-bold text-[var(--text-secondary)]"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              {busy ? (
-                <span className="inline-flex size-5 items-center justify-center [&_canvas]:!size-5">
-                  <ThinkingOrb state="composing" size={20} theme="auto" />
-                </span>
-              ) : (
-                <GitFork className="size-3.5 text-[var(--ui-accent-ink)]" />
-              )}
-              {busy ? "Companion AI pensando…" : "Enfoque seleccionado: Plan ejecutable"}
+        {busy ? (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-3.5 py-2.5 text-[11px] font-bold text-[var(--text-secondary)]">
+            <span className="inline-flex items-center gap-2">
+              <span className="inline-flex size-5 items-center justify-center [&_canvas]:!size-5">
+                <ThinkingOrb state="composing" size={20} theme="auto" />
+              </span>
+              <span>Companion AI pensando… ({selectedModel})</span>
             </span>
-            {branchesExpanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-          </button>
-          {branchesExpanded || busy ? (
-            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {DEFAULT_BRANCHES.map((branch, idx) => {
-                const chosen = idx === 2 && !busy;
-                return (
-                  <div
-                    key={branch.id}
-                    className={`rounded-xl border p-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-                      chosen
-                        ? "border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]/50"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--ui-accent)]/45"
-                    }`}
-                  >
-                    <p className="text-[11px] font-bold text-[var(--text-primary)]">{branch.title}</p>
-                    <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">{branch.note}</p>
-                    <div className="mt-2 flex items-center gap-1.5">
-                      <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--border-subtle)]">
-                        <div
-                          className="h-full rounded-full bg-[var(--ui-accent)] transition-all duration-500"
-                          style={{ width: `${busy ? Math.max(20, branch.score - 25) : branch.score}%` }}
-                        />
-                      </div>
-                      <span className="font-mono text-[9.5px] text-[var(--text-muted)] tabular-nums">
-                        {branch.score}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
+            {activeProvider === "gemini" ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                <Globe className="size-3 text-[var(--ui-accent-ink)]" />
+                Web + URLs
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
         {turns.length === 0 ? (
           <motion.div
