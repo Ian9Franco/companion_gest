@@ -1,6 +1,6 @@
 {
   "name": "frontend",
-  "version": "0.6.51",
+  "version": "0.6.52",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -20,7 +20,8 @@
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "resend": "^6.45.0"
+    "resend": "^6.45.0",
+    "thinking-orbs": "^0.3.2"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

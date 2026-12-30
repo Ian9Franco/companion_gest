@@ -16,6 +16,8 @@ import {
 import { FluidDrawer } from "@/components/ui/FluidDrawer";
 import { AiMarkdownView } from "@/components/ui/AiMarkdownView";
 import { AiProviderLogo } from "@/components/ui/AiProviderLogo";
+import { ThinkingOrb } from "@/components/ui/thinking-orbs";
+import { AIContextMeter } from "@/components/ui/kokonut-ai-context-meter";
 import { MetalPromptBar } from "@/components/ui/metal-prompt-bar";
 import {
   AiConversationsHistoryPopover,
@@ -30,6 +32,7 @@ import {
 import { AI_PROVIDER_DEFAULTS, type AiProviderId } from "@/lib/ai/providers/types";
 import { copyTextToClipboard } from "@/lib/ai/useClientAiContext";
 import { useAppStore } from "@/lib/store";
+import { useAiConnectionStatus } from "@/lib/ai/useAiConnectionStatus";
 
 type AgentStatus = "idle" | "branching" | "choosing" | "answering" | "done" | "error";
 
@@ -45,7 +48,8 @@ const DEFAULT_BRANCHES = [
 ];
 
 export function AiAgentSessionDrawer() {
-  const { addDirectClientNote } = useAppStore();
+  const { addDirectClientNote, selectedFlavorId, activeFlavor } = useAppStore();
+  const aiConn = useAiConnectionStatus(selectedFlavorId);
 
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState<OpenAiAgentDrawerDetail | null>(null);
@@ -307,24 +311,54 @@ export function AiAgentSessionDrawer() {
 
   useEffect(() => {
     const onOpen = (ev: Event) => {
-      const detail = (ev as CustomEvent<OpenAiAgentDrawerDetail>).detail;
-      if (!detail?.prompt) return;
-      setSession(detail);
+      const detail = (ev as CustomEvent<OpenAiAgentDrawerDetail>).detail ?? {};
+      const resolvedModel = detail.modelId || aiConn.modelId || "gemini-3.5-flash-lite";
+      const resolvedProvider = detail.provider || aiConn.provider || "gemini";
+      const resolvedCredId = detail.credentialId || aiConn.credentialId || "";
+      const resolvedUsage = detail.usageLabel || aiConn.usageLabel || `${resolvedProvider} · ${resolvedModel}`;
+
+      const nextSession: OpenAiAgentDrawerDetail = {
+        ...detail,
+        clientId: detail.clientId || "general",
+        clientName: detail.clientName || activeFlavor.agencyName,
+        preset: detail.preset || "custom",
+        presetLabel: detail.presetLabel || "Chat IA",
+        windowDays: detail.windowDays ?? 30,
+        credentialId: resolvedCredId,
+        provider: resolvedProvider,
+        modelId: resolvedModel,
+        usageLabel: resolvedUsage,
+      };
+
+      setSession(nextSession);
       setConversationId(null);
-      setSelectedModel(detail.modelId || "gemini-3.5-flash-lite");
+      setSelectedModel(resolvedModel);
       setHistoryOpen(false);
       setOpen(true);
       setSavedId(null);
       setCopiedId(null);
+      setTurns([]);
       void loadConversations();
-      void runStream(detail, detail.prompt, detail.presetLabel, true, detail.modelId || "gemini-3.5-flash-lite", null, []);
+
+      // Solo enviar automáticamente si se solicitó explícitamente (`autoSend: true`)
+      if (detail.autoSend && detail.prompt) {
+        void runStream(
+          nextSession,
+          detail.prompt,
+          detail.presetLabel ?? "Análisis",
+          true,
+          resolvedModel,
+          null,
+          [],
+        );
+      }
     };
     window.addEventListener(AI_AGENT_OPEN_EVENT, onOpen);
     return () => {
       window.removeEventListener(AI_AGENT_OPEN_EVENT, onOpen);
       abortRef.current?.abort();
     };
-  }, [runStream, loadConversations]);
+  }, [runStream, loadConversations, aiConn, activeFlavor.agencyName]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -334,12 +368,15 @@ export function AiAgentSessionDrawer() {
 
   const handleFollowUp = (question: string) => {
     if (!session || busy) return;
+    if (turns.length === 0) {
+      void runStream(session, question, question, false, selectedModel, conversationId, []);
+      return;
+    }
     const lastAnswer = [...turns].reverse().find((t) => t.role === "assistant" && t.content)?.content ?? "";
     const composed = [
-      "Contexto del análisis previo (resumido):",
-      session.prompt.slice(0, 6000),
+      session.prompt ? `Contexto del análisis previo (resumido):\n${session.prompt.slice(0, 6000)}` : "",
       lastAnswer ? `\nÚltima respuesta dada:\n${lastAnswer.slice(0, 4000)}` : "",
-      `\nNueva pregunta de seguimiento del equipo sobre ${session.clientName}:\n${question}`,
+      `\nNueva pregunta del equipo sobre ${session.clientName ?? "la cuenta"}:\n${question}`,
     ]
       .filter(Boolean)
       .join("\n");
@@ -373,9 +410,9 @@ export function AiAgentSessionDrawer() {
   };
 
   const handleSaveLatestNote = async (turn: AgentTurn) => {
-    if (!session || !turn.content.trim()) return;
+    if (!session?.clientId || session.clientId === "general" || !turn.content.trim()) return;
     const dateTag = new Date().toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" });
-    const noteBody = `[IA · ${session.presetLabel} · ${dateTag}]\n${turn.content}`;
+    const noteBody = `[IA · ${session.presetLabel ?? "Chat IA"} · ${dateTag}]\n${turn.content}`;
     const targetSection = session.preset === "pauta_diagnostico" ? "marketing" : "summary";
     const ok = await addDirectClientNote(session.clientId, noteBody, targetSection, false);
     if (ok) setSavedId(turn.id);
@@ -388,6 +425,39 @@ export function AiAgentSessionDrawer() {
   );
   const lastAssistant = [...turns].reverse().find((t) => t.role === "assistant" && t.content);
 
+  // Estimación liviana (~4 chars/token) para el AIContextMeter
+  const estTokens = (str: string) => Math.max(0, Math.round(str.length / 4));
+  const contextSegments = [
+    {
+      id: "prompt",
+      label: "Contexto",
+      tokens: estTokens(session?.prompt ?? ""),
+      color: "bg-violet-400",
+    },
+    {
+      id: "thinking",
+      label: "Razonamiento",
+      tokens: turns.reduce((sum, t) => sum + estTokens(t.thinking ?? ""), 0),
+      color: "bg-amber-400",
+    },
+    {
+      id: "user",
+      label: "Mensajes",
+      tokens: turns
+        .filter((t) => t.role === "user")
+        .reduce((sum, t) => sum + estTokens(t.content), 0),
+      color: "bg-sky-400",
+    },
+    {
+      id: "assistant",
+      label: "Respuestas",
+      tokens: turns
+        .filter((t) => t.role === "assistant")
+        .reduce((sum, t) => sum + estTokens(t.content), 0),
+      color: "bg-emerald-400",
+    },
+  ];
+
   return (
     <FluidDrawer
       open={open}
@@ -399,17 +469,22 @@ export function AiAgentSessionDrawer() {
       closeAriaLabel="Cerrar asistente IA"
       maxWidthClassName="sm:max-w-[42rem]"
       zIndexClassName="z-[96]"
-      panelClassName="ui-modal-surface !p-0 border-[var(--border-subtle)] flex flex-col"
+      panelClassName="ui-modal-surface ai-metal-border !p-0 flex flex-col"
     >
       {/* Header agéntico con logo del proveedor, selector de modelo e historial */}
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3 shrink-0">
         <div className="min-w-0 flex items-center gap-2.5">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+          <div className="ai-metal-border flex size-9 shrink-0 items-center justify-center rounded-xl">
             <AiProviderLogo provider={activeProvider} className={`size-5 ${busy ? "animate-pulse" : ""}`} />
           </div>
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-extrabold text-[var(--text-primary)]">
-              {session ? `${session.clientName} · ${session.presetLabel}` : "Asistente IA"}
+            <h2 className="flex items-center gap-1.5 truncate text-sm font-extrabold text-[var(--text-primary)]">
+              <span>Companion AI</span>
+              {session?.clientName ? (
+                <span className="truncate text-xs font-semibold text-[var(--text-muted)]">
+                  · {session.clientName}
+                </span>
+              ) : null}
             </h2>
             <p className="truncate text-[10.5px] text-[var(--text-muted)]">
               {session?.usageLabel ?? "Streaming en tiempo real"}
@@ -418,11 +493,22 @@ export function AiAgentSessionDrawer() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <AIContextMeter
+            segments={contextSegments}
+            limit={128_000}
+            model={selectedModel}
+            onCompact={
+              turns.length > 2
+                ? () => setTurns((prev) => prev.slice(-2))
+                : undefined
+            }
+          />
+
           <select
             aria-label="Modelo de IA"
             value={selectedModel}
             onChange={(e) => setSelectedModel(e.target.value)}
-            className="h-8 max-w-[165px] cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-[11px] font-bold text-[var(--text-primary)] focus:border-[var(--ui-accent)] focus:outline-none"
+            className="ai-metal-btn h-8 max-w-[165px] cursor-pointer rounded-lg px-2 text-[11px] font-bold text-[var(--text-primary)] focus:outline-none"
           >
             {modelOptions.map((m) => (
               <option key={m} value={m}>
@@ -438,10 +524,10 @@ export function AiAgentSessionDrawer() {
               setHistoryOpen(next);
               if (next) void loadConversations();
             }}
-            className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition-colors ${
+            className={`ai-metal-btn inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
               historyOpen
-                ? "border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]/50 text-[var(--ui-accent-ink)]"
-                : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                ? "text-[var(--ui-accent-ink)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             <History className="size-3" />
@@ -455,7 +541,7 @@ export function AiAgentSessionDrawer() {
               setOpen(false);
               if (session) openAiPromptDrawer({ scope: "client", clientId: session.clientId });
             }}
-            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="ai-metal-btn inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <ArrowLeft className="size-3" />
             <span className="hidden sm:inline">Prompts</span>
@@ -468,7 +554,7 @@ export function AiAgentSessionDrawer() {
               setOpen(false);
             }}
             aria-label="Cerrar"
-            className="grid size-8 cursor-pointer place-items-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="ai-metal-btn grid size-8 cursor-pointer place-items-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <X className="size-4" />
           </button>
@@ -494,8 +580,14 @@ export function AiAgentSessionDrawer() {
             className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[11px] font-bold text-[var(--text-secondary)]"
           >
             <span className="inline-flex items-center gap-1.5">
-              <GitFork className="size-3.5 text-[var(--ui-accent-ink)]" />
-              {busy ? "Evaluando 3 enfoques sobre el contexto…" : "Enfoque seleccionado: Plan ejecutable"}
+              {busy ? (
+                <span className="inline-flex size-5 items-center justify-center [&_canvas]:!size-5">
+                  <ThinkingOrb state="composing" size={20} theme="auto" />
+                </span>
+              ) : (
+                <GitFork className="size-3.5 text-[var(--ui-accent-ink)]" />
+              )}
+              {busy ? "Companion AI pensando…" : "Enfoque seleccionado: Plan ejecutable"}
             </span>
             {branchesExpanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
           </button>
@@ -532,7 +624,68 @@ export function AiAgentSessionDrawer() {
           ) : null}
         </div>
 
-        {turns.map((turn) =>
+        {turns.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 px-5 py-8 text-center space-y-3">
+            <AiProviderLogo provider={activeProvider} className="size-8" />
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-[var(--text-primary)]">
+                Listo para conversar con {activeProvider === "openrouter" ? "OpenRouter" : "Gemini"}
+              </p>
+              <p className="max-w-sm text-xs text-[var(--text-muted)]">
+                No se envió ninguna consulta automática. Elegí cómo empezar:
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {session?.prompt ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void runStream(
+                      session,
+                      session.prompt!,
+                      session.presetLabel ?? "Prompt preparado",
+                      true,
+                      selectedModel,
+                      conversationId,
+                      [],
+                    )
+                  }
+                  className="ui-action inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold"
+                >
+                  <AiProviderLogo provider={activeProvider} className="size-3.5" />
+                  Enviar prompt de {session.presetLabel ?? "la ficha"}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const clip = await navigator.clipboard.readText();
+                    if (clip.trim()) handleFollowUp(clip.trim());
+                  } catch {
+                    /* clipboard denied */
+                  }
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <Copy className="size-3.5" />
+                Pegar y enviar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setHistoryOpen(true);
+                  void loadConversations();
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <History className="size-3.5" />
+                Chats guardados
+              </button>
+            </div>
+          </div>
+        ) : (
+          turns.map((turn) =>
           turn.role === "user" ? (
             <div
               key={turn.id}
@@ -559,7 +712,7 @@ export function AiAgentSessionDrawer() {
                   {turn.error}
                 </p>
               ) : (
-                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+                <div className="ai-metal-border rounded-2xl p-4">
                   <AiMarkdownView
                     content={
                       turn.content ||
@@ -612,7 +765,7 @@ export function AiAgentSessionDrawer() {
               )}
             </div>
           ),
-        )}
+        ))}
       </div>
 
       {/* Footer MetalPromptBar */}

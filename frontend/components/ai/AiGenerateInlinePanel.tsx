@@ -109,18 +109,19 @@ export function AiGenerateInlinePanel({
     : "Sin API key activa. Cargá la tuya o seguí copiando el prompt (Etapa 1).";
 
   const handleLaunchAgent = () => {
-    if (!prompt.trim() || !activeCred) return;
+    if (!activeCred) return;
     openAiAgentDrawer({
       clientId,
       clientName,
       preset,
       presetLabel,
       windowDays,
-      prompt,
+      prompt: prompt.trim() || undefined,
       credentialId: activeCred.id,
       provider: activeCred.provider,
       modelId: activeCred.modelId,
       usageLabel,
+      autoSend: false,
     });
   };
 

@@ -13,7 +13,9 @@ import {
   BrainCircuit,
   X,
 } from "lucide-react";
-import { openAiPromptDrawer } from "@/lib/ai/aiDrawerEvents";
+import { openAiAgentDrawer, openAiPromptDrawer } from "@/lib/ai/aiDrawerEvents";
+import { useAiConnectionStatus } from "@/lib/ai/useAiConnectionStatus";
+import { AiProviderLogo } from "@/components/ui/AiProviderLogo";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { useAppStore } from "@/lib/store";
 import { EXPAND_PANEL_VARIANTS, MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -56,7 +58,9 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
     syncNow,
     isNewModalOpen,
     setNewModalOpen,
+    selectedFlavorId,
   } = useAppStore();
+  const aiConn = useAiConnectionStatus(selectedFlavorId);
 
   const [focused, setFocused] = useState(false);
   const desktopSearchRef = useRef<HTMLInputElement>(null);
@@ -290,6 +294,29 @@ export function GlobalTopbar({ paused, onPause }: React.ComponentProps<typeof Se
             </Suspense>
 
             <NotificationCenter />
+
+            {aiConn.connected && (
+              <motion.button
+                type="button"
+                transition={MOTION_SPRINGS.snappy}
+                onClick={() =>
+                  openAiAgentDrawer({
+                    credentialId: aiConn.credentialId ?? undefined,
+                    provider: aiConn.provider ?? undefined,
+                    modelId: aiConn.modelId ?? undefined,
+                    usageLabel: aiConn.usageLabel,
+                    autoSend: false,
+                  })
+                }
+                {...edgeLightProps<HTMLButtonElement>()}
+                title={`Abrir chat directo con ${aiConn.provider ?? "IA"} (${aiConn.modelId ?? ""})`}
+                aria-label="Abrir chat directo de IA"
+                className="ai-metal-btn inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-[var(--text-primary)]"
+              >
+                <AiProviderLogo provider={aiConn.provider} className="h-4 w-4" />
+                <span className="hidden xl:inline">Chat IA</span>
+              </motion.button>
+            )}
 
             <motion.button
               type="button"

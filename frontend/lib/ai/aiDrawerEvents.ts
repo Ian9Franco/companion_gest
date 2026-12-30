@@ -20,16 +20,18 @@ export interface OpenAiDrawerDetail {
 }
 
 export interface OpenAiAgentDrawerDetail {
-  clientId: string;
-  clientName: string;
-  preset: string;
-  presetLabel: string;
-  windowDays: number;
-  prompt: string;
-  credentialId: string;
-  provider: string;
-  modelId: string;
-  usageLabel: string;
+  clientId?: string;
+  clientName?: string;
+  preset?: string;
+  presetLabel?: string;
+  windowDays?: number;
+  prompt?: string;
+  credentialId?: string;
+  provider?: string;
+  modelId?: string;
+  usageLabel?: string;
+  /** Si es false (default), solo abre el chat sin disparar la consulta automáticamente. */
+  autoSend?: boolean;
 }
 
 export function openAiPromptDrawer(detail: OpenAiDrawerDetail = {}): void {
@@ -44,7 +46,7 @@ export function closeAiPromptDrawer(): void {
   window.dispatchEvent(new Event(AI_DRAWER_CLOSE_EVENT));
 }
 
-export function openAiAgentDrawer(detail: OpenAiAgentDrawerDetail): void {
+export function openAiAgentDrawer(detail: OpenAiAgentDrawerDetail = {}): void {
   if (typeof window === "undefined") return;
   closeAiPromptDrawer();
   window.dispatchEvent(

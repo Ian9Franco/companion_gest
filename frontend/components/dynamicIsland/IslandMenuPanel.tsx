@@ -27,7 +27,10 @@ import {
   Sun,
   Sunset,
 } from "lucide-react";
-import { openAiPromptDrawer } from "@/lib/ai/aiDrawerEvents";
+import { openAiAgentDrawer, openAiPromptDrawer } from "@/lib/ai/aiDrawerEvents";
+import { useAiConnectionStatus } from "@/lib/ai/useAiConnectionStatus";
+import { AiProviderLogo } from "@/components/ui/AiProviderLogo";
+import { useAppStore } from "@/lib/store";
 import { MENU_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { islandAgendaPanelBodyClass } from "@/lib/dynamicIsland/islandGlass";
 import type { UseIslandStateReturn } from "@/lib/dynamicIsland/useIslandState";
@@ -105,6 +108,8 @@ export function IslandMenuPanel({
     reducedMotion,
   } = state;
 
+  const { selectedFlavorId } = useAppStore();
+  const aiConn = useAiConnectionStatus(selectedFlavorId);
   const season = useSeasonalEvent();
   const seasonPref = useSeasonPreference();
   const { enabled: liquidGlass, toggle: toggleLiquidGlass } = useLiquidGlassTheme();
@@ -246,6 +251,38 @@ export function IslandMenuPanel({
           </span>
           <kbd className={`hidden shrink-0 sm:inline-block ${kbd}`}>N</kbd>
         </motion.button>
+
+        {aiConn.connected && (
+          <motion.button
+            type="button"
+            variants={LIST_ITEM_VARIANTS}
+            whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+            transition={MOTION_SPRINGS.snappy}
+            onClick={() => {
+              collapseIsland();
+              openAiAgentDrawer({
+                credentialId: aiConn.credentialId ?? undefined,
+                provider: aiConn.provider ?? undefined,
+                modelId: aiConn.modelId ?? undefined,
+                usageLabel: aiConn.usageLabel,
+                autoSend: false,
+              });
+            }}
+            className="ai-metal-btn col-span-2 flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left touch-manipulation"
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <AiProviderLogo provider={aiConn.provider} className="size-4 shrink-0" />
+              <span className="min-w-0">
+                <span className={`block truncate text-xs font-extrabold ${textPrimary}`}>
+                  Chat IA ({aiConn.provider === "openrouter" ? "OpenRouter" : "Gemini"})
+                </span>
+                <span className={`block truncate text-[10px] ${muted}`}>
+                  {aiConn.modelId ?? "Abrir conversación"}
+                </span>
+              </span>
+            </span>
+          </motion.button>
+        )}
 
         <motion.button
           type="button"
