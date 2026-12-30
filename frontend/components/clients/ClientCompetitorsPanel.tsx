@@ -240,12 +240,19 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
         provider?: string;
         itemsNew?: number;
         itemsReturned?: number;
+        attempts?: Array<{ provider: string; error?: string; skippedReason?: string }>;
       };
       if (!res.ok || !json.ok) {
         setFeedback({ kind: "error", text: json.error ?? "No se pudo sincronizar." });
         return;
       }
       const label = json.provider ? PROVIDER_LABELS[json.provider] ?? json.provider : "OK";
+      const fallbackNote = (() => {
+        if (json.provider === "bright_data" || !Array.isArray(json.attempts)) return "";
+        const bd = json.attempts.find((a) => a.provider === "bright_data");
+        const reason = bd?.error || bd?.skippedReason;
+        return reason ? ` (Bright Data omitido/falló: ${reason})` : "";
+      })();
       if ((json.itemsNew ?? 0) > 0) {
         onRecordDiff?.(
           `Competencia · @${comp.username}`,
@@ -255,7 +262,7 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
       }
       setFeedback({
         kind: "ok",
-        text: `@${comp.username} actualizado vía ${label} (${json.itemsNew ?? 0} nuevos / ${json.itemsReturned ?? 0} leídos).`,
+        text: `@${comp.username} actualizado vía ${label} (${json.itemsNew ?? 0} nuevos / ${json.itemsReturned ?? 0} leídos).${fallbackNote}`,
       });
       await loadCache();
     } catch {
@@ -428,6 +435,9 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
         media_urls: p.mediaUrls && p.mediaUrls.length > 1 ? p.mediaUrls : undefined,
         timestamp: p.publishedAt,
         caption: p.caption,
+        like_count: p.likesCount,
+        comments_count: p.commentsCount,
+        views_count: p.viewsCount,
       };
     });
     openInstagramPhonePreview({

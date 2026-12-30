@@ -76,6 +76,8 @@ export class ApifyInstagramProvider implements InstagramProvider {
       mediaUrls: p.media_urls,
       caption: p.caption,
       publishedAt: p.timestamp,
+      likesCount: p.like_count,
+      commentsCount: p.comments_count,
       sourceProvider: "apify",
     }));
 

@@ -1,6 +1,7 @@
 import type { InstagramProviderManager } from "@/lib/instagram-providers/manager";
 import {
   normalizeHandle,
+  type ExtractionAttempt,
   type InstagramProviderName,
   type NormalizedInstagramPost,
 } from "@/lib/instagram-providers/types";
@@ -23,6 +24,7 @@ export type SyncCompetitorResult = {
   itemsReturned: number;
   itemsNew: number;
   alertTriggered: boolean;
+  attempts?: ExtractionAttempt[];
   error?: string;
 };
 
@@ -116,6 +118,7 @@ export async function syncCompetitorPosts(
       itemsReturned: outcome.itemsReturned,
       itemsNew: newCount,
       alertTriggered: outcome.alertTriggered,
+      attempts: outcome.attempts,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

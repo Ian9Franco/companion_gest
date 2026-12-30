@@ -12,8 +12,11 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Eye,
+  Heart,
   Image as ImageIcon,
   Loader2,
+  MessageCircle,
   Play,
   Volume2,
   VolumeX,
@@ -36,6 +39,9 @@ export type PhonePreviewMedia = {
   media_urls?: string[];
   caption?: string;
   timestamp?: string;
+  like_count?: number;
+  comments_count?: number;
+  views_count?: number;
   /** Si el item proviene de Meta Ads, habilita carga on-demand de 1080px + video/embed. */
   metaAdId?: string;
   metaCreativeId?: string;
@@ -1080,8 +1086,33 @@ function HangingBadgeCard({
             ) : null}
           </div>
 
+          {(active.like_count != null ||
+            active.comments_count != null ||
+            active.views_count != null) ? (
+            <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] font-bold text-[var(--text-primary)] tabular-nums">
+              {active.like_count != null ? (
+                <span className="inline-flex items-center gap-1">
+                  <Heart className="size-3.5 text-rose-500" />
+                  {active.like_count.toLocaleString("es-AR")}
+                </span>
+              ) : null}
+              {active.comments_count != null ? (
+                <span className="inline-flex items-center gap-1">
+                  <MessageCircle className="size-3.5 text-[var(--text-muted)]" />
+                  {active.comments_count.toLocaleString("es-AR")}
+                </span>
+              ) : null}
+              {active.views_count != null ? (
+                <span className="inline-flex items-center gap-1">
+                  <Eye className="size-3.5 text-[var(--text-muted)]" />
+                  {active.views_count.toLocaleString("es-AR")}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
           {active.caption ? (
-            <p className="mt-2.5 line-clamp-2 text-[11px] leading-snug text-[var(--text-secondary)]">
+            <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-[var(--text-secondary)]">
               {active.caption}
             </p>
           ) : null}

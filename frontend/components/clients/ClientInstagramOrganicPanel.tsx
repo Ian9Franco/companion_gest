@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, ExternalLink, Loader2, Play, RefreshCw } from "lucide-react";
+import { Camera, ExternalLink, Heart, Loader2, MessageCircle, Play, RefreshCw } from "lucide-react";
 import type { Client } from "@/lib/types";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
 import { organicUsesMetaGraph } from "@/lib/meta/organicExternalFallback";
@@ -21,6 +21,8 @@ type FeedPost = {
   media_urls?: string[];
   timestamp?: string;
   caption?: string;
+  like_count?: number;
+  comments_count?: number;
 };
 
 type FeedStory = FeedPost & { media_type: "STORY" };
@@ -379,6 +381,8 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
               media_urls: p.media_urls,
               caption: p.caption,
               timestamp: p.timestamp,
+              like_count: p.like_count,
+              comments_count: p.comments_count,
             }));
       openInstagramPhonePreview({
         items,
@@ -694,7 +698,23 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
                     <Play className="size-3 fill-current" />
                   </span>
                 ) : null}
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6">
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-2 pt-6 space-y-0.5">
+                  {(post.like_count != null || post.comments_count != null) ? (
+                    <div className="flex items-center gap-2 text-[9.5px] font-bold text-white/95 tabular-nums">
+                      {post.like_count != null ? (
+                        <span className="inline-flex items-center gap-0.5">
+                          <Heart className="size-2.5 text-rose-400" />
+                          {post.like_count.toLocaleString("es-AR")}
+                        </span>
+                      ) : null}
+                      {post.comments_count != null ? (
+                        <span className="inline-flex items-center gap-0.5">
+                          <MessageCircle className="size-2.5 text-white/80" />
+                          {post.comments_count.toLocaleString("es-AR")}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <p className="text-[10px] text-white/90 line-clamp-2">
                     {post.caption ? truncateCaption(post.caption) : formatWhen(post.timestamp)}
                   </p>
