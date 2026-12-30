@@ -30,13 +30,15 @@ type PendingRow = {
   user_id: string;
   email: string;
   display_name: string;
-  flavor_id: string;
+  flavor_id: string | null;
   created_at: string;
   request_id?: string;
   client_id?: string;
   client_name?: string;
   scopes?: string[];
 };
+
+const AVAILABLE_FLAVORS = Object.values(FLAVORS);
 
 interface SignupApprovalsPanelProps {
   isAdmin: boolean;
@@ -47,6 +49,7 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [selectedFlavorByKey, setSelectedFlavorByKey] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     const supabase = getSupabaseClient();
@@ -129,6 +132,47 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
   const decide = async (row: PendingRow, decision: "approved" | "rejected") => {
     const supabase = getSupabaseClient();
     if (!supabase) return;
+    setError("");
+
+    if (row.kind === "signup") {
+      const chosenFlavor = row.flavor_id || selectedFlavorByKey[row.key] || "";
+      if (decision === "approved" && !chosenFlavor) {
+        setError("Elegí un espacio (flavor) antes de aprobar esta solicitud.");
+        return;
+      }
+      setBusyKey(row.key);
+      const { data: sessionData } = await supabase.auth.getSession();
+      const jwt = sessionData.session?.access_token;
+      if (!jwt) {
+        setBusyKey(null);
+        setError("Sesión inválida. Volvé a iniciar sesión.");
+        return;
+      }
+      const res = await fetch("/api/signup-approval/admin-decide", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${jwt}`,
+        },
+        body: JSON.stringify({
+          userId: row.user_id,
+          decision,
+          targetFlavorId: decision === "approved" ? chosenFlavor : null,
+        }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      setBusyKey(null);
+      if (!res.ok || !payload?.ok) {
+        setError(payload?.error ?? "No se pudo actualizar la solicitud.");
+        return;
+      }
+      setRows((prev) => prev.filter((item) => item.key !== row.key));
+      return;
+    }
+
     setBusyKey(row.key);
     const { data, error: rpcError } =
       row.kind === "client_access"
@@ -138,16 +182,11 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
             p_action: decision === "approved" ? "approve" : "reject",
             p_request_id: row.request_id,
           })
-        : row.kind === "flavor_access"
-          ? await supabase.rpc("admin_apply_flavor_access", {
-              p_user_id: row.user_id,
-              p_target_flavor: row.flavor_id,
-              p_decision: decision,
-            })
-          : await supabase.rpc("admin_apply_signup_approval", {
-              p_user_id: row.user_id,
-              p_decision: decision,
-            });
+        : await supabase.rpc("admin_apply_flavor_access", {
+            p_user_id: row.user_id,
+            p_target_flavor: row.flavor_id,
+            p_decision: decision,
+          });
     setBusyKey(null);
     if (row.kind === "client_access") {
       if (rpcError) {
@@ -210,11 +249,35 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
                 </div>
                 <p className="text-xs text-[var(--text-secondary)] truncate">{row.email}</p>
                 <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] mt-0.5">
-                  {FLAVORS[row.flavor_id]?.agencyName ?? row.flavor_id}
+                  {row.flavor_id
+                    ? (FLAVORS[row.flavor_id]?.agencyName ?? row.flavor_id)
+                    : "Sin espacio asignado"}
                   {row.kind === "client_access" && row.client_name
                     ? ` · ${row.client_name}`
                     : ""}
                 </p>
+                {row.kind === "signup" && !row.flavor_id ? (
+                  <div className="mt-2">
+                    <select
+                      aria-label={`Elegir espacio para ${row.display_name || row.email}`}
+                      value={selectedFlavorByKey[row.key] ?? ""}
+                      onChange={(e) =>
+                        setSelectedFlavorByKey((prev) => ({
+                          ...prev,
+                          [row.key]: e.target.value,
+                        }))
+                      }
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
+                    >
+                      <option value="">Elegir espacio…</option>
+                      {AVAILABLE_FLAVORS.map((fl) => (
+                        <option key={fl.id} value={fl.id}>
+                          {fl.agencyName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
                 {row.kind === "client_access" && row.scopes?.length ? (
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                     {row.scopes.map((code) => CLIENT_SCOPE_LABELS[code] ?? code).join(" · ")}

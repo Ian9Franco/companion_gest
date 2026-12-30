@@ -225,4 +225,26 @@ describe("pre-auth neutrality", () => {
     expect(registerFormSrc).not.toContain("paloalto");
     expect(registerFormSrc).not.toContain("fangerdesign");
   });
+
+  it("store, config and flavorPublic do not statically bundle agency flavors", () => {
+    const flavorPublicSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "lib/flavorPublic.ts"),
+      "utf8",
+    );
+    const configSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "lib/supabase/config.ts"),
+      "utf8",
+    );
+    const storeSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "lib/store.tsx"),
+      "utf8",
+    );
+
+    expect(flavorPublicSrc.toLowerCase()).not.toContain("palo-alto");
+    expect(flavorPublicSrc.toLowerCase()).not.toContain("fanger");
+    expect(configSrc.toLowerCase()).not.toContain("palo-alto");
+    expect(configSrc.toLowerCase()).not.toContain("fanger");
+    expect(storeSrc).not.toMatch(/import\s+.*from\s+["']\.\/flavors["']/);
+    expect(storeSrc).not.toContain("@/lib/flavors");
+  });
 });

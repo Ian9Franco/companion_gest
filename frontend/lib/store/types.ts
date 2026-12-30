@@ -1,5 +1,5 @@
 import type { ProfileIconId } from "@/components/ui/ProfileIcon";
-import type { AgencyFlavor } from "../flavors";
+import type { AgencyFlavor } from "../flavorPublic";
 import type {
   AuditEntry,
   ChannelReadMap,

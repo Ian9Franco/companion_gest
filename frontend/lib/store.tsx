@@ -100,7 +100,7 @@ import {
   requestFlavorAccessNotify,
   requestSignupApprovalNotify,
 } from "./supabase/signupApproval";
-import { AgencyFlavor, getFlavorById } from "./flavors";
+import { NEUTRAL_FLAVOR, type AgencyFlavor } from "./flavorPublic";
 import {
   reconcileFailedTaskCreate,
   reconcileFailedTaskSave,
@@ -951,7 +951,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [themePreference]);
 
-  const activeFlavor = getFlavorById(selectedFlavorId);
+  const [flavorCatalog, setFlavorCatalog] = useState<Record<string, AgencyFlavor> | null>(null);
+
+  useEffect(() => {
+    if (!selectedFlavorId || flavorCatalog) return;
+    let cancelled = false;
+    void import("./flavors").then((mod) => {
+      if (!cancelled) setFlavorCatalog(mod.FLAVORS);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedFlavorId, flavorCatalog]);
+
+  const activeFlavor: AgencyFlavor =
+    selectedFlavorId && flavorCatalog?.[selectedFlavorId]
+      ? flavorCatalog[selectedFlavorId]
+      : NEUTRAL_FLAVOR;
 
   const selectFlavor = (flavorId: string) => {
     setSelectedFlavorId(flavorId);
@@ -977,7 +993,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (error) {
       return {
         ok: false,
-        error: `No tenés acceso a ${getFlavorById(flavorId).agencyName}.`,
+        error: `No tenés acceso a ${flavorCatalog?.[flavorId]?.agencyName ?? "ese espacio"}.`,
       };
     }
     selectFlavor(flavorId);
@@ -1414,7 +1430,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) {
       return { ok: false, error: "Supabase no está configurado." };
     }
-    const agencyName = getFlavorById(targetFlavorId).agencyName;
+    const agencyName = flavorCatalog?.[targetFlavorId]?.agencyName ?? "ese espacio";
     signingIn.current = true;
     const apiLogin = await signInViaLoginApi(identifier, password).finally(() => {
       signingIn.current = false;
@@ -1514,10 +1530,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }): Promise<{ ok: boolean; error?: string; notice?: string }> => {
     const supabase = getSupabaseClient();
     if (supabase) {
-      if (!input.password || input.password.length < 6) {
+      if (!input.password || input.password.length < 8) {
         return {
           ok: false,
-          error: "La contraseña debe tener al menos 6 caracteres.",
+          error: "La contraseña debe tener al menos 8 caracteres.",
         };
       }
       try {

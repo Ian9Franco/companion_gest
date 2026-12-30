@@ -99,6 +99,26 @@ begin
 end;
 $$;
 
+-- Permitir únicamente la asignación inicial del flavor (NULL -> valor).
+-- La asignación la hace el servidor o la RPC de aprobación, nunca el propio usuario.
+create or replace function public.prevent_profile_flavor_change()
+returns trigger
+language plpgsql
+set search_path = 'public'
+as $$
+begin
+  if tg_op = 'UPDATE' and new.flavor_id is distinct from old.flavor_id then
+    if old.flavor_id is null
+       and new.flavor_id is not null
+       and current_user not in ('authenticated', 'anon') then
+      return new;
+    end if;
+    raise exception 'flavor_id cannot be changed';
+  end if;
+  return new;
+end;
+$$;
+
 -- 4. RLS / helper: un usuario pendiente o sin flavor jamás recibe un flavor activo.
 create or replace function public.current_user_flavor()
 returns text
