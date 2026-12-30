@@ -85,13 +85,28 @@ function drawRoundedRect(
   h: number,
   r: number,
 ) {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
   ctx.closePath();
+}
+
+function formatMediaTypeLabel(raw?: string): string {
+  const upper = (raw ?? "POST").trim().toUpperCase();
+  if (upper === "SIDECAR" || upper === "CAROUSEL_ALBUM" || upper === "CAROUSEL") {
+    return "CARRUSEL";
+  }
+  if (upper === "VIDEO" || upper === "REELS" || upper === "REEL") {
+    return "REEL";
+  }
+  if (upper === "IMAGE" || upper === "PHOTO") {
+    return "FOTO";
+  }
+  return upper;
 }
 
 function drawCoverImage(
@@ -167,20 +182,57 @@ export async function buildVisualCollageBlob(
     throw new Error("No hay miniaturas disponibles del cliente ni de competidores.");
   }
 
-  const cols = Math.max(...rows.map((r) => r.posts.length), 1);
-  const pad = 28;
-  const tile = 260;
-  const gap = 14;
-  const headerH = 64;
-  const rowLabelH = 32;
-  const rowGap = 24;
+  // Precargar imágenes primero para omitir filas/tiles expirados en vez de dibujar cajas vacías
+  const preloadedRows: Array<{
+    row: CollageAccountRow;
+    items: Array<{ post: CollagePostItem; img: HTMLImageElement }>;
+  }> = [];
+  let loadedCount = 0;
+  let skippedCount = 0;
 
-  const width = pad * 2 + cols * tile + (cols - 1) * gap;
+  for (const row of rows) {
+    const loadedImgs = await Promise.all(
+      row.posts.map((post) =>
+        loadImageElement(proxiedMediaUrl(post.imageUrl)).catch(() => null),
+      ),
+    );
+    const validItems: Array<{ post: CollagePostItem; img: HTMLImageElement }> = [];
+    row.posts.forEach((post, idx) => {
+      const img = loadedImgs[idx];
+      if (img) {
+        validItems.push({ post, img });
+        loadedCount += 1;
+      } else {
+        skippedCount += 1;
+      }
+    });
+    if (validItems.length > 0) {
+      preloadedRows.push({ row, items: validItems });
+    }
+  }
+
+  if (loadedCount === 0 || preloadedRows.length === 0) {
+    throw new Error(
+      "Las miniaturas no pudieron cargarse (pueden haber expirado en Instagram; re-sincronizá el feed).",
+    );
+  }
+
+  const cols = Math.max(...preloadedRows.map((r) => r.items.length), 1);
+  const pad = 32;
+  const tileW = 320;
+  const tileH = 400; // Proporción 4:5 vertical (Feed de Instagram) para no recortar texto ni composición
+  const captionH = 30;
+  const gap = 18;
+  const headerH = 70;
+  const rowLabelH = 34;
+  const rowGap = 28;
+
+  const width = pad * 2 + cols * tileW + (cols - 1) * gap;
   const height =
     pad * 2 +
     headerH +
-    rows.length * (rowLabelH + tile) +
-    Math.max(0, rows.length - 1) * rowGap;
+    preloadedRows.length * (rowLabelH + tileH + captionH) +
+    Math.max(0, preloadedRows.length - 1) * rowGap;
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -188,8 +240,8 @@ export async function buildVisualCollageBlob(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("No se pudo inicializar el canvas.");
 
-  // Fondo neutro oscuro para que las paletas de marca resalten sin contaminación de color
-  ctx.fillStyle = "#0e1015";
+  // Fondo claro neutro de estudio para máxima fidelidad de color y lectura en IA vision
+  ctx.fillStyle = "#f8f9fb";
   ctx.fillRect(0, 0, width, height);
 
   // Encabezado
@@ -198,83 +250,52 @@ export async function buildVisualCollageBlob(
     month: "2-digit",
     year: "numeric",
   });
-  ctx.fillStyle = "#f4f4f5";
-  ctx.font = "700 22px system-ui, -apple-system, sans-serif";
+  ctx.fillStyle = "#111827";
+  ctx.font = "800 24px system-ui, -apple-system, sans-serif";
   ctx.fillText(`Referencia visual · ${input.clientName}`, pad, pad + 26);
 
-  ctx.fillStyle = "#a1a1aa";
+  ctx.fillStyle = "#6b7280";
   ctx.font = "500 13px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`Comparativa feed vs competencia · ${dateStr}`, pad, pad + 48);
-
-  let loadedCount = 0;
-  let skippedCount = 0;
+  ctx.fillText(
+    `Comparativa 4:5 feed cliente vs competencia · ${loadedCount} piezas · ${dateStr}`,
+    pad,
+    pad + 48,
+  );
 
   let curY = pad + headerH;
-  for (const row of rows) {
+  for (const { row, items } of preloadedRows) {
     // Etiqueta de fila
-    ctx.fillStyle = row.isClient ? "#34d399" : "#a78bfa";
-    ctx.font = "700 13px system-ui, -apple-system, sans-serif";
-    ctx.fillText(row.label, pad, curY + 18);
+    ctx.fillStyle = row.isClient ? "#047857" : "#6d28d9";
+    ctx.font = "800 14px system-ui, -apple-system, sans-serif";
+    ctx.fillText(row.label, pad, curY + 20);
 
     const tileY = curY + rowLabelH;
-    const loadedImgs = await Promise.all(
-      row.posts.map((post) =>
-        loadImageElement(proxiedMediaUrl(post.imageUrl)).catch(() => null),
-      ),
-    );
 
-    row.posts.forEach((post, colIdx) => {
-      const x = pad + colIdx * (tile + gap);
-      const img = loadedImgs[colIdx];
+    items.forEach(({ post, img }, colIdx) => {
+      const x = pad + colIdx * (tileW + gap);
 
+      // Imagen 100% limpia sin overlays encima
       ctx.save();
-      drawRoundedRect(ctx, x, tileY, tile, tile, 14);
+      drawRoundedRect(ctx, x, tileY, tileW, tileH, 16);
       ctx.clip();
-
-      if (img) {
-        drawCoverImage(ctx, img, x, tileY, tile, tile);
-        loadedCount += 1;
-      } else {
-        ctx.fillStyle = "#1a1d26";
-        ctx.fillRect(x, tileY, tile, tile);
-        ctx.fillStyle = "#71717a";
-        ctx.font = "600 12px system-ui, -apple-system, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("Imagen no disponible", x + tile / 2, tileY + tile / 2);
-        ctx.textAlign = "left";
-        skippedCount += 1;
-      }
-
-      // Badge inferior (tipo + likes) para relacionar estética con engagement
-      const likes = formatCompactCount(post.likesCount);
-      const typeLabel = (post.mediaType || "POST").toUpperCase();
-      const pillText = likes ? `${typeLabel} · ♥ ${likes}` : typeLabel;
-      ctx.font = "700 11px system-ui, -apple-system, sans-serif";
-      const textW = ctx.measureText(pillText).width;
-      const pillW = Math.min(tile - 16, textW + 16);
-      const pillH = 22;
-      const pillX = x + 10;
-      const pillY = tileY + tile - pillH - 10;
-
-      ctx.fillStyle = "rgba(10, 12, 16, 0.78)";
-      drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 999);
-      ctx.fill();
-
-      ctx.fillStyle = "#f4f4f5";
-      ctx.fillText(pillText, pillX + 8, pillY + 15);
+      drawCoverImage(ctx, img, x, tileY, tileW, tileH);
       ctx.restore();
 
-      ctx.strokeStyle = row.isClient ? "rgba(52,211,153,0.4)" : "rgba(255,255,255,0.12)";
-      ctx.lineWidth = 1.5;
-      drawRoundedRect(ctx, x, tileY, tile, tile, 14);
+      ctx.strokeStyle = row.isClient ? "rgba(4,120,87,0.35)" : "rgba(17,24,39,0.12)";
+      ctx.lineWidth = 2;
+      drawRoundedRect(ctx, x, tileY, tileW, tileH, 16);
       ctx.stroke();
+
+      // Etiqueta debajo de la foto (formato + likes) para no tapar la pieza
+      const likes = formatCompactCount(post.likesCount);
+      const typeLabel = formatMediaTypeLabel(post.mediaType);
+      const metaText = likes ? `${typeLabel} · ♥ ${likes}` : typeLabel;
+      ctx.fillStyle = "#374151";
+      ctx.font = "700 12px system-ui, -apple-system, sans-serif";
+      ctx.fillText(metaText, x + 4, tileY + tileH + 20);
     });
 
-    curY = tileY + tile + rowGap;
-  }
-
-  if (loadedCount === 0) {
-    throw new Error("Las miniaturas no pudieron cargarse (pueden haber expirado en Instagram).");
+    curY = tileY + tileH + captionH + rowGap;
   }
 
   const blob = await new Promise<Blob>((resolve, reject) => {
@@ -284,7 +305,7 @@ export async function buildVisualCollageBlob(
     );
   });
 
-  return { blob, loadedCount, skippedCount, rowsCount: rows.length };
+  return { blob, loadedCount, skippedCount, rowsCount: preloadedRows.length };
 }
 
 export async function copyCollageToClipboard(blob: Blob): Promise<boolean> {

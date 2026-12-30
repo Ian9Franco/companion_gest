@@ -89,26 +89,26 @@ export function AiVisualCollageBar({
 
     try {
       const result = await fetchCollage();
+      const imgLabel = result.loadedCount === 1 ? "1 imagen" : `${result.loadedCount} imágenes`;
+      const rowLabel = result.rowsCount === 1 ? "1 fila" : `${result.rowsCount} filas`;
+      const skippedLabel =
+        result.skippedCount > 0
+          ? ` · ${result.skippedCount} ${result.skippedCount === 1 ? "expirada omitida" : "expiradas omitidas"}`
+          : "";
+
       if (mode === "copy") {
         const ok = await copyCollageToClipboard(result.blob);
         if (ok) {
           setCopied(true);
-          setFeedback(
-            `Collage listo (${result.loadedCount} imágenes en ${result.rowsCount} filas). Pegalo con Ctrl+V junto al prompt.`,
-          );
+          setFeedback(`Collage listo (${imgLabel} en ${rowLabel}). Pegalo con Ctrl+V junto al prompt.${skippedLabel}`);
           window.setTimeout(() => setCopied(false), 2600);
         } else {
           downloadCollagePng(result.blob, `collage-visual-${slugName || "cliente"}.png`);
-          setFeedback(
-            `Tu navegador bloqueó copiar imagen: se descargó el PNG (${result.loadedCount} imágenes).`,
-          );
+          setFeedback(`Tu navegador bloqueó copiar imagen: se descargó el PNG (${imgLabel}).${skippedLabel}`);
         }
       } else {
         downloadCollagePng(result.blob, `collage-visual-${slugName || "cliente"}.png`);
-        setFeedback(`PNG descargado (${result.loadedCount} imágenes).`);
-      }
-      if (result.skippedCount > 0) {
-        setFeedback((prev) => `${prev ?? ""} · ${result.skippedCount} expiradas omitidas.`);
+        setFeedback(`PNG descargado (${imgLabel}).${skippedLabel}`);
       }
     } catch (err) {
       setFeedback(
