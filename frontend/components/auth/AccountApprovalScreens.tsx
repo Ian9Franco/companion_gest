@@ -46,8 +46,8 @@ export function AccountPendingScreen() {
   };
   return (
     <Shell
-      title="Tu cuenta está pendiente de aprobación"
-      description="Recibimos tu solicitud. Un administrador la revisará por email y te avisaremos cuando puedas ingresar al espacio de trabajo."
+      title="Tu solicitud está pendiente de aprobación"
+      description="Recibimos tu solicitud. Un administrador la revisará y te avisaremos por email cuando tu acceso esté habilitado."
       icon={<Clock3 className="w-7 h-7" />}
     >
       <button

@@ -511,8 +511,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const desiredFlavor =
-        readCachedFlavor() ?? flavorIdRef.current ?? ENV_CONFIG.activeFlavor;
+      const desiredFlavor = readCachedFlavor() ?? flavorIdRef.current ?? null;
 
       const denyUnauthenticatedFlavor = () => {
         if (cancelled || token !== requestSeq || signingOut.current) return;
@@ -530,7 +529,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
 
       if (mode === "full") {
-        if (!await ensureOwnProfile(supabase, user, desiredFlavor, { create: false })) {
+        if (!await ensureOwnProfile(supabase, user, null, { create: false })) {
           if (!cancelled && token === requestSeq) {
             setCurrentUserId(null);
             setMessages([]);
@@ -551,41 +550,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!cancelled && token === requestSeq) setAccountApprovalGate(null);
         if (cancelled || token !== requestSeq) return;
 
-        // Intentar activar el flavor elegido por el usuario (validado en Postgres contra user_flavors)
-        const { data: switched, error: switchError } = await supabase.rpc(
-          "switch_active_flavor",
-          { target_flavor: desiredFlavor }
-        );
-        let activeFlavorId = desiredFlavor;
-        if (!switchError && typeof switched === "string" && switched) {
-          activeFlavorId = switched;
-        } else {
-          // Si la cuenta no tiene acceso al flavor cacheado, usar el flavor autorizado del perfil
-          const { data: self, error: profileError } = await supabase
-            .from("profiles")
-            .select("flavor_id, active_flavor_id")
-            .eq("id", user.id)
-            .maybeSingle();
-          if (profileError) console.warn("[Supabase profiles]", profileError.message);
-          const authorizedFlavor = self?.active_flavor_id || self?.flavor_id;
-          if (!authorizedFlavor) {
-            denyUnauthenticatedFlavor();
-            return;
-          }
-          activeFlavorId = authorizedFlavor;
-        }
-
-        // Cargar agencias autorizadas para mostrar selector solo si pertenece a más de una
+        // Cargar agencias autorizadas primero para nunca forzar ni filtrar un flavor no autorizado
         const { data: memberships } = await supabase
           .from("user_flavors")
           .select("flavor_id")
           .eq("user_id", user.id);
         if (cancelled || token !== requestSeq || signingOut.current) return;
         const authorizedFlavors = (memberships ?? []).map((row) => String(row.flavor_id));
-        if (!authorizedFlavors.includes(activeFlavorId)) {
+        if (authorizedFlavors.length === 0) {
           denyUnauthenticatedFlavor();
           return;
         }
+
+        const { data: self, error: profileError } = await supabase
+          .from("profiles")
+          .select("flavor_id, active_flavor_id")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (profileError) console.warn("[Supabase profiles]", profileError.message);
+
+        const candidateFlavor =
+          (desiredFlavor && authorizedFlavors.includes(desiredFlavor) ? desiredFlavor : null) ??
+          (self?.active_flavor_id && authorizedFlavors.includes(String(self.active_flavor_id))
+            ? String(self.active_flavor_id)
+            : null) ??
+          (self?.flavor_id && authorizedFlavors.includes(String(self.flavor_id))
+            ? String(self.flavor_id)
+            : null) ??
+          authorizedFlavors[0];
+
+        const { data: switched, error: switchError } = await supabase.rpc(
+          "switch_active_flavor",
+          { target_flavor: candidateFlavor }
+        );
+        const activeFlavorId =
+          !switchError && typeof switched === "string" && switched && authorizedFlavors.includes(switched)
+            ? switched
+            : candidateFlavor;
+
         setAllowedFlavorIds(authorizedFlavors);
         cacheIdentity.current = { userId: user.id, flavorId: activeFlavorId };
 
@@ -1337,11 +1339,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, error: INVALID_LOGIN_MESSAGE };
     }
 
-    const desiredFlavor = selectedFlavorId ?? readCachedFlavor() ?? ENV_CONFIG.activeFlavor;
-    // Asegurar que exista su fila en public.profiles sin pisar edición previa ni flavor_id inmutable
-    if (!await ensureOwnProfile(supabase, data.user, desiredFlavor)) {
+    // Asegurar que exista su fila en public.profiles sin asignar flavor por defecto
+    if (!await ensureOwnProfile(supabase, data.user, null)) {
       await supabase.auth.signOut();
-      return { ok: false, error: "Tu cuenta necesita una invitación para ingresar a esta agencia." };
+      return { ok: false, error: INVALID_LOGIN_MESSAGE };
     }
 
     const loginApprovalStatus = await fetchOwnApprovalStatus(supabase, data.user.id);
@@ -1351,49 +1352,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setCurrentUserId(data.user.id);
       return {
         ok: false,
-        error: approvalBlockMessage(loginApprovalStatus) ?? "Acceso pendiente.",
+        error: approvalBlockMessage(loginApprovalStatus) ?? "Tu solicitud está pendiente de aprobación.",
       };
     }
     setAccountApprovalGate(null);
 
-    // Validar que esta cuenta pertenezca a la agencia elegida (aislamiento estricto)
-    const { error: switchError } = await supabase.rpc("switch_active_flavor", {
-      target_flavor: desiredFlavor,
-    });
-    if (switchError) {
-      const agencyName = getFlavorById(desiredFlavor).agencyName;
-      const { data: pendingReq } = await supabase
-        .from("flavor_access_requests")
-        .select("id")
-        .eq("user_id", data.user.id)
-        .eq("target_flavor_id", desiredFlavor)
-        .eq("status", "pending")
-        .maybeSingle();
-
-      signingOut.current = true;
-      await supabase.auth.signOut().catch(() => {});
-      signingOut.current = false;
-      setMessages([]);
-      setCurrentUserId(null);
-
-      if (pendingReq) {
-        return {
-          ok: false,
-          error: `Ya tenés una solicitud pendiente para ingresar a ${agencyName}. Te avisaremos por email cuando el administrador la apruebe.`,
-        };
-      }
-
+    const { data: memberships } = await supabase
+      .from("user_flavors")
+      .select("flavor_id")
+      .eq("user_id", data.user.id);
+    const authorizedFlavors = (memberships ?? []).map((row) => String(row.flavor_id));
+    if (authorizedFlavors.length === 0) {
+      setAccountApprovalGate("pending");
+      setCurrentUserId(data.user.id);
       return {
         ok: false,
-        canRequestFlavorAccess: true,
-        targetFlavorId: desiredFlavor,
-        error: `Tu cuenta está activa en otra agencia y todavía no tiene acceso a ${agencyName}.`,
+        error: "Tu solicitud está pendiente de aprobación.",
       };
     }
 
+    const { data: selfProfile } = await supabase
+      .from("profiles")
+      .select("flavor_id, active_flavor_id")
+      .eq("id", data.user.id)
+      .maybeSingle();
+
+    const cachedFlavor = readCachedFlavor();
+    const targetFlavor =
+      (cachedFlavor && authorizedFlavors.includes(cachedFlavor) ? cachedFlavor : null) ??
+      (selfProfile?.active_flavor_id && authorizedFlavors.includes(String(selfProfile.active_flavor_id))
+        ? String(selfProfile.active_flavor_id)
+        : null) ??
+      (selfProfile?.flavor_id && authorizedFlavors.includes(String(selfProfile.flavor_id))
+        ? String(selfProfile.flavor_id)
+        : null) ??
+      authorizedFlavors[0];
+
+    await supabase.rpc("switch_active_flavor", {
+      target_flavor: targetFlavor,
+    });
+
     signingOut.current = false;
-    flavorIdRef.current = desiredFlavor;
-    writeCachedFlavor(desiredFlavor);
+    setAllowedFlavorIds(authorizedFlavors);
+    flavorIdRef.current = targetFlavor;
+    setSelectedFlavorId(targetFlavor);
+    writeCachedFlavor(targetFlavor);
     setFlavorEpoch((n) => n + 1);
     return { ok: true };
   };
@@ -1509,7 +1512,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     avatarUrl?: string;
     anydeskId?: string;
   }): Promise<{ ok: boolean; error?: string; notice?: string }> => {
-    const flavorKey = selectedFlavorId ?? ENV_CONFIG.activeFlavor;
     const supabase = getSupabaseClient();
     if (supabase) {
       if (!input.password || input.password.length < 6) {
@@ -1518,66 +1520,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           error: "La contraseña debe tener al menos 6 caracteres.",
         };
       }
-      signingIn.current = true;
-      const { data, error } = await supabase.auth.signUp({
-        email: input.email.trim(),
-        password: input.password,
-        options: {
-          emailRedirectTo:
-            typeof window !== "undefined" ? window.location.origin : undefined,
-          data: {
-            display_name: input.name.trim(),
+      try {
+        const res = await fetch("/api/auth/signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: input.name.trim(),
+            email: input.email.trim(),
+            password: input.password,
             role: input.role.trim() || "Colaborador",
-            profile_icon: input.icon,
-            profile_color: input.color,
-            avatar_url: input.avatarUrl || "",
-            anydesk_id: input.anydeskId?.trim() || "",
-            flavor_id: flavorKey,
-          },
-        },
-      }).finally(() => { signingIn.current = false; });
-
-      if (error || !data.user) {
-        const msg = error?.message ?? "No se pudo registrar en Supabase Auth.";
-        if (/already registered|already exists/i.test(msg)) {
+            profileIcon: input.icon,
+            profileColor: input.color,
+            avatarUrl: input.avatarUrl || "",
+            anydeskId: input.anydeskId?.trim() || "",
+          }),
+        });
+        const payload = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          notice?: string;
+          error?: string;
+        } | null;
+        if (!res.ok || !payload?.ok) {
           return {
             ok: false,
-            error:
-              "Este email ya tiene una cuenta en Companion. Pasá a «Iniciar sesión» con tu contraseña para solicitar acceso a esta agencia.",
+            error: payload?.error ?? "No se pudo procesar tu solicitud.",
           };
         }
-        return { ok: false, error: msg };
-      }
-
-      if (data.session && !await ensureOwnProfile(supabase, data.user, flavorKey)) {
-        await supabase.auth.signOut();
-        return { ok: false, error: "Tu cuenta necesita una invitación para ingresar a esta agencia." };
-      }
-
-      const signupNotice =
-        "Solicitud enviada, esperá aprobación del administrador.";
-
-      if (data.session) {
-        void requestSignupApprovalNotify(supabase, data.user.id);
-        const pendingBlock = approvalBlockMessage(
-          await fetchOwnApprovalStatus(supabase, data.user.id)
-        );
-        if (pendingBlock) {
-          await supabase.auth.signOut().catch(() => {});
-          return { ok: true, notice: signupNotice };
-        }
-      }
-
-      if (!data.session) {
         return {
           ok: true,
-          notice: `${signupNotice} Si Supabase te pide confirmar el email, hacelo antes de volver a intentar.`,
+          notice:
+            payload.notice ??
+            "Recibimos tu solicitud. Te avisaremos por email cuando sea revisada.",
+        };
+      } catch {
+        return {
+          ok: false,
+          error: "No se pudo conectar con el servidor. Intentá de nuevo.",
         };
       }
-
-      signingOut.current = false;
-      setFlavorEpoch((epoch) => epoch + 1);
-      return { ok: true };
     }
 
     const newMember: TeamMember = {

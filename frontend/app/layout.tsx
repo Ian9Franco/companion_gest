@@ -25,8 +25,6 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["500", "600"],
 });
 
-import { ACTIVE_FLAVOR } from "@/lib/flavors";
-
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -35,7 +33,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: `${ACTIVE_FLAVOR.baseProduct}_gest`,
+  title: "Companion",
   description: "Gestión integral de agencia: clientes, tareas, agenda y equipo.",
   icons: {
     icon: "/favicon.ico",

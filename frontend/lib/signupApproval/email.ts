@@ -1,8 +1,9 @@
 import { Resend } from "resend";
-import { FLAVORS } from "@/lib/flavors";
+import { FLAVORS, listConfiguredFlavors } from "@/lib/flavors";
 import {
   adminSignupEmailHtml,
   escapeHtml,
+  type AdminFlavorButton,
 } from "@/lib/signupApproval/html";
 import {
   getPublicAppOrigin,
@@ -23,8 +24,9 @@ function getResend(): Resend | null {
 export async function sendAdminSignupNotification(input: {
   name: string;
   email: string;
-  flavorId: string;
   token: string;
+  /** Si viene definido (ej. solicitud cross-flavor), solo ofrece ese flavor. */
+  flavorId?: string | null;
   createdAt?: string;
   origin?: string;
   existingFlavorIds?: string[];
@@ -36,8 +38,17 @@ export async function sendAdminSignupNotification(input: {
   }
 
   const origin = getPublicAppOrigin(input.origin);
-  const approveUrl = `${origin}/api/signup-approval/decision?token=${encodeURIComponent(input.token)}&action=approve`;
-  const rejectUrl = `${origin}/api/signup-approval/decision?token=${encodeURIComponent(input.token)}&action=reject`;
+  const targetFlavors = input.flavorId
+    ? listConfiguredFlavors().filter((f) => f.id === input.flavorId)
+    : listConfiguredFlavors();
+
+  const approveButtons: AdminFlavorButton[] = targetFlavors.map((fl) => ({
+    flavorId: fl.id,
+    label: `Aprobar en ${fl.agencyName}`,
+    url: `${origin}/signup-approval/confirm?token=${encodeURIComponent(input.token)}&action=approve&flavor=${encodeURIComponent(fl.id)}`,
+  }));
+  const rejectUrl = `${origin}/signup-approval/confirm?token=${encodeURIComponent(input.token)}&action=reject`;
+
   const requestedAt =
     input.createdAt != null
       ? new Intl.DateTimeFormat("es-AR", {
@@ -53,9 +64,9 @@ export async function sendAdminSignupNotification(input: {
     input.existingFlavorIds && input.existingFlavorIds.length > 0
       ? input.existingFlavorIds.map(flavorLabel).join(", ")
       : undefined;
-  const targetAgency = flavorLabel(input.flavorId);
-  const subject = existingFlavorsLabel
-    ? `[Companion] Solicitud de acceso a ${targetAgency} — ${input.name}`
+
+  const subject = input.flavorId
+    ? `[Companion] Solicitud de acceso a ${flavorLabel(input.flavorId)} — ${input.name}`
     : `[Companion] Nueva solicitud de acceso — ${input.name}`;
 
   try {
@@ -66,9 +77,8 @@ export async function sendAdminSignupNotification(input: {
       html: adminSignupEmailHtml({
         name: input.name,
         email: input.email,
-        flavorLabel: targetAgency,
         requestedAt,
-        approveUrl,
+        approveButtons,
         rejectUrl,
         existingFlavorsLabel,
       }),
@@ -87,23 +97,29 @@ export async function sendAdminSignupNotification(input: {
 export async function sendApplicantDecisionEmail(input: {
   email: string;
   name: string;
-  flavorId: string;
+  flavorId?: string | null;
   decision: "approved" | "rejected";
+  origin?: string;
 }): Promise<void> {
   const resend = getResend();
   if (!resend || !input.email) return;
 
-  const agency = flavorLabel(input.flavorId);
   const isApproved = input.decision === "approved";
+  const appUrl = getPublicAppOrigin(input.origin);
+  const agency = isApproved && input.flavorId ? flavorLabel(input.flavorId) : null;
+
+  // Al aprobar: muestra SOLO el nombre de su flavor asignado + link a la app.
+  // Al rechazar: mail completamente genérico sin nombres de flavors.
   const subject = isApproved
-    ? `[Companion] Tu acceso a ${agency} fue aprobado`
-    : `[Companion] Actualización de tu solicitud — ${agency}`;
+    ? "[Companion] Tu acceso fue aprobado"
+    : "[Companion] Actualización de tu solicitud de acceso";
 
   const body = isApproved
     ? `<p>Hola ${escapeHtml(input.name)},</p>
-       <p>Tu cuenta ya fue aprobada. Podés iniciar sesión en Companion Gest y empezar a trabajar en <strong>${escapeHtml(agency)}</strong>.</p>`
+       <p>Tu acceso fue aprobado.${agency ? ` Ya podés ingresar a <strong>${escapeHtml(agency)}</strong> en Companion.` : " Ya podés iniciar sesión en Companion."}</p>
+       <p style="margin-top:1.25rem"><a href="${escapeHtml(appUrl)}" style="display:inline-block;background:#141413;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">Ingresar a Companion</a></p>`
     : `<p>Hola ${escapeHtml(input.name)},</p>
-       <p>En este momento no pudimos habilitar tu acceso a <strong>${escapeHtml(agency)}</strong>. Si creés que es un error, respondé este correo o contactá al administrador.</p>`;
+       <p>En este momento no pudimos habilitar tu solicitud de acceso. Si creés que es un error, contactá al administrador.</p>`;
 
   try {
     const { error } = await resend.emails.send({

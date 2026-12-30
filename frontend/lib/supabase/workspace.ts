@@ -433,7 +433,7 @@ function logError(action: string, error: { message?: string } | null) {
 export async function ensureOwnProfile(
   supabase: SupabaseClient,
   user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> },
-  flavorId: string,
+  flavorId?: string | null,
   options?: { create?: boolean }
 ): Promise<boolean> {
   const { data, error } = await supabase
@@ -450,7 +450,7 @@ export async function ensureOwnProfile(
     if (options?.create === false) return false;
     const { error: insertError } = await supabase.from("profiles").insert({
       id: user.id,
-      flavor_id: flavorId,
+      flavor_id: flavorId ?? null,
       display_name: String(meta.display_name || user.email?.split("@")[0] || "Usuario"),
       email: user.email || "",
       role: String(meta.role || "Colaborador"),
