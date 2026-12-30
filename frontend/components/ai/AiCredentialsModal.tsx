@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Eye, EyeOff, KeyRound, Loader2, Power, ShieldCheck, Trash2 } from "lucide-react";
+import { ExternalLink, Eye, EyeOff, KeyRound, Loader2, Power, ShieldCheck, Trash2 } from "lucide-react";
 import { ThemedModal } from "@/components/ui/ThemedModal";
 import { AI_PROVIDER_DEFAULTS, type AiProviderId } from "@/lib/ai/providers/types";
 
@@ -162,6 +162,10 @@ export function AiCredentialsModal({
   };
 
   const meta = AI_PROVIDER_DEFAULTS[provider];
+  const keyPortal =
+    provider === "gemini"
+      ? { url: "https://aistudio.google.com/apikey", label: "Conseguir key en AI Studio" }
+      : { url: "https://openrouter.ai/settings/keys", label: "Conseguir key en OpenRouter" };
 
   return (
     <ThemedModal
@@ -172,7 +176,7 @@ export function AiCredentialsModal({
       subtitle={`Aislada para ${flavorName} · cifrada con AES-256-GCM`}
       icon={<KeyRound className="h-4 w-4 text-[var(--ui-accent-ink)]" />}
       maxWidthClassName="max-w-lg"
-      zIndexClassName="z-[90]"
+      zIndexClassName="z-[160]"
     >
       <div className="space-y-4">
         {status?.migrationPending ? (
@@ -257,9 +261,20 @@ export function AiCredentialsModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-bold text-[var(--text-secondary)]">
-              API key de {meta.label}
-            </label>
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
+              <label className="text-[11px] font-bold text-[var(--text-secondary)]">
+                API key de {meta.label}
+              </label>
+              <a
+                href={keyPortal.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--ui-accent-ink)] hover:border-[var(--ui-accent)] transition-colors"
+              >
+                {keyPortal.label}
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
             <div className="relative">
               <input
                 type={showKey ? "text" : "password"}
