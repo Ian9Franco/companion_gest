@@ -496,6 +496,7 @@ export function drawBackgroundGlyphs(
   eng: WaterEngine,
   opacity: number,
   sample: (u: number, v: number) => Rgb,
+  cellH = 13,
 ) {
   const w = eng.vw;
   const h = eng.vh;
@@ -503,7 +504,6 @@ export function drawBackgroundGlyphs(
   if (opacity <= 0) return;
   const style = eng.glyphStyle;
   const { chars } = GLYPHS[style] || GLYPHS.ascii;
-  const cellH = 13;
   const cellW = cellH * 0.6;
   const len = chars.length;
   ctx.font = `600 ${cellH}px ${MONO_FONT}`;

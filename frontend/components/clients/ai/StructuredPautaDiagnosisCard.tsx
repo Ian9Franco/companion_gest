@@ -225,7 +225,8 @@ export function StructuredPautaDiagnosisCard({ client }: { client: Client }) {
   };
 
   const handleCreateTask = (idx: number, action: StructuredPautaDiagnosis["actions"][number]) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
     const description = [
       action.hypothesis ? `Hipótesis: ${action.hypothesis}` : "",
       action.target ? `Campaña / target: ${action.target}` : "",
@@ -235,14 +236,27 @@ export function StructuredPautaDiagnosisCard({ client }: { client: Client }) {
       .join("\n");
 
     addTask({
-      title: action.title,
       clientId: client.id,
+      itemType: "task",
+      title: action.title,
+      description,
       status: "a_planificar",
       priority: mapImpactToPriority(action.impact),
-      assigneeIds: currentUser ? [currentUser.id] : [],
+      category: "Meta Ads",
+      contentType: "Otro",
+      platforms: [],
+      notes: "",
+      internalNotes: "Creada desde Diagnóstico IA de Pauta.",
+      planYear: now.getFullYear(),
+      planMonth: now.getMonth(),
+      planDay: now.getDate(),
+      dayIndex: now.getDay(),
+      durationDays: 1,
+      startTime: "10:00",
+      endTime: "10:30",
       dueDate: today,
-      description,
-      checklist: [],
+      assigneeIds: currentUser ? [currentUser.id] : [],
+      subtasks: [],
       tags: ["IA", "Meta Ads"],
     });
     setCreatedTasks((prev) => ({ ...prev, [idx]: true }));
