@@ -1119,7 +1119,7 @@ export function StoryPlayer({
                       className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
                     >
                       <span
-                        className={`p-[1.5px] rounded-full shrink-0 ${
+                        className={`inline-flex items-center justify-center p-[1.5px] rounded-full shrink-0 ${
                           clientHasStory
                             ? "bg-gradient-to-tr from-[#f59e0b] via-[#ec4899] to-[#8b5cf6]"
                             : "bg-[var(--border-strong)]"

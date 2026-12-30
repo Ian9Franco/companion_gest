@@ -30,7 +30,7 @@ function normalizePalette(value: string | null | undefined): PaletteKey {
 }
 
 function initialsFromName(name: string): string {
-  const clean = name.trim();
+  const clean = name.trim().replace(/^@+/, "");
   if (!clean) return "CL";
   return clean.slice(0, 2).toUpperCase();
 }
