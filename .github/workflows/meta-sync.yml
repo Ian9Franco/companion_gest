@@ -58,20 +58,19 @@ jobs:
             "https://companion-gest.vercel.app/api/cron/meta-sync?listFlavors=1")
 
           echo "Descubrimiento de flavors: HTTP ${HTTP_STATUS}"
-          cat /tmp/meta-flavors.json
-          echo ""
 
           if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
-            echo "No se pudieron descubrir los flavors activos."
+            echo "No se pudieron descubrir los flavors activos (respuesta omitida en log público)."
             exit 1
           fi
 
           FLAVORS=$(jq -c '.flavors // []' /tmp/meta-flavors.json)
           SKIPPED=$(jq -c '.skippedFlavors // []' /tmp/meta-flavors.json)
+          FLAVOR_COUNT=$(jq 'length' <<< "$FLAVORS")
+          SKIPPED_COUNT=$(jq 'length' <<< "$SKIPPED")
           echo "flavors=${FLAVORS}" >> "$GITHUB_OUTPUT"
           echo "skipped=${SKIPPED}" >> "$GITHUB_OUTPUT"
-          echo "Flavors a sincronizar: ${FLAVORS}"
-          echo "Flavors salteados por switch/kill switch: ${SKIPPED}"
+          echo "Flavors a sincronizar: ${FLAVOR_COUNT} · salteados: ${SKIPPED_COUNT}"
 
       - name: Sincronizar flavors (hasta 5 tandas por flavor)
         if: github.event_name == 'schedule' || github.event.inputs.clientId == ''
@@ -104,8 +103,8 @@ jobs:
           fi
 
           COUNT=$(jq 'length' <<< "$FLAVORS_JSON")
-          echo "Flavors con auto-sync habilitado: ${FLAVORS_JSON}"
-          echo "Flavors salteados: ${SKIPPED_JSON}"
+          SKIPPED_COUNT=$(jq 'length' <<< "$SKIPPED_JSON")
+          echo "Flavors con auto-sync habilitado: ${COUNT} · salteados: ${SKIPPED_COUNT}"
 
           if [ "$COUNT" -eq 0 ]; then
             echo "No hay flavors con auto-sync habilitado y cuentas activas."
@@ -114,7 +113,7 @@ jobs:
 
           for idx in $(seq 0 $((COUNT - 1))); do
             FLAVOR=$(jq -r ".[$idx]" <<< "$FLAVORS_JSON")
-            echo "=== Flavor: ${FLAVOR} ==="
+            echo "=== Flavor #$((idx + 1))/${COUNT} ==="
 
             for i in $(seq 1 5); do
               URL="https://companion-gest.vercel.app/api/cron/meta-sync?flavorId=${FLAVOR}&limit=${LIMIT_VAL}"
@@ -122,35 +121,36 @@ jobs:
                 -H "Authorization: Bearer ${CRON_SECRET}" \
                 "$URL")
 
-              echo "[${FLAVOR}] tanda ${i}/5 - HTTP ${HTTP_STATUS}"
-              cat /tmp/meta-flavor.json
-              echo ""
+              echo "tanda ${i}/5 - HTTP ${HTTP_STATUS}"
 
               if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
-                echo "Meta sync de ${FLAVOR} falló con HTTP ${HTTP_STATUS}"
+                echo "Meta sync falló con HTTP ${HTTP_STATUS} (detalle omitido en log público)."
                 exit 1
               fi
 
               PROCESSED=$(jq -r '.processed // 0' /tmp/meta-flavor.json)
               REMAINING=$(jq -r '.remaining // 0' /tmp/meta-flavor.json)
               RATE_LIMITED=$(jq -r '.rateLimited // false' /tmp/meta-flavor.json)
+              FAILED=$(jq -r '(.failed // .errors // []) | if type == "array" then length else 0 end' /tmp/meta-flavor.json)
               SKIPPED_FLAVOR=$(jq -r --arg flavor "$FLAVOR" \
                 '((.skippedFlavors // []) | index($flavor)) != null' /tmp/meta-flavor.json)
 
+              echo "resumen: processed=${PROCESSED} remaining=${REMAINING} failed=${FAILED} rateLimited=${RATE_LIMITED} skipped=${SKIPPED_FLAVOR}"
+
               if [ "$SKIPPED_FLAVOR" = "true" ]; then
-                echo "${FLAVOR} salteado por switch/kill switch (skippedFlavors)."
+                echo "Flavor salteado por switch/kill switch."
                 break
               fi
               if [ "$RATE_LIMITED" = "true" ]; then
-                echo "${FLAVOR} frenado por rate limit de Meta. Sigo con el próximo flavor."
+                echo "Frenado por rate limit de Meta. Sigo con el próximo flavor."
                 break
               fi
               if [ "$PROCESSED" -eq 0 ]; then
-                echo "${FLAVOR} sin cuentas pendientes en esta tanda."
+                echo "Sin cuentas pendientes en esta tanda."
                 break
               fi
               if [ "$REMAINING" -eq 0 ]; then
-                echo "${FLAVOR} sin cuentas pendientes restantes."
+                echo "Sin cuentas pendientes restantes."
                 break
               fi
 
@@ -184,11 +184,15 @@ jobs:
             -H "Authorization: Bearer ${CRON_SECRET}" \
             "$URL")
 
-          echo "[cliente ${CLIENT_ID}] HTTP ${HTTP_STATUS}"
-          cat /tmp/meta-client.json
-          echo ""
+          echo "[cliente puntual] HTTP ${HTTP_STATUS}"
 
           if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
-            echo "Meta sync del cliente falló con HTTP ${HTTP_STATUS}"
+            echo "Meta sync del cliente falló con HTTP ${HTTP_STATUS} (detalle omitido en log público)."
             exit 1
           fi
+
+          PROCESSED=$(jq -r '.processed // 0' /tmp/meta-client.json)
+          REMAINING=$(jq -r '.remaining // 0' /tmp/meta-client.json)
+          RATE_LIMITED=$(jq -r '.rateLimited // false' /tmp/meta-client.json)
+          FAILED=$(jq -r '(.failed // .errors // []) | if type == "array" then length else 0 end' /tmp/meta-client.json)
+          echo "resumen: processed=${PROCESSED} remaining=${REMAINING} failed=${FAILED} rateLimited=${RATE_LIMITED}"
