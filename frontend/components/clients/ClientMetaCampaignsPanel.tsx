@@ -9,7 +9,6 @@ import {
   ExternalLink,
   Layers,
   Loader2,
-  MessageSquareText,
   PauseCircle,
   Pencil,
   PlayCircle,
@@ -26,13 +25,11 @@ import {
   AD_FORMATS,
   ClientAd,
   ClientAdFormat,
-  ClientAdResults,
   ClientAdSet,
   ClientAudience,
   ClientCampaign,
 } from "@/lib/types";
 import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
-import { openInstagramPhonePreview } from "@/components/clients/InstagramPhonePreview";
 import { MetaAdsManagerLinkButton } from "@/components/meta/MetaAdsManagerLinkButton";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
@@ -48,36 +45,20 @@ import {
   type CampaignStatusFilter,
 } from "@/lib/meta/campaignDeliveryFilters";
 import { sortClientAdsByCreatedTime } from "@/lib/meta/sortClientAds";
-
-function campaignObjectiveBadgeClass(objective: string): string {
-  const o = objective.toLowerCase();
-  if (o.includes("venta") || o.includes("sales") || o.includes("convers")) {
-    return "meta-objective-badge meta-objective-badge--sales";
-  }
-  if (o.includes("traf") || o.includes("tráf") || o.includes("traffic")) {
-    return "meta-objective-badge meta-objective-badge--traffic";
-  }
-  if (o.includes("interacc") || o.includes("engag") || o.includes("mensaj") || o.includes("messag")) {
-    return "meta-objective-badge meta-objective-badge--engagement";
-  }
-  if (o.includes("lead") || o.includes("potencial") || o.includes("form")) {
-    return "meta-objective-badge meta-objective-badge--leads";
-  }
-  return "meta-objective-badge meta-objective-badge--default";
-}
-
-function makeId(prefix: string) {
-  return `${prefix}_${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
-}
-
-const OBJECTIVES = [
-  "Ventas / Conversiones",
-  "Mensajes (WhatsApp / IG)",
-  "Tráfico",
-  "Clientes potenciales (Leads)",
-  "Reconocimiento",
-  "Interacción",
-];
+import {
+  campaignObjectiveBadgeClass,
+  formatCreatedDate,
+  formatSyncedLabel,
+  makeId,
+  META_NEW_ENTITY_SURFACE,
+  OBJECTIVES,
+} from "@/lib/meta/campaignsPanelHelpers";
+import { MetaAdResultsChips } from "@/components/clients/meta/MetaAdResultsChips";
+import {
+  AdCreativeThumbnail,
+  MetaNuevoBadge,
+} from "@/components/clients/meta/AdCreativeThumbnail";
+import { AdMessageTemplateBadge } from "@/components/clients/meta/AdMessageTemplateBadge";
 
 interface ClientMetaCampaignsPanelProps {
   clientId?: string;
@@ -98,378 +79,6 @@ interface ClientMetaCampaignsPanelProps {
  * con ID externo, objetivo, presupuesto diario/mensual, fechas, vinculación a Públicos,
  * creativos (formato, copy, título, CTA, URL, UTM) y métricas de resultados.
  */
-function formatSyncedLabel(iso?: string): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleString("es-AR", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
-function MetaAdResultsChips({
-  results,
-  objective,
-}: {
-  results: ClientAdResults;
-  objective?: string;
-}) {
-  const key = (objective ?? "").toUpperCase();
-  const showMessages =
-    key.includes("MESSAGE") || Boolean(results.messages);
-  const showLeads = key.includes("LEAD") || Boolean(results.leads);
-  const showPurchases =
-    key.includes("SALE") ||
-    key.includes("CONVERSION") ||
-    Boolean(results.purchases);
-
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--border-subtle)] text-[10px] font-mono font-bold tabular-nums">
-      <span className="rounded bg-[var(--bg-muted)] border border-[var(--border-subtle)] px-1.5 py-0.5 text-[var(--text-secondary)]">
-        {results.period}
-      </span>
-      {results.spend && (
-        <span className="keep-light rounded bg-[#DBEAFE] text-[#1E3A8A] px-1.5 py-0.5">
-          Gasto: {results.spend}
-        </span>
-      )}
-      {results.impressions && (
-        <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
-          Imp: {results.impressions}
-        </span>
-      )}
-      {results.clicks && (
-        <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
-          Clics: {results.clicks}
-        </span>
-      )}
-      {results.ctr && (
-        <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
-          CTR: {results.ctr}
-        </span>
-      )}
-      {showMessages && results.messages && (
-        <span className="rounded ui-accent-soft px-1.5 py-0.5">Mensajes: {results.messages}</span>
-      )}
-      {showMessages && results.costPerMessage && (
-        <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
-          Costo/msg: {results.costPerMessage}
-        </span>
-      )}
-      {showLeads && results.leads && (
-        <span className="keep-light rounded bg-[#E0E7FF] text-[#312E81] px-1.5 py-0.5">
-          Leads: {results.leads}
-        </span>
-      )}
-      {showLeads && results.costPerLead && (
-        <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
-          CPL: {results.costPerLead}
-        </span>
-      )}
-      {results.resultsCount &&
-        results.resultsLabel &&
-        (results.resultsLabel !== "Compras" || results.purchases) && (
-        <span className="keep-light rounded bg-[#DCFCE7] text-[#14532D] px-1.5 py-0.5">
-          {results.resultsLabel}: {results.resultsCount}
-        </span>
-      )}
-      {showPurchases && results.purchases && (
-        <span className="keep-light rounded bg-[#DCFCE7] text-[#14532D] px-1.5 py-0.5">
-          Compras: {results.purchases}
-        </span>
-      )}
-      {results.costPerPurchase && (
-        <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-primary)]">
-          CPA: {results.costPerPurchase}
-        </span>
-      )}
-      {results.roas && (showPurchases || results.purchases) && (
-        <span className="keep-light rounded bg-[#FEF3C7] text-[#92400E] px-1.5 py-0.5">
-          ROAS: {results.roas}
-        </span>
-      )}
-    </div>
-  );
-}
-
-function formatCreatedDate(iso?: string): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString("es-AR", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-const META_NEW_ENTITY_SURFACE =
-  "bg-emerald-500/[0.07] border-emerald-500/30";
-
-function AdCreativeThumbnail({
-  ad,
-  clientName,
-}: {
-  ad: ClientAd;
-  clientName?: string;
-}) {
-  const [failed, setFailed] = useState(false);
-  const proxySrc =
-    ad.metaCreativeId && !failed
-      ? `/api/meta/creative-thumbnail?id=${encodeURIComponent(ad.metaCreativeId)}`
-      : null;
-  const src = proxySrc || ad.creativeImageUrl || ad.creativeThumbnailUrl;
-  if (!src) return null;
-  const isVideoAd = ad.format === "Video";
-
-  const handleOpenPreview = () => {
-    openInstagramPhonePreview({
-      items: [
-        {
-          id: ad.externalId || ad.id,
-          kind: "post",
-          media_type: isVideoAd ? "VIDEO" : "IMAGE",
-          thumbnail_url: ad.creativeImageUrl || src,
-          // No pasar URL JPG en media_url para anuncios de video (evita <video> trabado en 0:00).
-          media_url: isVideoAd ? undefined : ad.creativeImageUrl || src,
-          metaAdId: ad.externalId,
-          metaCreativeId: ad.metaCreativeId,
-          metaAdFormat: ad.format,
-          permalink: ad.url || undefined,
-          caption: [ad.headline, ad.primaryText].filter(Boolean).join("\n\n") || ad.name,
-          timestamp: ad.createdTime,
-        },
-      ],
-      activeIndex: 0,
-      username: clientName || ad.name || "Meta Ads",
-      profileUrl: ad.url || "",
-    });
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={handleOpenPreview}
-      title="Abrir vista previa del anuncio"
-      className="w-14 h-14 rounded-lg overflow-hidden border border-[var(--border-subtle)] shrink-0 bg-[var(--bg-muted)] cursor-pointer transition hover:scale-[1.03] hover:ring-2 hover:ring-[var(--accent-primary)]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src}
-        alt={ad.name || "Miniatura del anuncio"}
-        className="w-full h-full object-cover"
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => {
-          if (proxySrc && (ad.creativeThumbnailUrl || ad.creativeImageUrl)) {
-            setFailed(true);
-            return;
-          }
-          setFailed(true);
-        }}
-      />
-    </button>
-  );
-}
-
-function MetaNuevoBadge() {
-  return (
-    <span
-      title="Creado en los últimos 7 días"
-      className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300"
-    >
-      Nuevo
-    </span>
-  );
-}
-
-const TEMPLATE_SOURCE_LABEL: Record<"whatsapp" | "instagram" | "messenger", string> = {
-  whatsapp: "WhatsApp",
-  instagram: "IG",
-  messenger: "Messenger",
-};
-
-type RemoteTemplateFlow = {
-  id?: string;
-  name?: string;
-  welcome_message_sequence?: {
-    text?: string;
-    message_text?: string;
-    ice_breakers?: Array<{ question?: string; title?: string } | string>;
-  } | string;
-};
-
-const templateFlowsCache = new Map<string, RemoteTemplateFlow[]>();
-
-function extractFlowDetails(flow: RemoteTemplateFlow): {
-  name?: string;
-  text?: string;
-  iceBreakers: string[];
-} {
-  const seq = flow.welcome_message_sequence;
-  let text: string | undefined;
-  const iceBreakers: string[] = [];
-
-  if (typeof seq === "string") {
-    text = seq;
-  } else if (seq && typeof seq === "object") {
-    text = seq.text ?? seq.message_text;
-    if (Array.isArray(seq.ice_breakers)) {
-      for (const item of seq.ice_breakers) {
-        if (typeof item === "string" && item.trim()) iceBreakers.push(item.trim());
-        else if (item && typeof item === "object") {
-          const q = item.question ?? item.title;
-          if (q && q.trim()) iceBreakers.push(q.trim());
-        }
-      }
-    }
-  }
-
-  return { name: flow.name, text, iceBreakers };
-}
-
-function AdMessageTemplateBadge({
-  template,
-  clientId,
-}: {
-  template: NonNullable<ClientAd["messageTemplate"]>;
-  clientId?: string;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [remote, setRemote] = useState<{
-    name?: string;
-    text?: string;
-    iceBreakers: string[];
-  } | null>(null);
-
-  const displayName = remote?.name ?? template.name;
-  const displayText = remote?.text ?? template.text;
-  const displayIceBreakers =
-    remote?.iceBreakers?.length ? remote.iceBreakers : template.iceBreakers ?? [];
-
-  const title =
-    displayName ||
-    (template.id ? `ID ${template.id}` : displayText ? displayText.slice(0, 48) : "Plantilla");
-  const hasInlineDetails = Boolean(displayText || displayIceBreakers.length > 0);
-  const canFetchRemote = Boolean(template.id && clientId && !hasInlineDetails);
-  const clickable = hasInlineDetails || canFetchRemote;
-  const channel = template.source ? TEMPLATE_SOURCE_LABEL[template.source] : null;
-
-  const handleToggle = async () => {
-    if (!clickable) return;
-    const nextExpanded = !expanded;
-    setExpanded(nextExpanded);
-
-    if (!nextExpanded || !canFetchRemote || remote || loading || !clientId || !template.id) {
-      return;
-    }
-
-    const cached = templateFlowsCache.get(clientId);
-    if (cached) {
-      const match = cached.find((f) => String(f.id ?? "") === String(template.id));
-      if (match) {
-        setRemote(extractFlowDetails(match));
-        return;
-      }
-      setError("No se encontró esta plantilla en la Página vinculada.");
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/clients/${encodeURIComponent(clientId)}/meta-message-templates`);
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        error?: string;
-        flows?: RemoteTemplateFlow[];
-      };
-      if (!res.ok || !data.ok) {
-        setError(data.error ?? "No se pudo obtener el contenido de la plantilla desde Meta.");
-        return;
-      }
-      const flows = Array.isArray(data.flows) ? data.flows : [];
-      templateFlowsCache.set(clientId, flows);
-      const match = flows.find((f) => String(f.id ?? "") === String(template.id));
-      if (!match) {
-        setError("Meta no devolvió contenido para este ID en la Página vinculada.");
-        return;
-      }
-      setRemote(extractFlowDetails(match));
-    } catch {
-      setError("Error de red al consultar la plantilla.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 px-2 py-1 text-[10px]">
-      <button
-        type="button"
-        onClick={() => void handleToggle()}
-        className={`flex w-full items-center gap-1.5 text-left ${clickable ? "cursor-pointer" : "cursor-default"}`}
-        title={
-          displayName
-            ? `Plantilla de mensaje: ${displayName}`
-            : canFetchRemote
-              ? "Click para traer el contenido de esta plantilla desde Meta"
-              : "Plantilla de mensaje detectada en Meta"
-        }
-      >
-        <MessageSquareText className="size-3 shrink-0 text-[var(--text-muted)]" />
-        <span className="shrink-0 font-bold text-[var(--text-secondary)]">Plantilla:</span>
-        <span className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">
-          {title}
-        </span>
-        {canFetchRemote && !expanded && (
-          <span className="shrink-0 text-[9px] font-bold text-[var(--accent-secondary)]">
-            Ver
-          </span>
-        )}
-        {channel && (
-          <span className="shrink-0 rounded-full border border-[var(--border-subtle)] px-1.5 py-px text-[9px] font-bold text-[var(--text-muted)]">
-            {channel}
-          </span>
-        )}
-        {clickable && (
-          <ChevronRight
-            className={`size-3 shrink-0 text-[var(--text-muted)] transition-transform ${expanded ? "rotate-90" : ""}`}
-          />
-        )}
-      </button>
-      {expanded && (
-        <div className="mt-1.5 space-y-1 border-t border-[var(--border-subtle)] pt-1.5 text-[10.5px] text-[var(--text-secondary)]">
-          {template.id && displayName && (
-            <p className="font-mono text-[9.5px] text-[var(--text-muted)]">ID: {template.id}</p>
-          )}
-          {loading && (
-            <p className="inline-flex items-center gap-1.5 text-[10px] text-[var(--text-muted)]">
-              <Loader2 className="size-3 animate-spin" /> Consultando plantilla en Meta…
-            </p>
-          )}
-          {error && <p className="text-[10px] text-amber-600 dark:text-amber-400">{error}</p>}
-          {displayText && <p className="whitespace-pre-wrap">{displayText}</p>}
-          {displayIceBreakers.length > 0 && (
-            <ul className="space-y-0.5 pt-0.5">
-              {displayIceBreakers.map((q, idx) => (
-                <li
-                  key={`${q}-${idx}`}
-                  className="rounded-md bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px] text-[var(--text-primary)]"
-                >
-                  • {q}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function ClientMetaCampaignsPanel({
   clientId,
