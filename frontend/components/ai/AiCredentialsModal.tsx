@@ -304,8 +304,9 @@ export function AiCredentialsModal({
                 type="text"
                 list={`ai-models-${provider}`}
                 value={modelId}
+                placeholder={meta.defaultModel}
                 onChange={(e) => setModelId(e.target.value)}
-                className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--ui-accent)] focus:outline-none"
+                className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--ui-accent)] focus:outline-none"
               />
               <datalist id={`ai-models-${provider}`}>
                 {meta.models.map((m) => (
