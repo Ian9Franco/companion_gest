@@ -21,6 +21,10 @@ import {
   openInstagramPhonePreview,
   type PhonePreviewMedia,
 } from "@/components/clients/InstagramPhonePreview";
+import {
+  selectFeedAndReels,
+  type InstagramFeedMode,
+} from "@/lib/instagram/feedMode";
 
 type CompetitorStory = {
   id: string;
@@ -122,6 +126,7 @@ interface ClientCompetitorsPanelProps {
  */
 export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompetitorsPanelProps) {
   const [loading, setLoading] = useState(true);
+  const [feedMode, setFeedMode] = useState<InstagramFeedMode>("feed");
   const [competitors, setCompetitors] = useState<CompetitorItem[]>([]);
   const [usage, setUsage] = useState<ProviderUsageItem[]>([]);
   const [maxCompetitors, setMaxCompetitors] = useState(3);
@@ -231,7 +236,7 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ limit: 4 }),
+          body: JSON.stringify({ limit: 5, mode: feedMode }),
         },
       );
       const json = (await res.json()) as {
@@ -475,6 +480,36 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
         </div>
 
         <div className="flex items-center gap-1.5">
+          <div
+            role="group"
+            aria-label="Modo de publicaciones de competencia"
+            className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 text-[10px] font-bold"
+          >
+            {(
+              [
+                { id: "feed", label: "Feed (5)" },
+                { id: "reels", label: "Reels (5)" },
+                { id: "both", label: "Ambos" },
+              ] as const
+            ).map((opt) => {
+              const active = feedMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setFeedMode(opt.id)}
+                  aria-pressed={active}
+                  className={`rounded-md px-2 py-0.5 cursor-pointer transition-colors ${
+                    active
+                      ? "bg-[var(--ui-accent)] text-[var(--ui-on-accent)]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
           {competitors.length < maxCompetitors && (
             <button
               type="button"
@@ -706,33 +741,37 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
               })()}
 
               {/* Mini grilla orgánica sin bloques de texto extra abajo */}
-              {comp.posts.length === 0 ? (
-                <p className="text-[11px] text-[var(--text-muted)] py-3">
-                  Sin posts cacheados. Tocá el botón de sincronizar.
-                </p>
-              ) : (
-                <div
-                  className={`grid gap-1.5 ${
-                    competitors.length === 1 ? "grid-cols-4" : "grid-cols-4"
-                  }`}
-                >
-                  {comp.posts.map((post, idx) => {
-                    const isReel = isVideoMediaUrl({
-                      media_url: post.mediaUrl,
-                      media_type: post.mediaType,
-                    });
-                    const imgSrc = post.thumbnailUrl || post.mediaUrl;
-                    return (
-                      <button
-                        key={post.id}
-                        type="button"
-                        onClick={() => openPostPreview(comp, idx)}
-                        title={post.caption ? truncateCaption(post.caption, 100) : `@${comp.username}`}
-                        className="group relative aspect-square w-full rounded-xl overflow-hidden bg-black/10 border border-[var(--border-subtle)] hover:border-[var(--accent-primary)]/60 transition-colors cursor-pointer"
-                      >
-                        {imgSrc ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
+              {(() => {
+                const visiblePosts = selectFeedAndReels(comp.posts, feedMode, 5);
+                if (visiblePosts.length === 0) {
+                  return (
+                    <p className="text-[11px] text-[var(--text-muted)] py-3">
+                      {comp.posts.length === 0
+                        ? "Sin posts cacheados. Tocá el botón de sincronizar."
+                        : "Sin reels en el caché actual. Tocá sincronizar en modo Reels."}
+                    </p>
+                  );
+                }
+                return (
+                  <div className="grid gap-1.5 grid-cols-4 sm:grid-cols-5">
+                    {visiblePosts.map((post) => {
+                      const origIdx = comp.posts.findIndex((p) => p.id === post.id);
+                      const isReel = isVideoMediaUrl({
+                        media_url: post.mediaUrl,
+                        media_type: post.mediaType,
+                      });
+                      const imgSrc = post.thumbnailUrl || post.mediaUrl;
+                      return (
+                        <button
+                          key={post.id}
+                          type="button"
+                          onClick={() => openPostPreview(comp, origIdx >= 0 ? origIdx : 0)}
+                          title={post.caption ? truncateCaption(post.caption, 100) : `@${comp.username}`}
+                          className="group relative aspect-square w-full rounded-xl overflow-hidden bg-black/10 border border-[var(--border-subtle)] hover:border-[var(--accent-primary)]/60 transition-colors cursor-pointer"
+                        >
+                          {imgSrc ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
                             src={imgSrc}
                             alt={post.caption ? truncateCaption(post.caption, 40) : `Post de @${comp.username}`}
                             className="w-full h-full object-cover group-hover:scale-[1.05] transition-transform duration-300"
@@ -771,9 +810,10 @@ export function ClientCompetitorsPanel({ clientId, onRecordDiff }: ClientCompeti
                         )}
                       </button>
                     );
-                  })}
-                </div>
-              )}
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           ))}
         </div>

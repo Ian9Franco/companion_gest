@@ -16,6 +16,11 @@ import {
   organicUsesMetaGraph,
 } from "@/lib/meta/organicExternalFallback";
 import { fetchIgMediaAndStoriesByUsername } from "@/lib/meta/organicMediaGraph";
+import {
+  fetchLimitForFeedMode,
+  normalizeInstagramFeedMode,
+  selectFeedAndReels,
+} from "@/lib/instagram/feedMode";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { asDossier } from "@/lib/supabase/workspace";
@@ -108,8 +113,10 @@ export async function GET(request: NextRequest, ctx: Ctx) {
       searchParams.get("refresh") === "1" || searchParams.get("refresh") === "true";
     const limit = Math.min(
       12,
-      Math.max(1, Number(searchParams.get("limit") ?? "4") || 4),
+      Math.max(1, Number(searchParams.get("limit") ?? "5") || 5),
     );
+    const mode = normalizeInstagramFeedMode(searchParams.get("mode"));
+    const fetchLimit = fetchLimitForFeedMode(mode, limit);
     const storiesParam = searchParams.get("stories");
     const includeStories = storiesParam !== "0" && storiesParam !== "false";
     const allowExternalFallback = isExternalFallbackAllowed(
@@ -134,9 +141,10 @@ export async function GET(request: NextRequest, ctx: Ctx) {
           const metaResult = await fetchIgMediaAndStoriesByUsername(
             cred.tokens[0],
             profile.username,
-            { postsLimit: limit, includeStories },
+            { postsLimit: fetchLimit, includeStories },
           );
           if (metaResult.matched) {
+            const selectedPosts = selectFeedAndReels(metaResult.posts, mode, limit);
             const fetchedAt = new Date().toISOString();
             const storiesToSave = includeStories ? metaResult.stories : (cacheRow?.stories ?? []);
             const storiesNote =
@@ -151,9 +159,9 @@ export async function GET(request: NextRequest, ctx: Ctx) {
               clientId,
               flavorId: flavor,
               username: profile.username,
-              postsLimit: limit,
+              postsLimit: mode === "both" ? limit * 2 : limit,
               source: "manual",
-              posts: metaResult.posts,
+              posts: selectedPosts,
               stories: storiesToSave,
               storiesNote: storiesNoteToSave ?? undefined,
               hints: [],
@@ -170,7 +178,7 @@ export async function GET(request: NextRequest, ctx: Ctx) {
               staleUsername: false,
               fetchedAt,
               lastSyncSource: "manual",
-              posts: metaResult.posts,
+              posts: selectedPosts,
               stories: storiesToSave,
               storiesNote: storiesNoteToSave,
               hints: [],
@@ -231,6 +239,7 @@ export async function GET(request: NextRequest, ctx: Ctx) {
       username: profile.username,
       profileUrl: profile.profileUrl,
       postsLimit: limit,
+      mode,
       includeStories,
       source: "manual",
       force: true,

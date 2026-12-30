@@ -61,7 +61,7 @@ export class ApifyInstagramProvider implements InstagramProvider {
     options: { limit?: number } = {},
   ): Promise<ProviderCallResult<NormalizedInstagramPost[]>> {
     const handle = normalizeHandle(username);
-    const limit = Math.min(12, Math.max(1, options.limit ?? DEFAULT_POSTS_LIMIT));
+    const limit = Math.min(24, Math.max(1, options.limit ?? DEFAULT_POSTS_LIMIT));
     const result = await fetchInstagramOrganicViaApify(profileUrlForHandle(handle), {
       postsLimit: limit,
       includeStories: false,

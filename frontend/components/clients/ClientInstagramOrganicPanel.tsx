@@ -4,6 +4,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Camera, ExternalLink, Heart, Loader2, MessageCircle, Play, RefreshCw } from "lucide-react";
 import type { Client } from "@/lib/types";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
+import {
+  selectFeedAndReels,
+  type InstagramFeedMode,
+} from "@/lib/instagram/feedMode";
 import { organicUsesMetaGraph } from "@/lib/meta/organicExternalFallback";
 import {
   instagramMediaProxyUrl,
@@ -130,6 +134,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
   );
 
   const [state, setState] = useState<"idle" | "loading" | "refreshing" | "ready" | "error">("idle");
+  const [feedMode, setFeedMode] = useState<InstagramFeedMode>("feed");
   const [hoveredPostId, setHoveredPostId] = useState<string | null>(null);
   const [data, setData] = useState<FeedResponse | null>(null);
   const [fetchingStories, setFetchingStories] = useState(false);
@@ -261,7 +266,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
     for (let attempt = 0; attempt <= 1; attempt++) {
       try {
         const res = await fetch(
-          `/api/clients/${encodeURIComponent(client.id)}/instagram-organic?limit=4`,
+          `/api/clients/${encodeURIComponent(client.id)}/instagram-organic?limit=5&mode=${feedMode}`,
           { credentials: "same-origin", cache: "no-store" },
         );
         const json = (await res.json()) as FeedResponse;
@@ -277,7 +282,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
         setData({ ok: false, error: "No se pudo leer el caché del feed." });
       }
     }
-  }, [applyResponse, client.id, profile]);
+  }, [applyResponse, client.id, feedMode, profile]);
 
   const refreshFromApify = useCallback(
     async (options: { allowExternalFallback?: boolean } = {}) => {
@@ -285,7 +290,11 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
       setState("refreshing");
       const allow = options.allowExternalFallback === true;
       try {
-        const params = new URLSearchParams({ limit: "4", refresh: "1" });
+        const params = new URLSearchParams({
+          limit: "5",
+          mode: feedMode,
+          refresh: "1",
+        });
         if (allow) params.set("allowExternalFallback", "1");
         const res = await fetch(
           `/api/clients/${encodeURIComponent(client.id)}/instagram-organic?${params.toString()}`,
@@ -315,7 +324,7 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
         }));
       }
     },
-    [applyConfirmResponse, applyResponse, client.id, data?.posts?.length, loadProviderQuota, profile],
+    [applyConfirmResponse, applyResponse, client.id, data?.posts?.length, feedMode, loadProviderQuota, profile],
   );
 
   const confirmExternalFallback = useCallback(() => {
@@ -337,12 +346,13 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
 
   const posts = useMemo(() => {
     const list = data?.posts ?? [];
-    return [...list].sort((a, b) => {
+    const sorted = [...list].sort((a, b) => {
       const ta = a.timestamp ? new Date(a.timestamp).getTime() : 0;
       const tb = b.timestamp ? new Date(b.timestamp).getTime() : 0;
       return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
     });
-  }, [data?.posts]);
+    return selectFeedAndReels(sorted, feedMode, 5);
+  }, [data?.posts, feedMode]);
   const stories = useMemo(() => {
     const maxAgeMs = 24 * 60 * 60 * 1000;
     return (data?.stories ?? []).filter((s) => {
@@ -399,10 +409,42 @@ export function ClientInstagramOrganicPanel({ client, onRecordDiff }: ClientInst
   return (
     <section className="rounded-[24px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1.5">
-          <Camera className="w-3.5 h-3.5" />
-          Instagram — últimas publicaciones
-        </h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] inline-flex items-center gap-1.5">
+            <Camera className="w-3.5 h-3.5" />
+            Instagram — últimos {feedMode === "reels" ? "5 reels" : feedMode === "both" ? "5 feed + 5 reels" : "5 en feed"}
+          </h3>
+          <div
+            role="group"
+            aria-label="Modo de publicaciones de Instagram"
+            className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 text-[10px] font-bold"
+          >
+            {(
+              [
+                { id: "feed", label: "Feed (5)" },
+                { id: "reels", label: "Reels (5)" },
+                { id: "both", label: "Ambos" },
+              ] as const
+            ).map((opt) => {
+              const active = feedMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setFeedMode(opt.id)}
+                  aria-pressed={active}
+                  className={`rounded-md px-2 py-0.5 cursor-pointer transition-colors ${
+                    active
+                      ? "bg-[var(--ui-accent)] text-[var(--ui-on-accent)]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <div className="flex items-center gap-2">
           {data?.fetchedAt && (
             <span className="text-[10px] text-[var(--text-muted)] hidden sm:inline">

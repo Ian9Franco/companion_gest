@@ -1,4 +1,5 @@
 import type { OrganicMediaItem } from "@/lib/meta/organicMediaGraph";
+import { isInstagramReel } from "@/lib/instagram/feedMode";
 
 const ACTOR_SLUG = "apify~instagram-scraper";
 const DEFAULT_WAIT_SECS = 90;
@@ -80,7 +81,15 @@ export function mapApifyPostRow(row: ApifyRow): OrganicMediaItem | null {
   const id = String(row.id ?? row.shortCode ?? "");
   if (!id) return null;
 
-  const type = String(row.type ?? row.productType ?? "POST");
+  const rawType = String(row.type ?? row.productType ?? "POST");
+  const permalink = typeof row.url === "string" ? row.url : undefined;
+  const type = isInstagramReel({
+    media_type: rawType,
+    productType: typeof row.productType === "string" ? row.productType : undefined,
+    permalink,
+  })
+    ? "REEL"
+    : rawType;
   const displayUrl = typeof row.displayUrl === "string" ? row.displayUrl : undefined;
   const videoUrl = typeof row.videoUrl === "string" ? row.videoUrl : undefined;
 
@@ -119,7 +128,7 @@ export function mapApifyPostRow(row: ApifyRow): OrganicMediaItem | null {
   return {
     id,
     media_type: type,
-    permalink: typeof row.url === "string" ? row.url : undefined,
+    permalink,
     thumbnail_url: displayUrl,
     media_url: videoUrl ?? displayUrl,
     media_urls: mediaUrls.length > 1 ? mediaUrls : undefined,
@@ -175,7 +184,7 @@ export async function fetchInstagramOrganicViaApify(
   profileUrl: string,
   options: { postsLimit?: number; includeStories?: boolean } = {},
 ): Promise<ApifyInstagramOrganicResult> {
-  const postsLimit = Math.min(12, Math.max(1, options.postsLimit ?? 4));
+  const postsLimit = Math.min(24, Math.max(1, options.postsLimit ?? 4));
   const includeStories = options.includeStories !== false;
   const hints: string[] = [];
 
@@ -265,7 +274,7 @@ export async function fetchInstagramOrganicBatchViaApify(
   const map = new Map<string, ApifyInstagramOrganicResult>();
   if (profiles.length === 0) return map;
 
-  const postsLimit = Math.min(12, Math.max(1, options.postsLimit ?? 4));
+  const postsLimit = Math.min(24, Math.max(1, options.postsLimit ?? 4));
   const includeStories = options.includeStories !== false;
   const directUrls = profiles.map((p) => p.profileUrl);
 

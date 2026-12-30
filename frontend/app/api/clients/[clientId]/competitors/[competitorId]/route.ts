@@ -4,6 +4,7 @@ import {
   createCompetitorProviderManager,
   syncCompetitorPosts,
 } from "@/lib/instagram-providers";
+import { normalizeInstagramFeedMode } from "@/lib/instagram/feedMode";
 import { DriveError, metaFlavorMemberSession } from "@/lib/meta/serverAuth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -57,8 +58,12 @@ export async function POST(request: NextRequest, ctx: Ctx) {
       );
     }
 
-    const body = (await request.json().catch(() => ({}))) as { limit?: number };
-    const limit = Math.min(12, Math.max(1, Number(body.limit ?? 4) || 4));
+    const body = (await request.json().catch(() => ({}))) as {
+      limit?: number;
+      mode?: string;
+    };
+    const limit = Math.min(12, Math.max(1, Number(body.limit ?? 5) || 5));
+    const mode = normalizeInstagramFeedMode(body.mode);
 
     const manager = createCompetitorProviderManager(db);
     if (manager.getConfiguredProviders().length === 0) {
@@ -77,7 +82,7 @@ export async function POST(request: NextRequest, ctx: Ctx) {
         flavorId: flavor,
         instagramUsername: String(competitor.instagram_username),
       },
-      { limit },
+      { limit, mode },
     );
 
     if (!result.ok) {

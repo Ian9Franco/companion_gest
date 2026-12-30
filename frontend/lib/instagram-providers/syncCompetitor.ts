@@ -5,6 +5,11 @@ import {
   type InstagramProviderName,
   type NormalizedInstagramPost,
 } from "@/lib/instagram-providers/types";
+import {
+  fetchLimitForFeedMode,
+  selectFeedAndReels,
+  type InstagramFeedMode,
+} from "@/lib/instagram/feedMode";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
@@ -36,20 +41,26 @@ export async function syncCompetitorPosts(
   db: AdminDb,
   manager: InstagramProviderManager,
   target: CompetitorTarget,
-  options: { limit?: number } = {},
+  options: { limit?: number; mode?: InstagramFeedMode } = {},
 ): Promise<SyncCompetitorResult> {
   const handle = normalizeHandle(target.instagramUsername);
-  const limit = Math.min(30, Math.max(1, options.limit ?? 12));
+  const perBucketLimit = Math.min(12, Math.max(1, options.limit ?? 5));
+  const mode: InstagramFeedMode = options.mode ?? "feed";
+  const fetchLimit = fetchLimitForFeedMode(mode, perBucketLimit);
   const now = new Date().toISOString();
 
   try {
-    const outcome = await manager.getPosts(handle, { limit }, {
+    const outcome = await manager.getPosts(handle, { limit: fetchLimit }, {
       flavorId: target.flavorId,
       clientId: target.clientId,
       competitorId: target.competitorId,
     });
 
-    const posts = deduplicatePostsById(outcome.data);
+    const posts = selectFeedAndReels(
+      deduplicatePostsById(outcome.data),
+      mode,
+      perBucketLimit,
+    );
     const postIds = posts.map((p) => p.platformPostId);
 
     const existingIds = new Set<string>();

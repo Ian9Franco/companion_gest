@@ -15,6 +15,11 @@ import {
   currentPeriodMonth,
 } from "@/lib/instagram-providers/quota";
 import { ApifyInstagramProvider } from "@/lib/instagram-providers/providers/apify";
+import {
+  fetchLimitForFeedMode,
+  selectFeedAndReels,
+  type InstagramFeedMode,
+} from "@/lib/instagram/feedMode";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
@@ -86,6 +91,7 @@ export type SyncClientInstagramOrganicInput = {
   username: string;
   profileUrl: string;
   postsLimit?: number;
+  mode?: InstagramFeedMode;
   includeStories?: boolean;
   source: InstagramOrganicSyncSource;
   force?: boolean;
@@ -98,7 +104,10 @@ export async function syncClientInstagramOrganic(
   db: AdminDb,
   input: SyncClientInstagramOrganicInput,
 ): Promise<InstagramOrganicCachePayload & { ok: boolean }> {
-  const postsLimit = Math.min(12, Math.max(1, input.postsLimit ?? 4));
+  const perBucketLimit = Math.min(12, Math.max(1, input.postsLimit ?? 5));
+  const mode: InstagramFeedMode = input.mode ?? "feed";
+  const fetchLimit = fetchLimitForFeedMode(mode, perBucketLimit);
+  const postsLimit = mode === "both" ? perBucketLimit * 2 : perBucketLimit;
   const includeStories = input.includeStories !== false;
 
   const existing = await readInstagramOrganicCache(db, input.clientId);
@@ -119,12 +128,16 @@ export async function syncClientInstagramOrganic(
   try {
     const startedAt = Date.now();
     const isIndividualApifyCall = !input.prefetchedResult;
-    const result =
+    const rawResult =
       input.prefetchedResult ??
       (await fetchInstagramOrganicViaApify(input.profileUrl, {
-        postsLimit,
+        postsLimit: fetchLimit,
         includeStories,
       }));
+    const result: ApifyInstagramOrganicResult = {
+      ...rawResult,
+      posts: selectFeedAndReels(rawResult.posts, mode, perBucketLimit),
+    };
     const durationMs = Date.now() - startedAt;
 
     if (isIndividualApifyCall) {
