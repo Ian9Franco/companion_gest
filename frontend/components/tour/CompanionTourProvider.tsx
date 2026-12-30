@@ -141,10 +141,12 @@ function useTarget(step: TourStep, reduced: boolean) {
 function Tour({
   steps: customSteps,
   ariaLabel = "Tour guiado",
+  variant = "default",
   onClose,
 }: {
   steps?: TourStep[];
   ariaLabel?: string;
+  variant?: "default" | "tva";
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -184,7 +186,7 @@ function Tour({
       <TourSpotlight rect={focus?.rect ?? null} reducedMotion={reduced} stepId={step.id} />
       <TourTooltip step={step} index={index} total={steps.length}
         rect={focus?.rect ?? null} unavailable={focus?.rect === null}
-        reducedMotion={reduced} onMove={move} onClose={onClose} />
+        reducedMotion={reduced} variant={variant} onMove={move} onClose={onClose} />
     </dialog>
   );
 }
@@ -242,6 +244,7 @@ export function CompanionTourProvider({ children }: { children: React.ReactNode 
         <Tour
           steps={whatsNewRelease.steps}
           ariaLabel={`Novedades: ${whatsNewRelease.label}`}
+          variant="tva"
           onClose={closeTour}
         />
       )}
