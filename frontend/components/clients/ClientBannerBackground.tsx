@@ -73,14 +73,26 @@ function AsciiDefaultWaterLayer({
       fx: null,
     };
 
-    const draw = () => {
+    let lastW = 0;
+    let lastH = 0;
+    let scrolling = false;
+    let scrollTimer: number | null = null;
+
+    const draw = (force = false) => {
       const rect = canvas.getBoundingClientRect();
       const w = Math.max(80, Math.round(rect.width));
       const h = Math.max(60, Math.round(rect.height));
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
+      // Evita redibujar en jitters mínimos de layout/scroll
+      if (!force && lastW > 0 && Math.abs(w - lastW) < 16 && Math.abs(h - lastH) < 16) {
+        return;
+      }
+      lastW = w;
+      lastH = h;
+      // DPR 1 bajo el velo opaco/blur: idéntico visualmente y ~2.25× más liviano
+      const dpr = 1;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -89,8 +101,8 @@ function AsciiDefaultWaterLayer({
       eng.dpr = dpr;
 
       const chars = GLYPHS.ascii.chars;
-      const cellH = variant === "dossier" ? 11 : 10;
-      const cellW = cellH * 0.62;
+      const cellH = variant === "dossier" ? 16 : 14;
+      const cellW = cellH * 0.65;
       const cols = Math.ceil(w / cellW);
       const rows = Math.ceil(h / cellH);
       const len = chars.length;
@@ -118,10 +130,10 @@ function AsciiDefaultWaterLayer({
       }
     };
 
-    draw();
+    draw(true);
 
     const ro = new ResizeObserver(() => {
-      draw();
+      draw(false);
     });
     ro.observe(canvas);
 
@@ -129,26 +141,37 @@ function AsciiDefaultWaterLayer({
       return () => ro.disconnect();
     }
 
+    const onScroll = () => {
+      scrolling = true;
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        scrolling = false;
+      }, 180);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+
     let raf = 0;
     let lastDraw = 0;
     let lastTime = performance.now();
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      if (document.hidden) {
+      if (document.hidden || scrolling) {
         lastTime = now;
         return;
       }
-      if (now - lastDraw < 55) return; // ~18fps suave
-      const dt = Math.min(0.08, (now - lastTime) / 1000);
+      if (now - lastDraw < 110) return; // ~9fps suave bajo el velo/blur (sin ahogar GPU en Liquid Glass)
+      const dt = Math.min(0.12, (now - lastTime) / 1000);
       lastTime = now;
       lastDraw = now;
       eng.time += dt * eng.speed;
-      draw();
+      draw(true);
     };
     raf = requestAnimationFrame(loop);
 
     return () => {
       cancelAnimationFrame(raf);
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+      window.removeEventListener("scroll", onScroll, { capture: true });
       ro.disconnect();
     };
   }, [variant, seed]);

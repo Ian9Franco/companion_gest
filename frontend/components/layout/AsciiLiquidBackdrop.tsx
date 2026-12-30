@@ -50,6 +50,11 @@ export function AsciiLiquidBackdrop({ paused = false }: AsciiLiquidBackdropProps
   const pausedRef = useRef(paused);
   const scrollingRef = useRef(false);
   const [tone, setTone] = useState<BackdropTone>(readBackdropTone);
+  const glassRef = useRef(tone.glass);
+
+  useEffect(() => {
+    glassRef.current = tone.glass;
+  }, [tone.glass]);
 
   const customImageSrc = prefs.image?.src ?? null;
   const glyphStyle = prefs.glyphStyle ?? "ascii";
@@ -249,16 +254,17 @@ export function AsciiLiquidBackdrop({ paused = false }: AsciiLiquidBackdropProps
 
       if (useGL && glr) glr.draw(eng, fullRect(), false, true);
       else if (hasImage && eng.artSource) drawImageSharp(bgCtx, eng.artSource, eng);
-      // scale 18 en vez de 8: ~5× menos evaluaciones CPU por frame manteniendo agua suave
-      else drawPainted(bgCtx, bgSurface, eng, 0, 0, eng.vw, eng.vh, 18);
+      // Con Liquid Glass activo el fondo ya va difuminado: scale 24 reduce CPU sin pérdida visual
+      else drawPainted(bgCtx, bgSurface, eng, 0, 0, eng.vw, eng.vh, glassRef.current ? 24 : 18);
 
-      const key = `${eng.vw}x${eng.vh}|${eng.glyphStyle}|${hasImage}|${eng.art ? eng.art.w : 0}`;
+      const glyphInterval = glassRef.current ? 420 : 260;
+      const glyphCell = glassRef.current ? 22 : 19;
+      const key = `${eng.vw}x${eng.vh}|${eng.glyphStyle}|${hasImage}|${eng.art ? eng.art.w : 0}|${glyphCell}`;
       const glyphsDue = hasImage
         ? key !== lastGlyphKey || bgRipple || eng.dirty
-        : key !== lastGlyphKey || eng.speed === 0 || now - lastGlyphAt >= 260 || eng.dirty;
+        : key !== lastGlyphKey || eng.speed === 0 || now - lastGlyphAt >= glyphInterval || eng.dirty;
       if (glyphsDue) {
-        // cellH 19 en el fondo ambiental: >50% menos fillText y mucho más liviano con Liquid Glass
-        drawBackgroundGlyphs(glyphCtx, eng, 0.24, hasImage ? readStill : readPainted, 19);
+        drawBackgroundGlyphs(glyphCtx, eng, 0.24, hasImage ? readStill : readPainted, glyphCell);
         lastGlyphKey = key;
         lastGlyphAt = now;
       }
@@ -270,8 +276,10 @@ export function AsciiLiquidBackdrop({ paused = false }: AsciiLiquidBackdropProps
         lastTime = now;
         return;
       }
-      // ~18fps: movimiento de agua fluido con mucho menor costo de recomposición GPU / Liquid Glass
-      if (now - lastDraw < 55 && !eng.dirty && !eng.texDirty) return;
+      // Con Liquid Glass activo cada repaint obliga a Chromium a re-blurrear todas las cards:
+      // 8fps (~125ms) mantiene el agua fluida y reduce >55% el costo GPU.
+      const minFrameMs = glassRef.current ? 125 : 55;
+      if (now - lastDraw < minFrameMs && !eng.dirty && !eng.texDirty) return;
       const dt = Math.min(0.08, (now - lastTime) / 1000);
       lastTime = now;
       lastDraw = now;
