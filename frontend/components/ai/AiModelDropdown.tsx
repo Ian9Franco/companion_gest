@@ -59,7 +59,7 @@ export function AiModelDropdown({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 max-w-[200px] cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11px] font-bold text-[var(--text-primary)] hover:border-[var(--ui-accent)]/60 transition-colors"
+        className="ai-metal-btn inline-flex h-8 max-w-[200px] cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-bold text-[var(--text-primary)] transition-transform hover:-translate-y-px active:scale-95"
       >
         <AiProviderLogo provider={provider} className="size-3.5 shrink-0" />
         <span className="truncate">{value}</span>
@@ -79,7 +79,8 @@ export function AiModelDropdown({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 3, scale: 0.97 }}
             transition={{ duration: 0.14 }}
-            className="absolute left-0 top-full z-50 mt-2 w-60 max-w-[85vw] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-2xl"
+            className="ai-metal-border absolute left-0 top-full z-50 mt-2 w-60 max-w-[calc(100vw-3rem)] rounded-2xl p-1.5 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.55)] backdrop-blur-2xl"
+            style={{ backgroundColor: "color-mix(in srgb, var(--bg-surface) 95%, var(--bg-canvas))" }}
           >
             {options.map((modelId) => {
               const selected = modelId === value;

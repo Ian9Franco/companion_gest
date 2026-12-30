@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import {
   ArrowLeft,
   BookmarkPlus,
@@ -470,12 +471,12 @@ export function AiAgentSessionDrawer() {
       closeAriaLabel="Cerrar asistente IA"
       maxWidthClassName="sm:max-w-[42rem]"
       zIndexClassName="z-[96]"
-      panelClassName="ui-modal-surface !p-0 border-[var(--border-subtle)] flex flex-col"
+      panelClassName="ui-modal-surface ai-metal-border !p-0 flex flex-col"
     >
       {/* Header agéntico con logo del proveedor, selector de modelo e historial */}
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3 shrink-0">
+      <header className="relative z-30 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3 shrink-0">
         <div className="min-w-0 flex items-center gap-2.5">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+          <div className="ai-metal-border flex size-9 shrink-0 items-center justify-center rounded-xl">
             <AiProviderLogo provider={activeProvider} className={`size-5 ${busy ? "animate-pulse" : ""}`} />
           </div>
           <div className="min-w-0">
@@ -519,10 +520,10 @@ export function AiAgentSessionDrawer() {
               setHistoryOpen(next);
               if (next) void loadConversations();
             }}
-            className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition-colors ${
+            className={`ai-metal-btn inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-transform hover:-translate-y-px active:scale-95 ${
               historyOpen
-                ? "border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]/50 text-[var(--ui-accent-ink)]"
-                : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                ? "text-[var(--ui-accent-ink)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             <History className="size-3" />
@@ -536,7 +537,7 @@ export function AiAgentSessionDrawer() {
               setOpen(false);
               if (session) openAiPromptDrawer({ scope: "client", clientId: session.clientId });
             }}
-            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="ai-metal-btn inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold text-[var(--text-secondary)] transition-transform hover:-translate-y-px hover:text-[var(--text-primary)] active:scale-95"
           >
             <ArrowLeft className="size-3" />
             <span className="hidden sm:inline">Prompts</span>
@@ -549,7 +550,7 @@ export function AiAgentSessionDrawer() {
               setOpen(false);
             }}
             aria-label="Cerrar"
-            className="grid size-8 cursor-pointer place-items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="ai-metal-btn grid size-8 cursor-pointer place-items-center rounded-lg text-[var(--text-secondary)] transition-transform hover:-translate-y-px hover:text-[var(--text-primary)] active:scale-95"
           >
             <X className="size-4" />
           </button>
@@ -593,10 +594,10 @@ export function AiAgentSessionDrawer() {
                 return (
                   <div
                     key={branch.id}
-                    className={`rounded-xl border p-2.5 transition-colors ${
+                    className={`rounded-xl border p-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
                       chosen
                         ? "border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]/50"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--ui-accent)]/45"
                     }`}
                   >
                     <p className="text-[11px] font-bold text-[var(--text-primary)]">{branch.title}</p>
@@ -620,7 +621,12 @@ export function AiAgentSessionDrawer() {
         </div>
 
         {turns.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 px-5 py-8 text-center space-y-3">
+          <motion.div
+            initial={{ opacity: 0, y: 8, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 px-5 py-8 text-center space-y-3"
+          >
             <AiProviderLogo provider={activeProvider} className="size-8" />
             <div className="space-y-1">
               <p className="text-sm font-bold text-[var(--text-primary)]">
@@ -678,18 +684,27 @@ export function AiAgentSessionDrawer() {
                 Chats guardados
               </button>
             </div>
-          </div>
+          </motion.div>
         ) : (
           turns.map((turn) =>
           turn.role === "user" ? (
-            <div
+            <motion.div
               key={turn.id}
-              className="ml-auto max-w-[85%] rounded-2xl rounded-br-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs text-[var(--text-primary)]"
+              initial={{ opacity: 0, y: 6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.2 }}
+              className="ml-auto max-w-[85%] rounded-2xl rounded-br-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] transition-transform hover:-translate-y-px hover:shadow-sm"
             >
               {turn.content}
-            </div>
+            </motion.div>
           ) : (
-            <div key={turn.id} className="space-y-2.5">
+            <motion.div
+              key={turn.id}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22 }}
+              className="space-y-2.5"
+            >
               {showThinking && turn.thinking ? (
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 px-3 py-2">
                   <p className="mb-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
@@ -707,7 +722,7 @@ export function AiAgentSessionDrawer() {
                   {turn.error}
                 </p>
               ) : (
-                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+                <div className="ai-metal-border rounded-2xl p-4 transition-shadow duration-200 hover:shadow-lg">
                   <AiMarkdownView
                     content={
                       turn.content ||
@@ -758,7 +773,7 @@ export function AiAgentSessionDrawer() {
                   ) : null}
                 </div>
               )}
-            </div>
+            </motion.div>
           ),
         ))}
       </div>

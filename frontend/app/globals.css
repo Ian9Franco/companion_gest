@@ -2782,76 +2782,74 @@ html[data-theme-reveal]::view-transition-new(root) {
   }
 }
 
-.ai-metal-btn,
-.ai-metal-border {
-  position: relative;
-  border: 1px solid transparent;
-  background-color: var(--bg-surface);
-  transition: transform 140ms ease, box-shadow 220ms ease;
-}
+@layer components {
+  .ai-metal-btn,
+  .ai-metal-border {
+    position: relative;
+    border: 1px solid transparent;
+    background-color: var(--bg-surface);
+    transition: transform 140ms ease, box-shadow 220ms ease;
+  }
 
-.ai-metal-btn::before,
-.ai-metal-border::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.5px;
-  pointer-events: none;
-  background: conic-gradient(
-    from var(--ai-metal-angle),
-    #9ec5e8 0deg,
-    #1e293b 58deg,
-    #e2e8f0 115deg,
-    #e69ab8 165deg,
-    #60a5fa 215deg,
-    #0f172a 275deg,
-    #fde68a 318deg,
-    #9ec5e8 360deg
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  opacity: 0.85;
-  transition: opacity 220ms ease;
-}
+  .ai-metal-btn::before,
+  .ai-metal-border::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.5px;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--ai-metal-angle),
+      #9ec5e8 0deg,
+      #1e293b 58deg,
+      #e2e8f0 115deg,
+      #e69ab8 165deg,
+      #60a5fa 215deg,
+      #0f172a 275deg,
+      #fde68a 318deg,
+      #9ec5e8 360deg
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    opacity: 0.9;
+    transition: opacity 220ms ease;
+    animation: ai-metal-spin 6.5s linear infinite;
+  }
 
-[data-theme="night"] .ai-metal-btn::before,
-[data-theme="night"] .ai-metal-border::before {
-  background: conic-gradient(
-    from var(--ai-metal-angle),
-    #bae6fd 0deg,
-    #1e293b 65deg,
-    #f8fafc 125deg,
-    #f9a8d4 175deg,
-    #60a5fa 225deg,
-    #0f172a 285deg,
-    #fde68a 325deg,
-    #bae6fd 360deg
-  );
-  opacity: 0.9;
-}
+  [data-theme="night"] .ai-metal-btn::before,
+  [data-theme="night"] .ai-metal-border::before {
+    background: conic-gradient(
+      from var(--ai-metal-angle),
+      #bae6fd 0deg,
+      #1e293b 65deg,
+      #f8fafc 125deg,
+      #f9a8d4 175deg,
+      #60a5fa 225deg,
+      #0f172a 285deg,
+      #fde68a 325deg,
+      #bae6fd 360deg
+    );
+    opacity: 0.95;
+  }
 
-/* Animación continua suave; en hover se intensifica el brillo sin reiniciar el giro */
-.ai-metal-btn::before {
-  animation: ai-metal-spin 7s linear infinite;
-}
+  .ai-metal-btn:hover {
+    box-shadow: 0 0 18px -4px rgba(96, 165, 250, 0.55);
+  }
 
-.ai-metal-btn:hover {
-  box-shadow: 0 0 16px -4px rgba(96, 165, 250, 0.52);
-}
+  .ai-metal-btn:hover::before {
+    opacity: 1;
+  }
 
-.ai-metal-btn:hover::before {
-  opacity: 1;
-}
-
-.ai-metal-border::before {
-  animation: ai-metal-spin 11s linear infinite;
+  .ai-metal-border::before {
+    animation-duration: 9.5s;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

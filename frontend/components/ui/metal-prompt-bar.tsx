@@ -76,7 +76,7 @@ export function MetalPromptBar({
 
   return (
     <div
-      className={`w-full rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-[0_8px_28px_-14px_rgba(0,0,0,0.28)] ${className}`}
+      className={`ai-metal-border w-full rounded-[22px] p-3 shadow-[0_8px_28px_-14px_rgba(0,0,0,0.28)] ${className}`}
     >
       <textarea
         ref={textareaRef}
@@ -107,10 +107,10 @@ export function MetalPromptBar({
             ref={chipRefs[index]}
             type="button"
             onClick={() => onChipClick?.(chip.id)}
-            className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold transition-colors ${
+            className={`ai-metal-btn inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition-transform hover:-translate-y-px active:scale-95 ${
               chip.active
-                ? "border-[var(--ui-accent)]/60 bg-[var(--ui-accent-soft)]/55 text-[var(--ui-accent-ink)]"
-                : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                ? "text-[var(--ui-accent-ink)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             {chip.icon}

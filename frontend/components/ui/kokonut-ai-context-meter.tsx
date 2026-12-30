@@ -156,7 +156,7 @@ export function AIContextMeter({
         aria-expanded={open}
         aria-label={`Contexto ${Math.round(share * 100)}% usado. Ver detalle`}
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11px] font-bold transition-colors hover:border-[var(--ui-accent)]/60 ${levelColor(
+        className={`ai-metal-btn inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] font-bold transition-transform hover:-translate-y-px active:scale-95 ${levelColor(
           share,
           compactAt,
         )}`}
@@ -176,7 +176,8 @@ export function AIContextMeter({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 4, transition: { duration: 0.12, ease: EASE_OUT } }}
             transition={{ duration: 0.16, ease: EASE_OUT }}
-            className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[85vw] origin-top-right rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-2xl"
+            className="ai-metal-border absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-3rem)] origin-top-left rounded-2xl p-3 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.55)] backdrop-blur-2xl"
+            style={{ backgroundColor: "color-mix(in srgb, var(--bg-surface) 94%, var(--bg-canvas))" }}
           >
             <div className="mb-2 flex items-baseline justify-between gap-2">
               <p className="text-xs font-extrabold text-[var(--text-primary)]">Contexto · {model}</p>
