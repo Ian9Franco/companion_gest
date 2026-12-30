@@ -16,6 +16,7 @@ import {
 import { FluidDrawer } from "@/components/ui/FluidDrawer";
 import { AiMarkdownView } from "@/components/ui/AiMarkdownView";
 import { AiProviderLogo } from "@/components/ui/AiProviderLogo";
+import { AiModelDropdown } from "@/components/ai/AiModelDropdown";
 import { ThinkingOrb } from "@/components/ui/thinking-orbs";
 import { AIContextMeter } from "@/components/ui/kokonut-ai-context-meter";
 import { MetalPromptBar } from "@/components/ui/metal-prompt-bar";
@@ -504,18 +505,12 @@ export function AiAgentSessionDrawer() {
             }
           />
 
-          <select
-            aria-label="Modelo de IA"
+          <AiModelDropdown
+            provider={activeProvider}
             value={selectedModel}
-            onChange={(e) => setSelectedModel(e.target.value)}
-            className="ai-metal-btn h-8 max-w-[165px] cursor-pointer rounded-lg px-2 text-[11px] font-bold text-[var(--text-primary)] focus:outline-none"
-          >
-            {modelOptions.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
+            options={modelOptions}
+            onChange={setSelectedModel}
+          />
 
           <button
             type="button"
