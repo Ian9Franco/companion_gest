@@ -31,30 +31,38 @@ interface GeminiInteractionResponse {
   error?: { message?: string; status?: string };
 }
 
+function collectTextDeep(node: unknown, out: string[], depth = 0): void {
+  if (!node || depth > 8) return;
+  if (typeof node === "string") return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectTextDeep(item, out, depth + 1);
+    return;
+  }
+  if (typeof node !== "object") return;
+  const obj = node as Record<string, unknown>;
+  // Ignorar bloques internos de razonamiento ("thought")
+  if (obj.type === "thought" || obj.type === "thinking" || obj.thought === true) {
+    return;
+  }
+  if (typeof obj.text === "string" && obj.text.trim()) {
+    out.push(obj.text);
+  }
+  for (const key of ["outputs", "output", "steps", "messages", "content", "parts", "candidates", "delta", "result", "response"]) {
+    if (key in obj) collectTextDeep(obj[key], out, depth + 1);
+  }
+}
+
 function extractGeminiText(data: GeminiInteractionResponse | null): string {
   if (!data) return "";
   if (typeof data.output_text === "string" && data.output_text.trim()) {
     return data.output_text.trim();
   }
-  if (Array.isArray(data.outputs)) {
-    const parts: string[] = [];
-    for (const out of data.outputs) {
-      if (typeof out.text === "string" && out.text) parts.push(out.text);
-      if (Array.isArray(out.content)) {
-        for (const c of out.content) {
-          if (typeof c.text === "string" && c.text) parts.push(c.text);
-        }
-      }
-    }
-    const joined = parts.join("").trim();
-    if (joined) return joined;
+  const collected: string[] = [];
+  collectTextDeep(data, collected);
+  if (collected.length > 0) {
+    return collected.join("").trim();
   }
-  return (
-    data.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? "")
-      .join("")
-      .trim() ?? ""
-  );
+  return "";
 }
 
 function mapGeminiError(res: Response, data: GeminiInteractionResponse | null): AiProviderError {
@@ -162,7 +170,12 @@ export async function generateWithGemini(req: AiGenerateRequest): Promise<AiGene
 
     const text = extractGeminiText(data);
     if (!text) {
-      throw new AiProviderError("Gemini devolvió una respuesta vacía.", 502, "bad_response");
+      const keys = data && typeof data === "object" ? Object.keys(data).join(", ") : "null";
+      throw new AiProviderError(
+        `Gemini devolvió una respuesta sin texto (campos: ${keys}).`,
+        502,
+        "bad_response",
+      );
     }
 
     return {
