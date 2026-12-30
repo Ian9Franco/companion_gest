@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { warmClientDossierRoute } from "@/lib/sectionPreload";
 import { AnimatePresence, motion } from "framer-motion";
 import { ExternalLink, Download, FileDown, FolderOpen, Layers, Plug, Plus, Settings2, X } from "lucide-react";
-import { getIndustryMotifIcon } from "@/lib/industryMotif";
 import { ClientAvatar } from "@/components/clients/ClientAvatar";
+import { ClientBannerBackground } from "@/components/clients/ClientBannerBackground";
+import { resolveClientBannerMedia } from "@/lib/clients/clientBannerMedia";
+import { useClientBannerReels } from "@/lib/clients/useClientBannerReels";
 import { DossierHeaderSelect } from "@/components/clients/DossierHeaderSelect";
 import { ClientAccessPanel } from "@/components/team/ClientAccessPanel";
 import { MonthlyReportModal } from "@/components/planner/MonthlyReportModal";
@@ -66,6 +68,7 @@ export function ClientsView() {
   const [showConnectMeta, setShowConnectMeta] = useState(false);
   const [metaCredStatus, setMetaCredStatus] = useState<MetaCredentialsStatus | null>(null);
   const [metaBadgeVersion, setMetaBadgeVersion] = useState(0);
+  const feedReelMap = useClientBannerReels(selectedFlavorId);
 
   useEffect(() => {
     if (!metaSync?.isFlavorAdmin) return;
@@ -244,7 +247,7 @@ export function ClientsView() {
       className="min-w-0 w-full max-w-full overflow-x-clip space-y-3 lg:space-y-5"
       itemClassName={(index) =>
         index === 0
-          ? "section-sticky-header min-w-0 lg:sticky lg:-top-4 lg:z-30 px-1 pb-2 lg:pt-4 lg:pb-3 lg:bg-[var(--bg-canvas)]/95 lg:backdrop-blur-md border-b border-[var(--border-subtle)]/70"
+          ? "section-sticky-header min-w-0 px-1 pb-2 lg:pt-2 lg:pb-3"
           : "min-w-0"
       }
     >
@@ -647,8 +650,8 @@ export function ClientsView() {
 
       <div className="grid min-w-0 grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {filteredClients.map((client) => {
-          const Motif = getIndustryMotifIcon(client.industryCategory);
           const palette = getIndustryPaletteTokens(client.industryCategory);
+          const bannerMedia = resolveClientBannerMedia(client, feedReelMap);
           const clientTasks = tasks.filter((t) => t.clientId === client.id);
           const done = clientTasks.filter((t) => t.status === "completada").length;
           const pct =
@@ -680,14 +683,14 @@ export function ClientsView() {
                     background: `linear-gradient(135deg, ${palette.bg} 0%, ${palette.motif} 100%)`,
                   }}
                 >
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 overflow-hidden rounded-[18px]"
-                  >
-                    <Motif aria-hidden="true" strokeWidth={1.4}
-                      className="client-industry-motif pointer-events-none absolute -bottom-4 right-0 size-28"
-                      style={{ color: palette.textOnPastel }} />
-                  </div>
+                  <ClientBannerBackground
+                    media={bannerMedia}
+                    palette={palette}
+                    industryCategory={client.industryCategory}
+                    variant="card"
+                    roundedClass="rounded-[18px]"
+                    seed={client.id}
+                  />
                   <div className="relative z-10 flex items-start justify-between gap-2">
                     <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#141413]">
                       {client.nextMilestone}

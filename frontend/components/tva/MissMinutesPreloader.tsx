@@ -141,8 +141,8 @@ export function MissMinutesPreloader({ onComplete }: MissMinutesPreloaderProps) 
             >
               <p className="text-[11.5px] font-bold leading-snug">
                 {isDenied
-                  ? "“¡Alto ahí, variante! Estoy revisando tu pase temporal…”"
-                  : "“¡Bienvenid@, y'all! Todo en orden en la Línea Sagrada.”"}
+                  ? "“Hold on there, Variant! Let me take a little look at your temporal pass, darlin'...”"
+                  : "“Howdy, y'all! Everything looks to be in order on the Sacred Timeline! Y'all have a wonderful day!”"}
               </p>
               {/* Colita del globo apuntando hacia abajo (a Miss Minutes) */}
               <span

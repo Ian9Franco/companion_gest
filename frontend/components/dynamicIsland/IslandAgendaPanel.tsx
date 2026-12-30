@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Droplets, Timer } from "lucide-react";
+import { ArrowUpRight, Droplets, Timer, Waves } from "lucide-react";
 import { CLIENT_PALETTES } from "@/lib/types";
 import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
+import { useAmbientBackgroundMode } from "@/lib/ambientBackgroundMode";
 import { AGENDA_PANEL_ID } from "@/lib/dynamicIsland/islandConstants";
 import { islandAgendaPanelBodyClass } from "@/lib/dynamicIsland/islandGlass";
 import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileViewport";
@@ -50,6 +51,7 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
 
   const isModal = mobile && agendaHoverDismissable === false;
   const { enabled: liquidGlass, toggle: toggleLiquidGlass } = useLiquidGlassTheme();
+  const { isAsciiLiquid, toggle: toggleAmbientBg } = useAmbientBackgroundMode();
 
   return (
     <motion.div
@@ -106,6 +108,21 @@ export function IslandAgendaPanel({ ui, state, contentVariants }: Props) {
             >
               <Droplets className="size-3 shrink-0" aria-hidden />
               <span>{liquidGlass ? "Sólido" : "Liquid Glass"}</span>
+            </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isAsciiLiquid}
+              onClick={toggleAmbientBg}
+              title={
+                isAsciiLiquid
+                  ? "Volver al fondo Ferrofluido"
+                  : "Cambiar al fondo Agua ASCII del login"
+              }
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold cursor-pointer transition-all touch-manipulation ${ghost} ${focusRing}`}
+            >
+              <Waves className="size-3 shrink-0" aria-hidden />
+              <span>{isAsciiLiquid ? "Ferrofluido" : "Agua ASCII"}</span>
             </button>
             <Link
               href="/planner?assignee=mine"

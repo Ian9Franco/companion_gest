@@ -18,7 +18,9 @@ import { GlobalThemedTooltip } from "@/components/ui/GlobalThemedTooltip";
 import { RouteBody } from "./RouteBody";
 import { SectionPreloadEffect } from "./SectionPreloadEffect";
 import { ThemeFerrofluidBackground } from "./ThemeFerrofluidBackground";
+import { AsciiLiquidBackdrop } from "./AsciiLiquidBackdrop";
 import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
+import { useAmbientBackgroundMode } from "@/lib/ambientBackgroundMode";
 import { MobileScrollChromeProvider } from "./MobileScrollChromeContext";
 import { applyFlavorFavicon, flavorFaviconHref } from "@/lib/flavorFavicon";
 import { type SidebarSide, useSidebarSide } from "@/lib/sidebarDock";
@@ -55,6 +57,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   const [dragPreviewSide, setDragPreviewSide] = React.useState<SidebarSide | null>(null);
   // Aplica `data-glass-theme="on"` al montar si el usuario activó el theme Liquid Glass
   useLiquidGlassTheme();
+  const { isAsciiLiquid } = useAmbientBackgroundMode();
   // Telemetría operativa hacia Copenhagen (page.view + heartbeat cada 5m + sendBeacon al cerrar)
   useActivityTracker(Boolean(currentUser || currentUserId));
   const fillsViewport =
@@ -133,7 +136,11 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
           sidebarSide === "right" ? "lg:flex-row-reverse" : "lg:flex-row"
         }`}
       >
-        <ThemeFerrofluidBackground paused={paused} />
+        {isAsciiLiquid ? (
+          <AsciiLiquidBackdrop paused={paused} />
+        ) : (
+          <ThemeFerrofluidBackground paused={paused} />
+        )}
         <AnimatePresence>
           {dragPreviewSide && (
             <motion.div
