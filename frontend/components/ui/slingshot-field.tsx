@@ -1,5 +1,8 @@
 "use client"
 
+/* Upstream 21st.dev animation field: imperative refs and DOM loop by design. */
+/* eslint-disable react-hooks/refs, react-hooks/immutability */
+
 import { AnimatePresence, motion, PresenceContext, useReducedMotion } from "framer-motion"
 import * as React from "react"
 
@@ -750,10 +753,6 @@ export function SlingshotField({
     redraw()
     wake()
   }
-
-  React.useEffect(() => {
-    if (externalError) setFailed(true)
-  }, [externalError])
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
