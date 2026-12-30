@@ -26,6 +26,11 @@ import { CompanionLogo } from "@/components/ui/CompanionLogo";
 import { RotatingClientsIcon } from "./RotatingClientsIcon";
 import { RotatingResourcesIcon } from "./RotatingResourcesIcon";
 import { startCompanionTour } from "@/lib/tour/tourSteps";
+import {
+  getLatestWhatsNewRelease,
+  getUnseenWhatsNewRelease,
+  startWhatsNewTour,
+} from "@/lib/tour/whatsNewUpdates";
 import type { Season } from "@/lib/seasonalEvents";
 import { HolidayHat, NewYearSky, SidebarSeason } from "./SidebarSeason";
 import { SeasonPicker } from "./SeasonPicker";
@@ -384,6 +389,54 @@ export function SidebarIsland({
         {/* Pie: Música + Sync + Perfil + Versión */}
         <div className="pt-4 border-t border-black/10 space-y-2.5">
           <SidebarMediaWidget expanded={expanded} />
+
+          {(() => {
+            const latest = getLatestWhatsNewRelease();
+            if (!latest) return null;
+            const hasUnseen = Boolean(getUnseenWhatsNewRelease(currentUser?.id));
+            return (
+              <button
+                type="button"
+                onClick={() => startWhatsNewTour()}
+                title={`Ver novedades: ${latest.label}`}
+                aria-label={`Ver novedades: ${latest.label}`}
+                className="relative flex h-10 w-full cursor-pointer items-center gap-3 overflow-hidden rounded-xl border border-[#ff9d3b]/40 bg-[#2a1609]/85 pl-[14px] pr-2.5 text-left text-[#fdf1dc] shadow-[0_6px_18px_-8px_rgba(255,140,40,0.45)] transition-all hover:border-[#ff9d3b]/70 hover:bg-[#3a1e0c]"
+              >
+                <span className="relative shrink-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/miss_minutes/miss_minutes_logo.png"
+                    alt="Miss Minutes"
+                    className="size-5 rounded-full object-cover ring-1 ring-[#ff9d3b]/70"
+                  />
+                  {hasUnseen ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-[#ff9d3b] ring-2 ring-[#2a1609] animate-pulse"
+                    />
+                  ) : null}
+                </span>
+                <motion.div
+                  initial={false}
+                  animate={{ opacity: expanded ? 1 : 0, x: expanded ? 0 : -6 }}
+                  transition={{
+                    duration: expanded ? 0.22 : 0.12,
+                    delay: expanded ? 0.04 : 0,
+                    ease: MOTION_EASING.editorial,
+                  }}
+                  aria-hidden={!expanded}
+                  className="min-w-0 whitespace-nowrap"
+                >
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-[#ffb35c] leading-tight truncate">
+                    {hasUnseen ? "Nueva update · TVA" : "Novedades · TVA"}
+                  </p>
+                  <p className="text-[10px] text-[#f2d6b3]/85 truncate leading-tight">
+                    {latest.label}
+                  </p>
+                </motion.div>
+              </button>
+            );
+          })()}
 
           <Link
             href={pendingBadgeHref}

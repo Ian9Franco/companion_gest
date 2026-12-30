@@ -215,7 +215,7 @@ export function CompanionTourProvider({ children }: { children: React.ReactNode 
 
   // Auto-dispara el recorrido visual de novedades UNA sola vez por usuario cuando hay update visual nueva
   useEffect(() => {
-    if (mode !== null || pathname !== "/") return;
+    if (mode !== null) return;
     const unseen = getUnseenWhatsNewRelease(currentUserId);
     if (!unseen) return;
 
