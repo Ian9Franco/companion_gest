@@ -995,7 +995,7 @@ export function TeamView() {
           </div>
 
           <ClientAccessPanel key={[selectedFlavorId, currentUser?.id].join(":")} />
-          <SignupApprovalsPanel isAdmin={currentUser?.appRole === "admin"} />
+          <SignupApprovalsPanel userId={currentUser?.id} />
           <TeamMembersPanel
             agencyName={activeFlavor.agencyName}
             members={members}

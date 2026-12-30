@@ -1,9 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { UserCheck, UserX } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
-import { FLAVORS } from "@/lib/flavors";
+import { FLAVORS, isValidFlavorId } from "@/lib/flavors";
+import {
+  filterPendingRowsByManagedFlavors,
+  getManagedFlavorOptions,
+} from "@/lib/signupApproval/authorization";
 
 const CLIENT_SCOPE_LABELS: Record<string, string> = {
   all: "Cliente completo",
@@ -38,24 +42,68 @@ type PendingRow = {
   scopes?: string[];
 };
 
-const AVAILABLE_FLAVORS = Object.values(FLAVORS);
-
 interface SignupApprovalsPanelProps {
-  isAdmin: boolean;
+  userId?: string;
 }
 
-export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
+export function SignupApprovalsPanel({ userId }: SignupApprovalsPanelProps) {
   const [rows, setRows] = useState<PendingRow[]>([]);
+  const [managedFlavorIds, setManagedFlavorIds] = useState<string[]>([]);
+  const [checkedAccess, setCheckedAccess] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [selectedFlavorByKey, setSelectedFlavorByKey] = useState<Record<string, string>>({});
 
+  const managedFlavors = useMemo(
+    () => getManagedFlavorOptions(managedFlavorIds, FLAVORS),
+    [managedFlavorIds],
+  );
+
   const load = useCallback(async () => {
     const supabase = getSupabaseClient();
-    if (!supabase || !isAdmin) return;
+    if (!supabase || !userId) {
+      setManagedFlavorIds([]);
+      setRows([]);
+      setCheckedAccess(true);
+      return;
+    }
+
     setLoading(true);
     setError("");
+
+    const { data: adminRows, error: adminErr } = await supabase
+      .from("user_flavors")
+      .select("flavor_id")
+      .eq("user_id", userId)
+      .eq("role", "admin");
+
+    if (adminErr) {
+      setLoading(false);
+      setManagedFlavorIds([]);
+      setRows([]);
+      setCheckedAccess(true);
+      setError(adminErr.message);
+      return;
+    }
+
+    const adminFlavorIds = Array.from(
+      new Set(
+        ((adminRows as { flavor_id: string }[]) ?? [])
+          .map((r) => String(r.flavor_id ?? "").trim())
+          .filter((id) => isValidFlavorId(id)),
+      ),
+    );
+
+    setManagedFlavorIds(adminFlavorIds);
+    setCheckedAccess(true);
+
+    if (adminFlavorIds.length === 0) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
+
     const [signupsRes, flavorReqsRes, clientReqsRes] = await Promise.all([
       supabase.rpc("admin_list_pending_signups"),
       supabase.rpc("admin_list_pending_flavor_requests"),
@@ -115,12 +163,15 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
       scopes: r.scopes,
     }));
 
-    const combined = [...signupRows, ...flavorRows, ...clientRows].sort(
+    const combined = filterPendingRowsByManagedFlavors(
+      [...signupRows, ...flavorRows, ...clientRows],
+      adminFlavorIds,
+    ).sort(
       (a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     );
     setRows(combined);
-  }, [isAdmin]);
+  }, [userId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -140,6 +191,11 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
         setError("Elegí un espacio (flavor) antes de aprobar esta solicitud.");
         return;
       }
+      const targetFlavorId =
+        decision === "approved"
+          ? chosenFlavor
+          : chosenFlavor || managedFlavorIds[0] || null;
+
       setBusyKey(row.key);
       const { data: sessionData } = await supabase.auth.getSession();
       const jwt = sessionData.session?.access_token;
@@ -157,7 +213,7 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
         body: JSON.stringify({
           userId: row.user_id,
           decision,
-          targetFlavorId: decision === "approved" ? chosenFlavor : null,
+          targetFlavorId,
         }),
       });
       const payload = (await res.json().catch(() => null)) as {
@@ -212,7 +268,7 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
     setRows((prev) => prev.filter((item) => item.key !== row.key));
   };
 
-  if (!isAdmin) return null;
+  if (!checkedAccess || managedFlavorIds.length === 0) return null;
 
   return (
     <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 space-y-3">
@@ -270,7 +326,7 @@ export function SignupApprovalsPanel({ isAdmin }: SignupApprovalsPanelProps) {
                       className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
                     >
                       <option value="">Elegir espacio…</option>
-                      {AVAILABLE_FLAVORS.map((fl) => (
+                      {managedFlavors.map((fl) => (
                         <option key={fl.id} value={fl.id}>
                           {fl.agencyName}
                         </option>
