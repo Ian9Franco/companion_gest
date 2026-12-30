@@ -25,6 +25,7 @@ import {
   type MonthlyPdfBadgeTone,
 } from "@/lib/monthlyReportAppearance";
 import { PdfReportDeliverableStats } from "./PdfReportDeliverableStats";
+import { MonthlyExecutiveSummaryBlock } from "./MonthlyExecutiveSummaryBlock";
 import {
   DEFAULT_MONTHLY_PDF_SECTIONS,
   MONTHLY_PDF_DELIVERABLE_SECTIONS,
@@ -702,6 +703,40 @@ export function MonthlyReportModal({
                 </div>
               </div>
             )}
+
+            {/* Bloque editable de resumen ejecutivo (Etapa 2C) */}
+            <MonthlyExecutiveSummaryBlock
+              clientId={selectedClientId === "all" ? null : selectedClientId}
+              subjectName={reportSubject}
+              monthLabel={monthLabel}
+              year={year}
+              metricsSummary={[
+                `Entregables en período: ${scopedTasks.length}`,
+                `Publicaciones / tipos: ${contentTypeKpis.map((k) => `${k.label}: ${k.count}`).join(", ") || "sin datos"}`,
+                activeClient?.dossier?.marketingBudget
+                  ? `Presupuesto declarado: ${activeClient.dossier.marketingBudget}`
+                  : "",
+                activeClient?.dossier?.activeCampaigns?.length
+                  ? `Campañas registradas: ${activeClient.dossier.activeCampaigns.length}`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join("\n")}
+              onFallbackToDrawer={() => {
+                const monthIdx = Math.max(0, REPORT_MONTHS.indexOf(monthLabel));
+                const now = new Date();
+                const isCurrentMonth =
+                  year === now.getFullYear() && monthIdx === now.getMonth();
+                openAiPromptDrawer({
+                  scope: selectedClientId === "all" ? "portfolio" : "client",
+                  clientId: selectedClientId === "all" ? null : selectedClientId,
+                  preset: "informe_mensual",
+                  portfolioPreset: "cartera_priorizacion",
+                  windowPreset: isCurrentMonth ? "mtd" : "last_month",
+                  reportPeriod: { year, month: monthIdx },
+                });
+              }}
+            />
 
             {/* Servicios (solo resumen global multi-cliente) */}
             {!activeClient && pdfSections.agencyServices && activeClientServices.length > 0 && (

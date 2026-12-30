@@ -23,6 +23,7 @@ import { ClientBudgetIntegrationsPanel } from "./ClientBudgetIntegrationsPanel";
 import { ClientMetaAdsAgencyInsightsPanel } from "./ClientMetaAdsAgencyInsightsPanel";
 import { ClientMetaAdAccountsPanel } from "./ClientMetaAdAccountsPanel";
 import { ClientMetaAdsErrorBoundary } from "./ClientMetaAdsErrorBoundary";
+import { StructuredPautaDiagnosisCard } from "@/components/clients/ai/StructuredPautaDiagnosisCard";
 import { ActivityRibbon } from "@/components/ui/ActivityRibbon";
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -773,6 +774,9 @@ export function ClientDossierMarketingTab({
       </section>
 
       <ClientMetaAdsErrorBoundary>
+        {/* Etapa 2D: Diagnóstico IA estructurado (JSON) con acciones a tareas */}
+        <StructuredPautaDiagnosisCard client={client} />
+
         {/* 2. Campañas primero (acción principal de hoy) */}
         <section className="rounded-[22px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5">
           <ClientMetaCampaignsPanel
