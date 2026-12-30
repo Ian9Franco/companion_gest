@@ -166,7 +166,7 @@ export async function writeInstagramOrganicCache(
     postsLimit: number;
     source: InstagramOrganicSyncSource;
     posts: OrganicMediaItem[];
-    stories: ApifyInstagramStoryItem[];
+    stories: Array<ApifyInstagramStoryItem | OrganicMediaItem>;
     storiesNote?: string;
     hints: string[];
     syncStatus: InstagramOrganicSyncStatus;

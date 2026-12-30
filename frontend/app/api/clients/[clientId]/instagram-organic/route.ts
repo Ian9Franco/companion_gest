@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apifyInstagramConfigured } from "@/lib/apify/instagramOrganic";
-import { readInstagramOrganicCache } from "@/lib/apify/instagramOrganicCache";
+import {
+  readInstagramOrganicCache,
+  writeInstagramOrganicCache,
+} from "@/lib/apify/instagramOrganicCache";
 import {
   readCachedInstagramOrganicOnly,
   syncClientInstagramOrganic,
@@ -135,27 +138,28 @@ export async function GET(request: NextRequest, ctx: Ctx) {
           );
           if (metaResult.matched) {
             const fetchedAt = new Date().toISOString();
+            const storiesToSave = includeStories ? metaResult.stories : (cacheRow?.stories ?? []);
             const storiesNote =
               includeStories && metaResult.stories.length === 0
                 ? "No hay historias activas en este momento (últimas 24 h)."
                 : null;
+            const storiesNoteToSave = includeStories
+              ? storiesNote
+              : (cacheRow?.stories_note ?? null);
 
-            await db.from("client_instagram_organic_cache").upsert(
-              {
-                client_id: clientId,
-                flavor_id: flavor,
-                instagram_username: profile.username,
-                posts: metaResult.posts,
-                stories: includeStories ? metaResult.stories : (cacheRow?.stories ?? []),
-                stories_note: includeStories ? storiesNote : (cacheRow?.stories_note ?? null),
-                fetched_at: fetchedAt,
-                last_sync_source: "manual",
-                sync_status: "idle",
-                last_error: null,
-                updated_at: fetchedAt,
-              },
-              { onConflict: "client_id" },
-            );
+            await writeInstagramOrganicCache(db, {
+              clientId,
+              flavorId: flavor,
+              username: profile.username,
+              postsLimit: limit,
+              source: "manual",
+              posts: metaResult.posts,
+              stories: storiesToSave,
+              storiesNote: storiesNoteToSave ?? undefined,
+              hints: [],
+              syncStatus: "idle",
+              lastError: null,
+            });
 
             return NextResponse.json({
               ok: true,
@@ -167,8 +171,8 @@ export async function GET(request: NextRequest, ctx: Ctx) {
               fetchedAt,
               lastSyncSource: "manual",
               posts: metaResult.posts,
-              stories: includeStories ? metaResult.stories : (cacheRow?.stories ?? []),
-              storiesNote: includeStories ? storiesNote : (cacheRow?.stories_note ?? null),
+              stories: storiesToSave,
+              storiesNote: storiesNoteToSave,
               hints: [],
               syncStatus: "idle",
               lastError: null,
