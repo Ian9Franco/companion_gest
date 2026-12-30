@@ -1,4 +1,4 @@
-import type { AgencyFlavor, FlavorColors } from "@/lib/flavors";
+import type { AgencyFlavor, FlavorColors } from "@/lib/flavorPublic";
 
 /** Tonos de marca (primary / secondary / olive) del flavor activo. */
 export type MonthlyPdfBadgeTone = "primary" | "secondary" | "olive";

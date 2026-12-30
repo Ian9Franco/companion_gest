@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimit } from "@/lib/auth/rateLimit";
+import { checkPersistentRateLimit } from "@/lib/auth/rateLimit";
 import { sendAdminSignupNotification } from "@/lib/signupApproval/email";
 import { buildTokenExpiryIso } from "@/lib/signupApproval/validation";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -7,9 +7,12 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_PER_IP = 10;
 const MAX_PER_EMAIL = 4;
+const MIN_PASSWORD_LENGTH = 8;
 
 const GENERIC_SUCCESS_MESSAGE =
   "Recibimos tu solicitud. Un administrador la revisará y te avisaremos por email cuando tu acceso esté habilitado.";
+const GENERIC_ERROR_MESSAGE =
+  "No pudimos procesar tu solicitud. Probá de nuevo en unos minutos.";
 const GENERIC_RATE_LIMIT_MESSAGE =
   "Demasiados intentos. Esperá unos minutos antes de volver a probar.";
 
@@ -24,16 +27,30 @@ function isValidEmail(email: string): boolean {
 }
 
 /**
- * Registro neutro sin flavor:
- * - Rate limit por IP y por email.
+ * Registro neutro sin flavor (camino único de alta + token + aviso al admin):
+ * - Rate limit persistente en Supabase por IP y por email.
+ * - Contraseña mínima de 8 caracteres.
  * - Crea la cuenta en `pending` con `flavor_id = null`, `active_flavor_id = null`.
- * - Crea solicitud con `target_flavor_id = null` y token de 7 días.
- * - Envía el mail al admin con un botón por cada flavor + Rechazar.
- * - Nunca revela si un email ya existe ni qué flavors existen.
+ * - Verifica el error de cada insert/upsert (perfil, solicitud, token) y si algo falla
+ *   devuelve un error genérico, nunca éxito silencioso.
+ * - Envía un único mail al admin con un botón por cada flavor + Rechazar.
  */
 export async function POST(request: NextRequest) {
+  const admin = getSupabaseAdminClient();
+  if (!admin) {
+    return NextResponse.json(
+      { ok: false, error: "Servicio no disponible." },
+      { status: 503 },
+    );
+  }
+
   const ip = clientIp(request);
-  const ipLimit = checkRateLimit(`auth-signup:ip:${ip}`, MAX_PER_IP, WINDOW_MS);
+  const ipLimit = await checkPersistentRateLimit(
+    admin,
+    `auth-signup:ip:${ip}`,
+    MAX_PER_IP,
+    WINDOW_MS,
+  );
   if (!ipLimit.ok) {
     return NextResponse.json(
       { ok: false, error: GENERIC_RATE_LIMIT_MESSAGE },
@@ -62,26 +79,26 @@ export async function POST(request: NextRequest) {
       { status: 400 },
     );
   }
-  if (password.length < 6) {
+  if (password.length < MIN_PASSWORD_LENGTH) {
     return NextResponse.json(
-      { ok: false, error: "La contraseña debe tener al menos 6 caracteres." },
+      {
+        ok: false,
+        error: `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`,
+      },
       { status: 400 },
     );
   }
 
-  const emailLimit = checkRateLimit(`auth-signup:email:${email}`, MAX_PER_EMAIL, WINDOW_MS);
+  const emailLimit = await checkPersistentRateLimit(
+    admin,
+    `auth-signup:email:${email}`,
+    MAX_PER_EMAIL,
+    WINDOW_MS,
+  );
   if (!emailLimit.ok) {
     return NextResponse.json(
       { ok: false, error: GENERIC_RATE_LIMIT_MESSAGE },
       { status: 429, headers: { "Retry-After": String(emailLimit.retryAfterSec) } },
-    );
-  }
-
-  const admin = getSupabaseAdminClient();
-  if (!admin) {
-    return NextResponse.json(
-      { ok: false, error: "Servicio no disponible." },
-      { status: 503 },
     );
   }
 
@@ -106,7 +123,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, notice: GENERIC_SUCCESS_MESSAGE });
     }
     return NextResponse.json(
-      { ok: false, error: "No pudimos procesar tu solicitud. Probá de nuevo." },
+      { ok: false, error: GENERIC_ERROR_MESSAGE },
       { status: 400 },
     );
   }
@@ -114,7 +131,11 @@ export async function POST(request: NextRequest) {
   const userId = created.user.id;
   const nowIso = new Date().toISOString();
 
-  await admin.from("profiles").upsert(
+  const rollbackUser = async () => {
+    await admin.auth.admin.deleteUser(userId).catch(() => undefined);
+  };
+
+  const { error: profileError } = await admin.from("profiles").upsert(
     {
       id: userId,
       email,
@@ -131,18 +152,33 @@ export async function POST(request: NextRequest) {
     { onConflict: "id" },
   );
 
-  // Solicitud sin flavor asignado todavía
-  await admin
+  if (profileError) {
+    console.error("[auth/signup] profiles.upsert failed:", profileError.message);
+    await rollbackUser();
+    return NextResponse.json(
+      { ok: false, error: GENERIC_ERROR_MESSAGE },
+      { status: 500 },
+    );
+  }
+
+  const { error: requestError } = await admin
     .from("flavor_access_requests")
     .insert({
       user_id: userId,
       target_flavor_id: null,
       status: "pending",
-    })
-    .then(() => undefined, () => undefined);
+    });
 
-  // Token único con expiración de 7 días (sin flavor fijado)
-  const { data: tokenRow } = await admin
+  if (requestError) {
+    console.error("[auth/signup] flavor_access_requests.insert failed:", requestError.message);
+    await rollbackUser();
+    return NextResponse.json(
+      { ok: false, error: GENERIC_ERROR_MESSAGE },
+      { status: 500 },
+    );
+  }
+
+  const { data: tokenRow, error: tokenError } = await admin
     .from("signup_approval_tokens")
     .insert({
       user_id: userId,
@@ -152,15 +188,31 @@ export async function POST(request: NextRequest) {
     .select("token")
     .single();
 
-  const token = tokenRow?.token ? String(tokenRow.token) : null;
-  if (token) {
-    await sendAdminSignupNotification({
-      name,
-      email,
-      token,
-      createdAt: nowIso,
-      origin: request.nextUrl.origin,
-    }).catch(() => undefined);
+  if (tokenError || !tokenRow?.token) {
+    console.error(
+      "[auth/signup] signup_approval_tokens.insert failed:",
+      tokenError?.message ?? "missing_token",
+    );
+    await rollbackUser();
+    return NextResponse.json(
+      { ok: false, error: GENERIC_ERROR_MESSAGE },
+      { status: 500 },
+    );
+  }
+
+  const mailRes = await sendAdminSignupNotification({
+    name,
+    email,
+    token: String(tokenRow.token),
+    createdAt: nowIso,
+    origin: request.nextUrl.origin,
+  }).catch((err: unknown) => ({
+    ok: false as const,
+    reason: err instanceof Error ? err.message : "mail_error",
+  }));
+
+  if (!mailRes.ok) {
+    console.error("[auth/signup] sendAdminSignupNotification failed:", mailRes.reason);
   }
 
   return NextResponse.json({ ok: true, notice: GENERIC_SUCCESS_MESSAGE });

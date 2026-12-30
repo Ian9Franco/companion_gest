@@ -123,7 +123,7 @@ export function LoginRegisterForm({
         {hasSupabase ? (
           <div>
             <label className="mb-1 block text-[11px] font-bold text-[#4a4640]">
-              Contraseña (mín. 6)
+              Contraseña (mín. 8)
             </label>
             <div className="relative">
               <input
@@ -131,7 +131,7 @@ export function LoginRegisterForm({
                 name="password"
                 autoComplete="new-password"
                 required
-                minLength={6}
+                minLength={8}
                 value={password}
                 onChange={(e) => onChangePassword(e.target.value)}
                 placeholder="••••••••"

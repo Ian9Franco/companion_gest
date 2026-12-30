@@ -21,7 +21,7 @@ export const ENV_CONFIG = {
   supabaseAnonKey: (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").trim(),
   /** Solo true si el dev lo pide explícitamente (ver next.config.ts para alias MOCK_DATA). */
   enableMockData: process.env.NEXT_PUBLIC_ENABLE_MOCK_DATA === "true",
-  activeFlavor: process.env.NEXT_PUBLIC_APP_FLAVOR ?? "palo-alto",
+  activeFlavor: process.env.NEXT_PUBLIC_APP_FLAVOR ?? "companion",
   spotifyClientId: (process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID ?? "").trim(),
 } as const;
 

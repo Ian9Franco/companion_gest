@@ -8,42 +8,13 @@
  * - Rosa empolvado:#D9A7A8
  */
 
-export interface FlavorColors {
-  primary: string;
-  secondary: string;
-  olive: string;
-  cream: string;
-  dustyRose: string;
-}
+import type {
+  AgencyFlavor,
+  FlavorColors,
+  FlavorFeatures,
+} from "./flavorPublic";
 
-export interface FlavorFeatures {
-  /** Módulo de Comisiones y Honorarios — exclusivo para flavor Fanger */
-  commissions: boolean;
-  /** Estado independiente por plataforma en el Planificador (A realizar / Programado / Publicado) */
-  perPlatformStatus: boolean;
-  /** Contadores de producción PUB / DIS / VID por entregable */
-  productionCounters: boolean;
-  /** Chat en tiempo real y mensajes directos */
-  teamChat: boolean;
-  /** Recursos 2.0: artículos SOP internos con comentarios y fijado */
-  internalWikiResources: boolean;
-  /** Tareas internas o personales sin cliente obligatorio */
-  allowInternalTasks: boolean;
-}
-
-export interface AgencyFlavor {
-  id: string;
-  baseProduct: string;
-  agencyName: string;
-  tagline: string;
-  accentGradient: string;
-  logoDarkBg: string;
-  logoLightBg: string;
-  favicon: string;
-  colors: FlavorColors;
-  services: string[];
-  features: FlavorFeatures;
-}
+export type { AgencyFlavor, FlavorColors, FlavorFeatures };
 
 export const FLAVORS: Record<string, AgencyFlavor> = {
   "palo-alto": {
