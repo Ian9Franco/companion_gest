@@ -4,7 +4,7 @@ import React from "react";
 
 function renderInline(text: string): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
+  const regex = /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[\s\S]+?\*\*|`[^`]+`|\*[^*\n]+\*)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -14,10 +14,27 @@ function renderInline(text: string): React.ReactNode[] {
       parts.push(text.slice(lastIndex, match.index));
     }
     const token = match[0];
-    if (token.startsWith("**") && token.endsWith("**")) {
+    if (token.startsWith("[")) {
+      const linkMatch = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+      if (linkMatch) {
+        parts.push(
+          <a
+            key={key++}
+            href={linkMatch[2]}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline decoration-[var(--ui-accent-ink)]/50 underline-offset-2 text-[var(--ui-accent-ink)] hover:decoration-[var(--ui-accent-ink)] transition-colors"
+          >
+            {renderInline(linkMatch[1]!)}
+          </a>,
+        );
+      } else {
+        parts.push(token);
+      }
+    } else if (token.startsWith("**") && token.endsWith("**")) {
       parts.push(
         <strong key={key++} className="font-bold text-[var(--text-primary)]">
-          {token.slice(2, -2)}
+          {renderInline(token.slice(2, -2))}
         </strong>,
       );
     } else if (token.startsWith("`") && token.endsWith("`")) {
@@ -32,7 +49,7 @@ function renderInline(text: string): React.ReactNode[] {
     } else if (token.startsWith("*") && token.endsWith("*")) {
       parts.push(
         <em key={key++} className="italic">
-          {token.slice(1, -1)}
+          {renderInline(token.slice(1, -1))}
         </em>,
       );
     }

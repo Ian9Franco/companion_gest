@@ -8,6 +8,42 @@ import {
 const GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const GEMINI_GENERATE_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
+export const GEMINI_WEB_TOOLS = [
+  { type: "url_context" },
+  { type: "google_search" },
+] as const;
+
+export const ANTI_HALLUCINATION_INSTRUCTION = [
+  "Reglas de veracidad y búsqueda en tiempo real:",
+  "- Usá la herramienta `google_search` cuando te pregunten por noticias actuales, hechos recientes, datos de hoy o información externa que necesites verificar.",
+  "- Usá la herramienta `url_context` cuando el usuario comparta una URL, repositorio o fuente externa, para leer su contenido real antes de responder.",
+  "- Si no podés acceder a una URL, un archivo o un dato verificable, decilo explícitamente en una oración. Nunca inventes tecnologías, código, noticias ni métricas.",
+  "- Respondé en español, de forma directa y concisa.",
+].join("\n");
+
+export function buildGeminiSystemInstruction(custom?: string): string {
+  const today = new Date().toLocaleDateString("es-AR", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "America/Argentina/Buenos_Aires",
+  });
+  const base = `${ANTI_HALLUCINATION_INSTRUCTION}\nFecha actual: ${today}.`;
+  const trimmed = custom?.trim();
+  return trimmed ? `${base}\n\n${trimmed}` : base;
+}
+
+export function isHighDemandOrOverloaded(status: number, msg: string): boolean {
+  const lower = msg.toLowerCase();
+  return (
+    status === 503 ||
+    lower.includes("high demand") ||
+    lower.includes("overloaded") ||
+    lower.includes("spikes in demand")
+  );
+}
+
 interface GeminiInteractionResponse {
   outputs?: Array<{
     type?: string;
@@ -65,19 +101,35 @@ function extractGeminiText(data: GeminiInteractionResponse | null): string {
   return "";
 }
 
-function mapGeminiError(res: Response, data: GeminiInteractionResponse | null): AiProviderError {
-  const msg = data?.error?.message || `Gemini HTTP ${res.status}`;
-  if (res.status === 401 || res.status === 403 || msg.toLowerCase().includes("api key")) {
-    return new AiProviderError("API key de Gemini inválida o sin permisos.", 401, "invalid_key");
+export function mapGeminiErrorMessage(status: number, rawMessage?: string, model?: string): string {
+  const msg = rawMessage || `Gemini HTTP ${status}`;
+  if (status === 401 || status === 403 || msg.toLowerCase().includes("api key")) {
+    return "API key de Gemini inválida o sin permisos.";
+  }
+  if (status === 429) {
+    return "Se alcanzó el límite de requests de Gemini. Probá de nuevo en unos minutos o cambiá de modelo.";
+  }
+  if (isHighDemandOrOverloaded(status, msg)) {
+    const label = model ? ` (${model})` : "";
+    return `El modelo de Gemini${label} está con alta demanda temporal en Google. Probá con otro modelo (ej. gemini-3.5-flash-lite) o reintentá en unos minutos.`;
+  }
+  return msg;
+}
+
+function mapGeminiError(
+  res: Response,
+  data: GeminiInteractionResponse | null,
+  model?: string,
+): AiProviderError {
+  const raw = data?.error?.message || `Gemini HTTP ${res.status}`;
+  const friendly = mapGeminiErrorMessage(res.status, raw, model);
+  if (res.status === 401 || res.status === 403 || raw.toLowerCase().includes("api key")) {
+    return new AiProviderError(friendly, 401, "invalid_key");
   }
   if (res.status === 429) {
-    return new AiProviderError(
-      "Se alcanzó el límite de requests de Gemini. Probá de nuevo en unos minutos.",
-      429,
-      "rate_limit",
-    );
+    return new AiProviderError(friendly, 429, "rate_limit");
   }
-  return new AiProviderError(msg, res.status, "provider_error");
+  return new AiProviderError(friendly, res.status, "provider_error");
 }
 
 async function callGenerateContentFallback(
@@ -110,7 +162,7 @@ async function callGenerateContentFallback(
   });
 
   const data = (await res.json().catch(() => null)) as GeminiInteractionResponse | null;
-  if (!res.ok) throw mapGeminiError(res, data);
+  if (!res.ok) throw mapGeminiError(res, data, model);
 
   const text = extractGeminiText(data);
   if (!text) {
@@ -138,25 +190,33 @@ export async function generateWithGemini(req: AiGenerateRequest): Promise<AiGene
   const timer = setTimeout(() => controller.abort(), req.timeoutMs ?? 45_000);
 
   try {
-    const body: Record<string, unknown> = {
+    const systemInstruction = buildGeminiSystemInstruction(req.systemPrompt);
+    const useWebTools = req.outputFormat !== "json";
+    const baseBody: Record<string, unknown> = {
       model,
       input: req.prompt,
-      ...(req.systemPrompt?.trim() ? { system_instruction: req.systemPrompt.trim() } : {}),
+      system_instruction: systemInstruction,
       ...(req.outputFormat === "json"
         ? { generation_config: { response_mime_type: "application/json" } }
         : {}),
     };
 
-    const res = await fetch(GEMINI_INTERACTIONS_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": req.apiKey,
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-      cache: "no-store",
-    });
+    const callInteractions = async (withTools: boolean) =>
+      fetch(GEMINI_INTERACTIONS_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": req.apiKey,
+        },
+        body: JSON.stringify(withTools ? { ...baseBody, tools: GEMINI_WEB_TOOLS } : baseBody),
+        signal: controller.signal,
+        cache: "no-store",
+      });
+
+    let res = await callInteractions(useWebTools);
+    if (!res.ok && res.status === 400 && useWebTools) {
+      res = await callInteractions(false);
+    }
 
     const data = (await res.json().catch(() => null)) as GeminiInteractionResponse | null;
 
@@ -165,7 +225,7 @@ export async function generateWithGemini(req: AiGenerateRequest): Promise<AiGene
       if (res.status === 404) {
         return await callGenerateContentFallback(req, model, controller.signal, started);
       }
-      throw mapGeminiError(res, data);
+      throw mapGeminiError(res, data, model);
     }
 
     const text = extractGeminiText(data);

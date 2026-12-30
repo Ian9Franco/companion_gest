@@ -223,6 +223,7 @@ export function AiAgentSessionDrawer() {
         const decoder = new TextDecoder();
         let buffer = "";
         let currentEvent = "message";
+        let receivedTerminal = false;
 
         while (true) {
           const { value, done } = await reader.read();
@@ -268,6 +269,7 @@ export function AiAgentSessionDrawer() {
                   ),
                 );
               } else if (currentEvent === "done") {
+                receivedTerminal = true;
                 latestLatency = payload.latencyMs ?? null;
                 const finalized = nextBase.map((t) =>
                   t.id === assistantId
@@ -284,6 +286,7 @@ export function AiAgentSessionDrawer() {
                 setTurns(finalized);
                 void persistConversation(detail, latestModel, finalized, currentConvId);
               } else if (currentEvent === "error" && payload.error) {
+                receivedTerminal = true;
                 setTurns((prev) =>
                   prev.map((t) =>
                     t.id === assistantId ? { ...t, status: "error", error: payload.error } : t,
@@ -293,6 +296,30 @@ export function AiAgentSessionDrawer() {
             } catch {
               /* skip malformed chunk */
             }
+          }
+        }
+
+        if (!receivedTerminal) {
+          if (latestContent.trim()) {
+            const finalized = nextBase.map((t) =>
+              t.id === assistantId
+                ? { ...t, displayLabel: latestModel, content: latestContent, thinking: latestThinking, status: "done" as AgentStatus }
+                : t,
+            );
+            setTurns(finalized);
+            void persistConversation(detail, latestModel, finalized, currentConvId);
+          } else {
+            setTurns((prev) =>
+              prev.map((t) =>
+                t.id === assistantId
+                  ? {
+                      ...t,
+                      status: "error",
+                      error: `La conexión con ${latestModel} se cerró sin respuesta. Probá con gemini-3.5-flash-lite.`,
+                    }
+                  : t,
+              ),
+            );
           }
         }
       } catch (err) {
