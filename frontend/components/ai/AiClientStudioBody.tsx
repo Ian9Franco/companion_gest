@@ -247,10 +247,11 @@ export function AiClientStudioBody({
 
         <AiGenerateInlinePanel
           clientId={client.id}
+          clientName={client.name}
           preset={preset}
+          presetLabel={AI_PROMPT_PRESETS.find((p) => p.id === preset)?.shortLabel ?? "Análisis"}
           windowDays={windowPreset === 30 ? 30 : 7}
           prompt={activePrompt}
-          onSaveResult={handleSaveReply}
         />
 
         <AiSaveReplyPanel onSave={handleSaveReply} />

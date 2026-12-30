@@ -6,6 +6,8 @@ import type {
 } from "./aiPromptTypes";
 
 export const AI_DRAWER_OPEN_EVENT = "companion:open-ai-drawer";
+export const AI_DRAWER_CLOSE_EVENT = "companion:close-ai-drawer";
+export const AI_AGENT_OPEN_EVENT = "companion:open-ai-agent-drawer";
 
 export interface OpenAiDrawerDetail {
   scope?: "client" | "portfolio";
@@ -17,9 +19,35 @@ export interface OpenAiDrawerDetail {
   extraNotes?: string;
 }
 
+export interface OpenAiAgentDrawerDetail {
+  clientId: string;
+  clientName: string;
+  preset: string;
+  presetLabel: string;
+  windowDays: number;
+  prompt: string;
+  credentialId: string;
+  provider: string;
+  modelId: string;
+  usageLabel: string;
+}
+
 export function openAiPromptDrawer(detail: OpenAiDrawerDetail = {}): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(
     new CustomEvent<OpenAiDrawerDetail>(AI_DRAWER_OPEN_EVENT, { detail }),
+  );
+}
+
+export function closeAiPromptDrawer(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(AI_DRAWER_CLOSE_EVENT));
+}
+
+export function openAiAgentDrawer(detail: OpenAiAgentDrawerDetail): void {
+  if (typeof window === "undefined") return;
+  closeAiPromptDrawer();
+  window.dispatchEvent(
+    new CustomEvent<OpenAiAgentDrawerDetail>(AI_AGENT_OPEN_EVENT, { detail }),
   );
 }

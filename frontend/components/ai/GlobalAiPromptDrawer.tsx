@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { FluidDrawer } from "@/components/ui/FluidDrawer";
 import { useAppStore } from "@/lib/store";
 import {
+  AI_DRAWER_CLOSE_EVENT,
   AI_DRAWER_OPEN_EVENT,
   type OpenAiDrawerDetail,
 } from "@/lib/ai/aiDrawerEvents";
@@ -109,8 +110,13 @@ export function GlobalAiPromptDrawer() {
       setOpen(true);
     };
 
+    const onCloseEvent = () => setOpen(false);
     window.addEventListener(AI_DRAWER_OPEN_EVENT, onOpen);
-    return () => window.removeEventListener(AI_DRAWER_OPEN_EVENT, onOpen);
+    window.addEventListener(AI_DRAWER_CLOSE_EVENT, onCloseEvent);
+    return () => {
+      window.removeEventListener(AI_DRAWER_OPEN_EVENT, onOpen);
+      window.removeEventListener(AI_DRAWER_CLOSE_EVENT, onCloseEvent);
+    };
   }, [activeClients, pathname, selectedClientId]);
 
   useEffect(() => {
