@@ -1,13 +1,27 @@
+import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-import { isValidFlavorId } from "@/lib/flavors";
+import { resolveDecisionTargetFlavor } from "@/lib/signupApproval/authorization";
 import { sendApplicantDecisionEmail } from "@/lib/signupApproval/email";
 import { buildTokenExpiryIso } from "@/lib/signupApproval/validation";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { ENV_CONFIG, isSupabaseConfigured } from "@/lib/supabase/config";
+
+function createUserSupabaseClient(jwt: string) {
+  if (!isSupabaseConfigured()) return null;
+  return createClient(ENV_CONFIG.supabaseUrl, ENV_CONFIG.supabaseAnonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      headers: {
+        Authorization: `Bearer ${jwt}`,
+      },
+    },
+  });
+}
 
 /**
- * Decisión in-app desde el panel de Equipo (solo admins aprobados).
- * Reutiliza `apply_signup_approval_decision` con `p_target_flavor` para aprobar
- * registros sin flavor o rechazarlos, invalidando todos sus tokens pendientes.
+ * Decisión in-app desde el panel de Equipo (solo admins del flavor de destino).
+ * Valida permisos mediante `is_flavor_admin(p_flavor)` usando la sesión del
+ * usuario (no service_role) tanto para aprobar como para rechazar.
  */
 export async function POST(request: NextRequest) {
   const jwt = (request.headers.get("authorization") ?? "")
@@ -17,38 +31,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "No autorizado." }, { status: 401 });
   }
 
+  const userClient = createUserSupabaseClient(jwt);
   const admin = getSupabaseAdminClient();
-  if (!admin) {
+  if (!userClient || !admin) {
     return NextResponse.json(
       { ok: false, error: "Servicio no disponible." },
       { status: 503 },
     );
   }
 
-  const { data: callerData, error: callerError } = await admin.auth.getUser(jwt);
+  const { data: callerData, error: callerError } = await userClient.auth.getUser(jwt);
   const callerId = callerData.user?.id;
   if (callerError || !callerId) {
     return NextResponse.json({ ok: false, error: "No autorizado." }, { status: 401 });
-  }
-
-  const { data: callerProfile } = await admin
-    .from("profiles")
-    .select("approval_status, app_role")
-    .eq("id", callerId)
-    .maybeSingle();
-
-  const { data: adminMemberships } = await admin
-    .from("user_flavors")
-    .select("flavor_id, role")
-    .eq("user_id", callerId)
-    .eq("role", "admin");
-
-  const isAdmin =
-    callerProfile?.approval_status === "approved" &&
-    (callerProfile?.app_role === "admin" || (adminMemberships?.length ?? 0) > 0);
-
-  if (!isAdmin) {
-    return NextResponse.json({ ok: false, error: "No tenés permisos de administrador." }, { status: 403 });
   }
 
   const body = (await request.json().catch(() => ({}))) as {
@@ -66,16 +61,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Parámetros inválidos." }, { status: 400 });
   }
 
-  if (decision === "approved" && (!targetFlavorId || !isValidFlavorId(targetFlavorId))) {
-    return NextResponse.json(
-      { ok: false, error: "Elegí un espacio (flavor) válido para aprobar." },
-      { status: 400 },
-    );
-  }
-
   const { data: targetProfile } = await admin
     .from("profiles")
-    .select("id, email, display_name, approval_status")
+    .select("id, email, display_name, approval_status, flavor_id")
     .eq("id", userId)
     .maybeSingle();
 
@@ -83,6 +71,32 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { ok: false, error: "La solicitud ya no está pendiente." },
       { status: 409 },
+    );
+  }
+
+  const resolvedTarget = resolveDecisionTargetFlavor({
+    decision,
+    requestedFlavorId: targetFlavorId,
+    profileFlavorId:
+      typeof targetProfile.flavor_id === "string" ? targetProfile.flavor_id : null,
+  });
+  if (!resolvedTarget.ok) {
+    return NextResponse.json(
+      { ok: false, error: resolvedTarget.error },
+      { status: resolvedTarget.status },
+    );
+  }
+
+  // Validar con la sesión del usuario (no service_role) que administre el flavor de destino.
+  const { data: isFlavorAdmin, error: permError } = await userClient.rpc(
+    "is_flavor_admin",
+    { p_flavor: resolvedTarget.authFlavorId },
+  );
+
+  if (permError || isFlavorAdmin !== true) {
+    return NextResponse.json(
+      { ok: false, error: "No tenés permisos de administrador para ese espacio." },
+      { status: 403 },
     );
   }
 
@@ -124,7 +138,7 @@ export async function POST(request: NextRequest) {
     {
       p_token: token,
       p_decision: decision,
-      p_target_flavor: decision === "approved" ? targetFlavorId : null,
+      p_target_flavor: resolvedTarget.applyFlavorId,
     },
   );
 
@@ -139,7 +153,7 @@ export async function POST(request: NextRequest) {
     await sendApplicantDecisionEmail({
       email: String(targetProfile.email),
       name: String(targetProfile.display_name || "Usuario"),
-      flavorId: decision === "approved" ? targetFlavorId : null,
+      flavorId: resolvedTarget.applyFlavorId,
       decision,
       origin: request.nextUrl.origin,
     }).catch(() => undefined);
@@ -148,6 +162,6 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     ok: true,
     decision,
-    targetFlavorId: decision === "approved" ? targetFlavorId : null,
+    targetFlavorId: resolvedTarget.applyFlavorId,
   });
 }
