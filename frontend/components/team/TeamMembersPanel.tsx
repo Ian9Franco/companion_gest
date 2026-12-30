@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Eye, EyeOff, Mail, Monitor, PhoneCall, Video } from "lucide-react";
-import {
-  changePasswordFormErrors,
-  hasChangePasswordFormErrors,
-} from "@/lib/auth/changePassword";
+import React, { useEffect, useId, useState } from "react";
+import { ChevronDown, Mail, Monitor, PhoneCall, Video } from "lucide-react";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/changePassword";
 import { TeamMember } from "@/lib/types";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import { CollapsibleGrid } from "@/components/ui/CollapsibleGrid";
+import { SlingshotField } from "@/components/ui/slingshot-field";
 
 const STATUS_BADGE: Record<string, { label: string; color: string }> = {
   online: { label: "En línea", color: "#22C55E" },
@@ -89,17 +88,9 @@ export function TeamMembersPanel({
   const [myUsername, setMyUsername] = useState(currentUser?.username ?? "");
   const [usernameError, setUsernameError] = useState("");
   const [usernameSaving, setUsernameSaving] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [repeatPassword, setRepeatPassword] = useState("");
-  const [passwordFieldErrors, setPasswordFieldErrors] = useState<{
-    current?: string;
-    newPassword?: string;
-    repeat?: string;
-  }>({});
-  const [passwordFormError, setPasswordFormError] = useState("");
-  const [passwordSaving, setPasswordSaving] = useState(false);
-  const [showPasswords, setShowPasswords] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [passwordServerError, setPasswordServerError] = useState("");
+  const passwordPanelId = useId();
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
@@ -172,106 +163,85 @@ export function TeamMembersPanel({
       )}
 
       {currentUser && onChangePassword && (
-        <div className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2.5 space-y-2">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#9A968E]">
-            Cambiar contraseña
-          </p>
-          {(["current", "new", "repeat"] as const).map((field) => {
-            const label =
-              field === "current"
-                ? "Contraseña actual"
-                : field === "new"
-                  ? "Nueva contraseña"
-                  : "Repetir nueva contraseña";
-            const autoComplete =
-              field === "current" ? "current-password" : "new-password";
-            const value =
-              field === "current"
-                ? currentPassword
-                : field === "new"
-                  ? newPassword
-                  : repeatPassword;
-            const setValue =
-              field === "current"
-                ? setCurrentPassword
-                : field === "new"
-                  ? setNewPassword
-                  : setRepeatPassword;
-            const fieldKey =
-              field === "repeat" ? "repeat" : field === "new" ? "newPassword" : "current";
-            const inlineError = passwordFieldErrors[fieldKey];
-            return (
-              <div key={field} className="space-y-1">
-                <label className="text-[10px] font-semibold text-[#5C5A55]">{label}</label>
-                <div className="relative">
-                  <input
-                    type={showPasswords ? "text" : "password"}
-                    value={value}
-                    onChange={(e) => {
-                      setValue(e.target.value);
-                      setPasswordFieldErrors((prev) => ({ ...prev, [fieldKey]: undefined }));
-                      setPasswordFormError("");
-                    }}
-                    autoComplete={autoComplete}
-                    className="w-full rounded-lg border border-[#E6E2D8] bg-white/60 px-2.5 py-1.5 pr-9 text-xs focus:outline-none focus:border-[#4A1426]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPasswords((v) => !v)}
-                    aria-label={showPasswords ? "Ocultar contraseña" : "Ver contraseña"}
-                    title={showPasswords ? "Ocultar contraseña" : "Mostrar contraseña"}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#9A968E] hover:text-[#141413] p-0.5 cursor-pointer"
-                  >
-                    {showPasswords ? (
-                      <EyeOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </div>
-                {inlineError && (
-                  <p className="text-[10px] font-semibold text-[#EF4444]">{inlineError}</p>
-                )}
-              </div>
-            );
-          })}
-          {passwordFormError && (
-            <p className="text-[10px] font-semibold text-[#EF4444]">{passwordFormError}</p>
-          )}
+        <div className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] overflow-hidden">
           <button
             type="button"
-            disabled={passwordSaving}
+            className="flex w-full items-center justify-between gap-2 p-2.5 text-left cursor-pointer hover:bg-white/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A1426]/30 focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF8F3]"
+            aria-expanded={passwordOpen}
+            aria-controls={passwordPanelId}
             onClick={() => {
-              const errors = changePasswordFormErrors(
-                currentPassword,
-                newPassword,
-                repeatPassword
-              );
-              if (hasChangePasswordFormErrors(errors)) {
-                setPasswordFieldErrors(errors);
-                return;
-              }
-              setPasswordFieldErrors({});
-              setPasswordSaving(true);
-              void onChangePassword(currentPassword, newPassword).then((res) => {
-                setPasswordSaving(false);
-                if (res.ok) {
-                  setCurrentPassword("");
-                  setNewPassword("");
-                  setRepeatPassword("");
-                  setPasswordFormError("");
-                } else if (res.error) {
-                  setPasswordFormError(res.error);
-                }
+              setPasswordOpen((open) => {
+                if (open) setPasswordServerError("");
+                return !open;
               });
             }}
-            className="w-full rounded-lg bg-[#141413] text-white px-2.5 py-1.5 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && passwordOpen) {
+                e.preventDefault();
+                setPasswordOpen(false);
+                setPasswordServerError("");
+              }
+            }}
           >
-            {passwordSaving ? "Guardando..." : "Cambiar contraseña"}
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#9A968E]">
+              Cambiar contraseña
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 shrink-0 text-[#9A968E] transition-transform duration-300 motion-reduce:transition-none ${
+                passwordOpen ? "rotate-180" : ""
+              }`}
+              aria-hidden
+            />
           </button>
-          <p className="text-[10px] text-[#9A968E]">
-            Mínimo 8 caracteres. Vas a seguir con la sesión iniciada.
-          </p>
+          <CollapsibleGrid open={passwordOpen} innerClassName="px-2.5 pb-2.5">
+            <div
+              id={passwordPanelId}
+              className="slingshot-shadcn-scope min-w-0 pt-1"
+              role="region"
+              aria-label="Cambiar contraseña"
+            >
+              <SlingshotField
+                variant="changePassword"
+                hideHeader
+                minLength={MIN_PASSWORD_LENGTH}
+                blocklist={[]}
+                stretch={1}
+                spread={0.85}
+                gravity={0.9}
+                externalError={passwordServerError}
+                className="border-[#E6E2D8] bg-white/70 shadow-none from-white/80"
+                copy={{
+                  title: "Cambiar contraseña",
+                  description: `Mínimo ${MIN_PASSWORD_LENGTH} caracteres. Seguís con la sesión iniciada.`,
+                  password: "Nueva contraseña",
+                  submit: "Cambiar contraseña",
+                  checking: "Guardando…",
+                  done: "Contraseña actualizada",
+                  empty: `Al menos ${MIN_PASSWORD_LENGTH} caracteres.`,
+                  common: "Patrón muy común. Probá con más longitud.",
+                  repeat: "Fácil de adivinar. Usá palabras distintas.",
+                  short: "Corta. Faltan {words} {word} más.",
+                  strong: "Lista para guardar.",
+                  outCommon: "Muy débil: patrón común. Sumá longitud.",
+                  outShort: "Muy débil: muy corta.",
+                  missing: "Escribí la nueva contraseña.",
+                  failed: "Algo falló. Intentá de nuevo.",
+                  show: "Ver contraseña",
+                  hide: "Ocultar contraseña",
+                }}
+                onSubmit={async ({ currentPassword, newPassword }) => {
+                  setPasswordServerError("");
+                  const res = await onChangePassword(currentPassword, newPassword);
+                  if (!res.ok && res.error) setPasswordServerError(res.error);
+                  return res.ok;
+                }}
+                onSuccess={() => {
+                  setPasswordServerError("");
+                  setPasswordOpen(false);
+                }}
+              />
+            </div>
+          </CollapsibleGrid>
         </div>
       )}
 

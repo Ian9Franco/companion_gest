@@ -6,6 +6,15 @@
 @theme inline {
   --color-background: var(--bg-canvas);
   --color-foreground: var(--text-primary);
+  --color-card: var(--bg-surface);
+  --color-card-foreground: var(--text-primary);
+  --color-border: var(--border-subtle);
+  --color-input: var(--border-subtle);
+  --color-muted-foreground: var(--text-muted);
+  --color-primary: var(--accent-primary);
+  --color-primary-foreground: var(--chat-own-text);
+  --color-destructive: #ef4444;
+  --color-ring: color-mix(in srgb, var(--accent-secondary) 50%, var(--text-primary));
   --font-sans: var(--font-ui), "DM Sans", system-ui, sans-serif;
   --font-display: var(--font-display-custom), "Bricolage Grotesque", sans-serif;
   --font-mono: var(--font-code), monospace;
@@ -1081,6 +1090,22 @@ select {
   border: 1px solid color-mix(in srgb, var(--accent-line) 28%, var(--border-subtle));
   color: var(--text-primary);
   box-shadow: var(--ui-shadow-card);
+}
+
+/** Maps app tokens to shadcn-style vars for SlingshotField (día / noche). */
+.slingshot-shadcn-scope {
+  --background: var(--bg-canvas);
+  --foreground: var(--text-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--text-primary);
+  --border: var(--border-subtle);
+  --input: var(--border-subtle);
+  --ring: color-mix(in srgb, var(--accent-secondary) 50%, var(--text-primary));
+  --primary: var(--accent-primary);
+  --primary-foreground: var(--chat-own-text);
+  --muted-foreground: var(--text-muted);
+  --destructive: #ef4444;
+  --success: #22c55e;
 }
 
 /* Meta agency insights — alertas y chips legibles en día y noche */
