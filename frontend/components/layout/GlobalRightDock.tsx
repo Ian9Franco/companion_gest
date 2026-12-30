@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, type PanInfo } from "framer-motion";
 import {
+  ArrowLeftRight,
   BrainCircuit,
   ChevronLeft,
   ChevronRight,
@@ -23,6 +24,16 @@ import type { ShowcaseItem } from "@/lib/dashboard/showcaseMocks";
 import { useAppStore } from "@/lib/store";
 
 const DOCK_OPEN_KEY = "companion:right-dock-open:v1";
+const DOCK_SIDE_KEY = "companion:right-dock-side:v1";
+
+type DockSide = "left" | "right";
+
+const SQUISHY_SPRING = {
+  type: "spring" as const,
+  stiffness: 340,
+  damping: 22,
+  mass: 0.85,
+};
 
 const SIDE_WINDOW_LINKS = [
   { id: "chatgpt", label: "ChatGPT", url: "https://chatgpt.com/" },
@@ -44,30 +55,45 @@ function openDockedSideWindow(url: string) {
 }
 
 /**
- * Dock lateral derecho persistente y contraíble en todas las rutas del dashboard.
- * Permite tener siempre a mano el mini celular (Feed/Stories), Estudio IA, Chat IA
- * y un lanzador de ventana lateral acoplada para ChatGPT / Claude / Gemini / Google
- * (con la sesión real del navegador del usuario).
+ * Dock lateral persistente y contraíble en todas las rutas del dashboard.
+ * Permite anclar el dock y el mini celular a la izquierda o derecha (default)
+ * con animación squishy, preservando el estado exacto del celular al contraerlo.
  */
 export function GlobalRightDock() {
   const { activeFlavor } = useAppStore();
   const [expanded, setExpanded] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  // Se monta una sola vez al abrir por primera vez para no perder tab, scroll ni caché al ocultar
+  const [phoneMounted, setPhoneMounted] = useState(false);
+  const [side, setSide] = useState<DockSide>("right");
+  const [squishKey, setSquishKey] = useState(0);
   const [items, setItems] = useState<ShowcaseItem[]>([]);
   const [loadedFlavor, setLoadedFlavor] = useState<string | null>(null);
+  const phoneContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(DOCK_OPEN_KEY);
-      if (raw === "1") {
-        const t = window.setTimeout(() => setExpanded(true), 0);
-        return () => window.clearTimeout(t);
-      }
+      const savedOpen = window.localStorage.getItem(DOCK_OPEN_KEY);
+      const savedSide = window.localStorage.getItem(DOCK_SIDE_KEY);
+      const timer = window.setTimeout(() => {
+        if (savedOpen === "1") setExpanded(true);
+        if (savedSide === "left" || savedSide === "right") setSide(savedSide);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    } catch {
+      return undefined;
+    }
+  }, []);
+
+  const persistSide = (next: DockSide) => {
+    setSide(next);
+    setSquishKey((k) => k + 1);
+    try {
+      window.localStorage.setItem(DOCK_SIDE_KEY, next);
     } catch {
       /* ignore */
     }
-    return undefined;
-  }, []);
+  };
 
   const toggleExpanded = () => {
     setExpanded((prev) => {
@@ -81,8 +107,16 @@ export function GlobalRightDock() {
     });
   };
 
+  const togglePhone = () => {
+    setPhoneOpen((prev) => {
+      const next = !prev;
+      if (next && !phoneMounted) setPhoneMounted(true);
+      return next;
+    });
+  };
+
   useEffect(() => {
-    if (!phoneOpen || loadedFlavor === activeFlavor.id) return;
+    if (!phoneMounted || loadedFlavor === activeFlavor.id) return;
     let cancelled = false;
     void fetch("/api/dashboard/showcase", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -97,22 +131,49 @@ export function GlobalRightDock() {
     return () => {
       cancelled = true;
     };
-  }, [phoneOpen, loadedFlavor, activeFlavor.id]);
+  }, [phoneMounted, loadedFlavor, activeFlavor.id]);
+
+  // Aplica `inert` cuando el mini celular está oculto para que no capture foco ni clics
+  useEffect(() => {
+    const el = phoneContainerRef.current;
+    if (!el) return;
+    if (!phoneOpen) el.setAttribute("inert", "");
+    else el.removeAttribute("inert");
+  }, [phoneOpen, phoneMounted]);
+
+  const handlePhoneDragEnd = (_ev: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    const rect = phoneContainerRef.current?.getBoundingClientRect();
+    const centerX = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+    const projectedX = centerX + info.velocity.x * 0.18;
+    const nextSide: DockSide = projectedX < window.innerWidth / 2 ? "left" : "right";
+    if (nextSide !== side) persistSide(nextSide);
+    else setSquishKey((k) => k + 1);
+  };
+
+  const isLeft = side === "left";
 
   return (
     <>
-      {/* Handle + panel lateral contraíble (visible en desktop/tablet) */}
-      <div className="pointer-events-none fixed right-0 top-1/2 z-[65] hidden -translate-y-1/2 items-center md:flex">
+      {/* Handle + panel lateral contraíble (se ancla a izq o der) */}
+      <motion.div
+        layout
+        transition={SQUISHY_SPRING}
+        className={`pointer-events-none fixed top-1/2 z-[65] hidden -translate-y-1/2 items-center md:flex ${
+          isLeft ? "left-0 flex-row-reverse" : "right-0 flex-row"
+        }`}
+      >
         <AnimatePresence initial={false}>
           {expanded ? (
             <motion.aside
               key="dock-panel"
-              initial={{ x: 24, opacity: 0 }}
+              initial={{ x: isLeft ? -24 : 24, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
-              exit={{ x: 24, opacity: 0 }}
+              exit={{ x: isLeft ? -24 : 24, opacity: 0 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               aria-label="Barra lateral rápida"
-              className="pointer-events-auto mr-0.5 flex flex-col gap-1.5 rounded-2xl border border-[var(--border-subtle)] p-2 shadow-[0_16px_42px_-12px_rgba(0,0,0,0.35)] backdrop-blur-2xl"
+              className={`pointer-events-auto flex flex-col gap-1.5 rounded-2xl border border-[var(--border-subtle)] p-2 shadow-[0_16px_42px_-12px_rgba(0,0,0,0.35)] backdrop-blur-2xl ${
+                isLeft ? "ml-0.5" : "mr-0.5"
+              }`}
               style={{
                 backgroundColor:
                   "color-mix(in srgb, var(--bg-surface) 90%, transparent)",
@@ -120,9 +181,9 @@ export function GlobalRightDock() {
             >
               <button
                 type="button"
-                onClick={() => setPhoneOpen((v) => !v)}
+                onClick={togglePhone}
                 aria-pressed={phoneOpen}
-                title="Abrir mini celular (Feed y Stories)"
+                title={phoneOpen ? "Ocultar mini celular (mantiene tu sesión)" : "Abrir mini celular (Feed y Stories)"}
                 {...edgeLightProps<HTMLButtonElement>()}
                 className={`ui-edge-light flex h-9 cursor-pointer items-center gap-2 rounded-xl px-2.5 text-[11px] font-bold transition-colors ${
                   phoneOpen
@@ -154,6 +215,16 @@ export function GlobalRightDock() {
               >
                 <Sparkles className="size-3.5 shrink-0 text-[var(--ui-accent-ink)]" />
                 <span>Chat IA</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => persistSide(isLeft ? "right" : "left")}
+                title={`Mover dock a la ${isLeft ? "derecha" : "izquierda"}`}
+                className="flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 px-2 text-[10px] font-bold text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
+              >
+                <ArrowLeftRight className="size-2.5 shrink-0" />
+                <span>{isLeft ? "Pasar a derecha" : "Pasar a izquierda"}</span>
               </button>
 
               <div className="my-0.5 h-px bg-[var(--border-subtle)]" />
@@ -189,58 +260,110 @@ export function GlobalRightDock() {
           aria-expanded={expanded}
           aria-label={expanded ? "Contraer dock lateral" : "Expandir dock lateral"}
           title={expanded ? "Contraer dock lateral" : "Atajos: Celular, IA y ventana lateral"}
-          className="pointer-events-auto flex h-16 w-6 cursor-pointer flex-col items-center justify-center gap-1 rounded-l-xl border border-r-0 border-[var(--border-subtle)] text-[var(--text-secondary)] shadow-md backdrop-blur-xl transition-colors hover:text-[var(--text-primary)]"
+          className={`pointer-events-auto flex h-16 w-6 cursor-pointer flex-col items-center justify-center gap-1 border border-[var(--border-subtle)] text-[var(--text-secondary)] shadow-md backdrop-blur-xl transition-colors hover:text-[var(--text-primary)] ${
+            isLeft
+              ? "rounded-r-xl border-l-0"
+              : "rounded-l-xl border-r-0"
+          }`}
           style={{
             backgroundColor:
               "color-mix(in srgb, var(--bg-surface) 88%, transparent)",
           }}
         >
           {expanded ? (
-            <ChevronRight className="size-3.5" />
+            isLeft ? <ChevronLeft className="size-3.5" /> : <ChevronRight className="size-3.5" />
           ) : (
-            <ChevronLeft className="size-3.5" />
+            isLeft ? <ChevronRight className="size-3.5" /> : <ChevronLeft className="size-3.5" />
           )}
           <Smartphone className="size-3 opacity-80" />
         </button>
-      </div>
+      </motion.div>
 
-      {/* Mini celular flotante persistente entre rutas */}
-      <AnimatePresence>
-        {phoneOpen ? (
+      {/* Mini celular flotante persistente: NUNCA se desmonta al ocultar (mantiene tab, scroll y orden) */}
+      {phoneMounted ? (
+        <motion.div
+          ref={phoneContainerRef}
+          layout
+          drag="x"
+          dragSnapToOrigin
+          dragElastic={0.18}
+          dragMomentum={false}
+          onDragEnd={handlePhoneDragEnd}
+          initial={false}
+          animate={
+            phoneOpen
+              ? {
+                  opacity: 1,
+                  scale: 1,
+                  x: 0,
+                  pointerEvents: "auto" as const,
+                }
+              : {
+                  opacity: 0,
+                  scale: 0.9,
+                  x: isLeft ? -36 : 36,
+                  pointerEvents: "none" as const,
+                }
+          }
+          transition={SQUISHY_SPRING}
+          aria-hidden={!phoneOpen}
+          className={`fixed bottom-4 z-[64] hidden w-[300px] sm:block ${
+            isLeft ? "left-10" : "right-10"
+          }`}
+          style={{
+            visibility: phoneOpen ? "visible" : "hidden",
+            transformOrigin: isLeft ? "bottom left" : "bottom right",
+          }}
+        >
           <motion.div
-            key="persistent-mini-phone"
-            initial={{ x: 40, opacity: 0, scale: 0.96 }}
-            animate={{ x: 0, opacity: 1, scale: 1 }}
-            exit={{ x: 40, opacity: 0, scale: 0.96 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed bottom-4 right-10 z-[64] hidden w-[300px] sm:block"
+            key={squishKey}
+            initial={squishKey > 0 ? { scaleX: 1.045, scaleY: 0.96 } : false}
+            animate={{ scaleX: 1, scaleY: 1 }}
+            transition={SQUISHY_SPRING}
           >
-            <div className="mb-1.5 flex items-center justify-end gap-1.5 pr-1">
+            <div className="mb-1.5 flex cursor-grab items-center justify-between gap-1.5 px-1 active:cursor-grabbing">
               <button
                 type="button"
-                onClick={() => openDockedSideWindow("https://www.google.com/")}
-                title="Abrir Google en ventana lateral acoplada"
+                onClick={() => persistSide(isLeft ? "right" : "left")}
+                title={`Mover celular a la ${isLeft ? "derecha" : "izquierda"} (también podés arrastrarlo)`}
                 className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] px-2.5 text-[10px] font-bold text-[var(--text-primary)] shadow-sm backdrop-blur-xl hover:border-[var(--ui-accent)]/50"
                 style={{
                   backgroundColor:
                     "color-mix(in srgb, var(--bg-surface) 92%, transparent)",
                 }}
               >
-                <Search className="size-3" />
-                Google
+                <ArrowLeftRight className="size-3" />
+                {isLeft ? "Der" : "Izq"}
               </button>
-              <button
-                type="button"
-                onClick={() => setPhoneOpen(false)}
-                aria-label="Cerrar mini celular"
-                className="grid size-7 cursor-pointer place-items-center rounded-full border border-[var(--border-subtle)] text-[var(--text-secondary)] shadow-sm backdrop-blur-xl hover:text-[var(--text-primary)]"
-                style={{
-                  backgroundColor:
-                    "color-mix(in srgb, var(--bg-surface) 92%, transparent)",
-                }}
-              >
-                <X className="size-3.5" />
-              </button>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openDockedSideWindow("https://www.google.com/")}
+                  title="Abrir Google en ventana lateral acoplada"
+                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] px-2.5 text-[10px] font-bold text-[var(--text-primary)] shadow-sm backdrop-blur-xl hover:border-[var(--ui-accent)]/50"
+                  style={{
+                    backgroundColor:
+                      "color-mix(in srgb, var(--bg-surface) 92%, transparent)",
+                  }}
+                >
+                  <Search className="size-3" />
+                  Google
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPhoneOpen(false)}
+                  aria-label="Ocultar mini celular"
+                  title="Ocultar (mantiene el estado donde estabas)"
+                  className="grid size-7 cursor-pointer place-items-center rounded-full border border-[var(--border-subtle)] text-[var(--text-secondary)] shadow-sm backdrop-blur-xl hover:text-[var(--text-primary)]"
+                  style={{
+                    backgroundColor:
+                      "color-mix(in srgb, var(--bg-surface) 92%, transparent)",
+                  }}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
             </div>
             <PhoneFrame className="mx-auto w-full shadow-2xl">
               <StoryPlayer
@@ -250,8 +373,8 @@ export function GlobalRightDock() {
               />
             </PhoneFrame>
           </motion.div>
-        ) : null}
-      </AnimatePresence>
+        </motion.div>
+      ) : null}
     </>
   );
 }
