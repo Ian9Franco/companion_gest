@@ -81,6 +81,9 @@ export function NotificationCenter() {
   const [open, setOpen] = useState(false);
   const [notifTab, setNotifTab] = useState<NotifCategory>("all");
   const [hasOpened, setHasOpened] = useState(false);
+  const [gitExpanded, setGitExpanded] = useState(false);
+  const [gitYear, setGitYear] = useState<string>("all");
+  const [gitMonth, setGitMonth] = useState<string>("all");
   const [seenStateMap, setSeenStateMap] = useState<Record<string, NotifSeenState>>({});
   const seenKey = currentUserId ?? "__anon__";
   const seenState = useMemo(
@@ -158,8 +161,29 @@ export function NotificationCenter() {
       }
     }
     out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    return out.slice(0, 60);
+    return out;
   }, [clients]);
+
+  const gitYears = useMemo(() => {
+    const years = new Set<string>();
+    for (const e of gitEntries) {
+      const y = e.createdAt ? new Date(e.createdAt).getFullYear() : NaN;
+      if (Number.isFinite(y)) years.add(String(y));
+    }
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [gitEntries]);
+
+  const visibleGitEntries = useMemo(() => {
+    if (!gitExpanded) return gitEntries.slice(0, 6);
+    return gitEntries.filter((e) => {
+      if (gitYear === "all" && gitMonth === "all") return true;
+      const d = e.createdAt ? new Date(e.createdAt) : null;
+      if (!d || Number.isNaN(d.getTime())) return false;
+      if (gitYear !== "all" && String(d.getFullYear()) !== gitYear) return false;
+      if (gitMonth !== "all" && String(d.getMonth() + 1) !== gitMonth) return false;
+      return true;
+    });
+  }, [gitEntries, gitExpanded, gitYear, gitMonth]);
 
   const sortedMetaQuickView = useMemo(() => {
     const clientIds = new Set(clients.map((c) => c.id));
@@ -548,52 +572,109 @@ export function NotificationCenter() {
                   Todavía no hay cambios Git registrados en clientes.
                 </p>
               ) : (
-                gitEntries.map((entry) => {
-                  const isSeen = seenGitSet.has(entry.id);
-                  return (
-                    <Link
-                      key={entry.id}
-                      href={`/clients/${entry.clientId}`}
-                      onClick={() => {
-                        markGitSeen([entry.id]);
-                        setOpen(false);
-                      }}
-                      {...edgeLightProps()}
-                      className={`ui-edge-light block rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 transition-all hover:border-[var(--border-strong)] ${
-                        isSeen ? "opacity-60" : ""
-                      }`}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 px-0.5">
+                    <span className="text-[10.5px] font-semibold text-[var(--text-muted)]">
+                      {gitExpanded
+                        ? `Mostrando ${visibleGitEntries.length} de ${gitEntries.length}`
+                        : `Últimos ${visibleGitEntries.length} de ${gitEntries.length}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setGitExpanded((v) => !v)}
+                      className="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-[10px] font-bold text-[var(--text-primary)] hover:border-[var(--border-strong)]"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)] truncate">
-                          <GitCommitHorizontal className="size-3.5 shrink-0 text-[var(--text-muted)]" />
-                          {entry.clientName}
-                          {isSeen && (
-                            <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-[var(--text-muted)]">
-                              <Check className="size-2.5" />
-                              Visto
+                      {gitExpanded ? "Ver solo últimos" : "Ver historial completo"}
+                    </button>
+                  </div>
+
+                  {gitExpanded ? (
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-2">
+                      <select
+                        aria-label="Filtrar historial por año"
+                        value={gitYear}
+                        onChange={(e) => setGitYear(e.target.value)}
+                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-bold text-[var(--text-primary)]"
+                      >
+                        <option value="all">Todos los años</option>
+                        {gitYears.map((y) => (
+                          <option key={y} value={y}>
+                            {y}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Filtrar historial por mes"
+                        value={gitMonth}
+                        onChange={(e) => setGitMonth(e.target.value)}
+                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-bold text-[var(--text-primary)]"
+                      >
+                        <option value="all">Todos los meses</option>
+                        {[
+                          "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+                          "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+                        ].map((label, idx) => (
+                          <option key={label} value={String(idx + 1)}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+
+                  {visibleGitEntries.length === 0 ? (
+                    <p className="py-5 text-center text-[11px] text-[var(--text-muted)]">
+                      Sin cambios registrados en ese mes/año.
+                    </p>
+                  ) : (
+                    visibleGitEntries.map((entry) => {
+                      const isSeen = seenGitSet.has(entry.id);
+                      return (
+                        <Link
+                          key={entry.id}
+                          href={`/clients/${entry.clientId}`}
+                          onClick={() => {
+                            markGitSeen([entry.id]);
+                            setOpen(false);
+                          }}
+                          {...edgeLightProps()}
+                          className={`ui-edge-light block rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 transition-all hover:border-[var(--border-strong)] ${
+                            isSeen ? "opacity-60" : ""
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)] truncate">
+                              <GitCommitHorizontal className="size-3.5 shrink-0 text-[var(--text-muted)]" />
+                              {entry.clientName}
+                              {isSeen && (
+                                <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-[var(--text-muted)]">
+                                  <Check className="size-2.5" />
+                                  Visto
+                                </span>
+                              )}
                             </span>
+                            <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
+                              {entry.createdAt
+                                ? new Date(entry.createdAt).toLocaleDateString("es-AR", {
+                                    day: "2-digit",
+                                    month: "short",
+                                  })
+                                : ""}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[10.5px] font-semibold text-[var(--text-secondary)]">
+                            {entry.sectionLabel} · por {entry.authorName}
+                          </p>
+                          {entry.newText && (
+                            <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)] line-clamp-2">
+                              {entry.newText}
+                            </p>
                           )}
-                        </span>
-                        <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
-                          {entry.createdAt
-                            ? new Date(entry.createdAt).toLocaleDateString("es-AR", {
-                                day: "2-digit",
-                                month: "short",
-                              })
-                            : ""}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[10.5px] font-semibold text-[var(--text-secondary)]">
-                        {entry.sectionLabel} · por {entry.authorName}
-                      </p>
-                      {entry.newText && (
-                        <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)] line-clamp-2">
-                          {entry.newText}
-                        </p>
-                      )}
-                    </Link>
-                  );
-                })
+                        </Link>
+                      );
+                    })
+                  )}
+                </div>
               )
             ) : (
               <AnimatePresence mode="popLayout">

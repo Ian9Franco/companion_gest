@@ -63,9 +63,38 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
-    name: "log_client_change",
+    name: "update_client_dossier_field",
     description:
-      "Registra una entrada en el historial tipo Git (`dossier.history`) de un cliente con sección, texto previo opcional y texto nuevo, atribuida automáticamente al usuario · Agente.",
+      "Actualiza un campo real del dossier o ficha del cliente. El servidor lee el valor anterior, guarda el nuevo y genera automáticamente el diff real en el historial Git (`dossier.history`) atribuido al usuario · Agente.",
+    requiredScope: "clients:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID del cliente." },
+        field: {
+          type: "string",
+          enum: [
+            "brief",
+            "communicationStrategy",
+            "activePromos",
+            "responseProtocol",
+            "marketingBudget",
+            "nextMilestone",
+            "description",
+            "websiteUrl",
+          ],
+          description: "Campo exacto a actualizar.",
+        },
+        value: { type: "string", description: "Nuevo valor completo para ese campo." },
+      },
+      required: ["clientId", "field", "value"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "log_external_change",
+    description:
+      "Solo para registrar un cambio ocurrido FUERA de Companion Gest (ej. ajuste en Meta Ads Manager, cambio en Tiendanube o en la web del cliente). Para cambios internos en la ficha usá `update_client_dossier_field`, que genera el diff solo.",
     requiredScope: "clients:write",
     inputSchema: {
       type: "object",
@@ -73,12 +102,11 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         clientId: { type: "string", description: "UUID del cliente." },
         sectionLabel: {
           type: "string",
-          description: "Nombre de la sección cambiada (ej. 'Meta Ads · Presupuesto', 'Brief', 'Web').",
+          description: "Sistema o sección externa (ej. 'Meta Ads Manager', 'Web / Checkout').",
         },
-        previousText: { type: "string", description: "Valor previo opcional para el diff." },
-        newText: { type: "string", description: "Descripción concisa del cambio realizado." },
+        summary: { type: "string", description: "Resumen concreto del cambio externo." },
       },
-      required: ["clientId", "sectionLabel", "newText"],
+      required: ["clientId", "sectionLabel", "summary"],
       additionalProperties: false,
     },
   },

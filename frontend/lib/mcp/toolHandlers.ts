@@ -179,13 +179,86 @@ export async function executeMcpTool(
         };
       }
 
-      case "log_client_change": {
+      case "update_client_dossier_field": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const field = asString(args.field, 40);
+        const value = asString(args.value, 12000);
+        const fieldLabels: Record<string, string> = {
+          brief: "Brief",
+          communicationStrategy: "Estrategia de comunicación",
+          activePromos: "Promociones activas",
+          responseProtocol: "Protocolo de respuesta",
+          marketingBudget: "Presupuesto de pauta",
+          nextMilestone: "Próximo hito",
+          description: "Descripción",
+          websiteUrl: "Sitio web",
+        };
+        if (!(field in fieldLabels)) {
+          throw new Error(`Campo no permitido: ${field}`);
+        }
+
+        const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
+        const dossier =
+          client.dossier && typeof client.dossier === "object"
+            ? { ...(client.dossier as Record<string, unknown>) }
+            : {};
+
+        const topLevelMap: Record<string, string> = {
+          nextMilestone: "next_milestone",
+          description: "description",
+          websiteUrl: "website_url",
+        };
+        const dbCol = topLevelMap[field];
+        const previousText = dbCol
+          ? String((client as Record<string, unknown>)[dbCol] ?? "")
+          : String(dossier[field] ?? "");
+
+        if (previousText.trim() === value.trim()) {
+          return {
+            ok: true,
+            data: { changed: false, field, message: "Sin cambios respecto al valor actual." },
+          };
+        }
+
+        const prevHistory = Array.isArray(dossier.history) ? dossier.history : [];
+        const entry = {
+          id: `mcp-${randomUUID().slice(0, 8)}`,
+          sectionLabel: fieldLabels[field]!,
+          authorName: ctx.authorBadge,
+          viaAgent: true,
+          agentLabel: ctx.agentLabel,
+          createdAt: new Date().toISOString(),
+          previousText,
+          newText: value,
+        };
+        dossier.history = [entry, ...prevHistory].slice(0, 300);
+
+        const updatePayload: Record<string, unknown> = {
+          dossier,
+          updated_at: new Date().toISOString(),
+        };
+        if (dbCol) {
+          updatePayload[dbCol] = value;
+        } else {
+          dossier[field] = value;
+        }
+
+        const { error } = await db
+          .from("clients")
+          .update(updatePayload)
+          .eq("id", clientId)
+          .eq("flavor_id", ctx.flavorId);
+
+        if (error) throw new Error(error.message);
+        return { ok: true, data: { changed: true, field, entry, author: ctx.authorBadge } };
+      }
+
+      case "log_external_change": {
         const clientId = assertUuid(args.clientId, "clientId");
         const sectionLabel = asString(args.sectionLabel, 120);
-        const newText = asString(args.newText, 4000);
-        const previousText = asString(args.previousText, 4000);
-        if (!sectionLabel || !newText) {
-          throw new Error("sectionLabel y newText son obligatorios.");
+        const summary = asString(args.summary, 4000);
+        if (!sectionLabel || !summary) {
+          throw new Error("sectionLabel y summary son obligatorios.");
         }
 
         const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
@@ -195,16 +268,17 @@ export async function executeMcpTool(
             : {};
         const prevHistory = Array.isArray(dossier.history) ? dossier.history : [];
         const entry = {
-          id: `mcp-${randomUUID().slice(0, 8)}`,
-          sectionLabel,
+          id: `ext-${randomUUID().slice(0, 8)}`,
+          sectionLabel: `Externo · ${sectionLabel}`,
           authorName: ctx.authorBadge,
           viaAgent: true,
+          external: true,
           agentLabel: ctx.agentLabel,
           createdAt: new Date().toISOString(),
-          previousText,
-          newText,
+          previousText: "",
+          newText: summary,
         };
-        dossier.history = [entry, ...prevHistory].slice(0, 120);
+        dossier.history = [entry, ...prevHistory].slice(0, 300);
 
         const { error } = await db
           .from("clients")

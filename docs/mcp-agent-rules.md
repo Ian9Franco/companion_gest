@@ -38,7 +38,8 @@ La respuesta devuelve un token `cgm_...` **una sola vez**. En la base solo se gu
 | `list_clients` | `clients:read` | Lista clientes activos del flavor del token |
 | `get_client_dossier` | `clients:read` | Lee brief, estrategia, promos, últimas notas e historial Git |
 | `add_client_note` | `clients:write` | Crea nota en `client_saved_messages` como `<Usuario> · Agente (<label>)` |
-| `log_client_change` | `clients:write` | Agrega entrada con diff al historial Git (`dossier.history`) |
+| `update_client_dossier_field` | `clients:write` | Actualiza un campo del dossier y el servidor **calcula automáticamente el diff real** en `dossier.history` |
+| `log_external_change` | `clients:write` | Solo para cambios ocurridos *afuera* de Companion (ej. Meta Ads Manager o web del cliente) |
 | `list_tasks` | `tasks:read` | Lista tareas filtrables por cliente/estado |
 | `create_task` | `tasks:write` | Crea una tarea ligada a un cliente |
 | `update_task_status` | `tasks:write` | Actualiza el estado de una tarea del mismo flavor |
