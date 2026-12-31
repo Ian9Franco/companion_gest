@@ -27,4 +27,63 @@ if (fs.existsSync(lockPath)) {
   fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`, "utf8");
 }
 
-console.log(`Bumped frontend version to ${nextVersion}`);
+function countSqlMigrations() {
+  const migrationsDir = path.join(rootDir, "supabase", "migrations");
+  if (!fs.existsSync(migrationsDir)) return null;
+  return fs
+    .readdirSync(migrationsDir)
+    .filter((name) => name.toLowerCase().endsWith(".sql")).length;
+}
+
+function replaceVersionInFile(relPath, replacer) {
+  const absPath = path.join(rootDir, relPath);
+  if (!fs.existsSync(absPath)) return;
+  const before = fs.readFileSync(absPath, "utf8");
+  const after = replacer(before);
+  if (after !== before) {
+    fs.writeFileSync(absPath, after, "utf8");
+  }
+}
+
+const migrationCount = countSqlMigrations();
+
+const syncReadme = (text) => {
+  let out = text.replace(
+    /(- \*\*Versión:\*\* `)v\d+\.\d+\.\d+(`)/,
+    `$1v${nextVersion}$2`,
+  );
+  if (migrationCount !== null) {
+    out = out.replace(
+      /\*\*\d+ migraciones SQL\*\*/,
+      `**${migrationCount} migraciones SQL**`,
+    );
+  }
+  return out;
+};
+
+const syncLlms = (text) => {
+  let out = text
+    .replace(
+      /(- Versión(?: de)? \(`frontend\/package\.json`\): `)v\d+\.\d+\.\d+(`)/g,
+      `$1v${nextVersion}$2`,
+    )
+    .replace(
+      /(- Versión de `frontend\/package\.json`: `)v\d+\.\d+\.\d+(`)/g,
+      `$1v${nextVersion}$2`,
+    );
+  return syncReadme(out);
+};
+
+replaceVersionInFile("README.md", syncReadme);
+for (const rel of [
+  "llms.txt",
+  "llms-full.txt",
+  "frontend/public/llms.txt",
+  "frontend/public/llms-full.txt",
+]) {
+  replaceVersionInFile(rel, syncLlms);
+}
+
+console.log(
+  `Bumped frontend version to ${nextVersion}${migrationCount !== null ? ` (${migrationCount} SQL migrations)` : ""} and synced README/llms files`,
+);
