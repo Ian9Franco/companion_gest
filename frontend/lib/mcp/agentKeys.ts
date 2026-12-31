@@ -1,0 +1,110 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
+
+type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
+
+export const ALL_MCP_SCOPES = [
+  "clients:read",
+  "clients:write",
+  "tasks:read",
+  "tasks:write",
+  "resources:read",
+  "resources:write",
+] as const;
+
+export type McpScope = (typeof ALL_MCP_SCOPES)[number];
+
+export interface McpAuthContext {
+  keyId: string;
+  userId: string;
+  ownerName: string;
+  flavorId: string;
+  agentLabel: string;
+  scopes: McpScope[];
+  /** Atribución legible que se estampa en notas, historial Git y recursos creados vía MCP. */
+  authorBadge: string;
+}
+
+const VALID_SCOPE_SET = new Set<string>(ALL_MCP_SCOPES);
+
+export function sanitizeScopes(input: unknown): McpScope[] {
+  if (!Array.isArray(input) || input.length === 0) {
+    return [...ALL_MCP_SCOPES];
+  }
+  const filtered = input.filter(
+    (s): s is McpScope => typeof s === "string" && VALID_SCOPE_SET.has(s),
+  );
+  return filtered.length > 0 ? Array.from(new Set(filtered)) : [...ALL_MCP_SCOPES];
+}
+
+export function hashAgentToken(rawToken: string): string {
+  return createHash("sha256").update(rawToken, "utf8").digest("hex");
+}
+
+export function generateAgentToken(): {
+  rawToken: string;
+  tokenHash: string;
+  tokenPrefix: string;
+} {
+  const secret = randomBytes(28).toString("base64url");
+  const rawToken = `cgm_${secret}`;
+  return {
+    rawToken,
+    tokenHash: hashAgentToken(rawToken),
+    tokenPrefix: `${rawToken.slice(0, 10)}…`,
+  };
+}
+
+export function extractBearerToken(authorizationHeader: string | null): string | null {
+  if (!authorizationHeader) return null;
+  const match = authorizationHeader.match(/^Bearer\s+(.+)$/i);
+  const token = match?.[1]?.trim();
+  if (!token || !token.startsWith("cgm_")) return null;
+  return token;
+}
+
+export function hasMcpScope(ctx: McpAuthContext, required: McpScope): boolean {
+  return ctx.scopes.includes(required);
+}
+
+/**
+ * Autentica un token `cgm_...` contra `public.agent_api_keys` (solo hash SHA-256).
+ * Actualiza `last_used_at` sin bloquear la respuesta principal.
+ */
+export async function authenticateMcpToken(
+  db: AdminDb,
+  rawToken: string | null,
+): Promise<McpAuthContext | null> {
+  if (!rawToken) return null;
+  const tokenHash = hashAgentToken(rawToken);
+
+  const { data, error } = await db
+    .from("agent_api_keys")
+    .select("id, user_id, owner_name, flavor_id, agent_label, scopes, enabled, revoked_at")
+    .eq("token_hash", tokenHash)
+    .maybeSingle();
+
+  if (error || !data || !data.enabled || data.revoked_at) {
+    return null;
+  }
+
+  const ownerName = String(data.owner_name ?? "").trim() || "Equipo";
+  const agentLabel = String(data.agent_label ?? "").trim() || "Agente";
+  const scopes = sanitizeScopes(data.scopes);
+
+  // Actualizar último uso en segundo plano (no crítico)
+  void db
+    .from("agent_api_keys")
+    .update({ last_used_at: new Date().toISOString() })
+    .eq("id", String(data.id));
+
+  return {
+    keyId: String(data.id),
+    userId: String(data.user_id),
+    ownerName,
+    flavorId: String(data.flavor_id),
+    agentLabel,
+    scopes,
+    authorBadge: `${ownerName} · Agente (${agentLabel})`,
+  };
+}

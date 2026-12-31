@@ -1,0 +1,374 @@
+import { randomUUID } from "node:crypto";
+import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { hasMcpScope, type McpAuthContext } from "./agentKeys";
+import { MCP_TOOLS } from "./toolDefinitions";
+
+type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const VALID_TASK_STATUSES = new Set([
+  "a_planificar",
+  "planificada",
+  "en_progreso",
+  "en_revision",
+  "completada",
+  "descartada",
+]);
+const VALID_PRIORITIES = new Set(["alta", "media", "normal"]);
+
+function asString(value: unknown, maxLen = 10000): string {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, maxLen);
+}
+
+function asLimit(value: unknown, fallback = 40, max = 100): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.min(max, Math.round(n));
+}
+
+function assertUuid(value: unknown, label: string): string {
+  const s = asString(value, 64);
+  if (!UUID_RE.test(s)) throw new Error(`${label} debe ser un UUID válido.`);
+  return s;
+}
+
+async function ensureFlavorClient(db: AdminDb, clientId: string, flavorId: string) {
+  const { data, error } = await db
+    .from("clients")
+    .select("id, name, industry, website_url, next_milestone, description, dossier, flavor_id, archived_at")
+    .eq("id", clientId)
+    .eq("flavor_id", flavorId)
+    .maybeSingle();
+
+  if (error || !data) {
+    throw new Error("Cliente no encontrado en esta agencia (flavor).");
+  }
+  return data;
+}
+
+export async function executeMcpTool(
+  db: AdminDb,
+  ctx: McpAuthContext,
+  toolName: string,
+  rawArgs: Record<string, unknown> | undefined,
+): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
+  const def = MCP_TOOLS.find((t) => t.name === toolName);
+  if (!def) {
+    return { ok: false, error: `Herramienta desconocida: ${toolName}` };
+  }
+  if (!hasMcpScope(ctx, def.requiredScope)) {
+    return {
+      ok: false,
+      error: `Este token no tiene el permiso requerido (${def.requiredScope}).`,
+    };
+  }
+
+  const args = rawArgs ?? {};
+
+  try {
+    switch (toolName) {
+      case "list_clients": {
+        const search = asString(args.search, 120).toLowerCase();
+        const limit = asLimit(args.limit, 50, 100);
+        const { data, error } = await db
+          .from("clients")
+          .select("id, name, industry, website_url, next_milestone, archived_at")
+          .eq("flavor_id", ctx.flavorId)
+          .is("deleted_at", null)
+          .order("name", { ascending: true })
+          .limit(limit);
+        if (error) throw new Error(error.message);
+        const rows = (data ?? []).filter((c) => {
+          if (c.archived_at) return false;
+          if (!search) return true;
+          return `${c.name ?? ""} ${c.industry ?? ""}`.toLowerCase().includes(search);
+        });
+        return {
+          ok: true,
+          data: {
+            flavor: ctx.flavorId,
+            count: rows.length,
+            clients: rows.map((c) => ({
+              id: c.id,
+              name: c.name,
+              industry: c.industry,
+              websiteUrl: c.website_url ?? null,
+              nextMilestone: c.next_milestone ?? "",
+            })),
+          },
+        };
+      }
+
+      case "get_client_dossier": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
+        const { data: notes } = await db
+          .from("client_saved_messages")
+          .select("id, author_name, body, section_key, pinned, created_at")
+          .eq("client_id", clientId)
+          .eq("flavor_id", ctx.flavorId)
+          .order("pinned", { ascending: false })
+          .order("created_at", { ascending: false })
+          .limit(15);
+
+        const dossier =
+          client.dossier && typeof client.dossier === "object"
+            ? (client.dossier as Record<string, unknown>)
+            : {};
+        const history = Array.isArray(dossier.history) ? dossier.history.slice(0, 20) : [];
+
+        return {
+          ok: true,
+          data: {
+            id: client.id,
+            name: client.name,
+            industry: client.industry,
+            websiteUrl: client.website_url ?? null,
+            nextMilestone: client.next_milestone ?? "",
+            description: client.description ?? "",
+            brief: dossier.brief ?? "",
+            communicationStrategy: dossier.communicationStrategy ?? "",
+            activePromos: dossier.activePromos ?? "",
+            responseProtocol: dossier.responseProtocol ?? "",
+            marketingBudget: dossier.marketingBudget ?? "",
+            recentHistory: history,
+            recentNotes: notes ?? [],
+          },
+        };
+      }
+
+      case "add_client_note": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const body = asString(args.body, 8000);
+        if (!body) throw new Error("body no puede estar vacío.");
+        const sectionRaw = asString(args.sectionKey, 32) || "general";
+        const sectionKey = ["general", "summary", "marketing", "web"].includes(sectionRaw)
+          ? sectionRaw
+          : "general";
+        const pinned = Boolean(args.pinned);
+
+        await ensureFlavorClient(db, clientId, ctx.flavorId);
+        const { data, error } = await db
+          .from("client_saved_messages")
+          .insert({
+            flavor_id: ctx.flavorId,
+            client_id: clientId,
+            source_channel_id: "mcp",
+            author_id: ctx.userId,
+            author_name: ctx.authorBadge,
+            body,
+            original_at: new Date().toISOString(),
+            saved_by: ctx.userId,
+            section_key: sectionKey,
+            pinned,
+          })
+          .select("id, created_at")
+          .single();
+
+        if (error) throw new Error(error.message);
+        return {
+          ok: true,
+          data: {
+            noteId: data.id,
+            author: ctx.authorBadge,
+            sectionKey,
+            pinned,
+            createdAt: data.created_at,
+          },
+        };
+      }
+
+      case "log_client_change": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const sectionLabel = asString(args.sectionLabel, 120);
+        const newText = asString(args.newText, 4000);
+        const previousText = asString(args.previousText, 4000);
+        if (!sectionLabel || !newText) {
+          throw new Error("sectionLabel y newText son obligatorios.");
+        }
+
+        const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
+        const dossier =
+          client.dossier && typeof client.dossier === "object"
+            ? { ...(client.dossier as Record<string, unknown>) }
+            : {};
+        const prevHistory = Array.isArray(dossier.history) ? dossier.history : [];
+        const entry = {
+          id: `mcp-${randomUUID().slice(0, 8)}`,
+          sectionLabel,
+          authorName: ctx.authorBadge,
+          viaAgent: true,
+          agentLabel: ctx.agentLabel,
+          createdAt: new Date().toISOString(),
+          previousText,
+          newText,
+        };
+        dossier.history = [entry, ...prevHistory].slice(0, 120);
+
+        const { error } = await db
+          .from("clients")
+          .update({ dossier, updated_at: new Date().toISOString() })
+          .eq("id", clientId)
+          .eq("flavor_id", ctx.flavorId);
+
+        if (error) throw new Error(error.message);
+        return { ok: true, data: { entry, author: ctx.authorBadge } };
+      }
+
+      case "list_tasks": {
+        const limit = asLimit(args.limit, 40, 100);
+        let query = db
+          .from("tasks")
+          .select("id, client_id, title, status, priority, service_type, due_date, updated_at")
+          .eq("flavor_id", ctx.flavorId)
+          .is("deleted_at", null)
+          .order("updated_at", { ascending: false })
+          .limit(limit);
+
+        if (args.clientId) {
+          query = query.eq("client_id", assertUuid(args.clientId, "clientId"));
+        }
+        if (typeof args.status === "string" && VALID_TASK_STATUSES.has(args.status)) {
+          query = query.eq("status", args.status);
+        }
+
+        const { data, error } = await query;
+        if (error) throw new Error(error.message);
+        return { ok: true, data: { count: (data ?? []).length, tasks: data ?? [] } };
+      }
+
+      case "create_task": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const title = asString(args.title, 200);
+        if (!title) throw new Error("title es obligatorio.");
+        await ensureFlavorClient(db, clientId, ctx.flavorId);
+
+        const rawDesc = asString(args.description, 4000);
+        const description = rawDesc
+          ? `${rawDesc}\n\n— Creada por ${ctx.authorBadge}`
+          : `Creada por ${ctx.authorBadge}`;
+        const status =
+          typeof args.status === "string" && VALID_TASK_STATUSES.has(args.status)
+            ? args.status
+            : "a_planificar";
+        const priority =
+          typeof args.priority === "string" && VALID_PRIORITIES.has(args.priority)
+            ? args.priority
+            : "media";
+        const serviceType = asString(args.serviceType, 60) || "General";
+        const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(asString(args.dueDate, 16))
+          ? asString(args.dueDate, 16)
+          : null;
+
+        const { data, error } = await db
+          .from("tasks")
+          .insert({
+            flavor_id: ctx.flavorId,
+            client_id: clientId,
+            title,
+            description,
+            status,
+            priority,
+            service_type: serviceType,
+            due_date: dueDate,
+            created_by: ctx.userId,
+          })
+          .select("id, title, status, priority, due_date")
+          .single();
+
+        if (error) throw new Error(error.message);
+        return { ok: true, data: { task: data, author: ctx.authorBadge } };
+      }
+
+      case "update_task_status": {
+        const taskId = assertUuid(args.taskId, "taskId");
+        const status = asString(args.status, 32);
+        if (!VALID_TASK_STATUSES.has(status)) {
+          throw new Error("status inválido.");
+        }
+        const { data, error } = await db
+          .from("tasks")
+          .update({ status, updated_at: new Date().toISOString() })
+          .eq("id", taskId)
+          .eq("flavor_id", ctx.flavorId)
+          .select("id, title, status")
+          .maybeSingle();
+
+        if (error) throw new Error(error.message);
+        if (!data) throw new Error("Tarea no encontrada en este flavor.");
+        return { ok: true, data: { task: data, updatedBy: ctx.authorBadge } };
+      }
+
+      case "list_resources": {
+        const limit = asLimit(args.limit, 40, 100);
+        const search = asString(args.search, 120).toLowerCase();
+        let query = db
+          .from("resources")
+          .select("id, title, description, url, entry_type, categories, pinned, updated_at")
+          .eq("flavor_id", ctx.flavorId)
+          .order("pinned", { ascending: false })
+          .order("updated_at", { ascending: false })
+          .limit(limit);
+
+        if (args.entryType === "link" || args.entryType === "sop") {
+          query = query.eq("entry_type", args.entryType);
+        }
+
+        const { data, error } = await query;
+        if (error) throw new Error(error.message);
+        const rows = (data ?? []).filter((r) => {
+          if (!search) return true;
+          return `${r.title ?? ""} ${r.description ?? ""}`.toLowerCase().includes(search);
+        });
+        return { ok: true, data: { count: rows.length, resources: rows } };
+      }
+
+      case "create_resource": {
+        const title = asString(args.title, 200);
+        if (!title) throw new Error("title es obligatorio.");
+        const entryType = args.entryType === "sop" ? "sop" : "link";
+        const url = asString(args.url, 1000);
+        const content = asString(args.content, 20000);
+        const rawDesc = asString(args.description, 500);
+        const description = rawDesc
+          ? `${rawDesc} · (${ctx.authorBadge})`
+          : `Agregado por ${ctx.authorBadge}`;
+        const categories = Array.isArray(args.categories)
+          ? args.categories.filter((c): c is string => typeof c === "string" && c.trim() !== "").slice(0, 8)
+          : [];
+        const pinned = Boolean(args.pinned);
+
+        const { data, error } = await db
+          .from("resources")
+          .insert({
+            id: randomUUID(),
+            flavor_id: ctx.flavorId,
+            title,
+            description,
+            kind: entryType === "sop" ? "doc" : "tool",
+            url,
+            entry_type: entryType,
+            content,
+            categories,
+            pinned,
+            created_by: ctx.userId,
+            updated_at: new Date().toISOString(),
+          })
+          .select("id, title, entry_type, url")
+          .single();
+
+        if (error) throw new Error(error.message);
+        return { ok: true, data: { resource: data, author: ctx.authorBadge } };
+      }
+
+      default:
+        return { ok: false, error: `Herramienta no implementada: ${toolName}` };
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Error ejecutando tool MCP.",
+    };
+  }
+}

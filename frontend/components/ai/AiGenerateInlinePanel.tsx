@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { KeyRound } from "lucide-react";
+import { KeyRound, PlugZap } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { AiProviderLogo } from "@/components/ui/AiProviderLogo";
 import { openAiAgentDrawer } from "@/lib/ai/aiDrawerEvents";
@@ -9,6 +9,7 @@ import {
   AiCredentialsModal,
   type AiCredentialsStatus,
 } from "./AiCredentialsModal";
+import { McpKeysModal } from "./McpKeysModal";
 
 interface AiGenerateInlinePanelProps {
   clientId: string;
@@ -62,6 +63,7 @@ export function AiGenerateInlinePanel({
     readSelectedCred(activeFlavor.id),
   );
   const [modalOpen, setModalOpen] = useState(false);
+  const [mcpModalOpen, setMcpModalOpen] = useState(false);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -140,6 +142,16 @@ export function AiGenerateInlinePanel({
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              onClick={() => setMcpModalOpen(true)}
+              title="Conectar agentes externos vía MCP (Antigravity, Cursor, Claude, Grok)"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <PlugZap className="h-3 w-3" />
+              MCP
+            </button>
+
+            <button
+              type="button"
               onClick={() => setModalOpen(true)}
               className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
@@ -167,6 +179,12 @@ export function AiGenerateInlinePanel({
         flavorName={activeFlavor.agencyName}
         selectedCredentialId={selectedCredId}
         onSelectCredential={handleSelectCred}
+      />
+
+      <McpKeysModal
+        open={mcpModalOpen}
+        onClose={() => setMcpModalOpen(false)}
+        flavorName={activeFlavor.agencyName}
       />
     </>
   );
