@@ -20,6 +20,10 @@ import {
   selectFeedAndReels,
   type InstagramFeedMode,
 } from "@/lib/instagram/feedMode";
+import {
+  persistOrganicMediaBatch,
+  type ExistingMediaUrls,
+} from "@/lib/instagram/persistThumbnail";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
@@ -134,11 +138,51 @@ export async function syncClientInstagramOrganic(
         postsLimit: fetchLimit,
         includeStories,
       }));
-    const result: ApifyInstagramOrganicResult = {
+    const filteredPosts = selectFeedAndReels(rawResult.posts, mode, perBucketLimit);
+    let result: ApifyInstagramOrganicResult = {
       ...rawResult,
-      posts: selectFeedAndReels(rawResult.posts, mode, perBucketLimit),
+      posts: filteredPosts,
     };
     const durationMs = Date.now() - startedAt;
+
+    // Persistir miniaturas en Supabase Storage para evitar vencimiento de URLs del CDN de IG.
+    try {
+      const existingPostsMap = new Map<string, ExistingMediaUrls>();
+      for (const p of existing?.posts ?? []) {
+        if (!p.id) continue;
+        existingPostsMap.set(p.id, {
+          thumbnail: p.thumbnail_url,
+          media: p.media_url,
+          slides: p.media_urls,
+        });
+      }
+      const existingStoriesMap = new Map<string, ExistingMediaUrls>();
+      for (const s of existing?.stories ?? []) {
+        if (!s.id) continue;
+        existingStoriesMap.set(s.id, {
+          thumbnail: s.thumbnail_url,
+          media: s.media_url,
+        });
+      }
+      const persisted = await persistOrganicMediaBatch(db, {
+        flavorId: input.flavorId,
+        clientId: input.clientId,
+        posts: result.posts,
+        stories: result.stories,
+        existingPosts: existingPostsMap,
+        existingStories: existingStoriesMap,
+      });
+      result = {
+        ...result,
+        posts: persisted.posts,
+        stories: persisted.stories,
+      };
+    } catch (storageErr) {
+      console.warn(
+        "[syncClientInstagramOrganic] thumbnail persistence skipped:",
+        storageErr instanceof Error ? storageErr.message : String(storageErr),
+      );
+    }
 
     if (isIndividualApifyCall) {
       try {

@@ -10,6 +10,10 @@ import {
   selectFeedAndReels,
   type InstagramFeedMode,
 } from "@/lib/instagram/feedMode";
+import {
+  persistCompetitorMediaBatch,
+  type ExistingMediaUrls,
+} from "@/lib/instagram/persistThumbnail";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
@@ -64,22 +68,52 @@ export async function syncCompetitorPosts(
     const postIds = posts.map((p) => p.platformPostId);
 
     const existingIds = new Set<string>();
+    const existingMediaMap = new Map<string, ExistingMediaUrls>();
     if (postIds.length > 0) {
       const { data: existingRows } = await db
         .from("competitor_posts")
-        .select("platform_post_id")
+        .select("platform_post_id, thumbnail_url, media_url, raw_metadata")
         .eq("competitor_id", target.competitorId)
         .in("platform_post_id", postIds);
 
       for (const row of existingRows ?? []) {
-        if (row.platform_post_id) existingIds.add(String(row.platform_post_id));
+        const pid = row.platform_post_id ? String(row.platform_post_id) : "";
+        if (!pid) continue;
+        existingIds.add(pid);
+        const rawMeta =
+          row.raw_metadata && typeof row.raw_metadata === "object"
+            ? (row.raw_metadata as Record<string, unknown>)
+            : null;
+        const slides = Array.isArray(rawMeta?.media_urls)
+          ? rawMeta.media_urls.filter((u): u is string => typeof u === "string")
+          : undefined;
+        existingMediaMap.set(pid, {
+          thumbnail: typeof row.thumbnail_url === "string" ? row.thumbnail_url : undefined,
+          media: typeof row.media_url === "string" ? row.media_url : undefined,
+          slides,
+        });
       }
     }
 
     const newCount = posts.filter((p) => !existingIds.has(p.platformPostId)).length;
 
+    let persistedPosts = posts;
     if (posts.length > 0) {
-      const upsertRows = posts.map((p) => ({
+      try {
+        persistedPosts = await persistCompetitorMediaBatch(db, {
+          flavorId: target.flavorId,
+          competitorId: target.competitorId,
+          posts,
+          existingPosts: existingMediaMap,
+        });
+      } catch (storageErr) {
+        console.warn(
+          "[syncCompetitorPosts] thumbnail persistence skipped:",
+          storageErr instanceof Error ? storageErr.message : String(storageErr),
+        );
+      }
+
+      const upsertRows = persistedPosts.map((p) => ({
         competitor_id: target.competitorId,
         client_id: target.clientId,
         flavor_id: target.flavorId,

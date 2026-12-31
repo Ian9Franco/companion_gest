@@ -14,6 +14,13 @@ import {
 } from "@/lib/types";
 import { MOTION_EASING } from "@/lib/motion/presets";
 import { RevealStack } from "@/components/motion/RevealStack";
+import {
+  formatArs,
+  type CommissionExportPayload,
+  type CommissionLineItem,
+} from "@/lib/commissions/exportCommissions";
+import { CommissionsExportBar } from "@/components/commissions/CommissionsExportBar";
+import { CommissionsSummaryTab } from "@/components/commissions/CommissionsSummaryTab";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
   deleteCommissionExtraRemote,
@@ -27,26 +34,8 @@ const MONTHS = [
 ];
 
 function money(value: number): string {
-  return new Intl.NumberFormat("es-AR", {
-    style: "currency",
-    currency: "ARS",
-    maximumFractionDigits: 0,
-  }).format(value);
+  return formatArs(value);
 }
-
-const RATE_FIELDS: { key: keyof CommissionRates; label: string; group: "work" | "service" }[] = [
-  { key: "pub", label: "Por Publicación (PUB)", group: "work" },
-  { key: "dis", label: "Por Diseño", group: "work" },
-  { key: "flyer", label: "Por Flyer", group: "work" },
-  { key: "carrusel", label: "Por Carrusel", group: "work" },
-  { key: "vid", label: "Por Video", group: "work" },
-  { key: "mailing", label: "Por Mailing", group: "work" },
-  { key: "webDev", label: "Por Desarrollo Web", group: "work" },
-  { key: "otro", label: "Por Otro trabajo", group: "work" },
-  { key: "webMaint", label: "Servicio: Mantenimiento Web (base)", group: "service" },
-  { key: "marketing", label: "Servicio: Marketing / Ads (base)", group: "service" },
-  { key: "serviceDefault", label: "Servicio: Otros servicios (base)", group: "service" },
-];
 
 function resolveServiceCommission(
   service: ClientServiceItem,
@@ -272,6 +261,59 @@ export function CommissionsView() {
     };
   }, [matrix, memberExtras]);
 
+  const commissionLines: CommissionLineItem[] = useMemo(() => {
+    const flyerRate = (rates.flyer ?? 0) > 0 ? (rates.flyer ?? 0) : rates.dis;
+    const carruselRate = (rates.carrusel ?? 0) > 0 ? (rates.carrusel ?? 0) : rates.dis;
+    return [
+      { id: "pub", label: "Publicaciones", qty: totals.pub, unitRate: rates.pub, subtotal: totals.pub * rates.pub, core: true },
+      { id: "dis", label: "Diseño", qty: totals.dis, unitRate: rates.dis, subtotal: totals.dis * rates.dis, core: true },
+      { id: "vid", label: "Video", qty: totals.vid, unitRate: rates.vid, subtotal: totals.vid * rates.vid, core: true },
+      { id: "flyer", label: "Flyers", qty: totals.flyer, unitRate: flyerRate, subtotal: totals.flyer * flyerRate, core: false },
+      { id: "carrusel", label: "Carruseles", qty: totals.carrusel, unitRate: carruselRate, subtotal: totals.carrusel * carruselRate, core: false },
+      { id: "mailing", label: "Mailings", qty: totals.mailing, unitRate: rates.mailing ?? 0, subtotal: totals.mailing * (rates.mailing ?? 0), core: false },
+      { id: "webDev", label: "Desarrollo Web", qty: totals.webDev, unitRate: rates.webDev ?? 0, subtotal: totals.webDev * (rates.webDev ?? 0), core: false },
+      { id: "otro", label: "Otros trabajos", qty: totals.otro, unitRate: rates.otro ?? 0, subtotal: totals.otro * (rates.otro ?? 0), core: false },
+    ];
+  }, [rates, totals]);
+
+  const clientsById = useMemo(
+    () => new Map(clients.map((c) => [c.id, c.name])),
+    [clients],
+  );
+
+  const exportPayload: CommissionExportPayload = useMemo(
+    () => ({
+      agencyName: activeFlavor.agencyName,
+      memberName: targetMember?.name ?? "Equipo",
+      periodLabel: `${MONTHS[month]} ${year}`,
+      rates,
+      lines: commissionLines,
+      servicesCount: totals.servicesCount,
+      servicesSum: totals.servicesSum,
+      commissionsTotal: totals.commissions,
+      extras: memberExtras,
+      extrasSum: totals.extrasSum,
+      grandTotal: totals.grandTotal,
+      matrix: matrix.map((r) => ({
+        client: r.client,
+        pub: r.pub,
+        dis: r.dis,
+        flyer: r.flyer,
+        carrusel: r.carrusel,
+        vid: r.vid,
+        mailing: r.mailing,
+        webDev: r.webDev,
+        otro: r.otro,
+        servicesCount: r.activeServices.length,
+        servicesAmount: r.servicesAmount,
+        workSubtotal: r.workSubtotal,
+        subtotal: r.subtotal,
+      })),
+      clientsById,
+    }),
+    [activeFlavor.agencyName, targetMember?.name, month, year, rates, commissionLines, totals, memberExtras, matrix, clientsById],
+  );
+
   if (!activeFlavor.features.commissions) {
     return (
       <div className="rounded-[24px] ui-panel p-8 text-center space-y-2">
@@ -397,128 +439,54 @@ export function CommissionsView() {
         </div>
       </div>
 
-      {/* Sub-tabs */}
-      <div role="group" aria-label="Vista de comisiones" className="grid grid-cols-3 rounded-xl bg-white border border-[#E6E2D8] p-1 sm:inline-grid">
-        {(
-          [
-            { id: "summary", label: "Resumen" },
-            { id: "matrix", label: `Comisiones (${activeClients.length})` },
-            { id: "extras", label: `Adicionales (${memberExtras.length})` },
-          ] as const
-        ).map((item) => {
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              aria-pressed={active}
+      {/* Sub-tabs + Export */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Vista de comisiones" className="grid grid-cols-3 rounded-xl bg-white border border-[#E6E2D8] p-1 sm:inline-grid">
+          {(
+            [
+              { id: "summary", label: "Resumen" },
+              { id: "matrix", label: `Comisiones (${activeClients.length})` },
+              { id: "extras", label: `Adicionales (${memberExtras.length})` },
+            ] as const
+          ).map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                aria-pressed={active}
                 className="ui-option min-h-9 min-w-0 rounded-lg px-2 text-xs font-bold cursor-pointer sm:px-4"
-            >
-
-              <span className="relative z-10">{item.label}</span>
-            </button>
-          );
-        })}
+              >
+                <span className="relative z-10">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <CommissionsExportBar payload={exportPayload} />
       </div>
       </div>
 
       <AnimatePresence mode="wait">
         {tab === "summary" && (
-          <motion.div
+          <CommissionsSummaryTab
             key="commissions-summary"
-            initial={{ opacity: 0.65, y: 3 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0.65 }}
-            transition={{ duration: 0.2, ease: MOTION_EASING.editorial }}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-5"
-          >
-          <div className="lg:col-span-7 rounded-[24px] ui-panel p-5 space-y-4">
-            <h2 className="font-editorial text-lg font-bold text-[#141413]">
-              Resumen de Honorarios · {MONTHS[month]} {year}
-            </h2>
-            <div className="divide-y divide-[#E6E2D8] text-xs">
-              {(
-                [
-                  { label: `Publicaciones (${totals.pub} × ${money(rates.pub)})`, amount: totals.pub * rates.pub },
-                  { label: `Diseños (${totals.dis} × ${money(rates.dis)})`, amount: totals.dis * rates.dis },
-                  {
-                    label: `Flyers (${totals.flyer} × ${money((rates.flyer ?? 0) > 0 ? (rates.flyer ?? 0) : rates.dis)})`,
-                    amount: totals.flyer * ((rates.flyer ?? 0) > 0 ? (rates.flyer ?? 0) : rates.dis),
-                  },
-                  {
-                    label: `Carruseles (${totals.carrusel} × ${money((rates.carrusel ?? 0) > 0 ? (rates.carrusel ?? 0) : rates.dis)})`,
-                    amount: totals.carrusel * ((rates.carrusel ?? 0) > 0 ? (rates.carrusel ?? 0) : rates.dis),
-                  },
-                  { label: `Videos (${totals.vid} × ${money(rates.vid)})`, amount: totals.vid * rates.vid },
-                  { label: `Mailings (${totals.mailing} × ${money(rates.mailing ?? 0)})`, amount: totals.mailing * (rates.mailing ?? 0) },
-                  { label: `Desarrollo Web (${totals.webDev} × ${money(rates.webDev ?? 0)})`, amount: totals.webDev * (rates.webDev ?? 0) },
-                  { label: `Otros trabajos (${totals.otro} × ${money(rates.otro ?? 0)})`, amount: totals.otro * (rates.otro ?? 0) },
-                ] as const
-              ).map((line) => (
-                <div key={line.label} className="py-2 flex items-center justify-between gap-2">
-                  <span>{line.label}</span>
-                  <span className="font-mono font-bold">{money(line.amount)}</span>
-                </div>
-              ))}
-              <div className="py-2.5 flex items-center justify-between gap-2">
-                <span>
-                  Servicios activos de clientes ({totals.servicesCount})
-                </span>
-                <span className="font-mono font-bold">{money(totals.servicesSum)}</span>
-              </div>
-              <div className="py-2.5 flex items-center justify-between font-bold text-[#141413]">
-                <span>Total Comisiones + Servicios</span>
-                <span className="font-mono">{money(totals.commissions)}</span>
-              </div>
-              <div className="py-2.5 flex items-center justify-between">
-                <span>Trabajos Adicionales ({memberExtras.length})</span>
-                <span className="font-mono font-bold">{money(totals.extrasSum)}</span>
-              </div>
-              <div className="pt-3 flex items-center justify-between text-base font-extrabold text-[#141413]">
-                <span>Total Honorarios</span>
-                <span className="font-mono">{money(totals.grandTotal)}</span>
-              </div>
-            </div>
-          </div>
-
-          <form
-            onSubmit={handleSaveRates}
-            className="lg:col-span-5 rounded-[24px] ui-panel p-5 space-y-3"
-          >
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
-              Valor unitario por trabajo y servicio (ARS)
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[380px] overflow-y-auto px-1 py-1 -mx-1">
-              {RATE_FIELDS.map(({ key, label }) => (
-                <div key={key}>
-                  <label className="block text-[10.5px] font-bold text-[#5C5A55] mb-1 truncate" title={label}>
-                    {label}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={currentRatesForm[key]}
-                    onChange={(e) =>
-                      setRateDraft({ ...currentRatesForm, [key]: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-              ))}
-            </div>
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-[#141413] text-white py-2 text-xs font-bold cursor-pointer"
-            >
-              Guardar tarifas
-            </button>
-            {rateNotice && (
-              <p className="text-[11px] font-semibold text-[#14532D]">{rateNotice}</p>
-            )}
-          </form>
-        </motion.div>
-      )}
+            periodLabel={`${MONTHS[month]} ${year}`}
+            lines={commissionLines}
+            servicesCount={totals.servicesCount}
+            servicesSum={totals.servicesSum}
+            commissionsTotal={totals.commissions}
+            extrasCount={memberExtras.length}
+            extrasSum={totals.extrasSum}
+            grandTotal={totals.grandTotal}
+            currentRatesForm={currentRatesForm}
+            onChangeRate={(key, value) =>
+              setRateDraft({ ...currentRatesForm, [key]: value })
+            }
+            onSaveRates={handleSaveRates}
+            rateNotice={rateNotice}
+          />
+        )}
 
       {tab === "matrix" && (
         <motion.div

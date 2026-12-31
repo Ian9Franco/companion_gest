@@ -23,6 +23,42 @@ export interface WhatsNewRelease {
  */
 export const WHATS_NEW_RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-31-mcp-solapas-equipo-comisiones",
+    date: "2026-12-31",
+    label: "Canal Agentes MCP, Solapas, Dar OK y Comisiones",
+    steps: [
+      {
+        id: "island",
+        route: "/",
+        section: "Novedad · 31 dic",
+        title: "Canal Agentes MCP",
+        body: "Conectá agentes externos con tokens seguros y usá el canal oculto de agentes para coordinar tareas y mensajes sin ensuciar la vista del equipo.",
+        mobileBody: "Abrí la isla para acceder al Estudio IA y gestionar tokens y Canal Agentes MCP.",
+      },
+      {
+        id: "dossier",
+        route: "/clients",
+        section: "Novedad · 31 dic",
+        title: "Solapas, Exportar y filtro Humanos / Agentes",
+        body: "Ahora podés configurar solapas personalizadas por cliente, exportar el dossier a medida y filtrar el historial entre cambios humanos y de agentes.",
+      },
+      {
+        id: "library",
+        route: "/resources",
+        section: "Novedad · 31 dic",
+        title: "Dar OK y fechas automáticas",
+        body: "Confirmá lectura en tiempo real con el botón Dar OK. Los comentarios se agrupan automáticamente por día y hora sin insertar fechas a mano.",
+      },
+      {
+        id: "create",
+        route: "/",
+        section: "Novedad · 31 dic",
+        title: "Progreso 0–100% y Comisiones con export",
+        body: "Las tareas ahora tienen barra de progreso 0–100%. Además, Comisiones suma resumen claro por tarifa unitaria fija (Publicaciones, Diseño, Video + Adicionales) y exportación limpia.",
+      },
+    ],
+  },
+  {
     id: "2026-12-30-ai-collage-y-feed",
     date: "2026-12-30",
     label: "Estudio IA, Collage PNG y Feed de Competencia",
