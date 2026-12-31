@@ -63,10 +63,20 @@ export interface AdPlanDetails {
   budget?: string;
   /** Fecha de finalización ISO YYYY-MM-DD (opcional; vacío = continua). */
   endDate?: string;
+  /** Hora opcional de finalización HH:mm (ej. "23:59"). */
+  endTime?: string;
   /** Objetivo de campaña (ej. "Mensajes (WhatsApp / IG)", "Ventas / Conversiones"). */
   objective?: string;
   /** Público objetivo (ej. "21-65 años · CABA y GBA"). */
   audience?: string;
+  /** Campaña vinculada de Meta Ads (externalId o id local). */
+  campaignId?: string;
+  campaignName?: string;
+  /** Conjunto de anuncios vinculado (externalId o id local). */
+  adSetId?: string;
+  adSetName?: string;
+  /** ID de la publicación orgánica desde la cual se creó este anuncio (botón "Pautar"). */
+  sourceTaskId?: string;
 }
 
 const VALID_AD_PLATFORMS = new Set<string>(AD_PLATFORMS.map((p) => p.id));
@@ -149,23 +159,54 @@ export function patchAdPlanFields(
   };
 }
 
-export function formatShortEndDate(iso?: string): string {
+export function formatShortEndDate(iso?: string, endTime?: string): string {
   const raw = (iso ?? "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return "";
   const [, mm, dd] = raw.split("-");
-  return `${dd}/${mm}`;
+  const cleanTime = (endTime ?? "").trim();
+  const timeSuffix = /^\d{2}:\d{2}$/.test(cleanTime) ? ` ${cleanTime}` : "";
+  return `${dd}/${mm}${timeSuffix}`;
+}
+
+export type AdDurationPreset = "continuous" | "7d" | "14d" | "end_of_month";
+
+export function computeDurationEndDate(
+  startYear: number,
+  startMonth: number,
+  startDay: number,
+  preset: AdDurationPreset,
+): string {
+  if (preset === "continuous") return "";
+  if (preset === "end_of_month") {
+    const lastDay = new Date(startYear, startMonth + 1, 0).getDate();
+    return `${startYear}-${String(startMonth + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+  }
+  const addDays = preset === "7d" ? 7 : 14;
+  const d = new Date(Date.UTC(startYear, startMonth, startDay + addDays));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
 
 export function summarizeAdPlan(task: Pick<TaskItem, "adPlan">): string {
   const plan = task.adPlan;
   if (!plan) return "";
   const parts: string[] = [];
+  if (plan.campaignName?.trim()) {
+    parts.push(
+      plan.adSetName?.trim()
+        ? `${plan.campaignName.trim()} › ${plan.adSetName.trim()}`
+        : plan.campaignName.trim(),
+    );
+  }
   if (plan.budget?.trim()) parts.push(plan.budget.trim());
-  const shortEnd = formatShortEndDate(plan.endDate);
+  const shortEnd = formatShortEndDate(plan.endDate, plan.endTime);
   if (shortEnd) parts.push(`Hasta ${shortEnd}`);
   if (plan.objective?.trim()) parts.push(plan.objective.trim());
   if (plan.audience?.trim()) parts.push(plan.audience.trim());
   return parts.join(" · ");
+}
+
+function cleanStr(val: unknown): string | undefined {
+  return typeof val === "string" && val.trim() ? val.trim() : undefined;
 }
 
 export function parseAdPlan(raw: unknown): AdPlanDetails | undefined {
@@ -182,17 +223,36 @@ export function parseAdPlan(raw: unknown): AdPlanDetails | undefined {
       }
     }
   }
-  const budget = typeof obj.budget === "string" && obj.budget.trim() ? obj.budget.trim() : undefined;
+  const budget = cleanStr(obj.budget);
   const endDate =
     typeof obj.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(obj.endDate.trim())
       ? obj.endDate.trim()
       : undefined;
-  const objective =
-    typeof obj.objective === "string" && obj.objective.trim() ? obj.objective.trim() : undefined;
-  const audience =
-    typeof obj.audience === "string" && obj.audience.trim() ? obj.audience.trim() : undefined;
+  const endTime =
+    typeof obj.endTime === "string" && /^\d{2}:\d{2}$/.test(obj.endTime.trim())
+      ? obj.endTime.trim()
+      : undefined;
+  const objective = cleanStr(obj.objective);
+  const audience = cleanStr(obj.audience);
+  const campaignId = cleanStr(obj.campaignId);
+  const campaignName = cleanStr(obj.campaignName);
+  const adSetId = cleanStr(obj.adSetId);
+  const adSetName = cleanStr(obj.adSetName);
+  const sourceTaskId = cleanStr(obj.sourceTaskId);
 
-  if (!Object.keys(platforms).length && !budget && !endDate && !objective && !audience) {
+  if (
+    !Object.keys(platforms).length &&
+    !budget &&
+    !endDate &&
+    !endTime &&
+    !objective &&
+    !audience &&
+    !campaignId &&
+    !campaignName &&
+    !adSetId &&
+    !adSetName &&
+    !sourceTaskId
+  ) {
     return undefined;
   }
 
@@ -200,8 +260,14 @@ export function parseAdPlan(raw: unknown): AdPlanDetails | undefined {
     ...(Object.keys(platforms).length ? { platforms } : {}),
     ...(budget ? { budget } : {}),
     ...(endDate ? { endDate } : {}),
+    ...(endTime ? { endTime } : {}),
     ...(objective ? { objective } : {}),
     ...(audience ? { audience } : {}),
+    ...(campaignId ? { campaignId } : {}),
+    ...(campaignName ? { campaignName } : {}),
+    ...(adSetId ? { adSetId } : {}),
+    ...(adSetName ? { adSetName } : {}),
+    ...(sourceTaskId ? { sourceTaskId } : {}),
   };
 }
 

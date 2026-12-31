@@ -108,6 +108,28 @@ describe("planner adEntry helpers", () => {
       audience: "21-65 años · CABA y GBA",
     });
     expect(decoded.publicationStatus).toBe("publicada");
-    expect(parseAdPlan({ platforms: { INVALID: "publicado" }, endDate: "bad" })).toBeUndefined();
+    expect(parseAdPlan({ platforms: { INVALID: "publicado" }, endDate: "bad", endTime: "9:00" })).toBeUndefined();
+
+    const rich = parseAdPlan({
+      platforms: { META_ADS: "pendiente" },
+      endDate: "2027-01-15",
+      endTime: "23:59",
+      campaignId: "camp-1",
+      campaignName: "Tráfico IG",
+      adSetId: "set-1",
+      adSetName: "Frío CABA",
+      sourceTaskId: "post-1",
+    });
+    expect(rich).toEqual({
+      platforms: { META_ADS: "pendiente" },
+      endDate: "2027-01-15",
+      endTime: "23:59",
+      campaignId: "camp-1",
+      campaignName: "Tráfico IG",
+      adSetId: "set-1",
+      adSetName: "Frío CABA",
+      sourceTaskId: "post-1",
+    });
+    expect(summarizeAdPlan({ adPlan: rich })).toBe("Tráfico IG › Frío CABA · Hasta 15/01 23:59");
   });
 });

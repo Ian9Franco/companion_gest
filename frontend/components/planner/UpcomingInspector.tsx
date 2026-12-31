@@ -1,5 +1,6 @@
 "use client";
 import {
+  computeDurationEndDate,
   formatShortEndDate,
   isAdEntry,
   patchAdPlanFields,
@@ -495,43 +496,88 @@ export function UpcomingInspector({
           />
         </div>
 
-        {/* Fecha del planificador + hora (publicación) o fecha de finalización (anuncio) */}
+        {/* Fecha del planificador + hora (publicación) o fecha/hora de finalización (anuncio) */}
         {isAdEntry(view) ? (
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
-                Día inicio (01–31)
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={2}
-                value={dayDraft}
-                onChange={(e) =>
-                  setDayDraft(e.target.value.replace(/[^0-9]/g, ""))
-                }
-                onBlur={commitDayDraft}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    commitDayDraft();
-                    (e.target as HTMLInputElement).blur();
+          <div className="space-y-2">
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+                  Día inicio
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={2}
+                  value={dayDraft}
+                  onChange={(e) =>
+                    setDayDraft(e.target.value.replace(/[^0-9]/g, ""))
                   }
-                }}
-                className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono font-bold tabular-nums focus:outline-none focus:border-[#141413]"
-              />
+                  onBlur={commitDayDraft}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      commitDayDraft();
+                      (e.target as HTMLInputElement).blur();
+                    }
+                  }}
+                  className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono font-bold tabular-nums focus:outline-none focus:border-[#141413]"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+                  Fin {view.adPlan?.endDate ? `(${formatShortEndDate(view.adPlan.endDate)})` : "(opc.)"}
+                </label>
+                <input
+                  type="date"
+                  value={view.adPlan?.endDate ?? ""}
+                  onChange={(e) =>
+                    patchDraft(patchAdPlanFields(view, { endDate: e.target.value }))
+                  }
+                  className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-1.5 py-1.5 text-[11px] font-mono tabular-nums focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+                  Hora fin
+                </label>
+                <input
+                  type="time"
+                  value={view.adPlan?.endTime ?? ""}
+                  onChange={(e) =>
+                    patchDraft(patchAdPlanFields(view, { endTime: e.target.value }))
+                  }
+                  className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-1.5 py-1.5 text-[11px] font-mono tabular-nums focus:outline-none focus:border-indigo-500"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
-                Fecha de fin {view.adPlan?.endDate ? `(${formatShortEndDate(view.adPlan.endDate)})` : "(opcional)"}
-              </label>
-              <input
-                type="date"
-                value={view.adPlan?.endDate ?? ""}
-                onChange={(e) =>
-                  patchDraft(patchAdPlanFields(view, { endDate: e.target.value }))
-                }
-                className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2 py-1.5 text-xs font-mono tabular-nums focus:outline-none focus:border-indigo-500"
-              />
+            <div className="flex flex-wrap gap-1">
+              {(
+                [
+                  { id: "continuous", label: "Continua" },
+                  { id: "7d", label: "+7d" },
+                  { id: "14d", label: "+14d" },
+                  { id: "end_of_month", label: "Fin de mes" },
+                ] as const
+              ).map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() =>
+                    patchDraft(
+                      patchAdPlanFields(view, {
+                        endDate: computeDurationEndDate(
+                          view.planYear,
+                          view.planMonth,
+                          view.planDay,
+                          chip.id,
+                        ),
+                      }),
+                    )
+                  }
+                  className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] hover:border-indigo-400/60 hover:text-[var(--text-primary)]"
+                >
+                  {chip.label}
+                </button>
+              ))}
             </div>
           </div>
         ) : (
