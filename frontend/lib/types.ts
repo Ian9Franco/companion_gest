@@ -884,6 +884,8 @@ export interface ResourceItem {
   categories?: string[];
   /** Fijado en la parte superior */
   pinned?: boolean;
+  /** UUID del usuario autor en `profiles` */
+  createdBy?: string;
   updatedAt: string;
 }
 

@@ -302,6 +302,7 @@ function mapResource(row: Record<string, unknown>): ResourceItem {
     content: String(row.content || ""),
     categories: Array.isArray(row.categories) ? row.categories.map(String) : [],
     pinned: Boolean(row.pinned),
+    createdBy: row.created_by ? String(row.created_by) : undefined,
     updatedAt: labelFromIso(String(row.updated_at || row.created_at || "")) || "Reciente",
   };
 }
