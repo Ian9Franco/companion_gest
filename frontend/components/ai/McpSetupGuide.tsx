@@ -134,8 +134,7 @@ bearer_token_env_var = "COMPANION_MCP_TOKEN"
         <div>
           <ol className="list-decimal space-y-1 pl-4">
             <li>
-              Abrí {renderCopyPath("cur-global", "~/.cursor/mcp.json")} o{" "}
-              {renderCopyPath("cur-repo", ".cursor/mcp.json")} en tu repo.
+              Abrí {renderCopyPath("cur-global", "~/.cursor/mcp.json")} (config global — nunca dentro del repo git).
             </li>
             <li>Pegá el bloque JSON y recargá desde <strong>Settings → MCP</strong>.</li>
           </ol>
@@ -232,7 +231,7 @@ bearer_token_env_var = "COMPANION_MCP_TOKEN"
         style={{ maxWidth: "none" }}
       />
       <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[10.5px] text-amber-800 dark:text-amber-200">
-        <strong>Seguridad:</strong> nunca subas tu token <code className="font-mono">cgm_...</code> a Git ni lo muestres en capturas. Si se expone, revocalo y generá uno nuevo.
+        <strong>Seguridad e higiene local:</strong> guardá los tokens siempre en el config global del usuario o en variables de entorno (<code className="font-mono">COMPANION_MCP_TOKEN</code>) — <strong>nunca</strong> en archivos dentro de un repo ni en capturas. Si se expone, revocalo o usá <strong>Renovar</strong>.
       </p>
     </div>
   );

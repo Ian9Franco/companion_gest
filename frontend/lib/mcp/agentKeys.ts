@@ -16,6 +16,26 @@ export const ALL_MCP_SCOPES = [
 
 export type McpScope = (typeof ALL_MCP_SCOPES)[number];
 
+export const ALLOWED_EXPIRY_DAYS = [7, 30, 90] as const;
+export type McpExpiryDays = (typeof ALLOWED_EXPIRY_DAYS)[number];
+
+export function normalizeExpiryDays(raw: unknown): McpExpiryDays {
+  const n = Number(raw);
+  if (n === 7 || n === 30 || n === 90) return n;
+  return 30;
+}
+
+export function computeExpiryIso(days: unknown, nowMs: number = Date.now()): string {
+  const d = normalizeExpiryDays(days);
+  return new Date(nowMs + d * 24 * 60 * 60 * 1000).toISOString();
+}
+
+export function isTokenExpired(expiresAt: string | null | undefined, nowMs: number = Date.now()): boolean {
+  if (!expiresAt) return false;
+  const ts = Date.parse(expiresAt);
+  return Number.isFinite(ts) && ts <= nowMs;
+}
+
 export interface McpAuthContext {
   keyId: string;
   userId: string;
@@ -25,6 +45,10 @@ export interface McpAuthContext {
   scopes: McpScope[];
   /** True si el dueño del token es admin activo (`user_flavors.role = 'admin'`) del flavor. */
   isFlavorAdmin: boolean;
+  /** Fecha ISO de vencimiento del token (si aplica). */
+  expiresAt?: string | null;
+  /** True únicamente cuando un humano aprobó explícitamente una acción en la UI. */
+  humanApproved?: boolean;
   /** Atribución legible que se estampa en notas, historial Git y recursos creados vía MCP. */
   authorBadge: string;
 }
@@ -85,11 +109,21 @@ export async function authenticateMcpToken(
 
   const { data, error } = await db
     .from("agent_api_keys")
-    .select("id, user_id, owner_name, flavor_id, agent_label, scopes, enabled, revoked_at")
+    .select("id, user_id, owner_name, flavor_id, agent_label, scopes, enabled, revoked_at, expires_at")
     .eq("token_hash", tokenHash)
     .maybeSingle();
 
   if (error || !data || !data.enabled || data.revoked_at) {
+    return null;
+  }
+
+  // Auto-revocación si el token venció.
+  const expiresAt = typeof data.expires_at === "string" ? data.expires_at : null;
+  if (isTokenExpired(expiresAt)) {
+    await db
+      .from("agent_api_keys")
+      .update({ enabled: false, revoked_at: new Date().toISOString() })
+      .eq("id", String(data.id));
     return null;
   }
 
@@ -137,6 +171,7 @@ export async function authenticateMcpToken(
     agentLabel,
     scopes,
     isFlavorAdmin,
+    expiresAt,
     authorBadge: `${ownerName} · Agente (${agentLabel})`,
   };
 }

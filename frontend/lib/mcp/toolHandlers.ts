@@ -6,6 +6,9 @@ import {
 } from "./accessControl";
 import { hasMcpScope, type McpAuthContext } from "./agentKeys";
 import { logMcpAudit } from "./auditLog";
+import { enqueueHumanApproval, requiresHumanApproval } from "./humanApproval";
+import { checkMcpRateLimit } from "./rateLimit";
+import { UNTRUSTED_CONTENT_TOOLS, wrapUntrustedToolData } from "./untrustedData";
 import {
   handleCreateClient,
   handleLogExternalChange,
@@ -103,7 +106,42 @@ export async function executeMcpTool(
   const args = rawArgs ?? {};
   const canWriteClients = hasMcpScope(ctx, "clients:write");
 
+  // Rate limit más estricto para escrituras (20 req / 60s) cuando no viene de aprobación humana.
+  if (!ctx.humanApproved && def.requiredScope.endsWith(":write")) {
+    const writeRate = await checkMcpRateLimit(db, ctx.keyId, {
+      windowSeconds: 60,
+      maxRequests: 20,
+    });
+    if (!writeRate.allowed) {
+      return {
+        ok: false,
+        error: "Límite de escrituras excedido para este token MCP. Esperá un minuto antes de reintentar.",
+      };
+    }
+  }
+
+  // Freno humano (Human-in-the-Loop) para acciones críticas.
+  if (!ctx.humanApproved && requiresHumanApproval(toolName, args)) {
+    try {
+      const pending = await enqueueHumanApproval(db, ctx, toolName, args);
+      return { ok: true, data: pending };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : "No se pudo encolar la aprobación humana.",
+      };
+    }
+  }
+
+  const finalize = (res: { ok: true; data: unknown } | { ok: false; error: string }) => {
+    if (res.ok && UNTRUSTED_CONTENT_TOOLS.has(toolName)) {
+      return { ok: true as const, data: wrapUntrustedToolData(toolName, res.data) };
+    }
+    return res;
+  };
+
   try {
+    const result = await (async (): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> => {
     switch (toolName) {
       case "list_clients": {
         const search = asString(args.search, 120).toLowerCase();
@@ -614,6 +652,8 @@ export async function executeMcpTool(
       default:
         return { ok: false, error: `Herramienta no implementada: ${toolName}` };
     }
+    })();
+    return finalize(result);
   } catch (err) {
     return {
       ok: false,

@@ -2,11 +2,17 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Copy, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, KeyRound, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
-import { ALL_MCP_SCOPES, type McpScope } from "@/lib/mcp/agentKeys";
+import {
+  ALLOWED_EXPIRY_DAYS,
+  ALL_MCP_SCOPES,
+  type McpExpiryDays,
+  type McpScope,
+} from "@/lib/mcp/agentKeys";
 import { AgentChannelPanel } from "./AgentChannelPanel";
 import { CentroIaOverviewStrip } from "./CentroIaOverviewStrip";
+import { McpApprovalsPanel } from "./McpApprovalsPanel";
 import { McpMySkillsPanel } from "./McpMySkillsPanel";
 import { McpSetupGuide } from "./McpSetupGuide";
 
@@ -21,6 +27,21 @@ const SCOPE_LABELS: Record<McpScope, string> = {
   "resources:write": "Recursos (crear/editar)",
 };
 
+const READ_ONLY_SCOPES: McpScope[] = [
+  "clients:read",
+  "tasks:read",
+  "planner:read",
+  "resources:read",
+];
+const OPERATIVE_SCOPES: McpScope[] = [
+  "clients:read",
+  "tasks:read",
+  "tasks:write",
+  "planner:read",
+  "planner:write",
+  "resources:read",
+];
+
 interface McpKeyRow {
   id: string;
   agent_label: string;
@@ -29,6 +50,7 @@ interface McpKeyRow {
   scopes: string[];
   enabled: boolean;
   last_used_at: string | null;
+  expires_at: string | null;
   revoked_at: string | null;
   created_at: string;
 }
@@ -51,8 +73,11 @@ export function McpAgentsHubPanel({
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [agentLabel, setAgentLabel] = useState("Antigravity");
-  const [selectedScopes, setSelectedScopes] = useState<McpScope[]>([...ALL_MCP_SCOPES]);
+  const [selectedScopes, setSelectedScopes] = useState<McpScope[]>([...READ_ONLY_SCOPES]);
+  const [expiresInDays, setExpiresInDays] = useState<McpExpiryDays>(30);
+  const [rotatingId, setRotatingId] = useState<string | null>(null);
   const [freshToken, setFreshToken] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,6 +106,7 @@ export function McpAgentsHubPanel({
         return;
       }
       setKeys(data.keys ?? []);
+      setNowMs(Date.now());
     } catch {
       setError("Error de red al consultar tokens MCP.");
     } finally {
@@ -103,7 +129,11 @@ export function McpAgentsHubPanel({
       const res = await fetch("/api/mcp/keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentLabel: agentLabel.trim(), scopes: selectedScopes }),
+        body: JSON.stringify({
+          agentLabel: agentLabel.trim(),
+          scopes: selectedScopes,
+          expiresInDays,
+        }),
       });
       const data = (await res.json()) as {
         ok?: boolean;
@@ -120,6 +150,34 @@ export function McpAgentsHubPanel({
       setError("Error de red al crear token MCP.");
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleRotate = async (id: string) => {
+    setRotatingId(id);
+    setError(null);
+    setFreshToken(null);
+    try {
+      const res = await fetch("/api/mcp/keys", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, expiresInDays }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        token?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.token) {
+        setError(data.error || "No se pudo renovar el token.");
+        return;
+      }
+      setFreshToken(data.token);
+      await loadKeys();
+    } catch {
+      setError("Error de red al renovar el token.");
+    } finally {
+      setRotatingId(null);
     }
   };
 
@@ -220,10 +278,35 @@ export function McpAgentsHubPanel({
                     </span>
                   </button>
                 </form>
-                <div className="space-y-1.5 pt-1">
-                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
-                    Permisos (scopes) del token
-                  </p>
+                <div className="space-y-2 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                      Permisos (mínimo privilegio)
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedScopes([...READ_ONLY_SCOPES])}
+                        className="cursor-pointer rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      >
+                        Solo lectura
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedScopes([...OPERATIVE_SCOPES])}
+                        className="cursor-pointer rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      >
+                        Operativo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedScopes([...ALL_MCP_SCOPES])}
+                        className="cursor-pointer rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      >
+                        Completo
+                      </button>
+                    </div>
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     {ALL_MCP_SCOPES.map((scope) => {
                       const active = selectedScopes.includes(scope);
@@ -244,11 +327,33 @@ export function McpAgentsHubPanel({
                       );
                     })}
                   </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                      Vencimiento automático:
+                    </span>
+                    {ALLOWED_EXPIRY_DAYS.map((days) => (
+                      <button
+                        key={days}
+                        type="button"
+                        onClick={() => setExpiresInDays(days)}
+                        aria-pressed={expiresInDays === days}
+                        className={`cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
+                          expiresInDays === days
+                            ? "border-[var(--ui-accent)]/50 bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]"
+                            : "border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {days} días
+                      </button>
+                    ))}
+                  </div>
                   <p className="text-[10px] text-[var(--text-muted)]">
-                    * Crear clientes y editar miembros requiere que el dueño sea admin del flavor.
+                    * Acciones críticas (borrar recursos, crear clientes, archivar o cambiar miembros) requieren aprobación humana.
                   </p>
                 </div>
               </div>
+
+              <McpApprovalsPanel />
 
               {error && (
                 <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-700 dark:text-rose-300">
@@ -324,6 +429,7 @@ export function McpAgentsHubPanel({
                           <th className="px-3.5 py-2.5 font-bold">Agente</th>
                           <th className="px-3 py-2.5 font-bold">Prefijo</th>
                           <th className="px-3 py-2.5 font-bold">Estado</th>
+                          <th className="px-3 py-2.5 font-bold">Vence</th>
                           <th className="px-3 py-2.5 font-bold">Último uso</th>
                           <th className="px-3 py-2.5 text-right font-bold">Acción</th>
                         </tr>
@@ -331,10 +437,14 @@ export function McpAgentsHubPanel({
                       <tbody className="divide-y divide-[var(--border-subtle)]/50">
                         {keys.map((k) => {
                           const active = k.enabled && !k.revoked_at;
+                          const expired =
+                            Boolean(k.expires_at) &&
+                            nowMs > 0 &&
+                            Date.parse(String(k.expires_at)) <= nowMs;
                           return (
                             <tr
                               key={k.id}
-                              className={`transition-colors hover:bg-white/10 ${!active ? "opacity-55" : ""}`}
+                              className={`transition-colors hover:bg-white/10 ${!active || expired ? "opacity-55" : ""}`}
                             >
                               <td className="px-3.5 py-2.5 font-bold text-[var(--text-primary)]">
                                 {k.agent_label}
@@ -345,18 +455,23 @@ export function McpAgentsHubPanel({
                               <td className="px-3 py-2.5">
                                 <span
                                   className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                                    active
+                                    active && !expired
                                       ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
                                       : "border-[var(--border-subtle)] text-[var(--text-muted)]"
                                   }`}
                                 >
                                   <span
                                     className={`size-1.5 rounded-full ${
-                                      active ? "bg-emerald-500" : "bg-[var(--text-muted)]"
+                                      active && !expired ? "bg-emerald-500" : "bg-[var(--text-muted)]"
                                     }`}
                                   />
-                                  {active ? "Activo" : "Revocado"}
+                                  {expired ? "Vencido" : active ? "Activo" : "Revocado"}
                                 </span>
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-[10.5px] text-[var(--text-secondary)]">
+                                {k.expires_at
+                                  ? new Date(k.expires_at).toLocaleDateString("es-AR")
+                                  : "—"}
                               </td>
                               <td className="px-3 py-2.5 font-mono text-[10.5px] text-[var(--text-secondary)]">
                                 {k.last_used_at
@@ -365,14 +480,30 @@ export function McpAgentsHubPanel({
                               </td>
                               <td className="px-3 py-2.5 text-right">
                                 {active ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleRevoke(k.id)}
-                                    aria-label={`Revocar ${k.agent_label}`}
-                                    className="inline-grid size-7 cursor-pointer place-items-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-muted)] transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500"
-                                  >
-                                    <Trash2 className="size-3.5" />
-                                  </button>
+                                  <div className="inline-flex items-center justify-end gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={rotatingId === k.id}
+                                      onClick={() => void handleRotate(k.id)}
+                                      title="Revocar este y generar uno nuevo con los mismos permisos"
+                                      aria-label={`Renovar ${k.agent_label}`}
+                                      className="inline-grid size-7 cursor-pointer place-items-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-muted)] transition-colors hover:border-[var(--ui-accent)]/50 hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-ink)] disabled:opacity-50"
+                                    >
+                                      {rotatingId === k.id ? (
+                                        <Loader2 className="size-3.5 animate-spin" />
+                                      ) : (
+                                        <RefreshCw className="size-3.5" />
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleRevoke(k.id)}
+                                      aria-label={`Revocar ${k.agent_label}`}
+                                      className="inline-grid size-7 cursor-pointer place-items-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-muted)] transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500"
+                                    >
+                                      <Trash2 className="size-3.5" />
+                                    </button>
+                                  </div>
                                 ) : (
                                   <span className="text-[10px] text-[var(--text-muted)]">—</span>
                                 )}
