@@ -41,7 +41,7 @@ export async function logMcpAudit(
   }
 
   try {
-    await db.from("audit_log").insert({
+    const { error } = await db.from("audit_log").insert({
       flavor_id: ctx.flavorId,
       actor_name: ctx.authorBadge,
       section: event.section,
@@ -49,7 +49,10 @@ export async function logMcpAudit(
       target: event.target.slice(0, 200),
       detail,
     });
-  } catch {
-    // No bloquear la operación principal si audit_log falla transitoriamente.
+    if (error) {
+      console.warn("[mcp/auditLog] insert failed:", error.message);
+    }
+  } catch (err) {
+    console.warn("[mcp/auditLog] insert threw:", err instanceof Error ? err.message : String(err));
   }
 }

@@ -45,6 +45,28 @@ function getActionTone(action: string): "deleted" | "added" | "updated" {
   return "updated";
 }
 
+function formatAuditDetail(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("{")) return trimmed;
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      via?: unknown;
+      agent?: unknown;
+      tool?: unknown;
+    };
+    if (parsed.via === "mcp") {
+      const parts = [
+        parsed.agent ? `Vía MCP (${String(parsed.agent)})` : "Vía MCP",
+        parsed.tool ? String(parsed.tool) : null,
+      ].filter(Boolean);
+      return parts.join(" · ");
+    }
+  } catch {
+    /* dejar texto original si no es JSON válido */
+  }
+  return trimmed;
+}
+
 const TONE_STYLES = {
   deleted: {
     card: "bg-[#EF4444]/10 border-[#EF4444]/30",
@@ -184,7 +206,7 @@ export function ActivityHistoryDrawer({
                   </p>
                   {entry.detail && (
                     <p className="break-words text-[11px] text-[var(--text-secondary)]">
-                      {entry.detail}
+                      {formatAuditDetail(entry.detail)}
                     </p>
                   )}
                 </EdgeLightCard>
