@@ -5,6 +5,8 @@ import {
   buildMcpEntrySnippet,
   buildMcpServerKey,
   buildPowerShellMergeCommand,
+  detectMcpInstallTarget,
+  MCP_INSTALL_TARGETS,
 } from "./configSnippets";
 
 describe("MCP configSnippets", () => {
@@ -51,5 +53,26 @@ describe("MCP configSnippets", () => {
     expect(sh).toContain("Bearer cgm_old999");
     expect(sh).toContain("companion-gest");
     expect(sh).toContain("JSON.stringify(c,null,2)");
+  });
+
+  it("detects install target from agent label and exposes expected config paths", () => {
+    expect(detectMcpInstallTarget("Antigravity-fanger")).toBe("antigravity");
+    expect(detectMcpInstallTarget("Cursor Prod")).toBe("cursor");
+    expect(detectMcpInstallTarget("Claude Code Mac")).toBe("claude-code");
+    expect(detectMcpInstallTarget("Codex CLI")).toBe("codex");
+    expect(detectMcpInstallTarget("OpenAI Assistant")).toBe("codex");
+    expect(detectMcpInstallTarget("Agente custom")).toBe("antigravity");
+    expect(detectMcpInstallTarget(null)).toBe("antigravity");
+
+    const byId = Object.fromEntries(MCP_INSTALL_TARGETS.map((t) => [t.id, t]));
+    expect(byId.antigravity?.winPath).toContain(".gemini\\config\\mcp_config.json");
+    expect(byId.antigravity?.unixPath).toBe("~/.gemini/config/mcp_config.json");
+    expect(byId.cursor?.winPath).toContain(".cursor\\mcp.json");
+    expect(byId.cursor?.unixPath).toBe("~/.cursor/mcp.json");
+    expect(byId["claude-code"]?.unixPath).toBe("~/.claude.json");
+    expect(byId["claude-code"]?.mode).toBe("claude-cli");
+    expect(byId.codex?.winPath).toContain(".codex\\config.toml");
+    expect(byId.codex?.unixPath).toBe("~/.codex/config.toml");
+    expect(byId.codex?.mode).toBe("codex-cli");
   });
 });

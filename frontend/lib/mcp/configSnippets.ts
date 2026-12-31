@@ -1,3 +1,62 @@
+export type McpInstallTargetId = "antigravity" | "cursor" | "claude-code" | "codex";
+
+export interface McpInstallTargetMeta {
+  id: McpInstallTargetId;
+  label: string;
+  winPath: string;
+  unixPath: string;
+  winPsPathExpr: string;
+  unixRelativePath: string;
+  mode: "json-merge" | "claude-cli" | "codex-cli";
+}
+
+export const MCP_INSTALL_TARGETS: McpInstallTargetMeta[] = [
+  {
+    id: "antigravity",
+    label: "Antigravity",
+    winPath: "%USERPROFILE%\\.gemini\\config\\mcp_config.json",
+    unixPath: "~/.gemini/config/mcp_config.json",
+    winPsPathExpr: '"$env:USERPROFILE\\.gemini\\config\\mcp_config.json"',
+    unixRelativePath: ".gemini/config/mcp_config.json",
+    mode: "json-merge",
+  },
+  {
+    id: "cursor",
+    label: "Cursor",
+    winPath: "%USERPROFILE%\\.cursor\\mcp.json",
+    unixPath: "~/.cursor/mcp.json",
+    winPsPathExpr: '"$env:USERPROFILE\\.cursor\\mcp.json"',
+    unixRelativePath: ".cursor/mcp.json",
+    mode: "json-merge",
+  },
+  {
+    id: "claude-code",
+    label: "Claude Code",
+    winPath: "%USERPROFILE%\\.claude.json",
+    unixPath: "~/.claude.json",
+    winPsPathExpr: '"$env:USERPROFILE\\.claude.json"',
+    unixRelativePath: ".claude.json",
+    mode: "claude-cli",
+  },
+  {
+    id: "codex",
+    label: "Codex",
+    winPath: "%USERPROFILE%\\.codex\\config.toml",
+    unixPath: "~/.codex/config.toml",
+    winPsPathExpr: '"$env:USERPROFILE\\.codex\\config.toml"',
+    unixRelativePath: ".codex/config.toml",
+    mode: "codex-cli",
+  },
+];
+
+export function detectMcpInstallTarget(agentLabel?: string | null): McpInstallTargetId {
+  const s = (agentLabel ?? "").toLowerCase();
+  if (s.includes("cursor")) return "cursor";
+  if (s.includes("claude")) return "claude-code";
+  if (s.includes("codex") || s.includes("openai")) return "codex";
+  return "antigravity";
+}
+
 export function buildMcpServerKey(flavorId?: string | null): string {
   const clean = (flavorId ?? "")
     .trim()
