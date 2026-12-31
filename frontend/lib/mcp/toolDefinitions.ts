@@ -394,6 +394,102 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_client_store_orders",
+    description:
+      "Devuelve las últimas órdenes pagadas de Tiendanube de un cliente (subtotal, envío, total, ítems) y el ranking de productos más vendidos.",
+    requiredScope: "clients:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID del cliente en Companion Gest." },
+        limit: { type: "number", description: "Máximo de órdenes (default 50, máx. 100)." },
+      },
+      required: ["clientId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "refresh_client_instagram_organic",
+    description:
+      "Fuerza una sincronización en vivo del feed/stories orgánicos de Instagram de un cliente (con cooldown de 10 min salvo `force: true`) y persiste sus miniaturas en Storage.",
+    requiredScope: "clients:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID del cliente en Companion Gest." },
+        username: { type: "string", description: "Opcional: @handle de Instagram si difiere de la ficha." },
+        limit: { type: "number", description: "Posts por bucket (default 6, máx. 12)." },
+        mode: { type: "string", enum: ["feed", "reels", "both"] },
+        includeStories: { type: "boolean", description: "Incluir stories activas (default: true)." },
+        force: { type: "boolean", description: "Ignorar cooldown de 10 minutos (default: false)." },
+      },
+      required: ["clientId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "refresh_client_competitor",
+    description:
+      "Fuerza la sincronización en vivo de uno o hasta 3 competidores monitoreados de un cliente (con cooldown de 10 min salvo `force: true`).",
+    requiredScope: "clients:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID del cliente en Companion Gest." },
+        competitorId: { type: "string", description: "UUID opcional de un competidor específico." },
+        username: { type: "string", description: "Opcional: @handle de un competidor específico." },
+        limit: { type: "number", description: "Posts por competidor (default 5, máx. 12)." },
+        mode: { type: "string", enum: ["feed", "reels", "both"] },
+        force: { type: "boolean", description: "Ignorar cooldown de 10 minutos (default: false)." },
+      },
+      required: ["clientId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_team_overview",
+    description:
+      "Resume los integrantes activos del flavor, cantidad de clientes activos, tareas sin asignar y carga de trabajo por estado de cada persona.",
+    requiredScope: "clients:read",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_audit_log",
+    description:
+      "Lista la actividad reciente del equipo registrada en `audit_log` (cambios en Clientes, Recursos, Instagram, etc.), filtrable por sección o autor.",
+    requiredScope: "clients:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        section: { type: "string", description: "Sección opcional (ej. clients, resources, tasks)." },
+        actor: { type: "string", description: "Filtro opcional por nombre del autor." },
+        limit: { type: "number", description: "Máximo de eventos (default 40, máx. 100)." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "read_team_chats",
+    description:
+      "Lista canales accesibles y lee mensajes recientes de equipo (`#General`, canales de cliente y únicamente DMs donde participa el usuario del token) para resumir qué se estuvo hablando.",
+    requiredScope: "clients:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        channelId: {
+          type: "string",
+          description: "Opcional: `general`, UUID de canal o UUID de cliente.",
+        },
+        limit: { type: "number", description: "Máximo de mensajes (default 40, máx. 100)." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: "list_my_skills",
     description:
       "Lista tus skills personalizadas privadas y también las skills compartidas por otros compañeros de tu misma agencia (flavor).",

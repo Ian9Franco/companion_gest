@@ -11,6 +11,14 @@ import {
   handleGetClientMetaBilling,
   handleRefreshClientMetaAds,
 } from "./metaLiveHandlers";
+import {
+  handleGetAuditLog,
+  handleGetClientStoreOrders,
+  handleGetTeamOverview,
+  handleReadTeamChats,
+  handleRefreshClientCompetitor,
+  handleRefreshClientInstagramOrganic,
+} from "./workspaceHandlers";
 import { MCP_TOOLS } from "./toolDefinitions";
 import {
   cloneSharedSkillToMine,
@@ -547,6 +555,36 @@ export async function executeMcpTool(
         const clientId = assertUuid(args.clientId, "clientId");
         const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
         return { ok: true, data: await handleRefreshClientMetaAds(db, client, args) };
+      }
+
+      case "get_client_store_orders": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
+        return { ok: true, data: await handleGetClientStoreOrders(db, client, args) };
+      }
+
+      case "refresh_client_instagram_organic": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
+        return { ok: true, data: await handleRefreshClientInstagramOrganic(db, client, args) };
+      }
+
+      case "refresh_client_competitor": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
+        return { ok: true, data: await handleRefreshClientCompetitor(db, client, args) };
+      }
+
+      case "get_team_overview": {
+        return { ok: true, data: await handleGetTeamOverview(db, ctx) };
+      }
+
+      case "get_audit_log": {
+        return { ok: true, data: await handleGetAuditLog(db, ctx, args) };
+      }
+
+      case "read_team_chats": {
+        return { ok: true, data: await handleReadTeamChats(db, ctx, args) };
       }
 
       case "estimate_client_ecommerce_ticket": {

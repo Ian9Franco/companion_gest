@@ -53,6 +53,12 @@ La respuesta devuelve un token `cgm_...` **una sola vez**. En la base solo se gu
 | `get_client_meta_alerts` | `clients:read` | Métricas por `days` (hasta 185), `month`, `fromDate`/`toDate`, comparativas (`comparePrevious` / `compareMonth`), `accountHealth`, `metaOfficialAlerts`, `activeCampaigns`, `placements` y ROAS real o estimado |
 | `get_client_meta_billing` | `clients:read` | Estado de cuenta y facturación Meta en vivo (`Activa` vs. `Deuda`), `balance`, `amountSpent`, `spendCap` y medio de pago / saldo prepago |
 | `refresh_client_meta_ads` | `clients:write` | Fuerza sync real en vivo de campañas, métricas, estructura, facturación y alertas de Meta (con cooldown de 90s por cliente) |
+| `get_client_store_orders` | `clients:read` | Últimas órdenes pagadas de Tiendanube y ranking de productos más vendidos |
+| `refresh_client_instagram_organic` | `clients:write` | Fuerza resync en vivo del feed/stories IG del cliente (cooldown 10 min) |
+| `refresh_client_competitor` | `clients:write` | Fuerza resync en vivo de uno o hasta 3 competidores (cooldown 10 min) |
+| `get_team_overview` | `clients:read` | Carga de tareas por miembro, clientes activos y tareas sin asignar |
+| `get_audit_log` | `clients:read` | Actividad reciente en `audit_log` (filtrable por sección y autor) |
+| `read_team_chats` | `clients:read` | Canales accesibles y mensajes recientes (`#General`, clientes y DMs propios) |
 | `estimate_client_ecommerce_ticket` | `clients:read` | Releva precios públicos del e-commerce (WooCommerce, Shopify, Tiendanube/JSON-LD), calcula mediana/promedio y % de eficacia de atribución |
 | `list_my_skills` | `clients:read` | Lista tus skills propias y las compartidas por compañeros del mismo flavor |
 | `save_my_skill` | `clients:write` | Crea/actualiza una skill propia (privada o `shared: true` para el equipo) |
