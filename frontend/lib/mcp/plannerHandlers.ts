@@ -83,6 +83,7 @@ function mergeWorkflowIntoPlatformStatuses(params: {
   nextPlatformStatuses?: unknown;
   nextPublicationStatus?: unknown;
   nextAdPlan?: unknown;
+  entryMode?: "organic" | "ad";
   authorId?: string;
 }): Record<string, unknown> {
   const existingObj =
@@ -115,6 +116,26 @@ function mergeWorkflowIntoPlatformStatuses(params: {
   } else if (params.nextAdPlan !== undefined) {
     const parsedAdPlan: AdPlanDetails | undefined = parseAdPlan(params.nextAdPlan);
     if (parsedAdPlan) workflow.adPlan = parsedAdPlan;
+  }
+
+  if (params.entryMode === "ad") {
+    const curr = parseAdPlan(workflow.adPlan) ?? {};
+    workflow.adPlan = {
+      ...curr,
+      isAd: true,
+      platforms:
+        curr.platforms && Object.keys(curr.platforms).length > 0
+          ? curr.platforms
+          : { META_ADS: "pendiente" },
+    };
+  } else if (params.entryMode === "organic") {
+    const curr = parseAdPlan(workflow.adPlan);
+    if (curr) {
+      delete curr.isAd;
+      const cleaned = parseAdPlan(curr);
+      if (cleaned) workflow.adPlan = cleaned;
+      else delete workflow.adPlan;
+    }
   }
 
   if (Object.keys(workflow).length > 0) {
@@ -150,6 +171,8 @@ function formatPlannerRow(row: Record<string, unknown>) {
     rawPs._workflow && typeof rawPs._workflow === "object" && !Array.isArray(rawPs._workflow)
       ? (rawPs._workflow as Record<string, unknown>)
       : {};
+  const parsedAdPlan = parseAdPlan(wf.adPlan);
+  const isAd = parsedAdPlan?.isAd === true || String(row.content_type ?? "") === "Anuncio";
   return {
     id: row.id,
     clientId: row.client_id,
@@ -160,10 +183,12 @@ function formatPlannerRow(row: Record<string, unknown>) {
     planDay: row.plan_day,
     status: row.status,
     publicationStatus: asPublicationStatus(wf.publicationStatus) ?? null,
+    entryMode: isAd ? "ad" : "organic",
+    isAd,
     contentType: row.content_type ?? "",
     platforms: Array.isArray(row.platforms) ? row.platforms : [],
     platformStatuses: sanitizePlatformStatuses(rawPs),
-    adPlan: parseAdPlan(wf.adPlan) ?? null,
+    adPlan: parsedAdPlan ?? null,
     verification: parseVerification(wf.verification) ?? null,
     pubCount: Number(row.pub_count ?? 0),
     disCount: Number(row.dis_count ?? 0),
@@ -258,10 +283,17 @@ export async function handleCreatePlannerEntry(
       : preset?.platforms
         ? sanitizePlatforms(preset.platforms)
         : [];
+  const rawMode =
+    args.entryMode === "ad" || args.entryMode === "organic"
+      ? args.entryMode
+      : args.isAd === true || contentType === "Anuncio"
+        ? "ad"
+        : undefined;
   const platformStatuses = mergeWorkflowIntoPlatformStatuses({
     nextPlatformStatuses: args.platformStatuses,
     nextPublicationStatus: args.publicationStatus,
     nextAdPlan: args.adPlan,
+    entryMode: rawMode,
     authorId: ctx.userId,
   });
   const pubCount = asNonNegInt(args.pubCount);
@@ -383,16 +415,26 @@ export async function handleUpdatePlannerEntry(
     updates.platforms = sanitizePlatforms(args.platforms);
     diff.platforms = updates.platforms;
   }
+  const rawUpdateMode =
+    args.entryMode === "ad" || args.entryMode === "organic"
+      ? args.entryMode
+      : args.isAd === true
+        ? "ad"
+        : args.isAd === false
+          ? "organic"
+          : undefined;
   if (
     args.platformStatuses !== undefined ||
     args.publicationStatus !== undefined ||
-    args.adPlan !== undefined
+    args.adPlan !== undefined ||
+    rawUpdateMode !== undefined
   ) {
     updates.platform_statuses = mergeWorkflowIntoPlatformStatuses({
       existingRaw: existing.platform_statuses,
       nextPlatformStatuses: args.platformStatuses,
       nextPublicationStatus: args.publicationStatus,
       nextAdPlan: args.adPlan,
+      entryMode: rawUpdateMode,
       authorId: ctx.userId,
     });
     diff.platformStatuses = updates.platform_statuses;

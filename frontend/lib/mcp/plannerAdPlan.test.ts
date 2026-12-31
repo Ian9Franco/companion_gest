@@ -116,8 +116,11 @@ describe("MCP planner adPlan support", () => {
     });
 
     expect(created.entry.publicationStatus).toBe("publicada");
+    expect(created.entry.entryMode).toBe("ad");
+    expect(created.entry.isAd).toBe(true);
     expect(created.entry.platformStatuses).toEqual({});
     expect(created.entry.adPlan).toEqual({
+      isAd: true,
       platforms: { META_ADS: "publicado" },
       campaignId: "meta-camp-1",
       campaignName: "Tráfico IG",
@@ -141,5 +144,15 @@ describe("MCP planner adPlan support", () => {
     expect(updated.entry.platformStatuses).toEqual({ IG: "publicado" });
     expect(updated.entry.publicationStatus).toBe("publicada");
     expect(updated.entry.adPlan?.campaignId).toBe("meta-camp-1");
+    expect(updated.entry.entryMode).toBe("ad");
+
+    // Switching back to organic clears adPlan.isAd
+    const organic = await handleUpdatePlannerEntry(db as never, adminCtx, {
+      entryId: ENTRY_ID,
+      contentType: "Reel",
+      entryMode: "organic",
+    });
+    expect(organic.entry.entryMode).toBe("organic");
+    expect(organic.entry.isAd).toBe(false);
   });
 });

@@ -1,7 +1,25 @@
-import type { PlatformPublishStatus, TaskItem } from "@/lib/types";
+import { CONTENT_TYPES, type ContentType, type PlatformPublishStatus, type TaskItem } from "@/lib/types";
 import type { PublicationState } from "@/lib/taskWorkflow";
 
 export type AdPlatform = "META_ADS" | "GOOGLE_ADS" | "TIKTOK_ADS" | "LI_ADS";
+
+/** Formatos disponibles cuando la entrada es orgánica (sin `Anuncio`). */
+export const ORGANIC_CONTENT_TYPES: ContentType[] = CONTENT_TYPES.filter(
+  (ct) => ct !== "Anuncio",
+);
+
+/** Formatos disponibles en el dropdown propio de `Anuncio` / Pauta. */
+export const AD_CONTENT_TYPES: ContentType[] = [
+  "Anuncio",
+  "Reel",
+  "Video",
+  "Carrusel",
+  "Historia",
+  "Foto",
+  "Flyer",
+  "Diseño",
+  "Otro",
+];
 
 export const AD_PLATFORMS: Array<{
   id: AdPlatform;
@@ -57,6 +75,8 @@ export const AD_PUBLICATION_LABELS: Record<PublicationState, string> = {
 };
 
 export interface AdPlanDetails {
+  /** True cuando la entrada se creó/marcó en modo Pauta (Anuncio), incluso si su formato es Reel/Video/Carrusel. */
+  isAd?: boolean;
   /** Plataformas de pauta activas con su estado independiente. */
   platforms?: Partial<Record<AdPlatform, PlatformPublishStatus>>;
   /** Presupuesto estimado o asignado (ej. "$ 15.000/día" o "$ 150.000 total"). */
@@ -81,8 +101,42 @@ export interface AdPlanDetails {
 
 const VALID_AD_PLATFORMS = new Set<string>(AD_PLATFORMS.map((p) => p.id));
 
-export function isAdEntry(task?: Pick<TaskItem, "contentType"> | null): boolean {
-  return task?.contentType === "Anuncio";
+export function isAdEntry(
+  task?: Pick<TaskItem, "contentType" | "adPlan"> | null,
+): boolean {
+  return task?.adPlan?.isAd === true || task?.contentType === "Anuncio";
+}
+
+/**
+ * Alterna limpiamente entre modo `organic` y `ad` (pauta) desde el Planificador o el MCP.
+ */
+export function switchEntryModePatch(
+  task: Pick<TaskItem, "contentType" | "adPlan" | "publicationStatus">,
+  mode: "organic" | "ad",
+): Partial<TaskItem> {
+  if (mode === "ad") {
+    const nextType: ContentType = AD_CONTENT_TYPES.includes(task.contentType)
+      ? task.contentType
+      : "Anuncio";
+    const currentPlatforms = task.adPlan?.platforms;
+    return {
+      contentType: nextType,
+      adPlan: {
+        ...(task.adPlan ?? {}),
+        isAd: true,
+        platforms:
+          currentPlatforms && Object.keys(currentPlatforms).length > 0
+            ? currentPlatforms
+            : { META_ADS: "pendiente" },
+      },
+    };
+  }
+  const restPlan: AdPlanDetails = { ...(task.adPlan ?? {}) };
+  delete restPlan.isAd;
+  return {
+    contentType: task.contentType === "Anuncio" ? "Otro" : task.contentType,
+    adPlan: parseAdPlan(restPlan),
+  };
 }
 
 export function adStageLabel(state: PublicationState, isAd: boolean, defaultLabel: string): string {
@@ -223,6 +277,7 @@ export function parseAdPlan(raw: unknown): AdPlanDetails | undefined {
       }
     }
   }
+  const isAd = obj.isAd === true ? true : undefined;
   const budget = cleanStr(obj.budget);
   const endDate =
     typeof obj.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(obj.endDate.trim())
@@ -241,6 +296,7 @@ export function parseAdPlan(raw: unknown): AdPlanDetails | undefined {
   const sourceTaskId = cleanStr(obj.sourceTaskId);
 
   if (
+    !isAd &&
     !Object.keys(platforms).length &&
     !budget &&
     !endDate &&
@@ -257,6 +313,7 @@ export function parseAdPlan(raw: unknown): AdPlanDetails | undefined {
   }
 
   return {
+    ...(isAd ? { isAd: true } : {}),
     ...(Object.keys(platforms).length ? { platforms } : {}),
     ...(budget ? { budget } : {}),
     ...(endDate ? { endDate } : {}),

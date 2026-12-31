@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  AD_CONTENT_TYPES,
+  ORGANIC_CONTENT_TYPES,
   adStageLabel,
   isAdEntry,
   parseAdPlan,
@@ -7,6 +9,7 @@ import {
   patchAdPlatformStatus,
   summarizeAdPlan,
   summarizeAdPlatformStatus,
+  switchEntryModePatch,
 } from "@/lib/planner/adEntry";
 import {
   decodeWorkflow,
@@ -51,6 +54,22 @@ describe("planner adEntry helpers", () => {
   it("distinguishes Anuncio entries from organic publications and adapts stage labels", () => {
     expect(isAdEntry(makeTask({ contentType: "Anuncio" }))).toBe(true);
     expect(isAdEntry(makeTask({ contentType: "Reel" }))).toBe(false);
+    expect(isAdEntry(makeTask({ contentType: "Reel", adPlan: { isAd: true } }))).toBe(true);
+    expect(ORGANIC_CONTENT_TYPES).not.toContain("Anuncio");
+    expect(AD_CONTENT_TYPES).toContain("Anuncio");
+    expect(AD_CONTENT_TYPES).toContain("Reel");
+
+    const toAd = switchEntryModePatch(makeTask({ contentType: "Reel" }), "ad");
+    expect(toAd.contentType).toBe("Reel");
+    expect(toAd.adPlan?.isAd).toBe(true);
+    expect(toAd.adPlan?.platforms).toEqual({ META_ADS: "pendiente" });
+
+    const toOrganic = switchEntryModePatch(
+      makeTask({ contentType: "Anuncio", adPlan: { isAd: true } }),
+      "organic",
+    );
+    expect(toOrganic.contentType).toBe("Otro");
+    expect(toOrganic.adPlan?.isAd).toBeUndefined();
     expect(adStageLabel("publicada", true, publishing.publicada.label)).toBe("En pauta");
     expect(adStageLabel("pendiente", true, publishing.pendiente.label)).toBe("A cargar");
     expect(adStageLabel("publicada", false, publishing.publicada.label)).toBe("Publicada");
