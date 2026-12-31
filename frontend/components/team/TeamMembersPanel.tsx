@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useEffect, useId, useState } from "react";
-import { ChevronDown, Mail, Monitor, PhoneCall, Video } from "lucide-react";
+import { Mail, Monitor, PhoneCall, Video } from "lucide-react";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/changePassword";
 import { TeamMember } from "@/lib/types";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
+import { CollapsibleChevron } from "@/components/ui/Collapsible";
 import { CollapsibleGrid } from "@/components/ui/CollapsibleGrid";
 import { SlingshotField } from "@/components/ui/slingshot-field";
 
@@ -186,11 +187,10 @@ export function TeamMembersPanel({
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#9A968E]">
               Cambiar contraseña
             </span>
-            <ChevronDown
-              className={`w-4 h-4 shrink-0 text-[#9A968E] transition-transform duration-300 motion-reduce:transition-none ${
-                passwordOpen ? "rotate-180" : ""
-              }`}
-              aria-hidden
+            <CollapsibleChevron
+              open={passwordOpen}
+              closedRotation={-180}
+              className="w-4 h-4 shrink-0 text-[#9A968E]"
             />
           </button>
           <CollapsibleGrid open={passwordOpen} innerClassName="px-2.5 pb-2.5">

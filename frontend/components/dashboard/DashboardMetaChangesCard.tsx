@@ -4,12 +4,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { MOTION_EASING, MOTION_SPRINGS, useSurfaceMotion } from "@/lib/motion/presets";
 import {
   AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
-  ChevronDown,
   Info,
   Loader2,
   Minus,
@@ -45,6 +44,7 @@ import { ClientAvatar } from "@/components/clients/ClientAvatar";
 import { getMetaChangeEventIso, groupMetaChangesByClientSorted } from "@/lib/meta/structureChangeSort";
 import { fetchMetaStructureChangesForToday } from "@/lib/meta/metaStructureChangesQuery";
 import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
+import { CollapsibleChevron } from "@/components/ui/Collapsible";
 import { CollapsibleGrid } from "@/components/ui/CollapsibleGrid";
 import { ActivityRibbon } from "@/components/ui/ActivityRibbon";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
@@ -247,6 +247,7 @@ export function DashboardMetaChangesCard({
   open: openProp,
   onOpenChange,
 }: DashboardMetaChangesCardProps) {
+  const surfaceMotion = useSurfaceMotion();
   const [rows, setRows] = useState<MetaStructureChangeRow[]>([]);
   const [kpiDiffs, setKpiDiffs] = useState<ClientDailyKpiDiff[]>([]);
   const [ribbonSeries, setRibbonSeries] = useState<MetaDailyRibbonPoint[]>([]);
@@ -485,13 +486,7 @@ export function DashboardMetaChangesCard({
               onClick={toggleOpen}
               className="inline-flex items-center gap-2 min-w-0 text-left text-sm font-bold text-[var(--text-primary)] cursor-pointer hover:opacity-80"
             >
-              <motion.span
-                animate={{ rotate: open ? 0 : -90 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className="inline-flex shrink-0 text-[var(--text-muted)]"
-              >
-                <ChevronDown className="w-4 h-4" />
-              </motion.span>
+              <CollapsibleChevron open={open} className="w-4 h-4 text-[var(--text-muted)]" />
               <span className="truncate">Meta: {PERIOD_TITLE[period]}</span>
             </button>
 
@@ -567,22 +562,33 @@ export function DashboardMetaChangesCard({
           )}
         </div>
 
-        <div className="inline-flex max-w-full overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 [-webkit-overflow-scrolling:touch] shrink-0">
-          {PERIOD_OPTIONS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              aria-pressed={period === option.id}
-              onClick={() => setPeriod(option.id)}
-              className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
-                period === option.id
-                  ? "bg-[var(--text-primary)] text-[var(--bg-surface)]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
+        <div className="relative inline-flex max-w-full overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 [-webkit-overflow-scrolling:touch] shrink-0">
+          {PERIOD_OPTIONS.map((option) => {
+            const active = period === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setPeriod(option.id)}
+                className={`relative shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
+                  active
+                    ? "text-[var(--bg-surface)]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="meta-period-pill"
+                    transition={surfaceMotion.layout}
+                    className="pointer-events-none absolute inset-0 rounded-lg bg-[var(--text-primary)]"
+                    aria-hidden
+                  />
+                )}
+                <span className="relative z-10">{option.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -671,9 +677,7 @@ export function DashboardMetaChangesCard({
                 onClick={() => setChangesOpen((prev) => !prev)}
                 className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-secondary)] cursor-pointer hover:text-[var(--text-primary)]"
               >
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform ${changesOpen ? "" : "-rotate-90"}`}
-                />
+                <CollapsibleChevron open={changesOpen} className="w-3.5 h-3.5" />
                 Cambios de estructura hoy ({rows.length})
               </button>
 

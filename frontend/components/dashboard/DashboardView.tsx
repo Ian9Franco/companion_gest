@@ -38,6 +38,7 @@ import {
 import { useSidebarSide } from "@/lib/sidebarDock";
 import { TakeTaskButton } from "@/components/tasks/TakeTaskButton";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
+import { CollapsibleChevron } from "@/components/ui/Collapsible";
 import { CollapsibleGrid } from "@/components/ui/CollapsibleGrid";
 import { buildPlannerTaskDeepLink, buildTasksDeepLink } from "@/lib/taskDeepLinks";
 import {
@@ -793,13 +794,7 @@ export function DashboardView() {
                 onClick={() => setPoolOpen((prev) => !prev)}
                 className="inline-flex items-center gap-2 text-sm font-bold text-[var(--text-primary)] cursor-pointer hover:opacity-80"
               >
-                <motion.span
-                  animate={{ rotate: poolOpen ? 0 : -90 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                  className="inline-flex text-[var(--text-muted)]"
-                >
-                  <ChevronDown className="w-4 h-4" />
-                </motion.span>
+                <CollapsibleChevron open={poolOpen} className="w-4 h-4 text-[var(--text-muted)]" />
                 <span>Pool sin asignar ({unassignedActiveCount})</span>
               </button>
               <div className="flex flex-wrap items-center gap-3">
@@ -903,13 +898,7 @@ export function DashboardView() {
                 onClick={() => setTasksOpen((prev) => !prev)}
                 className="inline-flex items-center gap-2 cursor-pointer hover:opacity-80"
               >
-                <motion.span
-                  animate={{ rotate: tasksOpen ? 0 : -90 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                  className="inline-flex shrink-0 text-[var(--text-muted)]"
-                >
-                  <ChevronDown className="w-4 h-4" />
-                </motion.span>
+                <CollapsibleChevron open={tasksOpen} className="w-4 h-4 text-[var(--text-muted)]" />
                 <h2 className="font-editorial text-xl font-bold text-[var(--text-primary)]">
                   Tareas activas
                 </h2>

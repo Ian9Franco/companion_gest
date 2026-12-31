@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   CalendarDays,
   CheckSquare,
@@ -16,7 +16,7 @@ import {
   MessageSquareHeart,
   UserCog,
 } from "lucide-react";
-import { getFluidShellTransition, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { MOTION_EASING, MOTION_SPRINGS, useSurfaceMotion } from "@/lib/motion/presets";
 import { APP_BUILD_REF, APP_VERSION, useAppStore } from "@/lib/store";
 import { patchLastView, readLastViews } from "@/lib/viewCache";
 import { isPlannerPublication, TASK_ASSIGNEE_QUERY } from "@/lib/taskAssignees";
@@ -76,6 +76,7 @@ export function SidebarIsland({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const surfaceMotion = useSurfaceMotion();
   const { enabled: liquidGlass } = useLiquidGlassTheme();
   const [navTone, setNavTone] = useState<"light" | "dark">("light");
   const [expanded, setExpanded] = useState(false);
@@ -326,7 +327,7 @@ export function SidebarIsland({
 
           {/* Navegación */}
           <nav data-tour="navigation" className="space-y-1">
-            {navItems.map(({ href, label, Icon }) => (
+            {navItems.map(({ href, label, Icon }, navIndex) => (
               <SectionNavLink
                 key={href}
                 href={href}
@@ -341,14 +342,14 @@ export function SidebarIsland({
                     {active && (
                       <motion.span
                         layoutId="sidebar-active-card"
-                        transition={MOTION_SPRINGS.snappy}
+                        transition={surfaceMotion.layout}
                         className="sidebar-active-pill pointer-events-none absolute inset-0 rounded-xl bg-[var(--bg-sidebar-active)]"
                       />
                     )}
                     <motion.span
-                      whileHover={{ x: active ? 0 : 2 }}
-                      whileTap={{ scale: 0.97 }}
-                      transition={MOTION_SPRINGS.snappy}
+                      whileHover={surfaceMotion.isReduced ? undefined : { x: active ? 0 : 2 }}
+                      whileTap={surfaceMotion.whileTap}
+                      transition={surfaceMotion.press}
                       className={`relative z-10 flex items-center gap-3 w-full ${
                         active
                           ? "text-[var(--text-sidebar-active)]"
@@ -366,12 +367,19 @@ export function SidebarIsland({
                       </span>
                       <motion.span
                         initial={false}
-                        animate={{ opacity: expanded ? 1 : 0, x: expanded ? 0 : -6 }}
-                        transition={{
-                          duration: expanded ? 0.24 : 0.14,
-                          delay: expanded ? 0.06 : 0,
-                          ease: MOTION_EASING.editorial,
+                        animate={{
+                          opacity: expanded ? 1 : 0,
+                          x: surfaceMotion.isReduced ? 0 : expanded ? 0 : -6,
                         }}
+                        transition={
+                          surfaceMotion.isReduced
+                            ? surfaceMotion.panel
+                            : {
+                                duration: expanded ? 0.2 : 0.11,
+                                delay: expanded ? 0.04 + navIndex * surfaceMotion.labelStagger : 0,
+                                ease: [0.22, 1, 0.36, 1],
+                              }
+                        }
                         className="whitespace-nowrap font-bold"
                       >
                         {label}
@@ -418,11 +426,11 @@ export function SidebarIsland({
                 </span>
                 <motion.div
                   initial={false}
-                  animate={{ opacity: expanded ? 1 : 0, x: expanded ? 0 : -6 }}
-                  transition={{
-                    duration: expanded ? 0.22 : 0.12,
+                  animate={{ opacity: expanded ? 1 : 0, x: surfaceMotion.isReduced ? 0 : expanded ? 0 : -6 }}
+                  transition={surfaceMotion.isReduced ? surfaceMotion.panel : {
+                    duration: expanded ? 0.2 : 0.11,
                     delay: expanded ? 0.04 : 0,
-                    ease: MOTION_EASING.editorial,
+                    ease: [0.22, 1, 0.36, 1],
                   }}
                   aria-hidden={!expanded}
                   className="min-w-0 whitespace-nowrap"
@@ -762,8 +770,8 @@ function SidebarFrame({
   onMouseLeave?: () => void;
   onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
 }>) {
-  const reducedMotion = useReducedMotion();
-  const shellTransition = getFluidShellTransition(reducedMotion);
+  const surfaceMotion = useSurfaceMotion();
+  const shellTransition = surfaceMotion.layout;
   const { enabled: glassEnabled } = useLiquidGlassTheme();
   const scrollBodyRef = useRef<HTMLDivElement>(null);
 
