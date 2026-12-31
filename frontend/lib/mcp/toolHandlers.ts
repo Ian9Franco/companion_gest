@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { hasMcpScope, type McpAuthContext } from "./agentKeys";
 import {
+  handleEstimateClientEcommerceTicket,
   handleGetClientCompetitorsFeed,
   handleGetClientInstagramOrganic,
   handleGetClientMetaAlerts,
@@ -520,6 +521,12 @@ export async function executeMcpTool(
         const clientId = assertUuid(args.clientId, "clientId");
         const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
         return { ok: true, data: await handleGetClientMetaAlerts(db, client, args) };
+      }
+
+      case "estimate_client_ecommerce_ticket": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
+        return { ok: true, data: await handleEstimateClientEcommerceTicket(db, client, args) };
       }
 
       default:

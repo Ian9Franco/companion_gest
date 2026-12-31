@@ -322,4 +322,26 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: "estimate_client_ecommerce_ticket",
+    description:
+      "Releva automáticamente los precios públicos del e-commerce de un cliente (WooCommerce Store API, Shopify JSON, Tiendanube / JSON-LD) para calcular mediana y promedio de ticket (sin outliers) y estimar el % de eficacia de atribución de Meta según los canales conocidos (Google Ads, local físico, WhatsApp/DM, marketplace). Cachea el resultado en `dossier.catalogBenchmark` por 7 días.",
+    requiredScope: "clients:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID del cliente en Companion Gest." },
+        websiteUrl: {
+          type: "string",
+          description: "URL opcional si la tienda difiere de `websiteUrl` en la ficha.",
+        },
+        refresh: {
+          type: "boolean",
+          description: "Forzar re-escaneo aunque el caché tenga menos de 7 días (default: false).",
+        },
+      },
+      required: ["clientId"],
+      additionalProperties: false,
+    },
+  },
 ];

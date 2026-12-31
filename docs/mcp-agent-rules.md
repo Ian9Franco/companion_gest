@@ -50,7 +50,8 @@ La respuesta devuelve un token `cgm_...` **una sola vez**. En la base solo se gu
 | `agent_resolve_message` | `clients:write` | Marca como resuelto un mensaje del canal de agentes |
 | `get_client_instagram_organic` | `clients:read` | Lee feed orgánico, carruseles, stories, engagement y URLs de Storage |
 | `get_client_competitors_feed` | `clients:read` | Lee competidores monitoreados, promedios y posts para comparar creativos |
-| `get_client_meta_alerts` | `clients:read` | Métricas de Meta Ads, alertas de fatiga/cambios, top anuncios y ROAS real o estimado etiquetado |
+| `get_client_meta_alerts` | `clients:read` | Métricas de Meta Ads, alertas de fatiga/cambios, top anuncios y ROAS real o estimado etiquetado con eficacia |
+| `estimate_client_ecommerce_ticket` | `clients:read` | Releva precios públicos del e-commerce (WooCommerce, Shopify, Tiendanube/JSON-LD), calcula mediana/promedio y % de eficacia de atribución |
 
 ## 5. Reglas recomendadas para los agentes
 1. **Leer antes de editar**: llamar siempre a `list_clients` / `get_client_dossier` antes de registrar cambios o tareas.

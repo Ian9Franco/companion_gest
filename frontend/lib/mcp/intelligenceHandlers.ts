@@ -1,4 +1,12 @@
 import { readInstagramOrganicCache } from "@/lib/apify/instagramOrganicCache";
+import {
+  estimateCatalogTicket,
+  type CatalogTicketEstimate,
+} from "@/lib/ecommerce/catalogTicketEstimator";
+import {
+  computeAttributionEfficiency,
+  computeEstimatedRoasBand,
+} from "@/lib/ecommerce/ticketStats";
 import { getArtDateString } from "@/lib/meta/changeFormat";
 import { parseActionsSummary } from "@/lib/meta/graph";
 import { computeWebMetaRoas } from "@/lib/meta/webMetaRoas";
@@ -44,6 +52,115 @@ function asClampedInt(value: unknown, fallback: number, min: number, max: number
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+const BENCHMARK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function readCachedCatalogBenchmark(dossier: unknown): CatalogTicketEstimate | null {
+  if (!dossier || typeof dossier !== "object") return null;
+  const bench = (dossier as Record<string, unknown>).catalogBenchmark;
+  if (!bench || typeof bench !== "object") return null;
+  const typed = bench as CatalogTicketEstimate;
+  if (!typed.ok || !typed.stats?.medianPrice) return null;
+  return typed;
+}
+
+function isBenchmarkFresh(bench: CatalogTicketEstimate): boolean {
+  const ts = Date.parse(bench.scrapedAt ?? "");
+  return Number.isFinite(ts) && Date.now() - ts < BENCHMARK_MAX_AGE_MS;
+}
+
+async function buildAttributionContext(db: AdminDb, client: FlavorClientRecord) {
+  const dossier =
+    client.dossier && typeof client.dossier === "object"
+      ? (client.dossier as Record<string, unknown>)
+      : {};
+  const services = Array.isArray(dossier.services) ? dossier.services : [];
+  const serviceTypes = services
+    .filter((s) => s && typeof s === "object" && (s as { active?: unknown }).active !== false)
+    .map((s) => String((s as { type?: unknown }).type ?? ""))
+    .filter(Boolean);
+
+  const dossierText = [
+    client.description,
+    dossier.brief,
+    dossier.communicationStrategy,
+    dossier.activePromos,
+    dossier.responseProtocol,
+  ]
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .join(" \n ");
+
+  const { data: googleLinks } = await db
+    .from("client_ad_account_links")
+    .select("id")
+    .eq("client_id", client.id)
+    .eq("flavor_id", client.flavor_id)
+    .eq("source", "google")
+    .eq("active", true)
+    .limit(1);
+
+  return {
+    dossierText,
+    serviceTypes,
+    hasGoogleAdsLink: Boolean(googleLinks && googleLinks.length > 0),
+  };
+}
+
+export async function handleEstimateClientEcommerceTicket(
+  db: AdminDb,
+  client: FlavorClientRecord,
+  args: Record<string, unknown>,
+) {
+  const refresh = Boolean(args.refresh);
+  const overrideUrl = typeof args.websiteUrl === "string" ? args.websiteUrl.trim() : "";
+  const targetUrl = overrideUrl || (client.website_url ?? "").trim();
+  const cached = !overrideUrl ? readCachedCatalogBenchmark(client.dossier) : null;
+  const attrCtx = await buildAttributionContext(db, client);
+  const attributionEfficiency = computeAttributionEfficiency(attrCtx);
+
+  if (cached && !refresh && isBenchmarkFresh(cached)) {
+    return {
+      client: { id: client.id, name: client.name, websiteUrl: targetUrl || cached.websiteUrl },
+      cached: true,
+      estimate: cached,
+      attributionEfficiency,
+    };
+  }
+
+  if (!targetUrl) {
+    return {
+      client: { id: client.id, name: client.name, websiteUrl: null },
+      cached: false,
+      ok: false,
+      message:
+        "El cliente no tiene `websiteUrl` cargada en su ficha. Pasá `websiteUrl` o actualizala con `update_client_dossier_field`.",
+      attributionEfficiency,
+    };
+  }
+
+  const estimate = await estimateCatalogTicket(targetUrl);
+
+  // Guardar caché silenciosamente en dossier.catalogBenchmark (sin contaminar dossier.history).
+  if (estimate.ok && estimate.stats && !overrideUrl) {
+    const prevDossier =
+      client.dossier && typeof client.dossier === "object"
+        ? { ...(client.dossier as Record<string, unknown>) }
+        : {};
+    prevDossier.catalogBenchmark = estimate;
+    await db
+      .from("clients")
+      .update({ dossier: prevDossier })
+      .eq("id", client.id)
+      .eq("flavor_id", client.flavor_id);
+  }
+
+  return {
+    client: { id: client.id, name: client.name, websiteUrl: targetUrl },
+    cached: false,
+    estimate,
+    attributionEfficiency,
+  };
 }
 
 function extractUsernameFromDossier(dossier: unknown): string {
@@ -532,32 +649,58 @@ export async function handleGetClientMetaAlerts(
       kind: "store_not_linked",
       title: "Tienda online no conectada",
       detail:
-        "No hay Tiendanube/e-commerce conectado en Companion. Cualquier cálculo de ROAS sin valor real de tienda debe aclararse explícitamente como estimación.",
+        "No hay Tiendanube/e-commerce conectado en Companion. Cualquier cálculo de ROAS sin valor real de tienda se etiqueta explícitamente como estimación.",
     });
-    const estimatedRevenue =
-      estimatedAvgTicket != null && totals.purchases > 0
-        ? totals.purchases * estimatedAvgTicket
-        : null;
+
+    const cachedBenchmark = readCachedCatalogBenchmark(client.dossier);
+    const ticketUsed = estimatedAvgTicket ?? cachedBenchmark?.stats?.medianPrice ?? null;
+    const ticketSource =
+      estimatedAvgTicket != null
+        ? "manual_override"
+        : cachedBenchmark?.stats?.medianPrice != null
+          ? "catalog_benchmark_median"
+          : "none";
+
+    const attrCtx = await buildAttributionContext(db, client);
+    const attributionEfficiency = computeAttributionEfficiency({
+      ...attrCtx,
+      hasMetaLink: links.length > 0,
+    });
+
     roasSummary = {
       source: storeConnected ? "tiendanube_no_data" : "meta_only",
       storeConnected,
-      estimated: estimatedRevenue != null,
+      estimated: ticketUsed != null && totals.purchases > 0,
       metaReportedRoas: roundOrNull(metaReportedRoas),
-      ...(estimatedAvgTicket != null
+      ticketSource,
+      attributionEfficiency,
+      ...(cachedBenchmark?.stats
         ? {
-            estimatedRoasAnalysis: {
-              disclaimer:
-                "Cálculo ESTIMADO usando el ticket promedio provisto externamente × compras reportadas por Meta (no reemplaza ventas verificadas de Tiendanube/WordPress).",
-              estimatedTicketUsed: estimatedAvgTicket,
-              metaPurchases: totals.purchases,
-              estimatedRevenue: roundOrNull(estimatedRevenue),
-              estimatedRoas:
-                estimatedRevenue != null && totals.spend > 0
-                  ? roundOrNull(estimatedRevenue / totals.spend)
-                  : null,
+            catalogBenchmark: {
+              platform: cachedBenchmark.platform,
+              medianPrice: cachedBenchmark.stats.medianPrice,
+              avgPrice: cachedBenchmark.stats.avgPrice,
+              sampleSize: cachedBenchmark.stats.sampleSize,
+              currency: cachedBenchmark.stats.currency,
+              scrapedAt: cachedBenchmark.scrapedAt,
             },
           }
         : {}),
+      ...(ticketUsed != null
+        ? {
+            estimatedRoasAnalysis: computeEstimatedRoasBand({
+              metaSpend: totals.spend,
+              metaPurchases: totals.purchases,
+              ticketPrice: ticketUsed,
+              efficiency: attributionEfficiency,
+            }),
+          }
+        : client.website_url
+          ? {
+              catalogBenchmarkHint:
+                "Todavía no hay benchmark de precios del catálogo guardado. Llamá a `estimate_client_ecommerce_ticket` para relevar precios públicos y calcular el ROAS estimado con eficacia.",
+            }
+          : {}),
     };
   }
 
