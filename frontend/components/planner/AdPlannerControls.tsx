@@ -5,14 +5,12 @@ import { motion } from "framer-motion";
 import { buildClientCampaignManagerHref } from "@/lib/planner/phase3Signals";
 import { ExternalLink, Megaphone } from "lucide-react";
 import {
-  AD_OBJECTIVE_SUGGESTIONS,
   AD_PLATFORMS,
   AD_PLATFORM_STATUS_META,
-  patchAdPlanFields,
   patchAdPlatformStatus,
   type AdPlatform,
 } from "@/lib/planner/adEntry";
-import type { PlatformPublishStatus, TaskItem } from "@/lib/types";
+import type { ClientCampaign, PlatformPublishStatus, TaskItem } from "@/lib/types";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
 
 /**
@@ -79,9 +77,11 @@ export function AgendaAdPlatformSlots({
  */
 export function AdPlanInspectorSection({
   task,
+  campaigns,
   patchDraft,
 }: {
   task: TaskItem;
+  campaigns?: ClientCampaign[];
   patchDraft: (patch: Partial<TaskItem>) => void;
 }) {
   const plan = task.adPlan ?? {};
@@ -89,38 +89,69 @@ export function AdPlanInspectorSection({
     (p) => plan.platforms?.[p.id] !== undefined,
   );
 
+  // Resolver en vivo desde el dossier del cliente (solo lectura); fallback al snapshot guardado.
+  const linkedCampaign = plan.campaignId
+    ? (campaigns ?? []).find(
+        (c) => c.externalId === plan.campaignId || c.id === plan.campaignId,
+      )
+    : undefined;
+  const linkedAdSet =
+    linkedCampaign && plan.adSetId
+      ? (linkedCampaign.adSets ?? []).find(
+          (s) => s.externalId === plan.adSetId || s.id === plan.adSetId,
+        )
+      : undefined;
+
+  const inheritedBudget =
+    linkedAdSet?.dailyBudget?.trim() ||
+    linkedCampaign?.dailyBudget?.trim() ||
+    linkedCampaign?.monthlyBudget?.trim() ||
+    plan.budget?.trim() ||
+    "";
+  const inheritedObjective =
+    linkedCampaign?.objective?.trim() || plan.objective?.trim() || "";
+  const inheritedAudience =
+    linkedAdSet?.audienceLabel?.trim() || plan.audience?.trim() || "";
+  const inheritedCampaignName =
+    linkedCampaign?.name?.trim() || plan.campaignName?.trim() || "";
+  const inheritedAdSetName =
+    linkedAdSet?.name?.trim() || plan.adSetName?.trim() || "";
+  const hasInheritedInfo = Boolean(
+    inheritedBudget || inheritedObjective || inheritedAudience,
+  );
+
   return (
     <div className="space-y-3 rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.05] p-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-          <Megaphone className="size-3.5" />
+          <Megaphone className="size-3.5 shrink-0" />
           <span>Configuración de pauta</span>
         </div>
         {task.clientId && (
           <a
             href={buildClientCampaignManagerHref(
               task.clientId,
-              plan.campaignName
-                ? { entityName: plan.campaignName, entityLevel: "campaña" }
+              inheritedCampaignName
+                ? { entityName: inheritedCampaignName, entityLevel: "campaña" }
                 : undefined,
             )}
-            className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-[var(--bg-surface)]/80 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-500/30 bg-[var(--bg-surface)]/80 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10"
             title="Abrir Campaign Manager de este cliente"
           >
             <span>Campaign Manager</span>
-            <ExternalLink className="size-2.5" />
+            <ExternalLink className="size-2.5 shrink-0" />
           </a>
         )}
       </div>
 
-      {plan.campaignName && (
+      {inheritedCampaignName && (
         <div className="rounded-xl border border-indigo-500/25 bg-[var(--bg-surface)]/80 px-2.5 py-1.5 text-[10.5px] text-[var(--text-secondary)]">
           <span className="font-bold uppercase text-[9.5px] text-indigo-600 dark:text-indigo-300 block">
             Campaña vinculada
           </span>
           <span className="font-semibold text-[var(--text-primary)]">
-            {plan.campaignName}
-            {plan.adSetName ? ` › ${plan.adSetName}` : ""}
+            {inheritedCampaignName}
+            {inheritedAdSetName ? ` › ${inheritedAdSetName}` : ""}
           </span>
         </div>
       )}
@@ -187,52 +218,44 @@ export function AdPlanInspectorSection({
         )}
       </div>
 
-      {/* Presupuesto + Objetivo + Público */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <div>
-          <label className="block text-[10px] font-bold uppercase text-[var(--text-muted)] mb-1">
-            Presupuesto
-          </label>
-          <input
-            type="text"
-            value={plan.budget ?? ""}
-            onChange={(e) => patchDraft(patchAdPlanFields(task, { budget: e.target.value }))}
-            placeholder="Ej. $ 15.000/día"
-            className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-indigo-500"
-          />
+      {/* Presupuesto + Objetivo + Público (solo lectura, heredado de la campaña en Meta) */}
+      {hasInheritedInfo && (
+        <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-2.5">
+          {inheritedBudget && (
+            <div className="text-[11px] leading-snug">
+              <span className="mr-1.5 text-[9.5px] font-bold uppercase text-[var(--text-muted)]">
+                Presupuesto
+              </span>
+              <span className="font-semibold text-[var(--text-primary)] break-words">
+                {inheritedBudget}
+              </span>
+            </div>
+          )}
+          {inheritedObjective && (
+            <div className="text-[11px] leading-snug">
+              <span className="mr-1.5 text-[9.5px] font-bold uppercase text-[var(--text-muted)]">
+                Objetivo
+              </span>
+              <span className="font-semibold text-[var(--text-primary)] break-words">
+                {inheritedObjective}
+              </span>
+            </div>
+          )}
+          {inheritedAudience && (
+            <div className="text-[11px] leading-snug">
+              <span className="mr-1.5 text-[9.5px] font-bold uppercase text-[var(--text-muted)]">
+                Público
+              </span>
+              <span className="font-semibold text-[var(--text-primary)] break-words">
+                {inheritedAudience}
+              </span>
+            </div>
+          )}
+          <p className="pt-0.5 text-[9.5px] text-[var(--text-muted)]">
+            Solo lectura — heredado de la campaña. Para modificarlo usá Campaign Manager.
+          </p>
         </div>
-        <div>
-          <label className="block text-[10px] font-bold uppercase text-[var(--text-muted)] mb-1">
-            Objetivo
-          </label>
-          <input
-            type="text"
-            list={`ad-objectives-${task.id}`}
-            value={plan.objective ?? ""}
-            onChange={(e) => patchDraft(patchAdPlanFields(task, { objective: e.target.value }))}
-            placeholder="Ej. Mensajes / Ventas"
-            className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-indigo-500"
-          />
-          <datalist id={`ad-objectives-${task.id}`}>
-            {AD_OBJECTIVE_SUGGESTIONS.map((opt) => (
-              <option key={opt} value={opt} />
-            ))}
-          </datalist>
-        </div>
-      </div>
-
-      <div>
-        <label className="block text-[10px] font-bold uppercase text-[var(--text-muted)] mb-1">
-          Público
-        </label>
-        <input
-          type="text"
-          value={plan.audience ?? ""}
-          onChange={(e) => patchDraft(patchAdPlanFields(task, { audience: e.target.value }))}
-          placeholder="Ej. 21-65 años · CABA y GBA · excl. Neuquén"
-          className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-indigo-500"
-        />
-      </div>
+      )}
     </div>
   );
 }

@@ -464,7 +464,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         description: { type: "string", description: "Resumen corto." },
         entryType: { type: "string", enum: ["link", "sop"] },
         url: { type: "string", description: "URL si es de tipo link." },
-        content: { type: "string", description: "Contenido Markdown si es SOP/guía." },
+        content: { type: "string", description: "Contenido Markdown si es SOP/guía. Las imágenes `data:image/...` se suben y optimizan automáticamente a WebP en `resource-media` (nunca se guarda base64 en DB)." },
         categories: {
           type: "array",
           items: { type: "string" },
@@ -508,16 +508,27 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "upload_resource_media",
     description:
-      "Sube una imagen (PNG, JPG, WebP o GIF, máx. 5 MB) al bucket `resource-media` aislado por flavor y devuelve la URL pública + snippet Markdown `![alt](url)` listo para embeber en un SOP.",
+      "Sube una imagen (PNG, JPG, WebP, GIF, HEIC o AVIF; rechaza SVG; máx. 10 MB de entrada) al bucket `resource-media` aislado por flavor. Preferí `sourceUrl` (https:// pública) antes que `base64`. El servidor siempre descarta metadatos/EXIF, redimensiona a máx. 1200 px de ancho y convierte a WebP q=72 (`cacheControl: 31536000`). Devuelve URL pública, `bytesBefore`, `bytesAfter` y snippet Markdown `![alt](url)`.",
     requiredScope: "resources:write",
     inputSchema: {
       type: "object",
       properties: {
         resourceId: { type: "string", description: "UUID opcional del recurso al que pertenece." },
         fileName: { type: "string", description: "Nombre de archivo (ej. avatar-guia.png)." },
-        mimeType: { type: "string", enum: ["image/jpeg", "image/png", "image/webp", "image/gif"] },
-        base64: { type: "string", description: "Imagen codificada en base64 (sin o con prefijo data:)." },
-        sourceUrl: { type: "string", description: "Alternativa: URL pública https:// desde donde descargar la imagen." },
+        mimeType: {
+          type: "string",
+          enum: [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/gif",
+            "image/heic",
+            "image/heif",
+            "image/avif",
+          ],
+        },
+        sourceUrl: { type: "string", description: "Preferido: URL pública https:// desde donde descargar la imagen." },
+        base64: { type: "string", description: "Alternativa: imagen codificada en base64 (sin o con prefijo data:)." },
       },
       required: ["fileName", "mimeType"],
       additionalProperties: false,
