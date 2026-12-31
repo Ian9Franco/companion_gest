@@ -28,7 +28,7 @@ export type LiquidAccordionProps = {
   onOpenChange?: (index: number | null) => void;
   /** allow closing the open item (default true) */
   collapsible?: boolean;
-  /** "light" water for bright backgrounds, "dark" for dark ones. Omit to auto-sync with app theme. */
+  /** "light" water for bright backgrounds, "dark" for dark ones */
   tone?: "light" | "dark";
   /** soft synthesized "plip" on open (no audio files) */
   sound?: boolean;
@@ -39,20 +39,28 @@ export type LiquidAccordionProps = {
 };
 
 const DEFAULT_ITEMS: LiquidAccordionItem[] = [
-  { question: "What is this?", answer: "An accordion made of water. Open a question and the pool flows to it." },
-  { question: "Does it need WebGL?", answer: "No. Without WebGL it falls back to a soft CSS pool." },
-  { question: "Is it accessible?", answer: "Yes: real buttons, aria-expanded, arrow keys and reduced motion." },
+  {
+    question: "What is this?",
+    answer: "An accordion made of water. Open a question and the pool flows to it.",
+  },
+  {
+    question: "Does it need WebGL?",
+    answer: "No. Without WebGL it falls back to a soft CSS pool.",
+  },
+  {
+    question: "Is it accessible?",
+    answer: "Yes: real buttons, aria-expanded, arrow keys and reduced motion.",
+  },
 ];
 
-const PAD = 14; // canvas bleed around the card, for shadows and ripples
-const R = 20; // pool corner radius
+const PAD = 14;
+const R = 20;
 
-/* ---------- styles ---------- */
 const NF_CSS = `
-.nimbus-faq{--f-tint:rgba(255,255,255,.16);--f-fg:#0B132B;--f-soft:rgba(11,19,43,.64);--f-line:rgba(11,19,43,.08);--f-rim:rgba(255,255,255,.72);
+.nimbus-faq{--f-tint:rgba(255,255,255,.16);--f-fg:#0B132B;--f-soft:rgba(11,19,43,.68);--f-line:rgba(11,19,43,.08);--f-rim:rgba(255,255,255,.72);
   position:relative;box-sizing:border-box;width:100%;max-width:640px;padding:8px;border-radius:28px;isolation:isolate;
-  font-family:ui-sans-serif,-apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
-.nimbus-faq[data-tone="dark"]{--f-tint:rgba(10,18,40,.28);--f-fg:#F1F7FF;--f-soft:rgba(241,247,255,.66);--f-line:rgba(241,247,255,.09);--f-rim:rgba(255,255,255,.3)}
+  font-family:inherit;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+.nimbus-faq[data-tone="dark"]{--f-tint:rgba(10,18,40,.28);--f-fg:#F1F7FF;--f-soft:rgba(241,247,255,.72);--f-line:rgba(241,247,255,.09);--f-rim:rgba(255,255,255,.3)}
 .nf-glass{position:absolute;inset:0;border-radius:inherit;z-index:-2;overflow:hidden;background:var(--f-tint);
   -webkit-backdrop-filter:blur(12px) saturate(1.2) brightness(1.06);backdrop-filter:blur(12px) saturate(1.2) brightness(1.06);
   box-shadow:inset 0 1px 1px var(--f-rim),inset 0 0 0 1px rgba(255,255,255,.2),0 18px 44px -20px rgba(0,40,90,.5),0 2px 6px rgba(0,40,90,.08)}
@@ -69,17 +77,17 @@ const NF_CSS = `
 .nf-item+.nf-item::before{content:"";position:absolute;left:22px;right:22px;top:0;height:1px;background:var(--f-line);transition:opacity .3s}
 .nf-item[data-open="true"]::before,.nf-item[data-open="true"]+.nf-item::before{opacity:0}
 .nf-h{margin:0;font:inherit}
-.nf-q{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:16px;width:100%;min-height:58px;padding:14px 14px 14px 22px;border-radius:${R}px;cursor:pointer;
-  color:var(--f-fg);font-weight:560;font-size:15px;line-height:1.35;letter-spacing:-.01em;user-select:none;-webkit-user-select:none}
+.nf-q{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:16px;width:100%;min-height:52px;padding:12px 12px 12px 18px;border-radius:${R}px;cursor:pointer;
+  color:var(--f-fg);font-weight:600;font-size:13.5px;line-height:1.35;letter-spacing:-.01em;user-select:none;-webkit-user-select:none}
 .nf-q:focus-visible{outline:2px solid #00A2FF;outline-offset:-2px}
 .nf-qt{flex:1;min-width:0}
-.nf-ico{position:relative;flex:none;width:28px;height:28px;border-radius:50%;color:var(--f-fg);
+.nf-ico{position:relative;flex:none;width:26px;height:26px;border-radius:50%;color:var(--f-fg);
   background:radial-gradient(120% 120% at 30% 15%,rgba(255,255,255,.9),rgba(255,255,255,0) 60%),rgba(255,255,255,.28);
   box-shadow:inset 0 1px 1px rgba(255,255,255,.95),inset 0 -2px 4px rgba(0,162,255,.2),inset 0 0 0 1px rgba(255,255,255,.55),0 3px 8px -3px rgba(0,60,130,.4);
   transition:transform .55s cubic-bezier(.3,1.6,.5,1)}
 .nimbus-faq[data-tone="dark"] .nf-ico{background:radial-gradient(120% 120% at 30% 15%,rgba(255,255,255,.45),rgba(255,255,255,0) 60%),rgba(140,200,255,.16);
   box-shadow:inset 0 1px 1px rgba(255,255,255,.55),inset 0 0 0 1px rgba(255,255,255,.22),0 3px 8px -3px rgba(0,0,0,.6)}
-.nf-ico::before,.nf-ico::after{content:"";position:absolute;left:50%;top:50%;width:11px;height:1.8px;margin:-.9px 0 0 -5.5px;border-radius:2px;background:currentColor;
+.nf-ico::before,.nf-ico::after{content:"";position:absolute;left:50%;top:50%;width:10px;height:1.8px;margin:-.9px 0 0 -5px;border-radius:2px;background:currentColor;
   transition:transform .45s cubic-bezier(.3,1.6,.5,1)}
 .nf-ico::after{transform:rotate(90deg)}
 .nf-item[data-open="true"] .nf-ico{transform:rotate(180deg)}
@@ -90,15 +98,13 @@ const NF_CSS = `
 .nf-item[data-open="true"]>.nf-panel{grid-template-rows:1fr}
 .nf-inner{min-height:0;overflow:hidden;visibility:hidden;transition:visibility 0s .5s}
 .nf-item[data-open="true"] .nf-inner{visibility:visible;transition:visibility 0s}
-.nf-a{padding:0 64px 22px 22px;color:var(--f-soft);font-size:14px;line-height:1.62;opacity:0;transform:translateY(-6px);transition:opacity .25s,transform .4s}
+.nf-a{padding:0 18px 18px 18px;color:var(--f-soft);font-size:12px;line-height:1.58;opacity:0;transform:translateY(-6px);transition:opacity .25s,transform .4s}
 .nf-a>*:first-child{margin-top:0}.nf-a>*:last-child{margin-bottom:0}
 .nf-item[data-open="true"] .nf-a{opacity:1;transform:none;transition:opacity .4s .1s,transform .5s .06s cubic-bezier(.25,.9,.3,1)}
-@media (max-width:520px){.nf-q{padding-left:18px;font-size:14.5px}.nf-a{padding:0 18px 20px 18px}}
+@media (max-width:520px){.nf-q{padding-left:14px;font-size:13px}.nf-a{padding:0 14px 16px 14px}}
 @media (prefers-reduced-motion:reduce){.nf-panel,.nf-inner,.nf-a,.nf-ico,.nf-ico::before,.nf-ico::after,.nf-pool,.nf-item::before{transition:none!important;animation:none!important}}
-@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){.nf-glass{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg-surface,#ffffff)}}
 `;
 
-/* ---------- the water shader (Waterline engine, vertical pool) ---------- */
 const VERT = `attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
 const FRAG = `precision highp float;
 uniform vec2 uRes;uniform float uDpr;uniform float uTime;uniform vec4 uCard;
@@ -156,12 +162,12 @@ type Rip = { x: number; y: number; age: number; amp: number };
 type GLC = { gl: WebGLRenderingContext; u: Record<string, WebGLUniformLocation | null> };
 type Target = { x: number; y: number; w: number; h: number };
 
-const box = (): Box => ({ x: 0, y: 0, w: 0, h: 0, vx: 0, vy: 0, vw: 0, vh: 0 });
+const makeBox = (): Box => ({ x: 0, y: 0, w: 0, h: 0, vx: 0, vy: 0, vw: 0, vh: 0 });
 
 function makeState() {
   return {
-    a: box(),
-    b: box(),
+    a: makeBox(),
+    b: makeBox(),
     lead: 0 as 0 | 1,
     lagUntil: 0,
     sats: [] as Sat[],
@@ -213,46 +219,10 @@ function initGL(canvas: HTMLCanvasElement): GLC | null {
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const u: Record<string, WebGLUniformLocation | null> = {};
-  for (const n of [
-    "uRes",
-    "uDpr",
-    "uTime",
-    "uCard",
-    "uBox",
-    "uBoxR",
-    "uSat",
-    "uRip",
-    "uMouse",
-    "uFront",
-    "uDark",
-    "uAmb",
-  ]) {
+  for (const n of ["uRes", "uDpr", "uTime", "uCard", "uBox", "uBoxR", "uSat", "uRip", "uMouse", "uFront", "uDark", "uAmb"]) {
     u[n] = gl.getUniformLocation(p, n);
   }
   return { gl, u };
-}
-
-function playWaterPlip(audioRef: React.MutableRefObject<AudioContext | null>) {
-  try {
-    const AC =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = (audioRef.current ||= new AC());
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = "sine";
-    o.frequency.setValueAtTime(420 + Math.random() * 80, t);
-    o.frequency.exponentialRampToValueAtTime(1500, t + 0.07);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.15, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-    o.connect(g).connect(ctx.destination);
-    o.start(t);
-    o.stop(t + 0.18);
-  } catch {
-    /* audio is optional */
-  }
 }
 
 export function LiquidAccordion({
@@ -261,16 +231,14 @@ export function LiquidAccordion({
   open,
   onOpenChange,
   collapsible = true,
-  tone,
+  tone = "light",
   sound = false,
   headingLevel = 3,
   className,
   style,
 }: LiquidAccordionProps) {
   const [inner, setInner] = React.useState<number | null>(defaultOpen);
-  const [autoTone, setAutoTone] = React.useState<"light" | "dark">("light");
   const current = open !== undefined ? open : inner;
-  const resolvedTone: "light" | "dark" = tone ?? autoTone;
   const uid = React.useId().replace(/:/g, "");
   const rootRef = React.useRef<HTMLDivElement>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
@@ -283,27 +251,11 @@ export function LiquidAccordion({
   const [gl, setGl] = React.useState<"on" | "off">("on");
   const [fx, setFx] = React.useState({ i: -1, n: 0 });
   const darkRef = React.useRef(0);
-  const HeadingTag = `h${headingLevel}` as "h2" | "h3" | "h4" | "h5" | "h6";
-
-  /* Auto-sync with app theme when `tone` is omitted */
   React.useEffect(() => {
-    if (tone !== undefined) return;
-    const syncTone = () => {
-      setAutoTone(document.documentElement.getAttribute("data-theme") === "night" ? "dark" : "light");
-    };
-    const timer = window.setTimeout(syncTone, 0);
-    const observer = new MutationObserver(syncTone);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
-    return () => {
-      window.clearTimeout(timer);
-      observer.disconnect();
-    };
+    darkRef.current = tone === "dark" ? 1 : 0;
   }, [tone]);
+  const H = `h${headingLevel}` as "h3";
 
-  /* where the pool should be right now (follows the answer while it opens) */
   const target = React.useCallback((): Target | null => {
     const s = st.current;
     const root = rootRef.current;
@@ -330,7 +282,6 @@ export function LiquidAccordion({
     };
   }, []);
 
-  /* ---- drawing ---- */
   const draw = React.useCallback(() => {
     const s = st.current;
     const head = s.lead === 0 ? s.a : s.b;
@@ -357,14 +308,8 @@ export function LiquidAccordion({
       c.uniform4fv(
         u.uBox,
         new Float32Array([
-          head.x,
-          head.y,
-          on(hs) ? hs.w : 0,
-          hs.h,
-          tail.x,
-          tail.y,
-          on(ts) ? ts.w : 0,
-          ts.h,
+          head.x, head.y, on(hs) ? hs.w : 0, hs.h,
+          tail.x, tail.y, on(ts) ? ts.w : 0, ts.h,
         ]),
       );
       c.uniform1fv(u.uBoxR, new Float32Array([hs.r, ts.r]));
@@ -375,12 +320,7 @@ export function LiquidAccordion({
       s.rips.slice(-6).forEach((p, i) => rips.set([p.x, p.y, p.age, p.amp], i * 4));
       c.uniform4fv(u.uRip, rips);
       c.uniform3f(u.uMouse, s.mouse.x, s.mouse.y, s.mouse.s);
-      c.uniform3f(
-        u.uFront,
-        head.y + head.h,
-        s.reduce ? 0 : Math.min(Math.abs(head.vh) * 0.012, 4.5),
-        0,
-      );
+      c.uniform3f(u.uFront, head.y + head.h, s.reduce ? 0 : Math.min(Math.abs(head.vh) * 0.012, 4.5), 0);
       c.uniform1f(u.uDark, darkRef.current);
       c.uniform1f(u.uAmb, s.reduce ? 0 : 1);
       c.clearColor(0, 0, 0, 0);
@@ -399,87 +339,80 @@ export function LiquidAccordion({
     }
   }, [target]);
 
-  /* ---- physics ---- */
-  const step = React.useCallback(
-    (dt: number, now: number) => {
-      const s = st.current;
-      s.time += dt;
-      const T = target();
-      let still = true;
-      if (T) {
-        const bodies = [s.a, s.b];
-        if (s.reduce) {
-          for (const B of bodies) Object.assign(B, T, { vx: 0, vy: 0, vw: 0, vh: 0 });
-          s.sats = [];
-        } else {
-          bodies.forEach((B, i) => {
-            const lead = i === s.lead;
-            const k = lead ? 210 : 60;
-            const c = lead ? 25 : 13;
-            const f = !lead && now < s.lagUntil ? 0.04 : 1;
-            const kh = lead ? 260 : 90; // height follows the opening answer a bit stiffer
-            B.vx += (k * (T.x - B.x) - c * B.vx) * dt * f;
-            B.vy += (k * (T.y - B.y) - c * B.vy) * dt * f;
-            B.vw += (k * (T.w - B.w) - c * B.vw) * dt * f;
-            B.vh += (kh * (T.h - B.h) - (lead ? 22 : 14) * B.vh) * dt * f;
-            B.x += B.vx * dt;
-            B.y += B.vy * dt;
-            B.w += B.vw * dt;
-            B.h += B.vh * dt;
-            B.w = Math.max(0, B.w);
-            B.h = Math.max(0, B.h);
-            if (
-              Math.abs(T.y - B.y) > 0.3 ||
-              Math.abs(T.h - B.h) > 0.3 ||
-              Math.abs(T.w - B.w) > 0.3 ||
-              Math.abs(B.vy) + Math.abs(B.vh) > 3
-            ) {
-              still = false;
-            }
-          });
-          // pinch off droplets in the gap on long jumps
-          const head = bodies[s.lead];
-          const tail = bodies[1 - s.lead];
-          const gap = Math.abs(head.y - tail.y) - (head.h + tail.h);
-          if (!s.split && s.moving && gap > 4 && s.open !== null) {
-            s.split = true;
-            const top = Math.min(head.y, tail.y) + (head.y < tail.y ? head.h : tail.h);
-            [0.25, 0.55, 0.85].forEach((t, j) => {
-              s.sats.push({
-                x: head.x + (Math.random() - 0.5) * s.w * 0.35,
-                y: top + gap * t,
-                vx: (Math.random() - 0.5) * 80,
-                vy: (head.vy + tail.vy) * 0.4,
-                r: 9 - j * 1.5 + Math.random() * 2,
-                k: 60 + Math.random() * 80,
-              });
+  const step = React.useCallback((dt: number, now: number) => {
+    const s = st.current;
+    s.time += dt;
+    const T = target();
+    let still = true;
+    if (T) {
+      const bodies = [s.a, s.b];
+      if (s.reduce) {
+        for (const B of bodies) Object.assign(B, T, { vx: 0, vy: 0, vw: 0, vh: 0 });
+        s.sats = [];
+      } else {
+        bodies.forEach((B, i) => {
+          const lead = i === s.lead;
+          const k = lead ? 210 : 60;
+          const c = lead ? 25 : 13;
+          const f = !lead && now < s.lagUntil ? 0.04 : 1;
+          const kh = lead ? 260 : 90;
+          B.vx += (k * (T.x - B.x) - c * B.vx) * dt * f;
+          B.vy += (k * (T.y - B.y) - c * B.vy) * dt * f;
+          B.vw += (k * (T.w - B.w) - c * B.vw) * dt * f;
+          B.vh += (kh * (T.h - B.h) - (lead ? 22 : 14) * B.vh) * dt * f;
+          B.x += B.vx * dt;
+          B.y += B.vy * dt;
+          B.w += B.vw * dt;
+          B.h += B.vh * dt;
+          B.w = Math.max(0, B.w);
+          B.h = Math.max(0, B.h);
+          if (
+            Math.abs(T.y - B.y) > 0.3 ||
+            Math.abs(T.h - B.h) > 0.3 ||
+            Math.abs(T.w - B.w) > 0.3 ||
+            Math.abs(B.vy) + Math.abs(B.vh) > 3
+          ) {
+            still = false;
+          }
+        });
+        const head = bodies[s.lead]!;
+        const tail = bodies[1 - s.lead]!;
+        const gap = Math.abs(head.y - tail.y) - (head.h + tail.h);
+        if (!s.split && s.moving && gap > 4 && s.open !== null) {
+          s.split = true;
+          const top = Math.min(head.y, tail.y) + (head.y < tail.y ? head.h : tail.h);
+          [0.25, 0.55, 0.85].forEach((t, j) => {
+            s.sats.push({
+              x: head.x + (Math.random() - 0.5) * s.w * 0.35,
+              y: top + gap * t,
+              vx: (Math.random() - 0.5) * 80,
+              vy: (head.vy + tail.vy) * 0.4,
+              r: 9 - j * 1.5 + Math.random() * 2,
+              k: 60 + Math.random() * 80,
             });
-          }
-          s.sats = s.sats.filter((d) => {
-            d.vx += (25 * (head.x - d.x) - 6 * d.vx) * dt;
-            d.vy += (d.k * (head.y - d.y) - 9 * d.vy) * dt;
-            d.x += d.vx * dt;
-            d.y += d.vy * dt;
-            if (Math.abs(head.y - d.y) < head.h * 0.85 || head.h < 6) d.r -= dt * 30;
-            return d.r > 0.6;
           });
-          if (s.sats.length) still = false;
         }
-        if (s.moving && still) {
-          s.moving = false;
-          if (!s.reduce && s.open !== null) {
-            s.rips.push({ x: T.x, y: T.y - T.h + 22, age: 0, amp: s.split ? 1.1 : 0.6 });
-          }
+        s.sats = s.sats.filter((d) => {
+          d.vx += (25 * (head.x - d.x) - 6 * d.vx) * dt;
+          d.vy += (d.k * (head.y - d.y) - 9 * d.vy) * dt;
+          d.x += d.vx * dt;
+          d.y += d.vy * dt;
+          if (Math.abs(head.y - d.y) < head.h * 0.85 || head.h < 6) d.r -= dt * 30;
+          return d.r > 0.6;
+        });
+        if (s.sats.length) still = false;
+      }
+      if (s.moving && still) {
+        s.moving = false;
+        if (!s.reduce && s.open !== null) {
+          s.rips.push({ x: T.x, y: T.y - T.h + 22, age: 0, amp: s.split ? 1.1 : 0.6 });
         }
       }
-      s.rips.forEach((p) => {
-        p.age += dt;
-      });
-      s.rips = s.rips.filter((p) => p.age < 2.4);
-      s.mouse.s += ((s.mouse.on ? 1 : 0) - s.mouse.s) * Math.min(1, dt * 7);
-    },
-    [target],
-  );
+    }
+    s.rips.forEach((p) => (p.age += dt));
+    s.rips = s.rips.filter((p) => p.age < 2.4);
+    s.mouse.s += ((s.mouse.on ? 1 : 0) - s.mouse.s) * Math.min(1, dt * 7);
+  }, [target]);
 
   const loop = React.useCallback(() => {
     const s = st.current;
@@ -491,16 +424,12 @@ export function LiquidAccordion({
       step(dt, now);
       draw();
       const busy = s.moving || s.rips.length || s.sats.length || s.mouse.s > 0.01;
-      if (s.visible && (!s.reduce || busy)) {
-        s.raf = requestAnimationFrame(tick);
-      } else {
-        s.raf = 0;
-      }
+      if (s.visible && (!s.reduce || busy)) s.raf = requestAnimationFrame(tick);
+      else s.raf = 0;
     };
     s.raf = requestAnimationFrame(tick);
   }, [draw, step]);
 
-  /* ---- layout ---- */
   const resize = React.useCallback(() => {
     const root = rootRef.current;
     const cv = canvasRef.current;
@@ -511,7 +440,7 @@ export function LiquidAccordion({
     if (cv) {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
       const W = s.w + PAD * 2;
-      const Hc = Math.ceil((s.h + PAD * 2) / 96) * 96; // grow in steps, not every frame of an opening answer
+      const Hc = Math.ceil((s.h + PAD * 2) / 96) * 96;
       if (Hc !== s.ch || cv.width !== Math.round(W * dpr)) {
         s.ch = Hc;
         cv.width = Math.round(W * dpr);
@@ -535,39 +464,30 @@ export function LiquidAccordion({
     const s = st.current;
     s.reduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const cv = canvasRef.current;
-    let glOffTimer: number | null = null;
-    const scheduleGlOff = () => {
-      if (glOffTimer !== null) window.clearTimeout(glOffTimer);
-      glOffTimer = window.setTimeout(() => setGl("off"), 0);
-    };
-
     s.glc = cv ? initGL(cv) : null;
-    if (!s.glc) scheduleGlOff();
-
+    if (!s.glc) {
+      const t = window.setTimeout(() => setGl("off"), 0);
+      return () => window.clearTimeout(t);
+    }
     const lost = (e: Event) => {
       e.preventDefault();
       s.glc = null;
-      scheduleGlOff();
+      setGl("off");
     };
     cv?.addEventListener("webglcontextlost", lost);
-
     const io = new IntersectionObserver(([e]) => {
       s.visible = e.isIntersecting;
       if (s.visible) loop();
     });
     if (rootRef.current) io.observe(rootRef.current);
-
     const vis = () => {
       s.visible = document.visibilityState === "visible";
       if (s.visible) loop();
     };
     document.addEventListener("visibilitychange", vis);
-
     const ro = new ResizeObserver(() => resize());
     if (rootRef.current) ro.observe(rootRef.current);
-
     return () => {
-      if (glOffTimer !== null) window.clearTimeout(glOffTimer);
       cv?.removeEventListener("webglcontextlost", lost);
       io.disconnect();
       ro.disconnect();
@@ -577,7 +497,6 @@ export function LiquidAccordion({
     };
   }, [loop, resize]);
 
-  /* follow the open index */
   React.useLayoutEffect(() => {
     const s = st.current;
     if (!s.ready) {
@@ -592,7 +511,6 @@ export function LiquidAccordion({
     if (current !== null) {
       s.lastIdx = current;
       if (from === null) {
-        // grow out of the "+" drop
         const ic = iconRefs.current[current];
         const root = rootRef.current;
         if (ic && root) {
@@ -615,11 +533,9 @@ export function LiquidAccordion({
   }, [current, loop, resize, target]);
 
   React.useEffect(() => {
-    darkRef.current = resolvedTone === "dark" ? 1 : 0;
     loop();
-  }, [resolvedTone, items.length, loop]);
+  }, [tone, items.length, loop]);
 
-  /* ---- interaction ---- */
   const local = (clientX: number, clientY: number) => {
     const r = rootRef.current?.getBoundingClientRect();
     return r ? { x: clientX - r.left + PAD, y: clientY - r.top + PAD } : { x: 0, y: 0 };
@@ -627,7 +543,26 @@ export function LiquidAccordion({
 
   const plip = () => {
     if (!sound) return;
-    playWaterPlip(audio);
+    try {
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = (audio.current ||= new AC());
+      const t = ctx.currentTime;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(420 + ((fx.n * 29) % 80), t);
+      o.frequency.exponentialRampToValueAtTime(1500, t + 0.07);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.15, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 0.18);
+    } catch {
+      /* audio is optional */
+    }
   };
 
   const toggle = (i: number) => {
@@ -657,7 +592,7 @@ export function LiquidAccordion({
     <div
       ref={rootRef}
       className={["nimbus-faq", className].filter(Boolean).join(" ")}
-      data-tone={resolvedTone}
+      data-tone={tone}
       data-gl={gl}
       style={style}
       onPointerMove={(e) => {
@@ -681,7 +616,7 @@ export function LiquidAccordion({
         loop();
       }}
     >
-      <style>{NF_CSS}</style>
+      <style dangerouslySetInnerHTML={{ __html: NF_CSS }} />
       <span className="nf-glass" aria-hidden="true" />
       <canvas className="nf-water" ref={canvasRef} aria-hidden="true" />
       <span className="nf-pool" ref={poolRef} aria-hidden="true" />
@@ -697,7 +632,7 @@ export function LiquidAccordion({
               itemRefs.current[i] = el;
             }}
           >
-            <HeadingTag className="nf-h">
+            <H className="nf-h">
               <button
                 ref={(el) => {
                   btnRefs.current[i] = el;
@@ -722,7 +657,7 @@ export function LiquidAccordion({
                   }}
                 />
               </button>
-            </HeadingTag>
+            </H>
             <div className="nf-panel" id={`${base}-a`} role="region" aria-labelledby={`${base}-q`}>
               <div className="nf-inner">
                 <div className="nf-a">{it.answer}</div>
@@ -735,7 +670,5 @@ export function LiquidAccordion({
   );
 }
 
-/** alias for registries that import { Component } */
 export { LiquidAccordion as Component };
-
 export default LiquidAccordion;
