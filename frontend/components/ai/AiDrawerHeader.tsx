@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Bot, BrainCircuit, Building2, Layers, Sparkles, X } from "lucide-react";
+import { Bot, BrainCircuit, Building2, ChevronRight, Layers, Sparkles, X } from "lucide-react";
 import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { AiClientDropdown } from "./AiClientDropdown";
@@ -30,31 +30,26 @@ export function AiDrawerHeader({
   agencyName,
   onClose,
 }: AiDrawerHeaderProps) {
+  const activeClientName = clients.find((c) => c.id === selectedClientId)?.name;
+  const sectionLabel =
+    hubTab === "agents"
+      ? "Agentes & Skills"
+      : scope === "portfolio"
+        ? "Cartera"
+        : activeClientName || "Cliente";
+
   return (
-    <header className="centro-ia-header relative z-30 shrink-0 px-5 pt-4.5 pb-4 space-y-3.5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="ai-metal-border centro-ia-icon-glow mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-2xl text-[var(--ui-accent-ink)]">
-            <BrainCircuit className="relative z-10 w-5 h-5" />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-editorial text-xl font-bold tracking-tight text-[var(--text-primary)] leading-none">
-                Centro IA
-              </h2>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--ui-accent-ink)]">
-                <span className="size-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
-                {agencyName}
-              </span>
-            </div>
-            <p className="text-[11.5px] text-[var(--text-secondary)] leading-snug">
-              {hubTab === "agents"
-                ? "Tokens MCP, canal entre agentes y biblioteca de skills compartibles."
-                : scope === "portfolio"
-                  ? `Análisis transversal de cartera (${clients.length} clientes activos).`
-                  : "Prompts, collage visual y chat agéntico con datos vivos."}
-            </p>
-          </div>
+    <header className="centro-ia-header relative z-30 shrink-0 px-5 pt-3.5 pb-4 space-y-3">
+      {/* Breadcrumb bar (inspiración ProjectDetailView / Attio / Cursor) */}
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)]/50 pb-2.5 text-[11px] text-[var(--text-muted)]">
+        <div className="flex min-w-0 items-center gap-1.5 font-medium">
+          <span className="font-bold text-[var(--text-primary)]">Centro IA</span>
+          <ChevronRight className="size-3 shrink-0 opacity-60" />
+          <span className="truncate">{agencyName}</span>
+          <ChevronRight className="size-3 shrink-0 opacity-60" />
+          <span className="truncate font-semibold text-[var(--ui-accent-ink)]">
+            {sectionLabel}
+          </span>
         </div>
 
         <button
@@ -62,13 +57,32 @@ export function AiDrawerHeader({
           onClick={onClose}
           aria-label="Cerrar Centro IA"
           {...edgeLightProps<HTMLButtonElement>()}
-          className="ui-edge-light centro-ia-card shrink-0 rounded-full p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+          className="ui-edge-light centro-ia-card shrink-0 rounded-full p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
         >
-          <X className="w-4 h-4" />
+          <X className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {/* Selector principal del Centro IA: Prompts vs. Agentes & Skills */}
+      {/* Title row con borde metálico animado */}
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="ai-metal-border centro-ia-icon-glow flex size-10 shrink-0 items-center justify-center rounded-2xl text-[var(--ui-accent-ink)]">
+          <BrainCircuit className="relative z-10 w-5 h-5" />
+        </div>
+        <div className="min-w-0">
+          <h2 className="font-editorial text-2xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+            {hubTab === "agents" ? "Agentes & MCP" : "Prompts & Collage"}
+          </h2>
+          <p className="text-[11.5px] text-[var(--text-secondary)] leading-snug">
+            {hubTab === "agents"
+              ? "Tokens, canal entre agentes y biblioteca de skills compartibles."
+              : scope === "portfolio"
+                ? `Análisis transversal de cartera (${clients.length} clientes activos).`
+                : "Contexto real, collage visual y chat agéntico."}
+          </p>
+        </div>
+      </div>
+
+      {/* Selector principal del Centro IA */}
       <div className="flex flex-wrap items-center gap-2">
         <SlidingGroup
           aria-label="Sección del Centro IA"
