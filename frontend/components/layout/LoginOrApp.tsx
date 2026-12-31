@@ -20,6 +20,7 @@ export function LoginOrApp({ children }: { children: React.ReactNode }) {
     accountApprovalGate,
     allowedFlavorIds,
     selectedFlavorId,
+    pendingFlavorSelection,
   } = useAppStore();
 
   if (!hydrated || !authReady) {
@@ -34,6 +35,7 @@ export function LoginOrApp({ children }: { children: React.ReactNode }) {
 
   if (accountApprovalGate === "pending") return <AccountPendingScreen />;
   if (accountApprovalGate === "rejected") return <AccountRejectedScreen />;
+  if (pendingFlavorSelection) return <LoginGate />;
 
   const memberOfSelectedFlavor =
     !isSupabaseConfigured() ||

@@ -1,4 +1,5 @@
 import type { ProfileIconId } from "@/components/ui/ProfileIcon";
+import type { PendingFlavorSelection } from "@/lib/auth/flavorPicker";
 import type { AgencyFlavor } from "../flavorPublic";
 import type {
   AuditEntry,
@@ -92,11 +93,18 @@ export interface AppState {
   allowedFlavorIds: string[];
   /** Bloqueo por aprobación manual de registro */
   accountApprovalGate: "pending" | "rejected" | null;
+  /** Paso post-login cuando el usuario pertenece a 2+ flavors. */
+  pendingFlavorSelection: PendingFlavorSelection | null;
 }
 
 export interface AppContextValue extends AppState {
   selectFlavor: (flavorId: string) => void;
   switchAgency: (flavorId: string) => Promise<{ ok: boolean; error?: string }>;
+  confirmFlavorSelection: (
+    flavorId: string,
+    rememberForToday?: boolean
+  ) => Promise<{ ok: boolean; error?: string }>;
+  cancelFlavorSelection: () => void;
   clearFlavor: () => void;
   loginAs: (memberId: string) => void;
   loginWithEmail: (
