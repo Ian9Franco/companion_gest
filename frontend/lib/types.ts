@@ -516,6 +516,31 @@ export interface ClientAd {
   metaEffectiveStatus?: string;
   /** Plantilla de mensaje detectada en `object_story_spec.page_welcome_message` */
   messageTemplate?: ClientAdMessageTemplate;
+  /** Todas las URLs de destino detectadas (carruseles / Advantage+ / asset_feed_spec) */
+  destinationUrls?: string[];
+}
+
+export interface ClientAdSetGeoLocations {
+  countries?: string[];
+  regions?: string[];
+  cities?: string[];
+  zips?: string[];
+  customLocations?: Array<{
+    name?: string;
+    latitude?: number;
+    longitude?: number;
+    radius?: number;
+    distanceUnit?: string;
+  }>;
+  locationTypes?: string[];
+}
+
+export interface ClientAdSetGeoTargeting {
+  ageMin?: number;
+  ageMax?: number;
+  genders?: number[];
+  included?: ClientAdSetGeoLocations;
+  excluded?: ClientAdSetGeoLocations;
 }
 
 export interface ClientAdSet {
@@ -523,6 +548,8 @@ export interface ClientAdSet {
   name: string;
   audienceId?: string;
   audienceLabel?: string;
+  /** Segmentación geográfica detallada (incluye provincias, ciudades, radios y exclusiones) */
+  geoTargeting?: ClientAdSetGeoTargeting;
   dailyBudget?: string;
   status: "activo" | "pausado";
   ads: ClientAd[];

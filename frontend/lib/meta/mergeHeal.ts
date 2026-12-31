@@ -44,6 +44,13 @@ function mergeManualFields<T extends WithNotes>(primary: T, secondary: T): T {
       (primary as { audienceLabel?: string }).audienceLabel,
       (secondary as { audienceLabel?: string }).audienceLabel,
     ),
+    geoTargeting:
+      (primary as { geoTargeting?: unknown }).geoTargeting ??
+      (secondary as { geoTargeting?: unknown }).geoTargeting,
+    destinationUrls:
+      ((primary as { destinationUrls?: string[] }).destinationUrls?.length
+        ? (primary as { destinationUrls?: string[] }).destinationUrls
+        : (secondary as { destinationUrls?: string[] }).destinationUrls),
     monthlyBudget: preferNonEmpty(
       (primary as { monthlyBudget?: string }).monthlyBudget,
       (secondary as { monthlyBudget?: string }).monthlyBudget,

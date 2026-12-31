@@ -576,7 +576,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "get_client_meta_alerts",
     description:
-      "Devuelve el estado de rendimiento y alertas de Meta Ads de un cliente (métricas del período, tendencia y fatiga creativa, top anuncios, cambios estructurales recientes y cruce real con Tiendanube si está conectada). Si no hay tienda conectada y se provee `estimatedAvgTicket`, calcula un ROAS estimado explícitamente etiquetado.",
+      "Devuelve el estado de rendimiento y alertas de Meta Ads de un cliente (métricas del período, tendencia y fatiga creativa, top anuncios, cambios estructurales recientes, campañas/conjuntos con `geoTargeting` incluido y excluido, anuncios con `url`, `destinationUrls` y `utmParams`, y cruce real con Tiendanube si está conectada). Si no hay tienda conectada y se provee `estimatedAvgTicket`, calcula un ROAS estimado explícitamente etiquetado.",
     requiredScope: "clients:read",
     inputSchema: {
       type: "object",
