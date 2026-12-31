@@ -53,10 +53,6 @@ function unionNotes(a?: string, b?: string): string | undefined {
   return x;
 }
 
-function isMetaManagedCampaign(c: ClientCampaign): boolean {
-  return c.channel === "Meta Ads" && Boolean(c.metaSynced || c.externalId);
-}
-
 function formatRoas(roas: number | null): string | undefined {
   if (roas == null || !Number.isFinite(roas)) return undefined;
   const rounded = Math.round(roas * 100) / 100;

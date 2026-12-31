@@ -142,8 +142,14 @@ export function UpcomingInspector({
     return { slots, publicationPresets, forThisDay, jsWeekday };
   }, [task, clients, flavorKey]);
 
-  const clientPresets = clientPresetBundle?.publicationPresets ?? [];
-  const dayPresets = clientPresetBundle?.forThisDay ?? [];
+  const clientPresets = useMemo(
+    () => clientPresetBundle?.publicationPresets ?? [],
+    [clientPresetBundle],
+  );
+  const dayPresets = useMemo(
+    () => clientPresetBundle?.forThisDay ?? [],
+    [clientPresetBundle],
+  );
 
   useEffect(() => {
     const t = window.setTimeout(() => {

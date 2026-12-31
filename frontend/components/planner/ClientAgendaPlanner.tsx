@@ -27,8 +27,6 @@ import { ArrowLeftRight, Check, Copy, FolderOpen, GripVertical, Megaphone, Plus,
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
-  CONTENT_TYPES,
-  ContentType,
   PLATFORM_STATUS_META,
   PlatformPublishStatus,
   PUBLISH_PLATFORMS,
