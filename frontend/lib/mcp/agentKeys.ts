@@ -157,11 +157,16 @@ export async function authenticateMcpToken(
   const agentLabel = String(data.agent_label ?? "").trim() || "Agente";
   const scopes = sanitizeScopes(data.scopes);
 
-  // Actualizar último uso en segundo plano (no crítico)
-  void db
-    .from("agent_api_keys")
-    .update({ last_used_at: new Date().toISOString() })
-    .eq("id", String(data.id));
+  // En supabase-js el query builder es lazy (thenable): sin `await` nunca dispara el HTTP
+  // y en serverless una promesa suelta puede cortarse antes de persistir `last_used_at`.
+  try {
+    await db
+      .from("agent_api_keys")
+      .update({ last_used_at: new Date().toISOString() })
+      .eq("id", String(data.id));
+  } catch {
+    // No crítico: no debe bloquear la autenticación si falla la telemetría de uso.
+  }
 
   return {
     keyId: String(data.id),
