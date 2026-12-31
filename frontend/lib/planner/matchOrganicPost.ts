@@ -81,7 +81,16 @@ function canonicalFormat(format: PlannedContentFormat | undefined): string {
   if (f.includes("story") || f.includes("historia")) return "STORY";
   if (f.includes("reel") || f.includes("video")) return "VIDEO";
   if (f.includes("carousel") || f.includes("carrusel")) return "CAROUSEL_ALBUM";
-  if (f.includes("image") || f.includes("imagen") || f.includes("placa") || f.includes("post")) {
+  if (
+    f.includes("image") ||
+    f.includes("imagen") ||
+    f.includes("placa") ||
+    f.includes("post") ||
+    f.includes("flyer") ||
+    f.includes("foto") ||
+    f.includes("diseno") ||
+    f.includes("infografia")
+  ) {
     return "IMAGE";
   }
   return f.toUpperCase();

@@ -7,6 +7,8 @@ import {
 } from "@/lib/meta/flavorSyncConfig";
 import { recordCronMetaSyncComplete } from "@/lib/meta/flavorSyncStatus";
 import { syncMetaAdMetrics } from "@/lib/meta/sync";
+import { runAutoVerifyForClient } from "@/lib/planner/autoVerifyRunner";
+import { asDossier } from "@/lib/supabase/workspace";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { trackActivity } from "@/lib/activity/emitter";
 import type { ActivityEventInput } from "@/lib/activity/types";
@@ -130,6 +132,35 @@ export async function GET(request: NextRequest) {
       });
     }
     trackActivity(events);
+
+    // Fase 2: doble check automático de entradas `Anuncio` en el Planificador (aislado por flavor+cliente).
+    const verifiedClients = new Set<string>();
+    for (const account of result.accounts) {
+      if (!account.ok || !account.clientId || verifiedClients.has(account.clientId)) continue;
+      verifiedClients.add(account.clientId);
+      try {
+        const { data: cRow } = await db
+          .from("clients")
+          .select("id, name, flavor_id, dossier")
+          .eq("id", account.clientId)
+          .eq("flavor_id", account.flavorId)
+          .maybeSingle();
+        if (!cRow) continue;
+        const dossier = asDossier(cRow.dossier);
+        await runAutoVerifyForClient(db, {
+          flavorId: String(cRow.flavor_id),
+          clientId: String(cRow.id),
+          clientName: String(cRow.name ?? "Cliente"),
+          mode: "meta_ads",
+          campaigns: dossier.activeCampaigns,
+        });
+      } catch (vErr) {
+        console.warn(
+          "[cron/meta-sync] auto-verify failed:",
+          vErr instanceof Error ? vErr.message : String(vErr),
+        );
+      }
+    }
   }
   return NextResponse.json(result);
 }

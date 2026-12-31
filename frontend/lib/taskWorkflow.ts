@@ -1,4 +1,8 @@
 import {
+  parseVerification,
+  type PlannerVerification,
+} from "./planner/verification";
+import {
   AD_PLATFORMS,
   isAdEntry,
   parseAdPlan,
@@ -30,6 +34,7 @@ export type Workflow = {
   productionChange?: StageChange;
   publicationChange?: StageChange;
   adPlan?: AdPlanDetails;
+  verification?: PlannerVerification;
 };
 
 export function hasPublication(task: TaskItem) {
@@ -187,12 +192,12 @@ export function recordChanges(before: TaskItem, after: TaskItem, actor?: string 
 
 // El campo JSONB ya se sincroniza con tareas. Separar los metadatos de las claves de redes al leer.
 export function encodeWorkflow(task: TaskItem) {
-  const { publicationStatus, productionChange, publicationChange } = task;
+  const { publicationStatus, productionChange, publicationChange, verification } = task;
   const adPlan = serializeAdPlan(task.adPlan);
   return {
     ...task.platformStatuses,
-    ...(publicationStatus || productionChange || publicationChange || adPlan
-      ? { _workflow: { publicationStatus, productionChange, publicationChange, adPlan } }
+    ...(publicationStatus || productionChange || publicationChange || adPlan || verification
+      ? { _workflow: { publicationStatus, productionChange, publicationChange, adPlan, verification } }
       : {}),
   };
 }
@@ -222,5 +227,6 @@ export function decodeWorkflow(raw: unknown) {
     productionChange: change(meta?.productionChange),
     publicationChange: change(meta?.publicationChange),
     adPlan: parseAdPlan(meta?.adPlan),
+    verification: parseVerification(meta?.verification),
   };
 }

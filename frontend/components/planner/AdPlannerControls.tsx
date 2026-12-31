@@ -95,6 +95,18 @@ export function AdPlanInspectorSection({
         <span>Configuración de pauta</span>
       </div>
 
+      {plan.campaignName && (
+        <div className="rounded-xl border border-indigo-500/25 bg-[var(--bg-surface)]/80 px-2.5 py-1.5 text-[10.5px] text-[var(--text-secondary)]">
+          <span className="font-bold uppercase text-[9.5px] text-indigo-600 dark:text-indigo-300 block">
+            Campaña vinculada
+          </span>
+          <span className="font-semibold text-[var(--text-primary)]">
+            {plan.campaignName}
+            {plan.adSetName ? ` › ${plan.adSetName}` : ""}
+          </span>
+        </div>
+      )}
+
       {/* Plataformas de anuncios */}
       <div className="space-y-1.5">
         <label className="block text-[10.5px] font-bold uppercase text-[var(--text-muted)]">

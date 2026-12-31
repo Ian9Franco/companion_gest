@@ -1,3 +1,5 @@
+import { parseAdPlan, type AdPlanDetails } from "@/lib/planner/adEntry";
+import { publishing, type PublicationState } from "@/lib/taskWorkflow";
 import {
   expandPublicationTemplate,
   publicationReferenceTitle,
@@ -58,15 +60,66 @@ function sanitizePlatforms(raw: unknown): string[] {
   );
 }
 
-function sanitizePlatformStatuses(raw: unknown): Record<string, string> {
+function sanitizePlatformStatuses(raw: unknown): Record<string, unknown> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const out: Record<string, string> = {};
+  const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     const code = k.trim().toUpperCase();
     if (!VALID_PLATFORMS.has(code) && !code.startsWith("__")) continue;
     if (typeof v === "string" && v.trim()) out[code] = v.trim().slice(0, 40);
   }
   return out;
+}
+
+function asPublicationStatus(raw: unknown): PublicationState | undefined {
+  if (typeof raw !== "string") return undefined;
+  const val = raw.trim();
+  return Object.hasOwn(publishing, val) ? (val as PublicationState) : undefined;
+}
+
+function mergeWorkflowIntoPlatformStatuses(params: {
+  existingRaw?: unknown;
+  nextPlatformStatuses?: unknown;
+  nextPublicationStatus?: unknown;
+  nextAdPlan?: unknown;
+  authorId?: string;
+}): Record<string, unknown> {
+  const existingObj =
+    params.existingRaw && typeof params.existingRaw === "object" && !Array.isArray(params.existingRaw)
+      ? (params.existingRaw as Record<string, unknown>)
+      : {};
+  const existingWf =
+    existingObj._workflow && typeof existingObj._workflow === "object" && !Array.isArray(existingObj._workflow)
+      ? (existingObj._workflow as Record<string, unknown>)
+      : {};
+
+  const baseStatuses =
+    params.nextPlatformStatuses !== undefined
+      ? sanitizePlatformStatuses(params.nextPlatformStatuses)
+      : sanitizePlatformStatuses(existingObj);
+
+  const workflow: Record<string, unknown> = { ...existingWf };
+
+  if (params.nextPublicationStatus !== undefined) {
+    const pubStatus = asPublicationStatus(params.nextPublicationStatus);
+    if (!pubStatus) throw new Error("publicationStatus inválido.");
+    workflow.publicationStatus = pubStatus;
+    if (params.authorId) {
+      workflow.publicationChange = { by: params.authorId, at: new Date().toISOString() };
+    }
+  }
+
+  if (params.nextAdPlan === null) {
+    delete workflow.adPlan;
+  } else if (params.nextAdPlan !== undefined) {
+    const parsedAdPlan: AdPlanDetails | undefined = parseAdPlan(params.nextAdPlan);
+    if (parsedAdPlan) workflow.adPlan = parsedAdPlan;
+  }
+
+  if (Object.keys(workflow).length > 0) {
+    return { ...baseStatuses, _workflow: workflow };
+  }
+  return baseStatuses;
 }
 
 function readDossierPresets(dossier: unknown): {
@@ -88,6 +141,14 @@ const PLANNER_SELECT =
   "id, client_id, flavor_id, created_by, item_type, title, status, content_type, service_type, platforms, platform_statuses, pub_count, dis_count, vid_count, notes, internal_notes, plan_year, plan_month, plan_day, due_date, start_time, assigned_to, assignee_ids, tags, updated_at, deleted_at";
 
 function formatPlannerRow(row: Record<string, unknown>) {
+  const rawPs =
+    row.platform_statuses && typeof row.platform_statuses === "object" && !Array.isArray(row.platform_statuses)
+      ? (row.platform_statuses as Record<string, unknown>)
+      : {};
+  const wf =
+    rawPs._workflow && typeof rawPs._workflow === "object" && !Array.isArray(rawPs._workflow)
+      ? (rawPs._workflow as Record<string, unknown>)
+      : {};
   return {
     id: row.id,
     clientId: row.client_id,
@@ -97,12 +158,11 @@ function formatPlannerRow(row: Record<string, unknown>) {
     planMonth: row.plan_month,
     planDay: row.plan_day,
     status: row.status,
+    publicationStatus: asPublicationStatus(wf.publicationStatus) ?? null,
     contentType: row.content_type ?? "",
     platforms: Array.isArray(row.platforms) ? row.platforms : [],
-    platformStatuses:
-      row.platform_statuses && typeof row.platform_statuses === "object"
-        ? row.platform_statuses
-        : {},
+    platformStatuses: sanitizePlatformStatuses(rawPs),
+    adPlan: parseAdPlan(wf.adPlan) ?? null,
     pubCount: Number(row.pub_count ?? 0),
     disCount: Number(row.dis_count ?? 0),
     vidCount: Number(row.vid_count ?? 0),
@@ -196,7 +256,12 @@ export async function handleCreatePlannerEntry(
       : preset?.platforms
         ? sanitizePlatforms(preset.platforms)
         : [];
-  const platformStatuses = sanitizePlatformStatuses(args.platformStatuses);
+  const platformStatuses = mergeWorkflowIntoPlatformStatuses({
+    nextPlatformStatuses: args.platformStatuses,
+    nextPublicationStatus: args.publicationStatus,
+    nextAdPlan: args.adPlan,
+    authorId: ctx.userId,
+  });
   const pubCount = asNonNegInt(args.pubCount);
   const disCount = asNonNegInt(args.disCount);
   const vidCount = asNonNegInt(args.vidCount);
@@ -316,8 +381,18 @@ export async function handleUpdatePlannerEntry(
     updates.platforms = sanitizePlatforms(args.platforms);
     diff.platforms = updates.platforms;
   }
-  if (args.platformStatuses !== undefined) {
-    updates.platform_statuses = sanitizePlatformStatuses(args.platformStatuses);
+  if (
+    args.platformStatuses !== undefined ||
+    args.publicationStatus !== undefined ||
+    args.adPlan !== undefined
+  ) {
+    updates.platform_statuses = mergeWorkflowIntoPlatformStatuses({
+      existingRaw: existing.platform_statuses,
+      nextPlatformStatuses: args.platformStatuses,
+      nextPublicationStatus: args.publicationStatus,
+      nextAdPlan: args.adPlan,
+      authorId: ctx.userId,
+    });
     diff.platformStatuses = updates.platform_statuses;
   }
   if (args.pubCount !== undefined) {

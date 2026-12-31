@@ -6,6 +6,8 @@ import {
   type AdPlatform,
 } from "@/lib/planner/adEntry";
 import { AgendaAdPlatformSlots } from "./AdPlannerControls";
+import { PromoteToAdModal } from "./PromoteToAdModal";
+import { AgendaVerificationBadge } from "./VerificationBadge";
 import { StageSelect } from "@/components/tasks/StageSelect";
 import {
   channelPatch,
@@ -82,7 +84,7 @@ interface ClientAgendaPlannerProps {
   taskEditors?: Record<string, PresencePeer>;
 }
 
-type AgendaFilter = "all" | "with_tasks" | "drafts" | "pending";
+type AgendaFilter = "all" | "with_tasks" | "drafts" | "pending" | "organic" | "ads" | "ads_pending";
 
 const WEEKDAY_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
@@ -310,6 +312,7 @@ export function ClientAgendaPlanner({
   };
 
   const [agendaFilter, setAgendaFilter] = useState<AgendaFilter>("all");
+  const [promoteTask, setPromoteTask] = useState<TaskItem | null>(null);
   const [presetPicker, setPresetPicker] = useState<{
     day: number;
     mode: PresetPickerMode;
@@ -497,8 +500,42 @@ export function ClientAgendaPlanner({
 
   const pickerPresets = presetPicker ? dayPresetsFor(presetPicker.day) : [];
 
+  const promotedBySourceId = useMemo(() => {
+    const map = new Map<string, TaskItem[]>();
+    for (const t of storeTasks) {
+      const src = t.adPlan?.sourceTaskId;
+      if (!src) continue;
+      const list = map.get(src) ?? [];
+      list.push(t);
+      map.set(src, list);
+    }
+    return map;
+  }, [storeTasks]);
+
+  const taskById = useMemo(() => {
+    const map = new Map<string, TaskItem>();
+    for (const t of storeTasks) map.set(t.id, t);
+    return map;
+  }, [storeTasks]);
+
+  const promoteClientObj = promoteTask
+    ? clients.find((c) => c.id === promoteTask.clientId)
+    : undefined;
+
   return (
     <div className="flex min-w-0 flex-col gap-2.5 lg:h-full lg:min-h-0" onDragOver={handleContainerDragOver}>
+      <PromoteToAdModal
+        sourceTask={promoteTask}
+        campaigns={promoteClientObj?.dossier?.activeCampaigns}
+        flavorId={selectedFlavorId}
+        clientName={promoteClientObj?.name}
+        createdBy={currentUser?.id ?? ""}
+        onClose={() => setPromoteTask(null)}
+        onConfirm={(payload) => {
+          const newId = addTask(payload);
+          if (newId) onSelectTask(newId);
+        }}
+      />
       <PublicationPresetPickerModal
         open={presetPicker != null}
         day={presetPicker?.day ?? 1}
@@ -524,6 +561,9 @@ export function ClientAgendaPlanner({
             [
               { id: "all", label: "Todos los días (01–31)" },
               { id: "with_tasks", label: "Solo con contenido" },
+              { id: "organic", label: "Orgánico" },
+              { id: "ads", label: "Pauta" },
+              { id: "ads_pending", label: "A cargar" },
               { id: "drafts", label: "Estado: borrador" },
               { id: "pending", label: "Pendientes" },
             ] as const
@@ -589,6 +629,11 @@ export function ClientAgendaPlanner({
 
           const visibleTasks = allDayTasks.filter((t) => {
             if (agendaFilter === "drafts") return t.status === "borrador";
+            if (agendaFilter === "organic") return !isAdEntry(t) && !t.tags?.includes("nota_interna");
+            if (agendaFilter === "ads") return isAdEntry(t);
+            if (agendaFilter === "ads_pending") {
+              return isAdEntry(t) && t.status !== "descartada" && publicationOf(t) === "pendiente";
+            }
             if (agendaFilter === "pending")
               return t.tags?.includes("nota_interna")
                 ? t.status !== "completada" && t.status !== "descartada"
@@ -968,6 +1013,74 @@ export function ClientAgendaPlanner({
                               </span>
                             </span>
                           )}
+                          <AgendaVerificationBadge
+                            task={task}
+                            actorId={currentUser?.id ?? ""}
+                            onPatch={(patch) => patchPlannerTaskDraft(task.id, patch)}
+                          />
+                          {isAd && task.adPlan?.sourceTaskId && taskById.has(task.adPlan.sourceTaskId) && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectTask(task.adPlan!.sourceTaskId!);
+                              }}
+                              title={`Ver publicación original: ${taskById.get(task.adPlan.sourceTaskId)?.title || "Sin título"}`}
+                              className="hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+                            >
+                              <ArrowLeftRight className="w-2.5 h-2.5 shrink-0" />
+                              <span>Desde post</span>
+                            </button>
+                          )}
+                          {!isAd && !task.tags?.includes("nota_interna") && (() => {
+                            const linkedAds = promotedBySourceId.get(task.id) ?? [];
+                            if (linkedAds.length > 0) {
+                              const firstAd = linkedAds[0]!;
+                              const campLabel = firstAd.adPlan?.campaignName
+                                ? `${firstAd.adPlan.campaignName}${firstAd.adPlan.adSetName ? ` › ${firstAd.adPlan.adSetName}` : ""}`
+                                : firstAd.title || "Anuncio";
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onSelectTask(firstAd.id);
+                                  }}
+                                  title={`Ver entrada de pauta: ${campLabel}`}
+                                  className="hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold border border-indigo-500/30 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 cursor-pointer shrink-0 max-w-[11rem] truncate"
+                                >
+                                  <Megaphone className="w-2.5 h-2.5 shrink-0" />
+                                  <span className="truncate">
+                                    Pautado{linkedAds.length > 1 ? ` (${linkedAds.length})` : ""}
+                                  </span>
+                                </button>
+                              );
+                            }
+                            const hasMeta = Boolean(
+                              clientObj?.dossier?.activeCampaigns?.some(
+                                (c) => c.channel === "Meta Ads" && !c.metaAbsent,
+                              ),
+                            );
+                            if (!hasMeta) return null;
+                            return (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPromoteTask(task);
+                                }}
+                                title="Crear entrada de anuncio en Meta Ads vinculada a esta publicación"
+                                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 cursor-pointer shrink-0 transition-opacity ${
+                                  isSelected
+                                    ? "opacity-100"
+                                    : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                                }`}
+                              >
+                                <Megaphone className="w-2.5 h-2.5 shrink-0" />
+                                <span>Pautar</span>
+                              </button>
+                            );
+                          })()}
                           {isAd && adSummary && (
                             <span
                               title={adSummary}

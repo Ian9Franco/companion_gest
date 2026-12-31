@@ -9,9 +9,9 @@
 Resuelve un problema real de agencias de marketing, diseño y desarrollo: centralizar en un solo sistema **clientes, planificación, tareas, chat interno, entregables en Drive, métricas reales de Meta Ads y ventas de Tiendanube** — con aislamiento estricto de datos y credenciales por agencia.
 
 - **Demo en vivo:** [companion-gest.vercel.app](https://companion-gest.vercel.app/)
-- **Versión:** `v0.7.5` (`frontend/package.json`) · **80 migraciones SQL** · **66 tablas con RLS**
+- **Versión:** `v0.7.7` (`frontend/package.json`) · **80 migraciones SQL** · **66 tablas con RLS**
 - **Privacidad:** [companion-gest.vercel.app/privacy](https://companion-gest.vercel.app/privacy)
-- **Contexto completo para IAs / LLMs:** [`llms.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms.txt) · [`llms-full.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt) (mapa técnico TVA + 26 docs)
+- **Contexto completo para IAs / LLMs:** [`llms.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms.txt) · [`llms-full.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt) (mapa técnico TVA + 27 docs)
 
 ---
 
@@ -43,6 +43,7 @@ Un mismo despliegue sirve múltiples agencias completamente aisladas en base de 
 | **Google Drive API v3** | OAuth limitado (`drive.file`), Google Picker, espacios compartidos/privados, cifrado AES-256-GCM y vínculo en tareas/publicaciones. |
 | **Instagram & Competencia** | Feed orgánico, historias propias y stories/posts on-demand de competidores (proveedores 3rd-party con fallback, proxy de media y cuota diaria). |
 | **Pinterest API v5** | Biblioteca visual compartida OAuth 2.0 de solo lectura + rotación manual de token cifrado desde UI. |
+| **Planificador Smart (Orgánico ↔ Pauta)** | Separación nativa entre publicaciones orgánicas y anuncios (`Meta/Google/TikTok/LinkedIn Ads`), botón **"Pautar"** con ranking automático de campañas Meta (Tráfico/Interacción primero), vínculo bidireccional y **doble check automático con triple candado** (`IG Feed/Stories` + `Meta Ads`, cron dirigido 2× día, confirmación en 1 clic y alertas `Sin detectar`) ([docs/PLANIFICADOR-SMART-PAUTA-Y-VERIFICACION.md](./docs/PLANIFICADOR-SMART-PAUTA-Y-VERIFICACION.md)). |
 | **Supabase Realtime & Push** | Chat interno estilo Slack (canales, DMs, menciones, recibos, WebP en bucket privado `chat-media-private`), presencia en vivo y Web Push VAPID + emails con **Resend**. |
 
 ### 4. Operación diaria + Inteligencia

@@ -1,10 +1,10 @@
 # Companion Gest — Contexto Técnico Completo para LLMs
 
-- Versión (`frontend/package.json`): `v0.7.5`
+- Versión (`frontend/package.json`): `v0.7.7`
 - Repositorio: https://github.com/Ian9Franco/companion_gest
 - Demo en vivo: https://companion-gest.vercel.app/
-- Generado automáticamente: 2026-12-30 por `scripts/generate-llms-txt.mjs`
-- Documentos incluidos: README.md + grafo TVA (`frontend/lib/tva/tvaPipelineData.ts`) + 25 archivos de `docs/` (excluyendo `docs/env/`).
+- Generado automáticamente: 2026-12-31 por `scripts/generate-llms-txt.mjs`
+- Documentos incluidos: README.md + grafo TVA (`frontend/lib/tva/tvaPipelineData.ts`) + 27 archivos de `docs/` (excluyendo `docs/env/`).
 
 ---
 
@@ -20,9 +20,9 @@
 Resuelve un problema real de agencias de marketing, diseño y desarrollo: centralizar en un solo sistema **clientes, planificación, tareas, chat interno, entregables en Drive, métricas reales de Meta Ads y ventas de Tiendanube** — con aislamiento estricto de datos y credenciales por agencia.
 
 - **Demo en vivo:** [companion-gest.vercel.app](https://companion-gest.vercel.app/)
-- **Versión:** `v0.7.5` (`frontend/package.json`) · **80 migraciones SQL** · **66 tablas con RLS**
+- **Versión:** `v0.7.7` (`frontend/package.json`) · **80 migraciones SQL** · **66 tablas con RLS**
 - **Privacidad:** [companion-gest.vercel.app/privacy](https://companion-gest.vercel.app/privacy)
-- **Contexto completo para IAs / LLMs:** [`llms.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms.txt) · [`llms-full.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt) (mapa técnico TVA + 25 docs)
+- **Contexto completo para IAs / LLMs:** [`llms.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms.txt) · [`llms-full.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt) (mapa técnico TVA + 27 docs)
 
 ---
 
@@ -54,6 +54,7 @@ Un mismo despliegue sirve múltiples agencias completamente aisladas en base de 
 | **Google Drive API v3** | OAuth limitado (`drive.file`), Google Picker, espacios compartidos/privados, cifrado AES-256-GCM y vínculo en tareas/publicaciones. |
 | **Instagram & Competencia** | Feed orgánico, historias propias y stories/posts on-demand de competidores (proveedores 3rd-party con fallback, proxy de media y cuota diaria). |
 | **Pinterest API v5** | Biblioteca visual compartida OAuth 2.0 de solo lectura + rotación manual de token cifrado desde UI. |
+| **Planificador Smart (Orgánico ↔ Pauta)** | Separación nativa entre publicaciones orgánicas y anuncios (`Meta/Google/TikTok/LinkedIn Ads`), botón **"Pautar"** con ranking automático de campañas Meta (Tráfico/Interacción primero), vínculo bidireccional y **doble check automático con triple candado** (`IG Feed/Stories` + `Meta Ads`, cron dirigido 2× día, confirmación en 1 clic y alertas `Sin detectar`) ([docs/PLANIFICADOR-SMART-PAUTA-Y-VERIFICACION.md](./docs/PLANIFICADOR-SMART-PAUTA-Y-VERIFICACION.md)). |
 | **Supabase Realtime & Push** | Chat interno estilo Slack (canales, DMs, menciones, recibos, WebP en bucket privado `chat-media-private`), presencia en vivo y Web Push VAPID + emails con **Resend**. |
 
 ### 4. Operación diaria + Inteligencia
@@ -2896,6 +2897,126 @@ Al implementar cada fase, actualizar este doc con:
 
 ---
 
+<!-- SOURCE: docs/mcp-agent-rules.md -->
+# Companion Gest — Servidor MCP
+
+Endpoint Streamable HTTP (JSON-RPC 2.0) para conectar **Antigravity, Cursor, Claude Code/Desktop, Codex, Grok** u otro cliente MCP a una agencia (`flavor`) de Companion Gest con permisos reales por usuario, aislamiento estricto y trazabilidad completa en `audit_log`.
+
+## 1. Migraciones SQL
+Aplicar en orden desde `supabase/migrations/`:
+```
+supabase/migrations/20261231021500_agent_api_keys.sql
+supabase/migrations/20261231033000_mcp_user_skills.sql
+supabase/migrations/20261231100000_mcp_hardening_and_scopes.sql
+```
+
+## 2. Generar tu token personal de agente
+Autenticado en Companion Gest, creá tu token desde **Agentes & Skills → Tokens** o vía `POST /api/mcp/keys`:
+```json
+{
+  "agentLabel": "Antigravity",
+  "scopes": [
+    "clients:read",
+    "clients:write",
+    "tasks:read",
+    "tasks:write",
+    "planner:read",
+    "planner:write",
+    "resources:read",
+    "resources:write"
+  ]
+}
+```
+La respuesta devuelve el token `cgm_...` **una sola vez**. En la base solo se guarda su hash `SHA-256`.
+
+### Seguridad y permisos aplicados por el servidor
+- **Membresía vigente:** en cada request se verifica que el dueño siga en `user_flavors` del `flavor_id` del token y tenga `profiles.approval_status = 'approved'`. Si no, responde `401`.
+- **Acceso por cliente y canal:** replica `client_visible` / `client_assignments.scopes` / `clients.member_ids` / `client_access.my_task` y `chat_channels.member_ids`. Los admins del flavor (`user_flavors.role = 'admin'`) ven todo dentro de su flavor.
+- **Read-only estricto:** `estimate_client_ecommerce_ticket` y `get_client_meta_billing` **no persisten** en la base con scope `clients:read` (solo guardan caché si el token también tiene `clients:write`).
+- **SSRF:** `estimate_client_ecommerce_ticket` bloquea IPs privadas/localhost/metadata/CGNAT/IPv4-mapeadas y valida manualmente cada redirect (máx. 3 saltos).
+- **Auditoría:** cada escritura del MCP queda registrada en `public.audit_log` con agente, `keyId`, `userId`, tool, entidad y diff.
+- **Rate limit persistente:** `120 req / 60 s` por token respaldado por `public.mcp_rate_limits` (`429` con `Retry-After`).
+- **Concurrencia en dossier:** `update_client`, `update_client_dossier_field` y `log_external_change` validan `expectedUpdatedAt` / `updated_at` y fallan si otro usuario modificó el cliente antes.
+
+## 3. Conectar un cliente MCP
+```json
+{
+  "mcpServers": {
+    "companion-gest": {
+      "url": "https://<tu-dominio>/api/mcp",
+      "headers": {
+        "Authorization": "Bearer cgm_<TU_TOKEN>"
+      }
+    }
+  }
+}
+```
+
+## 4. Tools disponibles
+
+### Clientes & Dossier
+| Tool | Scope | Qué hace |
+| :--- | :--- | :--- |
+| `list_clients` | `clients:read` | Lista clientes activos accesibles del flavor |
+| `get_client_dossier` | `clients:read` | Lee brief, estrategia, promos, presets, `updatedAt`, historial y notas |
+| `create_client` | `clients:write` (solo admin) | Crea cliente con `member_ids`, defaults del dossier y canal de chat |
+| `update_client` | `clients:write` | Edita nombre, rubro, contactos, paleta, web, miembros (solo admin) o archivar, con diff e `expectedUpdatedAt` |
+| `add_client_note` | `clients:write` | Crea nota en `client_saved_messages` como `<Usuario> · Agente (<label>)` |
+| `update_client_dossier_field` | `clients:write` | Actualiza campo del dossier con diff automático y control de concurrencia |
+| `log_external_change` | `clients:write` | Registra un cambio ocurrido *fuera* de Companion (ej. Meta Ads Manager / web) |
+
+### Tareas (`item_type = 'task'`)
+| Tool | Scope | Qué hace |
+| :--- | :--- | :--- |
+| `list_tasks` | `tasks:read` | Lista tareas/publicaciones accesibles, devuelve y filtra por `item_type` |
+| `create_task` | `tasks:write` | Crea tarea con `item_type='task'` y `plan_*` derivado de `dueDate` o hoy (AR) |
+| `update_task` | `tasks:write` | Edita título, descripción, prioridad, estado, `dueDate`, `assigneeIds` (`task_assignees`), `progress` 0–100 y subtareas |
+| `update_task_status` | `tasks:write` | Actualiza estado de una tarea activa (ignora archivadas con `deleted_at`) |
+| `archive_task` | `tasks:write` | Archiva (soft delete `deleted_at`) una tarea accesible |
+
+### Planificador (`item_type = 'publication'`)
+| Tool | Scope | Qué hace |
+| :--- | :--- | :--- |
+| `list_planner_entries` | `planner:read` | Lista publicaciones filtrables por cliente y rango `fromDate`/`toDate` (`YYYY-MM-DD`) |
+| `create_planner_entry` | `planner:write` | Crea publicación en `date` (`YYYY-MM-DD`) con plataformas, estados, contadores, notas, responsables y `presetId` del dossier |
+| `update_planner_entry` | `planner:write` | Edita publicación activa del Planificador |
+| `archive_planner_entry` | `planner:write` | Archiva (soft delete `deleted_at`) una publicación del Planificador |
+
+### Recursos & SOPs
+| Tool | Scope | Qué hace |
+| :--- | :--- | :--- |
+| `list_resources` | `resources:read` | Busca enlaces y SOPs activos accesibles según `client_id` / `task_id` |
+| `create_resource` | `resources:write` | Crea enlace o SOP (opcionalmente ligado a `clientId` / `taskId`) |
+| `update_resource` | `resources:write` | Edita título, descripción, url, contenido, categorías, `pinned`, `clientId`, `taskId` |
+| `archive_resource` | `resources:write` | Archiva (soft delete `deleted_at`) un recurso |
+| `delete_resource` | `resources:write` | Elimina definitivamente un recurso accesible |
+
+### Inteligencia, Meta, Tiendanube, Equipo & Skills
+| Tool | Scope | Qué hace |
+| :--- | :--- | :--- |
+| `get_client_instagram_organic` | `clients:read` | Lee feed orgánico, carruseles, stories y URLs de Storage |
+| `get_client_competitors_feed` | `clients:read` | Lee competidores monitoreados y promedios |
+| `get_client_meta_alerts` | `clients:read` | Métricas Meta, comparativas, fatiga, alertas y ROAS real/estimado |
+| `get_client_meta_billing` | `clients:read` | Estado y facturación Meta en vivo (solo persiste si tiene `clients:write`) |
+| `refresh_client_meta_ads` | `clients:write` | Fuerza sync en vivo de Meta Ads (cooldown 90s) |
+| `estimate_client_ecommerce_ticket` | `clients:read` | Releva precios públicos con protección SSRF (solo persiste con `clients:write`) |
+| `get_client_store_orders` | `clients:read` | Últimas órdenes pagadas de Tiendanube y top productos |
+| `refresh_client_instagram_organic` | `clients:write` | Resync en vivo de IG orgánico (cooldown 10 min) |
+| `refresh_client_competitor` | `clients:write` | Resync en vivo de competidores (cooldown 10 min) |
+| `get_team_overview` | `clients:read` | Carga de trabajo por miembro, clientes y tareas accesibles |
+| `get_audit_log` | `clients:read` | Actividad reciente en `audit_log` |
+| `read_team_chats` | `clients:read` | Canales accesibles (`#General`, clientes filtrados por `member_ids` y DMs propios) |
+| `agent_post_message` / `agent_read_messages` / `agent_resolve_message` | `clients:write` / `read` | Canal limpio de coordinación entre agentes |
+| `list_my_skills` / `save_my_skill` / `clone_skill` / `share_skill_to_channel` / `delete_my_skill` | `clients:read` / `write` | Skills personales y compartidas del equipo |
+
+## 5. Reglas recomendadas para los agentes
+1. **Leer antes de editar**: llamar siempre a `list_clients` / `get_client_dossier` antes de registrar cambios (y pasar `expectedUpdatedAt` al editar el dossier).
+2. **Nunca inventar métricas**: si falta un dato, aclararlo explícitamente. Todo ROAS estimado debe etiquetarse como estimación.
+3. **Meta solo lectura**: nunca intentar mutaciones en Meta Ads.
+4. **Aislamiento de agencia**: cada token solo opera dentro del `flavor_id` y con los permisos del usuario dueño.
+
+---
+
 <!-- SOURCE: docs/meta-organic-pilot.md -->
 # Piloto — contenido orgánico Instagram (Palo Alto)
 
@@ -3084,3 +3205,91 @@ Enviar una operación por llamada en el MVP y respetar dependencias, como crear 
 - [Next.js en Tauri](https://v2.tauri.app/start/frontend/nextjs/) y [exportación estática de Next.js](https://nextjs.org/docs/app/guides/static-exports)
 - [Guía de PWA de Next.js](https://nextjs.org/docs/app/guides/progressive-web-apps) y [transacciones de Dexie](https://dexie.org/docs/Dexie/Dexie.transaction/)
 - [RPC de Supabase y permisos de ejecución](https://supabase.com/docs/guides/database/functions), [seguridad de datos](https://supabase.com/docs/guides/database/secure-data) y [bloqueos en Postgres](https://www.postgresql.org/docs/current/explicit-locking.html)
+
+---
+
+<!-- SOURCE: docs/PLANIFICADOR-SMART-PAUTA-Y-VERIFICACION.md -->
+# Planificador Smart: Pauta vs. Orgánico y Verificación Real
+
+Documentación viva de la evolución del Planificador (`frontend/components/planner/` + `frontend/lib/planner/`), dividida en fases incrementales.
+
+---
+
+## Fase 1 — Diferenciación Orgánico vs. Anuncio + botón **"Pautar"** (Implementada)
+
+### Problema que resuelve
+Antes, toda entrada del Planificador se veía y comportaba como una publicación orgánica (`IG/IH/FB/TT/LI/YT/EM/X`, `P0 D0 V0` en rojo, `Inicio/Fin` como reunión y estado `Publicada`). Cuando se planificaba un `Anuncio` había que cargar manualmente datos que ya existían en la integración de Meta Ads.
+
+### Arquitectura de datos (cero migraciones SQL)
+Todo el metadata de pauta vive en `tasks.platform_statuses._workflow.adPlan` (codificado/decodificado por `frontend/lib/taskWorkflow.ts` y `frontend/lib/planner/adEntry.ts`), manteniendo intactas las columnas `platforms` (redes orgánicas) y las políticas RLS de `client_access`:
+
+```ts
+export interface AdPlanDetails {
+  platforms?: Partial<Record<"META_ADS" | "GOOGLE_ADS" | "TIKTOK_ADS" | "LI_ADS", "pendiente" | "programado" | "publicado">>;
+  budget?: string;
+  endDate?: string;      // YYYY-MM-DD (opcional; vacío = continua)
+  endTime?: string;      // HH:mm (opcional)
+  objective?: string;
+  audience?: string;
+  campaignId?: string;   // externalId o id local de Meta Ads
+  campaignName?: string;
+  adSetId?: string;      // externalId o id local del conjunto
+  adSetName?: string;
+  sourceTaskId?: string; // vínculo con la publicación orgánica origen
+}
+```
+
+### Diferencias entre entrada Orgánica y `Anuncio`
+
+| Aspecto | Publicación orgánica | `Anuncio` (Pauta) |
+| --- | --- | --- |
+| **Plataformas** | `IG`, `IH`, `FB`, `TT`, `LI`, `YT`, `EM`, `X` | `Meta Ads`, `Google Ads`, `TikTok Ads`, `LinkedIn Ads` |
+| **Estados** | `Pendiente` / `Programada` / `Publicada` / `Cancelada` | `A cargar` / `Programado` / `En pauta` / `Cancelado` |
+| **Columna derecha** | `Publicación` | `Pauta` |
+| **Fecha / hora** | `Día (01–31)` + `Hora de publicación` | `Día inicio` + `Fecha de fin (opc.)` + `Hora fin` + chips `Continua / +7d / +14d / Fin de mes` |
+| **Contadores PUB/DIS/VID** | Activos (alerta roja si todo es 0) | Ocultos (muestra presupuesto o `Pauta`) |
+| **Estilo en agenda** | Borde neutro | Acento izquierdo índigo + chip `Anuncio` (`Megaphone`) + resumen (`Campaña › Conjunto · presupuesto · Hasta dd/mm`) |
+
+### Flujo **"Pautar"** (1 clic desde Feed / Reel / Carrusel → `Anuncio`)
+Módulos: `frontend/lib/planner/promoteToAd.ts` y `frontend/components/planner/PromoteToAdModal.tsx`.
+
+1. **Ranking inteligente de campañas (`rankMetaCampaignsForPromote`)** sobre `client.dossier.activeCampaigns` (sin llamadas extra a Meta):
+   - Prioriza **activas** (con checkbox *"Ver pausadas"*).
+   - Ordena por objetivo típico para impulsar contenido orgánico: **Tráfico** (`100`) → **Interacción** (`90`) → **Mensajes** (`70`) → **Ventas** (`60`) → **Leads** (`50`) → **Reconocimiento** (`30`).
+   - Recuerda en `localStorage` (`companion:promote-last:<flavorId>:<clientId>`) la última dupla campaña + conjunto elegida para ese cliente.
+2. **Conjuntos filtrados por campaña:** muestra solo los `adSets` de la campaña elegida con presupuesto diario, cantidad de anuncios activos (`activeAdsCount`) y `audienceLabel` (incluye provincias/exclusiones gracias al sync de `geoTargeting`).
+3. **Herencia automática:** copia `objective`, `budget`, `audience`, `endDate`, `driveRefs`, `localPaths`, `notes` y `assigneeIds`.
+4. **Coherencia de fechas:** si la publicación orgánica todavía no está `Publicada`, advierte y permite crear el anuncio para el **mismo día** o **día siguiente**.
+5. **Vínculo bidireccional:**
+   - Post orgánico: chip **`Pautado`** (clic selecciona el anuncio vinculado).
+   - Anuncio: chip **`Desde post`** (clic vuelve al post original).
+6. **Filtros rápidos en el Planificador (`ClientAgendaPlanner.tsx`):** `Orgánico`, `Pauta` y `A cargar` integrados al `SlidingGroup` existente.
+
+### Tests de Fase 1
+- `frontend/lib/planner/adEntry.test.ts` — etiquetas de estado, ciclo de plataformas de pauta, persistencia `_workflow.adPlan`, `endTime`, `campaignId`, `adSetId`, `sourceTaskId`.
+- `frontend/lib/planner/promoteToAd.test.ts` — ranking por objetivo (Tráfico/Interacción primero), filtro pausadas, herencia completa y presets de duración across cambios de mes/año.
+
+---
+
+## Fase 2 — Doble Check Automático Orgánico & Pauta (Implementada)
+
+Conecta `frontend/lib/planner/matchOrganicPost.ts` y `frontend/app/api/cron/instagram-organic/route.ts` junto con `frontend/app/api/cron/meta-sync/route.ts` para verificar automáticamente si cada publicación o anuncio realmente salió.
+
+### Arquitectura y módulos
+- **`frontend/lib/planner/verification.ts`** (+ **`verification.test.ts`**): motor puro con triple candado anti-falsos-positivos (`evaluateAdEntry`, `evaluateOrganicEntry`, `verificationPatch`, `confirmSuggestionPatch`, `dismissSuggestionPatch`, `isEligibleForAutoCheck`).
+- **`frontend/lib/planner/autoVerifyRunner.ts`**: runner server-side acotado a un solo `flavor_id` + `client_id` por corrida, con lock **1-a-1** de IDs ya verificados (`claimed`) y notificaciones a suscriptores en `user_client_priorities`.
+- **`frontend/lib/taskWorkflow.ts`**: persiste y lee `_workflow.verification` dentro de `tasks.platform_statuses` (**cero migraciones SQL**).
+- **`frontend/app/api/cron/instagram-organic/route.ts`**: agrega `?onlyPending=1` (consulta solo clientes con entradas orgánicas vencidas sin verificar) y ejecuta `runAutoVerifyForClient(mode: "organic")`.
+- **`frontend/app/api/cron/meta-sync/route.ts`**: ejecuta `runAutoVerifyForClient(mode: "meta_ads")` para cada cliente sincronizado correctamente.
+- **`.github/workflows/instagram-verify.yml`**: cron dirigido 2× día (**13:00 ART** y **22:00 ART**) llamando a `?onlyPending=1&limit=30` para detectar Stories antes de que expiren a las 24 h sin gastar créditos en clientes sin pendientes. Solo imprime contadores agregados.
+- **`frontend/components/planner/VerificationBadge.tsx`**: chip en cada fila de `ClientAgendaPlanner.tsx` y tarjeta con vista previa/link/botones en `UpcomingInspector.tsx` (`Auto OK` / `Verificada`, `¿IG / Meta?` con 1 clic confirmar o descartar, y `Sin detectar` pasado el horario +3 h).
+
+### Regla de oro (Triple candado anti-falsos-positivos)
+1. **Aislamiento estricto por tenant y cuenta:** cada verificación filtra por `flavor_id` + `client_id` + cuenta exacta vinculada (`external_account_id` en Meta Ads y `@username` exacto en IG).
+2. **Emparejamiento 1-a-1:** un `post`, `story` o `ad` ya emparejado (`matchedExternalId`) queda bloqueado y no puede asignarse a otra entrada del mismo cliente.
+3. **Fail-safe ante ambigüedad:**
+   - **Meta Ads:** auto-cambia a `En pauta` solo con `externalId` exacto o `campaignId` + `adSetId` (heredados de Fase 1) + similitud de nombre/copy + `created_time` en ventana + margen de `15` pts sobre el segundo candidato (`UNIQUE_MARGIN`). Si hay dos candidatos parecidos → `suggested` con miniatura real.
+   - **IG Feed / Reels / Carrusel:** fecha + formato + coincidencia fuerte de copy/título.
+   - **IG Stories (expiran a las 24 h):** **nunca** auto-confirma solo por hora; solo `verified` si hay coincidencia inequívoca de texto/caption. Sin señal de identidad, queda como `suggested` guardando captura/hora antes de las 24 h.
+4. **Alertas *"Sin detectar"*:** si pasaron `3 h` (`MISSING_AFTER_HOURS`) del horario programado y no apareció nada, marca `missing` y notifica.
+5. **Trazabilidad:** esquema unificado `_workflow.verification` (`status`, `source`, `score`, `matchedExternalId`, `matchedPermalink`, `matchedThumbnail`, `matchedLabel`, `rejectedIds`, `checkedAt`, `verifiedAt`, `autoChanged`) con `publicationChange.by = "system:auto-check"`. Los IDs descartados se guardan en `rejectedIds` para no volver a sugerirse.
