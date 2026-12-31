@@ -31,6 +31,14 @@ export interface PlannerVerification {
   matchedLabel?: string;
   /** IDs descartados por el usuario: nunca se vuelven a sugerir para esta entrada. */
   rejectedIds?: string[];
+  /** Huella perceptual `dHash` (16 chars hex) de la última versión aprobada del flyer. */
+  refHash?: string;
+  /** Identificador del adjunto (ej. `driveRefs[0]`) que generó `refHash` (si cambia v1→v2, se recalcula). */
+  refHashSource?: string;
+  /** Distancia de Hamming (0..64) cuando el match se evaluó por `dHash`. */
+  visualDistance?: number;
+  /** True si Gemini Vision resolvió un empate o zona gris. */
+  tiebreakUsed?: boolean;
   checkedAt?: string;
   verifiedAt?: string;
   autoChanged?: boolean;
@@ -75,6 +83,11 @@ export function parseVerification(raw: unknown): PlannerVerification | undefined
   const rejectedIds = Array.isArray(o.rejectedIds)
     ? o.rejectedIds.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 50)
     : [];
+  const visualDistance = Number(o.visualDistance);
+  const refHash =
+    typeof o.refHash === "string" && /^[0-9a-f]{16}$/i.test(o.refHash.trim())
+      ? o.refHash.trim().toLowerCase()
+      : undefined;
   return {
     status,
     ...(source ? { source } : {}),
@@ -84,6 +97,12 @@ export function parseVerification(raw: unknown): PlannerVerification | undefined
     ...(str(o.matchedThumbnail, 1200) ? { matchedThumbnail: str(o.matchedThumbnail, 1200) } : {}),
     ...(str(o.matchedLabel, 200) ? { matchedLabel: str(o.matchedLabel, 200) } : {}),
     ...(rejectedIds.length ? { rejectedIds } : {}),
+    ...(refHash ? { refHash } : {}),
+    ...(str(o.refHashSource, 200) ? { refHashSource: str(o.refHashSource, 200) } : {}),
+    ...(Number.isFinite(visualDistance)
+      ? { visualDistance: Math.max(0, Math.min(64, Math.round(visualDistance))) }
+      : {}),
+    ...(o.tiebreakUsed === true ? { tiebreakUsed: true } : {}),
     ...(str(o.checkedAt, 40) ? { checkedAt: str(o.checkedAt, 40) } : {}),
     ...(str(o.verifiedAt, 40) ? { verifiedAt: str(o.verifiedAt, 40) } : {}),
     ...(o.autoChanged === true ? { autoChanged: true } : {}),

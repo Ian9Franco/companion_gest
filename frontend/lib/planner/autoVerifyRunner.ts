@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { dispatchVerificationNotifications } from "@/lib/planner/verificationNotifications";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { decodeWorkflow, encodeWorkflow } from "@/lib/taskWorkflow";
 import type { ClientCampaign, TaskItem } from "@/lib/types";
@@ -18,7 +18,7 @@ import {
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
 
 const TASK_SELECT =
-  "id, client_id, flavor_id, item_type, title, status, content_type, platforms, platform_statuses, notes, plan_year, plan_month, plan_day, start_time, tags, deleted_at";
+  "id, client_id, flavor_id, created_by, assignee_ids, item_type, title, status, content_type, platforms, platform_statuses, notes, plan_year, plan_month, plan_day, start_time, tags, deleted_at";
 
 function rowToTask(row: Record<string, unknown>): TaskItem {
   const wf = decodeWorkflow(row.platform_statuses);
@@ -49,8 +49,8 @@ function rowToTask(row: Record<string, unknown>): TaskItem {
     startTime: String(row.start_time ?? "10:00"),
     endTime: "11:00",
     dueDate: "",
-    assigneeIds: [],
-    createdBy: "",
+    assigneeIds: Array.isArray(row.assignee_ids) ? (row.assignee_ids as string[]) : [],
+    createdBy: String(row.created_by ?? ""),
     subtasks: [],
     tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
   };
@@ -94,30 +94,6 @@ export async function listClientIdsWithPendingOrganic(
     }
   }
   return ids;
-}
-
-async function notifyClientSubscribers(
-  db: AdminDb,
-  params: { flavorId: string; clientId: string; title: string; body: string },
-): Promise<number> {
-  const { data: subs } = await db
-    .from("user_client_priorities")
-    .select("user_id")
-    .eq("client_id", params.clientId)
-    .eq("flavor_id", params.flavorId);
-  if (!subs?.length) return 0;
-
-  const rows = subs.map((s) => ({
-    id: randomUUID(),
-    flavor_id: params.flavorId,
-    recipient_id: String(s.user_id),
-    kind: "client",
-    title: params.title,
-    body: params.body,
-    link_href: `/planner`,
-  }));
-  const { error } = await db.from("notifications").insert(rows);
-  return error ? 0 : rows.length;
 }
 
 /**
@@ -219,40 +195,46 @@ export async function runAutoVerifyForClient(
       }
       summary.verified += 1;
       if (!sameStatus) {
-        summary.notified += await notifyClientSubscribers(db, {
+        summary.notified += await dispatchVerificationNotifications(db, {
           flavorId: params.flavorId,
           clientId: params.clientId,
-          title: `Verificado · ${params.clientName}`,
-          body:
-            finalRes.source === "meta_ads"
-              ? `Detecté en Meta Ads que "${task.title}" ya está en pauta.`
-              : `Detecté en Instagram que "${task.title}" ya fue publicada.`,
+          clientName: params.clientName,
+          taskTitle: task.title,
+          event: "verified",
+          source: finalRes.source,
+          score: finalRes.score,
+          createdBy: task.createdBy,
+          assigneeIds: task.assigneeIds,
         });
       }
     } else if (finalRes.status === "suggested") {
       summary.suggested += 1;
       if (!sameStatus) {
-        summary.notified += await notifyClientSubscribers(db, {
+        summary.notified += await dispatchVerificationNotifications(db, {
           flavorId: params.flavorId,
           clientId: params.clientId,
-          title: `Confirmar publicación · ${params.clientName}`,
-          body:
-            finalRes.source === "meta_ads"
-              ? `Encontré un anuncio parecido a "${task.title}" en Meta Ads (${finalRes.score}%). Confirmá en 1 clic.`
-              : `Encontré una posible coincidencia para "${task.title}" en Instagram (${finalRes.score}%). Confirmá en 1 clic.`,
+          clientName: params.clientName,
+          taskTitle: task.title,
+          event: "suggested",
+          source: finalRes.source,
+          score: finalRes.score,
+          createdBy: task.createdBy,
+          assigneeIds: task.assigneeIds,
         });
       }
     } else if (finalRes.status === "missing") {
       summary.missing += 1;
       if (!sameStatus) {
-        summary.notified += await notifyClientSubscribers(db, {
+        summary.notified += await dispatchVerificationNotifications(db, {
           flavorId: params.flavorId,
           clientId: params.clientId,
-          title: `Sin detectar · ${params.clientName}`,
-          body:
-            finalRes.source === "meta_ads"
-              ? `"${task.title}" estaba programada y todavía no aparece en Meta Ads.`
-              : `"${task.title}" estaba programada y todavía no aparece en Instagram.`,
+          clientName: params.clientName,
+          taskTitle: task.title,
+          event: "missing",
+          source: finalRes.source,
+          score: finalRes.score,
+          createdBy: task.createdBy,
+          assigneeIds: task.assigneeIds,
         });
       }
     }
