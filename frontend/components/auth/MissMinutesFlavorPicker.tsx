@@ -16,12 +16,43 @@ interface MissMinutesFlavorPickerProps {
  * Se renderiza DENTRO de la misma tarjeta de LoginGate, sin cambiar su fondo ni tipografía.
  * Presentado por Miss Minutes usando los assets de `/miss_minutes/` y el globo de diálogo de TVA.
  */
+const LAST_LINE_KEY = "companion:miss-minutes-flavor-line:v1";
+
+function buildMissMinutesLines(name: string): string[] {
+  return [
+    `“¡Hey, ${name}! Tic-tac… ¿a qué línea temporal te mando hoy?”`,
+    `“¡Buenas, ${name}! El reloj no espera… ¿en qué agencia te anoto hoy?”`,
+    `“¡Hola, cariño! Antes de abrir el portal, decime: ¿a dónde vas hoy, ${name}?”`,
+    `“¡Ojo con el reloj, ${name}! Elegí tu línea temporal y te abro paso.”`,
+    `“¡Qué puntualidad, ${name}! ¿Con qué espacio arrancás hoy?”`,
+    `“Tic-tac, ${name}… decime tu destino y te cuido la línea temporal.”`,
+  ];
+}
+
+function pickMissMinutesLine(name: string): string {
+  const lines = buildMissMinutesLines(name);
+  if (typeof window === "undefined") return lines[0]!;
+  try {
+    const prevRaw = sessionStorage.getItem(LAST_LINE_KEY);
+    const prevIdx = prevRaw !== null ? Number(prevRaw) : -1;
+    let idx = Math.floor(Math.random() * lines.length);
+    if (lines.length > 1 && idx === prevIdx) {
+      idx = (idx + 1) % lines.length;
+    }
+    sessionStorage.setItem(LAST_LINE_KEY, String(idx));
+    return lines[idx]!;
+  } catch {
+    return lines[Math.floor(Math.random() * lines.length)]!;
+  }
+}
+
 export function MissMinutesFlavorPicker({
   selection,
   onConfirm,
   onCancel,
 }: MissMinutesFlavorPickerProps) {
   const prefersReduced = useReducedMotion();
+  const [greeting] = useState(() => pickMissMinutesLine(selection.displayName));
   const [chosenId, setChosenId] = useState(selection.preselectedFlavorId);
   const [rememberToday, setRememberToday] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -68,7 +99,7 @@ export function MissMinutesFlavorPicker({
       <div className="relative w-full max-w-[330px]">
         <div className="relative rounded-2xl border-2 border-[#d6cfc0] bg-white px-4 py-2.5 text-center shadow-sm">
           <p className="text-[12.5px] font-bold leading-snug text-[#151310]">
-            “¿A qué flavor vas hoy, {selection.displayName}?”
+            {greeting}
           </p>
           <span
             aria-hidden
