@@ -7,6 +7,7 @@ import {
 } from "@/lib/planner/adEntry";
 import { AgendaAdPlatformSlots } from "./AdPlannerControls";
 import { PromoteToAdModal } from "./PromoteToAdModal";
+import { AgendaVerificationBadge } from "./VerificationBadge";
 import { StageSelect } from "@/components/tasks/StageSelect";
 import {
   channelPatch,
@@ -1012,6 +1013,11 @@ export function ClientAgendaPlanner({
                               </span>
                             </span>
                           )}
+                          <AgendaVerificationBadge
+                            task={task}
+                            actorId={currentUser?.id ?? ""}
+                            onPatch={(patch) => patchPlannerTaskDraft(task.id, patch)}
+                          />
                           {isAd && task.adPlan?.sourceTaskId && taskById.has(task.adPlan.sourceTaskId) && (
                             <button
                               type="button"

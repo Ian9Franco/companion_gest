@@ -6,6 +6,10 @@ import {
 } from "@/lib/apify/instagramOrganic";
 import { readInstagramOrganicCache } from "@/lib/apify/instagramOrganicCache";
 import { syncClientInstagramOrganic } from "@/lib/apify/syncClientInstagramOrganic";
+import {
+  listClientIdsWithPendingOrganic,
+  runAutoVerifyForClient,
+} from "@/lib/planner/autoVerifyRunner";
 import { resolveInstagramProfileFromClient } from "@/lib/clients/resolveInstagramProfile";
 import { getCronSecret } from "@/lib/meta/config";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -29,10 +33,28 @@ export async function GET(request: NextRequest) {
   }
 
   const flavorFilter = request.nextUrl.searchParams.get("flavor")?.trim();
+  const onlyPending = request.nextUrl.searchParams.get("onlyPending") === "1";
   const limit = Math.min(
     50,
     Math.max(1, Number(request.nextUrl.searchParams.get("limit") ?? "20") || 20),
   );
+
+  const pendingClientIds = onlyPending
+    ? await listClientIdsWithPendingOrganic(db, flavorFilter)
+    : null;
+  if (onlyPending && (!pendingClientIds || pendingClientIds.size === 0)) {
+    return NextResponse.json({
+      ok: true,
+      flavor: flavorFilter ?? null,
+      onlyPending: true,
+      runsUsed: 0,
+      synced: 0,
+      notified: 0,
+      skipped: 0,
+      failed: [],
+      verify: { checked: 0, verified: 0, suggested: 0, missing: 0 },
+    });
+  }
 
   let query = db
     .from("clients")
@@ -62,6 +84,10 @@ export async function GET(request: NextRequest) {
   }[] = [];
 
   for (const row of clients ?? []) {
+    if (pendingClientIds && !pendingClientIds.has(String(row.id))) {
+      skipped.push(String(row.id));
+      continue;
+    }
     const dossier = asDossier(row.dossier);
     const profile = resolveInstagramProfileFromClient(
       { websiteUrl: row.website_url ? String(row.website_url) : undefined },
@@ -100,6 +126,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const verifyTotals = { checked: 0, verified: 0, suggested: 0, missing: 0 };
+
   for (const target of targets) {
     const key = target.username.trim().toLowerCase().replace(/^@/, "");
     const prefetchedResult = batchResults.get(key);
@@ -122,6 +150,29 @@ export async function GET(request: NextRequest) {
       });
       if (result.ok) {
         synced.push(target.clientId);
+
+        try {
+          const vSum = await runAutoVerifyForClient(db, {
+            flavorId: target.flavorId,
+            clientId: target.clientId,
+            clientName: target.clientName,
+            mode: "organic",
+            organicItems: [
+              ...(result.posts ?? []),
+              ...(result.stories ?? []),
+            ],
+          });
+          verifyTotals.checked += vSum.checked;
+          verifyTotals.verified += vSum.verified;
+          verifyTotals.suggested += vSum.suggested;
+          verifyTotals.missing += vSum.missing;
+          notified += vSum.notified;
+        } catch (vErr) {
+          console.warn(
+            "[cron/instagram-organic] auto-verify failed:",
+            vErr instanceof Error ? vErr.message : String(vErr),
+          );
+        }
 
         if (hadPrevCache) {
           const newPostsCount = (result.posts ?? []).filter((p) => !prevPostIds.has(p.id)).length;
@@ -180,11 +231,13 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     ok: true,
     flavor: flavorFilter ?? null,
+    onlyPending,
     runsUsed: targets.length > 0 ? 2 : 0,
     synced: synced.length,
     notified,
     skipped: skipped.length,
     failed,
+    verify: verifyTotals,
     syncedClientIds: synced,
   });
 }

@@ -60,16 +60,25 @@ Módulos: `frontend/lib/planner/promoteToAd.ts` y `frontend/components/planner/P
 
 ---
 
-## Fase 2 — Doble Check Automático Orgánico & Pauta (Planificada)
+## Fase 2 — Doble Check Automático Orgánico & Pauta (Implementada)
 
-Retoma y completa `frontend/lib/planner/matchOrganicPost.ts` (hoy existente con tests, sin conectar a UI ni cron) y `frontend/app/api/cron/instagram-organic/route.ts` (hoy sin workflow programado).
+Conecta `frontend/lib/planner/matchOrganicPost.ts` y `frontend/app/api/cron/instagram-organic/route.ts` junto con `frontend/app/api/cron/meta-sync/route.ts` para verificar automáticamente si cada publicación o anuncio realmente salió.
+
+### Arquitectura y módulos
+- **`frontend/lib/planner/verification.ts`** (+ **`verification.test.ts`**): motor puro con triple candado anti-falsos-positivos (`evaluateAdEntry`, `evaluateOrganicEntry`, `verificationPatch`, `confirmSuggestionPatch`, `dismissSuggestionPatch`, `isEligibleForAutoCheck`).
+- **`frontend/lib/planner/autoVerifyRunner.ts`**: runner server-side acotado a un solo `flavor_id` + `client_id` por corrida, con lock **1-a-1** de IDs ya verificados (`claimed`) y notificaciones a suscriptores en `user_client_priorities`.
+- **`frontend/lib/taskWorkflow.ts`**: persiste y lee `_workflow.verification` dentro de `tasks.platform_statuses` (**cero migraciones SQL**).
+- **`frontend/app/api/cron/instagram-organic/route.ts`**: agrega `?onlyPending=1` (consulta solo clientes con entradas orgánicas vencidas sin verificar) y ejecuta `runAutoVerifyForClient(mode: "organic")`.
+- **`frontend/app/api/cron/meta-sync/route.ts`**: ejecuta `runAutoVerifyForClient(mode: "meta_ads")` para cada cliente sincronizado correctamente.
+- **`.github/workflows/instagram-verify.yml`**: cron dirigido 2× día (**13:00 ART** y **22:00 ART**) llamando a `?onlyPending=1&limit=30` para detectar Stories antes de que expiren a las 24 h sin gastar créditos en clientes sin pendientes. Solo imprime contadores agregados.
+- **`frontend/components/planner/VerificationBadge.tsx`**: chip en cada fila de `ClientAgendaPlanner.tsx` y tarjeta con vista previa/link/botones en `UpcomingInspector.tsx` (`Auto OK` / `Verificada`, `¿IG / Meta?` con 1 clic confirmar o descartar, y `Sin detectar` pasado el horario +3 h).
 
 ### Regla de oro (Triple candado anti-falsos-positivos)
 1. **Aislamiento estricto por tenant y cuenta:** cada verificación filtra por `flavor_id` + `client_id` + cuenta exacta vinculada (`external_account_id` en Meta Ads y `@username` exacto en IG).
 2. **Emparejamiento 1-a-1:** un `post`, `story` o `ad` ya emparejado (`matchedExternalId`) queda bloqueado y no puede asignarse a otra entrada del mismo cliente.
 3. **Fail-safe ante ambigüedad:**
-   - **Meta Ads:** auto-cambia a `En pauta` solo con `externalId` exacto o `campaignId` + `adSetId` (heredados de Fase 1) + similitud de nombre/copy + `created_time` en ventana. Si hay dos candidatos parecidos → `suggested` con miniatura real.
+   - **Meta Ads:** auto-cambia a `En pauta` solo con `externalId` exacto o `campaignId` + `adSetId` (heredados de Fase 1) + similitud de nombre/copy + `created_time` en ventana + margen de `15` pts sobre el segundo candidato (`UNIQUE_MARGIN`). Si hay dos candidatos parecidos → `suggested` con miniatura real.
    - **IG Feed / Reels / Carrusel:** fecha + formato + coincidencia fuerte de copy/título.
-   - **IG Stories (expiran a las 24 h):** **nunca** auto-confirma solo por hora; solo `verified` si hay coincidencia inequívoca (texto/link o hash perceptual contra el flyer adjunto). Sin señal de identidad, queda como `suggested` guardando captura/hora antes de las 24 h.
-4. **Cron dirigido y alertas *"Sin detectar"*:** solo consulta clientes con entradas `programada` / `pendiente` vencidas en ventana reciente; si pasaron 2–3 h y no apareció nada, marca `missing` y notifica.
-5. **Trazabilidad:** esquema unificado `_workflow.verification` (`status`, `source`, `score`, `matchedExternalId`, `matchedPermalink`, `checkedAt`, `verifiedAt`, `autoChanged`) con `publicationChange.by = "system:auto-check"`.
+   - **IG Stories (expiran a las 24 h):** **nunca** auto-confirma solo por hora; solo `verified` si hay coincidencia inequívoca de texto/caption. Sin señal de identidad, queda como `suggested` guardando captura/hora antes de las 24 h.
+4. **Alertas *"Sin detectar"*:** si pasaron `3 h` (`MISSING_AFTER_HOURS`) del horario programado y no apareció nada, marca `missing` y notifica.
+5. **Trazabilidad:** esquema unificado `_workflow.verification` (`status`, `source`, `score`, `matchedExternalId`, `matchedPermalink`, `matchedThumbnail`, `matchedLabel`, `rejectedIds`, `checkedAt`, `verifiedAt`, `autoChanged`) con `publicationChange.by = "system:auto-check"`. Los IDs descartados se guardan en `rejectedIds` para no volver a sugerirse.

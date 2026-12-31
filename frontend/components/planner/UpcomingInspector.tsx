@@ -6,6 +6,7 @@ import {
   patchAdPlanFields,
 } from "@/lib/planner/adEntry";
 import { AdPlanInspectorSection } from "./AdPlannerControls";
+import { InspectorVerificationCard } from "./VerificationBadge";
 import { StageSelect, StatusAttribution } from "@/components/tasks/StageSelect";
 import { channelPatch, hasPublication, isPlannerEntryComplete } from "@/lib/taskWorkflow";
 
@@ -667,6 +668,11 @@ export function UpcomingInspector({
         <div className="rounded-lg bg-[var(--bg-canvas)] p-2">
           <StatusAttribution task={task} members={members} />
         </div>
+        <InspectorVerificationCard
+          task={view}
+          actorId={currentUser?.id ?? ""}
+          onPatch={patchDraft}
+        />
 
         {/* Contadores de producción (Publicaciones / Diseños / Videos) */}
         {activeFlavor.features.productionCounters && !(view.tags ?? []).includes("nota_interna") && !isAdEntry(view) && (

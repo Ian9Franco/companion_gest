@@ -1,6 +1,6 @@
 # Companion Gest — Contexto Técnico Completo para LLMs
 
-- Versión (`frontend/package.json`): `v0.7.6`
+- Versión (`frontend/package.json`): `v0.7.7`
 - Repositorio: https://github.com/Ian9Franco/companion_gest
 - Demo en vivo: https://companion-gest.vercel.app/
 - Generado automáticamente: 2026-12-31 por `scripts/generate-llms-txt.mjs`
@@ -20,7 +20,7 @@
 Resuelve un problema real de agencias de marketing, diseño y desarrollo: centralizar en un solo sistema **clientes, planificación, tareas, chat interno, entregables en Drive, métricas reales de Meta Ads y ventas de Tiendanube** — con aislamiento estricto de datos y credenciales por agencia.
 
 - **Demo en vivo:** [companion-gest.vercel.app](https://companion-gest.vercel.app/)
-- **Versión:** `v0.7.6` (`frontend/package.json`) · **80 migraciones SQL** · **66 tablas con RLS**
+- **Versión:** `v0.7.7` (`frontend/package.json`) · **80 migraciones SQL** · **66 tablas con RLS**
 - **Privacidad:** [companion-gest.vercel.app/privacy](https://companion-gest.vercel.app/privacy)
 - **Contexto completo para IAs / LLMs:** [`llms.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms.txt) · [`llms-full.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt) (mapa técnico TVA + 27 docs)
 
@@ -54,7 +54,7 @@ Un mismo despliegue sirve múltiples agencias completamente aisladas en base de 
 | **Google Drive API v3** | OAuth limitado (`drive.file`), Google Picker, espacios compartidos/privados, cifrado AES-256-GCM y vínculo en tareas/publicaciones. |
 | **Instagram & Competencia** | Feed orgánico, historias propias y stories/posts on-demand de competidores (proveedores 3rd-party con fallback, proxy de media y cuota diaria). |
 | **Pinterest API v5** | Biblioteca visual compartida OAuth 2.0 de solo lectura + rotación manual de token cifrado desde UI. |
-| **Planificador Smart (Orgánico ↔ Pauta)** | Separación nativa entre publicaciones orgánicas y anuncios (`Meta/Google/TikTok/LinkedIn Ads`), botón **"Pautar"** con ranking automático de campañas Meta (Tráfico/Interacción primero), herencia de presupuesto/público/fechas y vínculo bidireccional ([docs/PLANIFICADOR-SMART-PAUTA-Y-VERIFICACION.md](./docs/PLANIFICADOR-SMART-PAUTA-Y-VERIFICACION.md)). |
+| **Planificador Smart (Orgánico ↔ Pauta)** | Separación nativa entre publicaciones orgánicas y anuncios (`Meta/Google/TikTok/LinkedIn Ads`), botón **"Pautar"** con ranking automático de campañas Meta (Tráfico/Interacción primero), vínculo bidireccional y **doble check automático con triple candado** (`IG Feed/Stories` + `Meta Ads`, cron dirigido 2× día, confirmación en 1 clic y alertas `Sin detectar`) ([docs/PLANIFICADOR-SMART-PAUTA-Y-VERIFICACION.md](./docs/PLANIFICADOR-SMART-PAUTA-Y-VERIFICACION.md)). |
 | **Supabase Realtime & Push** | Chat interno estilo Slack (canales, DMs, menciones, recibos, WebP en bucket privado `chat-media-private`), presencia en vivo y Web Push VAPID + emails con **Resend**. |
 
 ### 4. Operación diaria + Inteligencia
@@ -3271,16 +3271,25 @@ Módulos: `frontend/lib/planner/promoteToAd.ts` y `frontend/components/planner/P
 
 ---
 
-## Fase 2 — Doble Check Automático Orgánico & Pauta (Planificada)
+## Fase 2 — Doble Check Automático Orgánico & Pauta (Implementada)
 
-Retoma y completa `frontend/lib/planner/matchOrganicPost.ts` (hoy existente con tests, sin conectar a UI ni cron) y `frontend/app/api/cron/instagram-organic/route.ts` (hoy sin workflow programado).
+Conecta `frontend/lib/planner/matchOrganicPost.ts` y `frontend/app/api/cron/instagram-organic/route.ts` junto con `frontend/app/api/cron/meta-sync/route.ts` para verificar automáticamente si cada publicación o anuncio realmente salió.
+
+### Arquitectura y módulos
+- **`frontend/lib/planner/verification.ts`** (+ **`verification.test.ts`**): motor puro con triple candado anti-falsos-positivos (`evaluateAdEntry`, `evaluateOrganicEntry`, `verificationPatch`, `confirmSuggestionPatch`, `dismissSuggestionPatch`, `isEligibleForAutoCheck`).
+- **`frontend/lib/planner/autoVerifyRunner.ts`**: runner server-side acotado a un solo `flavor_id` + `client_id` por corrida, con lock **1-a-1** de IDs ya verificados (`claimed`) y notificaciones a suscriptores en `user_client_priorities`.
+- **`frontend/lib/taskWorkflow.ts`**: persiste y lee `_workflow.verification` dentro de `tasks.platform_statuses` (**cero migraciones SQL**).
+- **`frontend/app/api/cron/instagram-organic/route.ts`**: agrega `?onlyPending=1` (consulta solo clientes con entradas orgánicas vencidas sin verificar) y ejecuta `runAutoVerifyForClient(mode: "organic")`.
+- **`frontend/app/api/cron/meta-sync/route.ts`**: ejecuta `runAutoVerifyForClient(mode: "meta_ads")` para cada cliente sincronizado correctamente.
+- **`.github/workflows/instagram-verify.yml`**: cron dirigido 2× día (**13:00 ART** y **22:00 ART**) llamando a `?onlyPending=1&limit=30` para detectar Stories antes de que expiren a las 24 h sin gastar créditos en clientes sin pendientes. Solo imprime contadores agregados.
+- **`frontend/components/planner/VerificationBadge.tsx`**: chip en cada fila de `ClientAgendaPlanner.tsx` y tarjeta con vista previa/link/botones en `UpcomingInspector.tsx` (`Auto OK` / `Verificada`, `¿IG / Meta?` con 1 clic confirmar o descartar, y `Sin detectar` pasado el horario +3 h).
 
 ### Regla de oro (Triple candado anti-falsos-positivos)
 1. **Aislamiento estricto por tenant y cuenta:** cada verificación filtra por `flavor_id` + `client_id` + cuenta exacta vinculada (`external_account_id` en Meta Ads y `@username` exacto en IG).
 2. **Emparejamiento 1-a-1:** un `post`, `story` o `ad` ya emparejado (`matchedExternalId`) queda bloqueado y no puede asignarse a otra entrada del mismo cliente.
 3. **Fail-safe ante ambigüedad:**
-   - **Meta Ads:** auto-cambia a `En pauta` solo con `externalId` exacto o `campaignId` + `adSetId` (heredados de Fase 1) + similitud de nombre/copy + `created_time` en ventana. Si hay dos candidatos parecidos → `suggested` con miniatura real.
+   - **Meta Ads:** auto-cambia a `En pauta` solo con `externalId` exacto o `campaignId` + `adSetId` (heredados de Fase 1) + similitud de nombre/copy + `created_time` en ventana + margen de `15` pts sobre el segundo candidato (`UNIQUE_MARGIN`). Si hay dos candidatos parecidos → `suggested` con miniatura real.
    - **IG Feed / Reels / Carrusel:** fecha + formato + coincidencia fuerte de copy/título.
-   - **IG Stories (expiran a las 24 h):** **nunca** auto-confirma solo por hora; solo `verified` si hay coincidencia inequívoca (texto/link o hash perceptual contra el flyer adjunto). Sin señal de identidad, queda como `suggested` guardando captura/hora antes de las 24 h.
-4. **Cron dirigido y alertas *"Sin detectar"*:** solo consulta clientes con entradas `programada` / `pendiente` vencidas en ventana reciente; si pasaron 2–3 h y no apareció nada, marca `missing` y notifica.
-5. **Trazabilidad:** esquema unificado `_workflow.verification` (`status`, `source`, `score`, `matchedExternalId`, `matchedPermalink`, `checkedAt`, `verifiedAt`, `autoChanged`) con `publicationChange.by = "system:auto-check"`.
+   - **IG Stories (expiran a las 24 h):** **nunca** auto-confirma solo por hora; solo `verified` si hay coincidencia inequívoca de texto/caption. Sin señal de identidad, queda como `suggested` guardando captura/hora antes de las 24 h.
+4. **Alertas *"Sin detectar"*:** si pasaron `3 h` (`MISSING_AFTER_HOURS`) del horario programado y no apareció nada, marca `missing` y notifica.
+5. **Trazabilidad:** esquema unificado `_workflow.verification` (`status`, `source`, `score`, `matchedExternalId`, `matchedPermalink`, `matchedThumbnail`, `matchedLabel`, `rejectedIds`, `checkedAt`, `verifiedAt`, `autoChanged`) con `publicationChange.by = "system:auto-check"`. Los IDs descartados se guardan en `rejectedIds` para no volver a sugerirse.

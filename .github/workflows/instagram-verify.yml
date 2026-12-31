@@ -1,0 +1,45 @@
+name: Instagram Planner Verify
+
+on:
+  schedule:
+    # Dos pasadas diarias dirigidas: 13:00 ART (16:00 UTC) y 22:00 ART (01:00 UTC)
+    # para detectar Stories/Posts antes de que expiren a las 24 h.
+    # ?onlyPending=1 consulta SOLO clientes con entradas vencidas sin verificar.
+    - cron: "0 16 * * *"
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: "Opcional: flavor a verificar (vacío = todos)."
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ejecutar verificación dirigida de IG orgánico
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          FLAVOR: ${{ github.event.inputs.flavor }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ]; then
+            echo "Falta configurar el secret CRON_SECRET en GitHub Actions."
+            exit 1
+          fi
+          URL="https://companion-gest.vercel.app/api/cron/instagram-organic?onlyPending=1&limit=30"
+          if [ -n "${FLAVOR:-}" ]; then
+            URL="${URL}&flavor=${FLAVOR}"
+          fi
+          HTTP_STATUS=$(curl -sS -o /tmp/ig-verify.json -w "%{http_code}" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${URL}")
+          echo "Instagram verify: HTTP ${HTTP_STATUS}"
+          # Solo imprimir contadores agregados (no IDs de clientes ni datos sensibles).
+          jq '{ok, onlyPending, runsUsed, synced, notified, skipped, failedCount: (.failed | length), verify}' /tmp/ig-verify.json || true
+          if [ "${HTTP_STATUS}" -lt 200 ] || [ "${HTTP_STATUS}" -ge 300 ]; then
+            exit 1
+          fi
