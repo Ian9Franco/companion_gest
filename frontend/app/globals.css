@@ -2078,92 +2078,120 @@ html[data-glass-theme="on"][data-flavor][data-theme="night"] {
 
 /* Liquid Glass Dynamic Island — acabado cristalino alineado al LiquidNavbar móvil */
 [data-glass-theme="on"] .dynamic-island-shell-glass {
-  --island-glass-bg: rgba(255, 255, 255, 0.30);
-  --island-glass-rim: rgba(255, 255, 255, 0.78);
-  --island-glass-hairline: rgba(255, 255, 255, 0.24);
+  --island-glass-bg: rgba(255, 255, 255, 0.56);
+  --island-glass-rim: rgba(255, 255, 255, 0.82);
+  --island-glass-hairline: rgba(11, 19, 43, 0.14);
+  /* Tokens internos de contraste para cristal CLARO (Mañana / Tarde) */
+  --text-sidebar: #0b132b;
+  --text-sidebar-muted: rgba(11, 19, 43, 0.68);
+  --text-sidebar-active: #0b132b;
+  --bg-sidebar-card: rgba(255, 255, 255, 0.66);
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.86);
+  --bg-sidebar-active: rgba(11, 19, 43, 0.12);
+  --bg-sidebar-island: rgba(255, 255, 255, 0.72);
+  --border-sidebar: rgba(11, 19, 43, 0.14);
   background:
-    radial-gradient(120% 140% at 24% 0%, rgba(255, 255, 255, 0.34), transparent 58%),
+    radial-gradient(120% 140% at 24% 0%, rgba(255, 255, 255, 0.52), transparent 58%),
     var(--island-glass-bg);
   border: 1px solid var(--island-glass-hairline);
-  color: #0b132b;
-  backdrop-filter: blur(14px) saturate(1.32) brightness(1.06);
-  -webkit-backdrop-filter: blur(14px) saturate(1.32) brightness(1.06);
+  color: var(--text-sidebar);
+  backdrop-filter: blur(18px) saturate(1.35) brightness(1.06);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35) brightness(1.06);
   box-shadow:
     inset 0 1px 1px var(--island-glass-rim),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
-    0 14px 34px -14px rgba(0, 25, 60, 0.42),
-    0 2px 8px rgba(0, 25, 60, 0.12);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.36),
+    0 14px 34px -14px rgba(0, 25, 60, 0.38),
+    0 2px 8px rgba(0, 25, 60, 0.10);
 }
 
 html[data-island-expanded="1"][data-glass-theme="on"] .dynamic-island-shell-glass {
-  --island-glass-bg: rgba(255, 255, 255, 0.68);
-  backdrop-filter: blur(20px) saturate(1.38) brightness(1.06);
-  -webkit-backdrop-filter: blur(20px) saturate(1.38) brightness(1.06);
+  --island-glass-bg: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(22px) saturate(1.4) brightness(1.06);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4) brightness(1.06);
 }
 
 [data-glass-theme="on"][data-theme="night"] .dynamic-island-shell-glass {
-  --island-glass-bg: rgba(12, 18, 34, 0.48);
+  --island-glass-bg: rgba(12, 18, 34, 0.62);
   --island-glass-rim: rgba(255, 255, 255, 0.34);
-  --island-glass-hairline: rgba(255, 255, 255, 0.22);
+  --island-glass-hairline: rgba(255, 255, 255, 0.20);
+  /* Tokens internos de contraste para cristal OSCURO (Noche) */
+  --text-sidebar: #f1f7ff;
+  --text-sidebar-muted: rgba(241, 247, 255, 0.74);
+  --text-sidebar-active: #ffffff;
+  --bg-sidebar-card: rgba(255, 255, 255, 0.11);
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.19);
+  --bg-sidebar-active: rgba(255, 255, 255, 0.22);
+  --bg-sidebar-island: rgba(12, 18, 34, 0.76);
+  --border-sidebar: rgba(255, 255, 255, 0.18);
   background:
     radial-gradient(120% 140% at 24% 0%, rgba(255, 255, 255, 0.16), transparent 58%),
     var(--island-glass-bg);
   border-color: var(--island-glass-hairline);
-  color: #f1f7ff;
+  color: var(--text-sidebar);
   box-shadow:
     inset 0 1px 1px var(--island-glass-rim),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-    0 16px 38px -14px rgba(0, 0, 0, 0.56),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 16px 38px -14px rgba(0, 0, 0, 0.58),
     0 2px 8px rgba(0, 0, 0, 0.24);
 }
 
 html[data-island-expanded="1"][data-glass-theme="on"][data-theme="night"] .dynamic-island-shell-glass {
-  --island-glass-bg: rgba(12, 18, 34, 0.72);
-  backdrop-filter: blur(22px) saturate(1.4) brightness(1.04);
-  -webkit-backdrop-filter: blur(22px) saturate(1.4) brightness(1.04);
+  --island-glass-bg: rgba(12, 18, 34, 0.80);
+  backdrop-filter: blur(24px) saturate(1.42) brightness(1.04);
+  -webkit-backdrop-filter: blur(24px) saturate(1.42) brightness(1.04);
 }
 
 [data-glass-theme="on"] .dynamic-island-spotify-satellite {
-  --island-glass-bg: rgba(255, 255, 255, 0.30);
-  --island-glass-rim: rgba(255, 255, 255, 0.78);
+  --island-glass-bg: rgba(255, 255, 255, 0.56);
+  --island-glass-rim: rgba(255, 255, 255, 0.82);
+  --text-sidebar: #0b132b;
+  --text-sidebar-muted: rgba(11, 19, 43, 0.68);
+  --bg-sidebar-card: rgba(255, 255, 255, 0.66);
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.86);
   background:
-    radial-gradient(120% 140% at 28% 0%, rgba(255, 255, 255, 0.34), transparent 60%),
+    radial-gradient(120% 140% at 28% 0%, rgba(255, 255, 255, 0.52), transparent 60%),
     var(--island-glass-bg);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  color: #0b132b;
-  backdrop-filter: blur(14px) saturate(1.32) brightness(1.06);
-  -webkit-backdrop-filter: blur(14px) saturate(1.32) brightness(1.06);
+  border: 1px solid rgba(11, 19, 43, 0.14);
+  color: var(--text-sidebar);
+  backdrop-filter: blur(18px) saturate(1.35) brightness(1.06);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35) brightness(1.06);
   box-shadow:
     inset 0 1px 1px var(--island-glass-rim),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
-    0 14px 34px -14px rgba(0, 25, 60, 0.42),
-    0 2px 8px rgba(0, 25, 60, 0.12);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.36),
+    0 14px 34px -14px rgba(0, 25, 60, 0.38),
+    0 2px 8px rgba(0, 25, 60, 0.10);
 }
 
 [data-glass-theme="on"][data-theme="night"] .dynamic-island-spotify-satellite {
-  --island-glass-bg: rgba(12, 18, 34, 0.48);
+  --island-glass-bg: rgba(12, 18, 34, 0.62);
   --island-glass-rim: rgba(255, 255, 255, 0.34);
+  --text-sidebar: #f1f7ff;
+  --text-sidebar-muted: rgba(241, 247, 255, 0.74);
+  --bg-sidebar-card: rgba(255, 255, 255, 0.11);
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.19);
   background:
     radial-gradient(120% 140% at 28% 0%, rgba(255, 255, 255, 0.16), transparent 60%),
     var(--island-glass-bg);
-  border-color: rgba(255, 255, 255, 0.22);
-  color: #f1f7ff;
+  border-color: rgba(255, 255, 255, 0.20);
+  color: var(--text-sidebar);
   box-shadow:
     inset 0 1px 1px var(--island-glass-rim),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-    0 16px 38px -14px rgba(0, 0, 0, 0.56);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 16px 38px -14px rgba(0, 0, 0, 0.58);
 }
 
 [data-glass-theme="on"] .dynamic-island-agenda-row {
-  background: rgba(255, 255, 255, 0.34);
-  border-color: rgba(255, 255, 255, 0.36);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(11, 19, 43, 0.10);
+  color: #0b132b;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 [data-glass-theme="on"][data-theme="night"] .dynamic-island-agenda-row {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.10);
   border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: #f1f7ff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 /* Toggle Liquid Glass: cuando está OFF previsualiza Liquid Glass; cuando está ON previsualiza Sólido */
