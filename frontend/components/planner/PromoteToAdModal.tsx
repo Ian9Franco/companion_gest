@@ -1,9 +1,14 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { buildClientCampaignManagerHref } from "@/lib/planner/phase3Signals";
-import { AlertTriangle, ExternalLink, Megaphone, X } from "lucide-react";
+import {
+  buildMetaAdAccountCampaignsUrl,
+  buildMetaAdsManagerUrl,
+} from "@/lib/meta/adsManagerUrl";
+import { AlertTriangle, ExternalLink, FolderOpen, Megaphone, X } from "lucide-react";
 import type { ClientCampaign, TaskItem } from "@/lib/types";
 import { publicationOf } from "@/lib/taskWorkflow";
 import {
@@ -17,6 +22,8 @@ import {
 interface PromoteToAdModalProps {
   sourceTask: TaskItem | null;
   campaigns?: ClientCampaign[];
+  adAccountId?: string | null;
+  businessId?: string | null;
   flavorId?: string | null;
   clientName?: string;
   createdBy: string;
@@ -27,6 +34,8 @@ interface PromoteToAdModalProps {
 export function PromoteToAdModal({
   sourceTask,
   campaigns,
+  adAccountId,
+  businessId,
   flavorId,
   clientName,
   createdBy,
@@ -40,6 +49,8 @@ export function PromoteToAdModal({
           key={sourceTask.id}
           sourceTask={sourceTask}
           campaigns={campaigns}
+          adAccountId={adAccountId}
+          businessId={businessId}
           flavorId={flavorId}
           clientName={clientName}
           createdBy={createdBy}
@@ -54,6 +65,8 @@ export function PromoteToAdModal({
 function PromoteToAdModalBody({
   sourceTask,
   campaigns,
+  adAccountId,
+  businessId,
   flavorId,
   clientName,
   createdBy,
@@ -183,17 +196,43 @@ function PromoteToAdModalBody({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <a
+            <Link
               href={buildClientCampaignManagerHref(
                 sourceTask.clientId,
                 selectedCampaign ? { entityName: selectedCampaign.name, entityLevel: "campaña" } : undefined,
               )}
-              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[10.5px] font-bold text-[var(--text-secondary)] hover:border-indigo-400/60 hover:text-[var(--text-primary)]"
-              title="Abrir Campaign Manager de este cliente"
+              onClick={onClose}
+              className="inline-flex h-8 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[10.5px] font-bold text-[var(--text-secondary)] hover:border-indigo-400/60 hover:text-[var(--text-primary)]"
+              title="Ir al Dossier del cliente (Marketing & Ads)"
             >
-              <ExternalLink className="size-3" />
-              <span className="hidden sm:inline">Campaign Manager</span>
-            </a>
+              <FolderOpen className="size-3" />
+              <span className="hidden sm:inline">Dossier</span>
+            </Link>
+            {(() => {
+              const metaUrl =
+                (selectedCampaign?.externalId && adAccountId
+                  ? buildMetaAdsManagerUrl({
+                      adAccountId,
+                      businessId,
+                      entityLevel: selectedAdSet?.externalId ? "adset" : "campaign",
+                      entityId: selectedAdSet?.externalId ?? selectedCampaign.externalId,
+                      campaignId: selectedCampaign.externalId,
+                    })
+                  : null) ?? buildMetaAdAccountCampaignsUrl(adAccountId);
+              if (!metaUrl) return null;
+              return (
+                <a
+                  href={metaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl bg-indigo-600 px-2.5 text-[10.5px] font-bold text-white hover:bg-indigo-700"
+                  title="Abrir Administrador de anuncios de Meta en nueva pestaña"
+                >
+                  <span className="hidden sm:inline">Meta Ads</span>
+                  <ExternalLink className="size-3" />
+                </a>
+              );
+            })()}
             <button
               type="button"
               onClick={onClose}

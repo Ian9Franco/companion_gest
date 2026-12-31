@@ -767,6 +767,8 @@ export function UpcomingInspector({
           <AdPlanInspectorSection
             task={view}
             campaigns={client?.dossier?.activeCampaigns}
+            adAccountId={client?.dossier?.integrations?.adAccountId}
+            businessId={client?.dossier?.integrations?.businessId}
             patchDraft={patchDraft}
           />
         ) : (
