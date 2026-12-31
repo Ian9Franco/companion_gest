@@ -3383,6 +3383,27 @@ html[data-theme-reveal]::view-transition-new(root) {
   transition: padding 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Cuando se abre Drive / Centro IA / Historial / Notificaciones en desktop,
+   el shell empuja el contenido hacia la izquierda manteniendo el blur y
+   la jerarquía de solapa flotante por delante del fondo. */
+@media (min-width: 1024px) {
+  .app-shell-root[data-drawer-pushed="1"] {
+    padding-right: calc(var(--drawer-push-offset, 0px) + 0.875rem);
+  }
+
+  .app-shell-root {
+    transition:
+      padding-right 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      gap 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .app-shell-root[data-motion-mode="liquid"] {
+    transition:
+      padding-right 420ms cubic-bezier(0.18, 0.9, 0.24, 1),
+      gap 320ms cubic-bezier(0.18, 0.9, 0.24, 1);
+  }
+}
+
 .sidebar-island-frame {
   transition:
     box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -3458,6 +3479,7 @@ html[data-theme-reveal]::view-transition-new(root) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .app-shell-root,
   .app-shell-root .app-main-column,
   .sidebar-island-frame {
     transition: none;

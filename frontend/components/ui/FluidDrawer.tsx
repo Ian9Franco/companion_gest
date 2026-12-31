@@ -1,12 +1,17 @@
 "use client";
 
-import React, { useSyncExternalStore } from "react";
+import React, { useEffect, useId, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   getFluidShellTransition,
   MOTION_EASING,
 } from "@/lib/motion/presets";
+import {
+  parseDrawerWidthPx,
+  registerPushDrawer,
+  unregisterPushDrawer,
+} from "@/lib/motion/drawerPush";
 import { FrostedOverlayBackdrop } from "@/components/ui/FrostedOverlayBackdrop";
 
 export type FluidDrawerProps = {
@@ -22,6 +27,8 @@ export type FluidDrawerProps = {
   zIndexClassName?: string;
   /** Si false, el drawer no bloquea ni oscurece el resto de la app (modo flotante). */
   modal?: boolean;
+  /** Si true (default en desktop), empuja/colapsa el contenido detrás mientras flota encima. */
+  pushLayout?: boolean;
   /** Atributo data opcional para detectores de click fuera. */
   dataAttributes?: Record<string, string | boolean | undefined>;
   children: React.ReactNode;
@@ -41,9 +48,11 @@ export function FluidDrawer({
   panelClassName = "",
   zIndexClassName = "z-[80]",
   modal = true,
+  pushLayout = true,
   dataAttributes,
   children,
 }: FluidDrawerProps) {
+  const drawerId = useId();
   const reducedMotion = useReducedMotion();
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -51,6 +60,17 @@ export function FluidDrawer({
     () => false,
   );
   const shellTransition = getFluidShellTransition(reducedMotion);
+
+  useEffect(() => {
+    if (!open || !pushLayout) {
+      unregisterPushDrawer(drawerId);
+      return;
+    }
+    registerPushDrawer(drawerId, parseDrawerWidthPx(maxWidthClassName));
+    return () => {
+      unregisterPushDrawer(drawerId);
+    };
+  }, [open, pushLayout, drawerId, maxWidthClassName]);
 
   if (!mounted || typeof document === "undefined") return null;
 

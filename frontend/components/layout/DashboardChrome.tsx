@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { useAppStore } from "@/lib/store";
 import { EXPAND_PANEL_VARIANTS, useSurfaceMotion } from "@/lib/motion/presets";
+import { useDrawerPushOffset } from "@/lib/motion/drawerPush";
 import { useSeasonalEvent } from "@/lib/seasonalEvents";
 import { SidebarIsland } from "./SidebarIsland";
 import { GlobalTopbar } from "./GlobalTopbar";
@@ -62,6 +63,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   // Aplica `data-glass-theme="on"` al montar si el usuario activó el theme Liquid Glass
   useLiquidGlassTheme();
   const surfaceMotion = useSurfaceMotion();
+  const drawerPushPx = useDrawerPushOffset();
   const { isAsciiLiquid } = useAmbientBackgroundMode();
   const activeUid = currentUser?.id ?? currentUserId ?? null;
   // Telemetría operativa hacia Copenhagen (solo activa cuando el usuario dio consentimiento)
@@ -140,7 +142,13 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
         data-season={season}
         data-sidebar-side={sidebarSide}
         data-sidebar-expanded={sidebarExpanded ? "1" : "0"}
+        data-drawer-pushed={drawerPushPx > 0 ? "1" : "0"}
         data-motion-mode={surfaceMotion.mode}
+        style={
+          drawerPushPx > 0
+            ? ({ "--drawer-push-offset": `${drawerPushPx}px` } as React.CSSProperties)
+            : undefined
+        }
         className={`app-shell-root relative flex h-dvh w-full max-w-[100vw] gap-3 xl:gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:p-3 xl:p-3.5 transition-[gap,padding] duration-300 ${
           sidebarSide === "right" ? "lg:flex-row-reverse" : "lg:flex-row"
         }`}
