@@ -307,7 +307,20 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       type: "object",
       properties: {
         clientId: { type: "string", description: "UUID del cliente en Companion Gest." },
-        days: { type: "number", description: "Ventana de días a analizar (default 30, mín. 7, máx. 90)." },
+        days: { type: "number", description: "Ventana de días si no se usa `month` o `fromDate` (default 30, máx. 185)." },
+        month: { type: "string", description: "Mes calendario exacto `YYYY-MM` (ej. `2026-12`)." },
+        fromDate: { type: "string", description: "Fecha inicial exacta `YYYY-MM-DD`." },
+        toDate: { type: "string", description: "Fecha final exacta `YYYY-MM-DD`." },
+        comparePrevious: {
+          type: "boolean",
+          description: "Comparar automáticamente contra el período o mes calendario inmediatamente anterior.",
+        },
+        compareMonth: {
+          type: "string",
+          description: "Mes calendario contra el cual comparar `YYYY-MM` (ej. `2026-11`).",
+        },
+        compareFromDate: { type: "string", description: "Fecha inicial del período de comparación `YYYY-MM-DD`." },
+        compareToDate: { type: "string", description: "Fecha final del período de comparación `YYYY-MM-DD`." },
         changesLimit: {
           type: "number",
           description: "Cantidad de cambios estructurales recientes (default 20, máx. 50).",
@@ -341,6 +354,94 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
       },
       required: ["clientId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_my_skills",
+    description:
+      "Lista tus skills personalizadas privadas y también las skills compartidas por otros compañeros de tu misma agencia (flavor).",
+    requiredScope: "clients:read",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "save_my_skill",
+    description:
+      "Crea o actualiza una skill personalizada ligada a tu usuario + flavor. Si `shared: true`, el resto del equipo puede leerla, usarla y clonarla en su propio MCP (`companion://shared-skills/<slug>`).",
+    requiredScope: "clients:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: {
+          type: "string",
+          description: "Identificador corto en kebab-case (ej. `cierre-damilan`). No puede pisar una skill base.",
+        },
+        name: { type: "string", description: "Nombre legible de la skill." },
+        description: { type: "string", description: "Cuándo usar esta skill." },
+        category: {
+          type: "string",
+          enum: ["performance", "operations", "growth", "custom"],
+        },
+        body: { type: "string", description: "Instrucciones completas en Markdown." },
+        tools: {
+          type: "array",
+          items: { type: "string" },
+          description: "Nombres de tools MCP que suele usar esta skill.",
+        },
+        shared: {
+          type: "boolean",
+          description: "Compartir esta skill con el resto del equipo de esta agencia (default: false).",
+        },
+        active: { type: "boolean", description: "Activa para exposición MCP (default: true)." },
+      },
+      required: ["name", "body"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "clone_skill",
+    description:
+      "Clona una skill compartida de otro usuario (o de un handoff del canal de agentes) como una copia personal propia en tu usuario + flavor.",
+    requiredScope: "clients:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slugOrId: { type: "string", description: "Slug o UUID de la skill compartida." },
+        targetSlug: { type: "string", description: "Slug opcional para tu copia personal." },
+      },
+      required: ["slugOrId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "share_skill_to_channel",
+    description:
+      "Marca una skill propia como compartida y publica un aviso en el canal de agentes MCP para que los agentes de otros usuarios puedan leerla y clonarla.",
+    requiredScope: "clients:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Slug de tu skill propia." },
+        note: { type: "string", description: "Nota opcional explicando para qué sirve o cuándo usarla." },
+      },
+      required: ["slug"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "delete_my_skill",
+    description: "Elimina una de tus skills personalizadas privadas por `slug` o `id`.",
+    requiredScope: "clients:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slugOrId: { type: "string", description: "Slug o UUID de tu skill personal." },
+      },
+      required: ["slugOrId"],
       additionalProperties: false,
     },
   },

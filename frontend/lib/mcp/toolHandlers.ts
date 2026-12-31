@@ -8,6 +8,16 @@ import {
   handleGetClientMetaAlerts,
 } from "./intelligenceHandlers";
 import { MCP_TOOLS } from "./toolDefinitions";
+import {
+  cloneSharedSkillToMine,
+  deleteUserSkill,
+  getUserSkillBySlug,
+  getUserSkillResourceUri,
+  listTeamSharedSkills,
+  listUserSkills,
+  setUserSkillShared,
+  upsertUserSkill,
+} from "./userSkills";
 
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
 
@@ -527,6 +537,118 @@ export async function executeMcpTool(
         const clientId = assertUuid(args.clientId, "clientId");
         const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
         return { ok: true, data: await handleEstimateClientEcommerceTicket(db, client, args) };
+      }
+
+      case "list_my_skills": {
+        const [mySkills, teamSharedSkills] = await Promise.all([
+          listUserSkills(db, ctx.userId, ctx.flavorId),
+          listTeamSharedSkills(db, ctx.userId, ctx.flavorId),
+        ]);
+        return {
+          ok: true,
+          data: {
+            myCount: mySkills.length,
+            sharedCount: teamSharedSkills.length,
+            mySkills: mySkills.map((s) => ({
+              ...s,
+              resourceUri: getUserSkillResourceUri(s.slug, s.shared),
+            })),
+            teamSharedSkills: teamSharedSkills.map((s) => ({
+              ...s,
+              resourceUri: getUserSkillResourceUri(s.slug, true),
+            })),
+          },
+        };
+      }
+
+      case "save_my_skill": {
+        const shared = Boolean(args.shared);
+        const skill = await upsertUserSkill(db, ctx.userId, ctx.flavorId, {
+          slug: asString(args.slug, 64),
+          name: asString(args.name, 100),
+          ownerName: ctx.ownerName,
+          description: asString(args.description, 300),
+          category: asString(args.category, 24),
+          body: asString(args.body, 20000),
+          tools: Array.isArray(args.tools)
+            ? args.tools.filter((t): t is string => typeof t === "string")
+            : [],
+          shared,
+          active: typeof args.active === "boolean" ? args.active : true,
+        });
+        return {
+          ok: true,
+          data: {
+            skill,
+            resourceUri: getUserSkillResourceUri(skill.slug, shared),
+            note: shared
+              ? "Skill guardada y compartida con el equipo de esta agencia."
+              : "Skill personal guardada de forma aislada en tu usuario.",
+          },
+        };
+      }
+
+      case "clone_skill": {
+        const slugOrId = asString(args.slugOrId, 80);
+        if (!slugOrId) throw new Error("slugOrId es obligatorio.");
+        const targetSlug = asString(args.targetSlug, 64) || undefined;
+        const skill = await cloneSharedSkillToMine(
+          db,
+          ctx.userId,
+          ctx.ownerName,
+          ctx.flavorId,
+          slugOrId,
+          targetSlug,
+        );
+        return {
+          ok: true,
+          data: {
+            skill,
+            resourceUri: getUserSkillResourceUri(skill.slug, false),
+            note: "Copia personal creada. Podés editarla sin afectar la original.",
+          },
+        };
+      }
+
+      case "share_skill_to_channel": {
+        const slug = asString(args.slug, 64);
+        if (!slug) throw new Error("slug es obligatorio.");
+        const existing = await getUserSkillBySlug(db, ctx.userId, ctx.flavorId, slug);
+        if (!existing) throw new Error("Skill propia no encontrada.");
+        if (!existing.shared) {
+          await setUserSkillShared(db, ctx.userId, ctx.flavorId, existing.id, true);
+        }
+        const uri = getUserSkillResourceUri(existing.slug, true);
+        const note = asString(args.note, 600);
+        const msgBody = [
+          `Skill compartida: **${existing.name}** (\`${existing.slug}\`)`,
+          note || existing.description || null,
+          `Leer: \`${uri}\` · Clonar: \`clone_skill({ slugOrId: "${existing.slug}" })\``,
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+        const { data: message, error } = await db
+          .from("agent_workspace_messages")
+          .insert({
+            flavor_id: ctx.flavorId,
+            from_user_id: ctx.userId,
+            from_agent_badge: ctx.authorBadge,
+            kind: "status",
+            status: "open",
+            body: msgBody,
+          })
+          .select("id, created_at")
+          .single();
+        if (error) throw new Error(error.message);
+        return { ok: true, data: { message, uri, slug: existing.slug } };
+      }
+
+      case "delete_my_skill": {
+        const slugOrId = asString(args.slugOrId, 80);
+        if (!slugOrId) throw new Error("slugOrId es obligatorio.");
+        const deleted = await deleteUserSkill(db, ctx.userId, ctx.flavorId, slugOrId);
+        return { ok: true, data: { deleted, target: slugOrId } };
       }
 
       default:

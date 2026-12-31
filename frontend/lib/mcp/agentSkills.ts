@@ -94,7 +94,8 @@ export function buildMcpServerInstructions(ctx: McpAuthContext): string {
     `Reglas clave: (1) leé siempre list_clients / get_client_dossier antes de editar; ` +
     `(2) nunca inventes métricas, precios ni ventas — si no hay tienda conectada usá estimate_client_ecommerce_ticket y etiquetá el ROAS como estimación; ` +
     `(3) para cambios internos en el dossier usá update_client_dossier_field (calcula diff real solo) y reservá log_external_change para cambios fuera de Companion; ` +
-    `(4) coordiná handoffs entre agentes en el canal oculto (agent_post_message / agent_read_messages / agent_resolve_message). ` +
-    `Tenés ${MCP_AGENT_SKILLS.length} skills listas vía MCP prompts/list y resources/list (${skillList}). Usalas por defecto según el pedido del usuario.`
+    `(4) coordiná handoffs entre agentes en el canal oculto (agent_post_message / agent_read_messages / agent_resolve_message); ` +
+    `(5) podés crear, leer, compartir en el canal, clonar o borrar skills personalizadas con list_my_skills / save_my_skill / share_skill_to_channel / clone_skill / delete_my_skill. ` +
+    `Tenés ${MCP_AGENT_SKILLS.length} skills base listas vía MCP prompts/list y resources/list (${skillList}), más las skills personales aisladas del usuario.`
   );
 }

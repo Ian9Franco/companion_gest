@@ -18,6 +18,7 @@ import type {
 import { AiDrawerHeader } from "./AiDrawerHeader";
 import { AiClientStudioBody } from "./AiClientStudioBody";
 import { AiPortfolioStudioBody } from "./AiPortfolioStudioBody";
+import { McpAgentsHubPanel } from "./McpAgentsHubPanel";
 
 function extractClientIdFromPath(pathname: string): string | null {
   const match = pathname.match(/^\/clients\/([^/?#]+)/);
@@ -50,6 +51,7 @@ export function GlobalAiPromptDrawer() {
   }, [clientNotes]);
 
   const [open, setOpen] = useState(false);
+  const [hubTab, setHubTab] = useState<"prompts" | "agents">("prompts");
   const [scope, setScope] = useState<"client" | "portfolio">("client");
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [initialPreset, setInitialPreset] = useState<AiPromptPresetId | undefined>(undefined);
@@ -145,13 +147,15 @@ export function GlobalAiPromptDrawer() {
     <FluidDrawer
       open={open}
       onClose={() => setOpen(false)}
-      ariaLabel="Estudio de Prompts IA"
-      closeAriaLabel="Cerrar estudio de prompts IA"
+      ariaLabel="Centro IA"
+      closeAriaLabel="Cerrar Centro IA"
       maxWidthClassName="sm:max-w-[40rem]"
       zIndexClassName="z-[95]"
       panelClassName="ui-modal-surface !p-0 border-[var(--border-subtle)]"
     >
       <AiDrawerHeader
+        hubTab={hubTab}
+        onChangeHubTab={setHubTab}
         scope={scope}
         onChangeScope={(next) => {
           setScope(next);
@@ -172,7 +176,9 @@ export function GlobalAiPromptDrawer() {
         onClose={() => setOpen(false)}
       />
 
-      {scope === "client" && activeClient ? (
+      {hubTab === "agents" ? (
+        <McpAgentsHubPanel flavorName={activeFlavor.agencyName} />
+      ) : scope === "client" && activeClient ? (
         <AiClientStudioBody
           key={`${activeClient.id}:${requestNonce}`}
           client={activeClient}

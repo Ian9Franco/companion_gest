@@ -198,12 +198,12 @@ export function GlobalRightDock() {
               <button
                 type="button"
                 onClick={() => openAiPromptDrawer()}
-                title="Abrir Estudio de Prompts IA"
+                title="Abrir Centro IA"
                 {...edgeLightProps<HTMLButtonElement>()}
                 className="ui-edge-light flex h-9 cursor-pointer items-center gap-2 rounded-xl px-2.5 text-[11px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)]"
               >
                 <BrainCircuit className="size-3.5 shrink-0 text-[var(--ui-accent-ink)]" />
-                <span>Prompts</span>
+                <span>Centro IA</span>
               </button>
 
               <button

@@ -50,11 +50,16 @@ La respuesta devuelve un token `cgm_...` **una sola vez**. En la base solo se gu
 | `agent_resolve_message` | `clients:write` | Marca como resuelto un mensaje del canal de agentes |
 | `get_client_instagram_organic` | `clients:read` | Lee feed orgánico, carruseles, stories, engagement y URLs de Storage |
 | `get_client_competitors_feed` | `clients:read` | Lee competidores monitoreados, promedios y posts para comparar creativos |
-| `get_client_meta_alerts` | `clients:read` | Métricas de Meta Ads, alertas de fatiga/cambios, top anuncios y ROAS real o estimado etiquetado con eficacia |
+| `get_client_meta_alerts` | `clients:read` | Métricas por `days` (hasta 185), `month`, `fromDate`/`toDate` y comparativa `comparePrevious` / `compareMonth` / `compareFromDate`–`compareToDate`, alertas de fatiga y ROAS real o estimado |
 | `estimate_client_ecommerce_ticket` | `clients:read` | Releva precios públicos del e-commerce (WooCommerce, Shopify, Tiendanube/JSON-LD), calcula mediana/promedio y % de eficacia de atribución |
+| `list_my_skills` | `clients:read` | Lista tus skills propias y las compartidas por compañeros del mismo flavor |
+| `save_my_skill` | `clients:write` | Crea/actualiza una skill propia (privada o `shared: true` para el equipo) |
+| `clone_skill` | `clients:write` | Clona una skill compartida de otro usuario a tus skills personales |
+| `share_skill_to_channel` | `clients:write` | Comparte una skill y la publica en el Canal Agentes para que otros agentes la lean y clonen |
+| `delete_my_skill` | `clients:write` | Elimina una skill personal propia |
 
 ## 5. Skills incluidas por defecto (Prompts + Resources MCP)
-El servidor MCP expone **14 skills listas para usar** automáticamente vía `prompts/list`, `prompts/get`, `resources/list` y `resources/read` (`companion://skills/<id>`), además de copias portables en [docs/mcp-skills/README.md](./mcp-skills/README.md).
+El servidor MCP expone **14 skills base** + **tus skills personales** + **skills compartidas del equipo** automáticamente vía `prompts/list`, `prompts/get`, `resources/list` y `resources/read` (`companion://skills/<id>`, `companion://my-skills/<slug>` y `companion://shared-skills/<slug>`). También podés copiar las skills base desde [docs/mcp-skills/README.md](./mcp-skills/README.md) y correr `supabase/migrations/20261231033000_mcp_user_skills.sql` para habilitar `Skills` en la base.
 
 ## 6. Reglas recomendadas para los agentes
 1. **Leer antes de editar**: llamar siempre a `list_clients` / `get_client_dossier` antes de registrar cambios o tareas.

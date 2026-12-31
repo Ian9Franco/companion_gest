@@ -7,10 +7,15 @@ import {
   computeAttributionEfficiency,
   computeEstimatedRoasBand,
 } from "@/lib/ecommerce/ticketStats";
-import { getArtDateString } from "@/lib/meta/changeFormat";
 import { parseActionsSummary } from "@/lib/meta/graph";
 import { computeWebMetaRoas } from "@/lib/meta/webMetaRoas";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  buildMetricsComparison,
+  pctDelta,
+  resolveDateWindows,
+  type PeriodSummaryMetrics,
+} from "./periodComparison";
 
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
 
@@ -440,73 +445,11 @@ export async function handleGetClientCompetitorsFeed(
   };
 }
 
-export async function handleGetClientMetaAlerts(
-  db: AdminDb,
-  client: FlavorClientRecord,
-  args: Record<string, unknown>,
+function aggregateMetaRows(
+  rawRows: Array<Record<string, unknown>>,
 ) {
-  const days = asClampedInt(args.days, 30, 7, 90);
-  const changesLimit = asClampedInt(args.changesLimit, 20, 1, 50);
-  const estimatedAvgTicket = asPositiveNumber(args.estimatedAvgTicket);
-  const fromDate = getArtDateString(-(days - 1));
-  const toDate = getArtDateString(0);
-
-  const [linksRes, metaRes, changesRes, entitiesRes, storeLinkRes, storeDailyRes] =
-    await Promise.all([
-      db
-        .from("client_ad_account_links")
-        .select("id, external_account_id, name, last_synced_at, last_error")
-        .eq("client_id", client.id)
-        .eq("flavor_id", client.flavor_id)
-        .eq("source", "meta")
-        .eq("active", true),
-      db
-        .from("client_ad_metrics_daily")
-        .select(
-          "metric_date, spend, currency, impressions, reach, clicks, ctr, cpc, cpm, results, actions, frequency, roas, purchase_value",
-        )
-        .eq("client_id", client.id)
-        .eq("flavor_id", client.flavor_id)
-        .eq("source", "meta")
-        .gte("metric_date", fromDate)
-        .order("metric_date", { ascending: true }),
-      db
-        .from("client_ad_structure_changes")
-        .select(
-          "sync_date, occurred_at, synced_at, change_kind, entity_level, entity_name, changed_fields, field_diffs, actor_name",
-        )
-        .eq("client_id", client.id)
-        .eq("flavor_id", client.flavor_id)
-        .eq("source", "meta")
-        .order("sync_date", { ascending: false })
-        .order("occurred_at", { ascending: false })
-        .limit(changesLimit),
-      db
-        .from("client_ad_entity_metrics_daily")
-        .select("entity_id, spend, impressions, clicks, purchases, roas, currency")
-        .eq("client_id", client.id)
-        .eq("flavor_id", client.flavor_id)
-        .eq("source", "meta")
-        .eq("entity_level", "ad")
-        .gte("metric_date", fromDate),
-      db
-        .from("client_store_links")
-        .select("source, store_name, last_synced_at, last_error")
-        .eq("client_id", client.id)
-        .eq("flavor_id", client.flavor_id)
-        .maybeSingle(),
-      db
-        .from("client_tiendanube_metrics_daily")
-        .select("day, orders_count, gross_sales, shipping_total, currency")
-        .eq("client_id", client.id)
-        .eq("flavor_id", client.flavor_id)
-        .gte("day", fromDate)
-        .order("day", { ascending: true }),
-    ]);
-
-  const links = linksRes.data ?? [];
-  const metaRows = (metaRes.data ?? []).map((r) => {
-    const parsed = parseActionsSummary(r.actions);
+  const rows = rawRows.map((r) => {
+    const parsed = parseActionsSummary(r.actions as Parameters<typeof parseActionsSummary>[0]);
     return {
       metric_date: String(r.metric_date),
       spend: Number(r.spend ?? 0),
@@ -522,7 +465,7 @@ export async function handleGetClientMetaAlerts(
     };
   });
 
-  const totals = metaRows.reduce(
+  const totals = rows.reduce(
     (acc, r) => {
       acc.spend += r.spend;
       acc.impressions += r.impressions;
@@ -550,12 +493,139 @@ export async function handleGetClientMetaAlerts(
     },
   );
 
-  const currency = metaRows[metaRows.length - 1]?.currency ?? "ARS";
   const avgFrequency = totals.freqWeight > 0 ? totals.freqWeighted / totals.freqWeight : null;
   const ctrPct = totals.impressions > 0 ? (totals.clicks / totals.impressions) * 100 : null;
   const cpc = totals.clicks > 0 ? totals.spend / totals.clicks : null;
   const cpm = totals.impressions > 0 ? (totals.spend / totals.impressions) * 1000 : null;
-  const metaReportedRoas = totals.spend > 0 && totals.purchaseValue > 0 ? totals.purchaseValue / totals.spend : null;
+  const metaReportedRoas =
+    totals.spend > 0 && totals.purchaseValue > 0 ? totals.purchaseValue / totals.spend : null;
+
+  const summary: PeriodSummaryMetrics = {
+    spend: roundOrNull(totals.spend) ?? 0,
+    impressions: totals.impressions,
+    reach: totals.reach,
+    clicks: totals.clicks,
+    ctrPct: roundOrNull(ctrPct),
+    cpc: roundOrNull(cpc),
+    cpm: roundOrNull(cpm),
+    avgFrequency: roundOrNull(avgFrequency),
+    results: roundOrNull(totals.results) ?? 0,
+    metaPurchases: roundOrNull(totals.purchases) ?? 0,
+    metaPurchaseValue: totals.purchaseValue > 0 ? roundOrNull(totals.purchaseValue) : null,
+    metaReportedRoas: roundOrNull(metaReportedRoas),
+  };
+
+  return {
+    rows,
+    totals,
+    currency: rows[rows.length - 1]?.currency ?? "ARS",
+    summary,
+  };
+}
+
+export async function handleGetClientMetaAlerts(
+  db: AdminDb,
+  client: FlavorClientRecord,
+  args: Record<string, unknown>,
+) {
+  const { primary, compare } = resolveDateWindows(args);
+  const { from: fromDate, to: toDate, days } = primary;
+  const changesLimit = asClampedInt(args.changesLimit, 20, 1, 50);
+  const estimatedAvgTicket = asPositiveNumber(args.estimatedAvgTicket);
+
+  const [
+    linksRes,
+    metaRes,
+    changesRes,
+    entitiesRes,
+    storeLinkRes,
+    storeDailyRes,
+    compareMetaRes,
+    compareStoreRes,
+  ] = await Promise.all([
+    db
+      .from("client_ad_account_links")
+      .select("id, external_account_id, name, last_synced_at, last_error")
+      .eq("client_id", client.id)
+      .eq("flavor_id", client.flavor_id)
+      .eq("source", "meta")
+      .eq("active", true),
+    db
+      .from("client_ad_metrics_daily")
+      .select(
+        "metric_date, spend, currency, impressions, reach, clicks, ctr, cpc, cpm, results, actions, frequency, roas, purchase_value",
+      )
+      .eq("client_id", client.id)
+      .eq("flavor_id", client.flavor_id)
+      .eq("source", "meta")
+      .gte("metric_date", fromDate)
+      .lte("metric_date", toDate)
+      .order("metric_date", { ascending: true }),
+    db
+      .from("client_ad_structure_changes")
+      .select(
+        "sync_date, occurred_at, synced_at, change_kind, entity_level, entity_name, changed_fields, field_diffs, actor_name",
+      )
+      .eq("client_id", client.id)
+      .eq("flavor_id", client.flavor_id)
+      .eq("source", "meta")
+      .order("sync_date", { ascending: false })
+      .order("occurred_at", { ascending: false })
+      .limit(changesLimit),
+    db
+      .from("client_ad_entity_metrics_daily")
+      .select("entity_id, spend, impressions, clicks, purchases, roas, currency")
+      .eq("client_id", client.id)
+      .eq("flavor_id", client.flavor_id)
+      .eq("source", "meta")
+      .eq("entity_level", "ad")
+      .gte("metric_date", fromDate)
+      .lte("metric_date", toDate),
+    db
+      .from("client_store_links")
+      .select("source, store_name, last_synced_at, last_error")
+      .eq("client_id", client.id)
+      .eq("flavor_id", client.flavor_id)
+      .maybeSingle(),
+    db
+      .from("client_tiendanube_metrics_daily")
+      .select("day, orders_count, gross_sales, shipping_total, currency")
+      .eq("client_id", client.id)
+      .eq("flavor_id", client.flavor_id)
+      .gte("day", fromDate)
+      .lte("day", toDate)
+      .order("day", { ascending: true }),
+    compare
+      ? db
+          .from("client_ad_metrics_daily")
+          .select(
+            "metric_date, spend, currency, impressions, reach, clicks, ctr, cpc, cpm, results, actions, frequency, roas, purchase_value",
+          )
+          .eq("client_id", client.id)
+          .eq("flavor_id", client.flavor_id)
+          .eq("source", "meta")
+          .gte("metric_date", compare.from)
+          .lte("metric_date", compare.to)
+          .order("metric_date", { ascending: true })
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    compare
+      ? db
+          .from("client_tiendanube_metrics_daily")
+          .select("day, orders_count, gross_sales, shipping_total, currency")
+          .eq("client_id", client.id)
+          .eq("flavor_id", client.flavor_id)
+          .gte("day", compare.from)
+          .lte("day", compare.to)
+          .order("day", { ascending: true })
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+  ]);
+
+  const links = linksRes.data ?? [];
+  const agg = aggregateMetaRows((metaRes.data ?? []) as Array<Record<string, unknown>>);
+  const metaRows = agg.rows;
+  const totals = agg.totals;
+  const currency = agg.currency;
+  const metaReportedRoas = agg.summary.metaReportedRoas;
   const trend = computeHalfWindowTrend(metaRows);
 
   const alerts: Array<{ severity: "critical" | "warning" | "info"; kind: string; title: string; detail: string }> = [];
@@ -747,9 +817,79 @@ export async function handleGetClientMetaAlerts(
       roas: a.roasSpend > 0 ? roundOrNull(a.roasW / a.roasSpend) : null,
     }));
 
+  // Comparativa período vs. período (ej. mes vs. mes anterior o rangos personalizados).
+  let comparison: Record<string, unknown> | null = null;
+  if (compare) {
+    const cmpAgg = aggregateMetaRows(
+      (compareMetaRes.data ?? []) as Array<Record<string, unknown>>,
+    );
+    const cmpStoreRows = (compareStoreRes.data ?? []).map((r) => ({
+      day: String(r.day),
+      ordersCount: Number(r.orders_count ?? 0),
+      grossSales: Number(r.gross_sales ?? 0),
+      shippingTotal: Number(r.shipping_total ?? 0),
+      currency: String(r.currency ?? "ARS"),
+    }));
+    const primaryStoreRev =
+      storeConnected && storeRows.length > 0
+        ? computeWebMetaRoas({
+            webDaily: storeRows,
+            metaDaily: metaRows.map((r) => ({
+              metric_date: r.metric_date,
+              spend: r.spend,
+              roas: r.roas,
+              purchase_value: r.purchase_value,
+              purchases: r.purchases,
+              clicks: r.clicks,
+            })),
+          })
+        : null;
+    const cmpStoreRev =
+      storeConnected && cmpStoreRows.length > 0
+        ? computeWebMetaRoas({
+            webDaily: cmpStoreRows,
+            metaDaily: cmpAgg.rows.map((r) => ({
+              metric_date: r.metric_date,
+              spend: r.spend,
+              roas: r.roas,
+              purchase_value: r.purchase_value,
+              purchases: r.purchases,
+              clicks: r.clicks,
+            })),
+          })
+        : null;
+
+    comparison = {
+      period: {
+        from: compare.from,
+        to: compare.to,
+        days: compare.days,
+        label: compare.label,
+        daysWithMetaData: cmpAgg.rows.length,
+      },
+      metrics: {
+        currency: cmpAgg.currency,
+        ...cmpAgg.summary,
+      },
+      deltasPct: buildMetricsComparison(agg.summary, cmpAgg.summary),
+      ...(primaryStoreRev && cmpStoreRev
+        ? {
+            storeComparison: {
+              compareWebRevenue: roundOrNull(cmpStoreRev.webRevenue),
+              compareWebOrders: cmpStoreRev.webOrders,
+              compareRealRoas: roundOrNull(cmpStoreRev.realRoas),
+              webRevenueDeltaPct: pctDelta(cmpStoreRev.webRevenue, primaryStoreRev.webRevenue),
+              webOrdersDeltaPct: pctDelta(cmpStoreRev.webOrders, primaryStoreRev.webOrders),
+              realRoasDeltaPct: pctDelta(cmpStoreRev.realRoas, primaryStoreRev.realRoas),
+            },
+          }
+        : {}),
+    };
+  }
+
   return {
     client: { id: client.id, name: client.name },
-    period: { from: fromDate, to: toDate, days, daysWithMetaData: metaRows.length },
+    period: { from: fromDate, to: toDate, days, label: primary.label, daysWithMetaData: metaRows.length },
     connectedMetaAccounts: links.map((l) => ({
       externalAccountId: l.external_account_id,
       name: l.name,
@@ -758,20 +898,10 @@ export async function handleGetClientMetaAlerts(
     })),
     metrics: {
       currency,
-      spend: roundOrNull(totals.spend),
-      impressions: totals.impressions,
-      reach: totals.reach,
-      clicks: totals.clicks,
-      ctrPct: roundOrNull(ctrPct),
-      cpc: roundOrNull(cpc),
-      cpm: roundOrNull(cpm),
-      avgFrequency: roundOrNull(avgFrequency),
-      results: roundOrNull(totals.results),
-      metaPurchases: roundOrNull(totals.purchases),
-      metaPurchaseValue: totals.purchaseValue > 0 ? roundOrNull(totals.purchaseValue) : null,
-      metaReportedRoas: roundOrNull(metaReportedRoas),
+      ...agg.summary,
     },
     trend,
+    comparison,
     roasSummary,
     alerts,
     topAds,

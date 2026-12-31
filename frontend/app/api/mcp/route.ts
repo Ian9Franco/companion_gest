@@ -16,6 +16,16 @@ import {
   getMcpSkillById,
   getMcpSkillResourceUri,
 } from "@/lib/mcp/agentSkills";
+import {
+  SHARED_SKILL_RESOURCE_PREFIX,
+  USER_SKILL_RESOURCE_PREFIX,
+  formatUserSkillMarkdown,
+  getSharedSkillBySlugOrId,
+  getUserSkillBySlug,
+  getUserSkillResourceUri,
+  listTeamSharedSkills,
+  listUserSkills,
+} from "@/lib/mcp/userSkills";
 
 type JsonRpcRequest = {
   jsonrpc?: string;
@@ -146,61 +156,136 @@ export async function POST(request: NextRequest) {
   }
 
   if (method === "prompts/list") {
+    const [personal, shared] = await Promise.all([
+      listUserSkills(db, ctx.userId, ctx.flavorId, { onlyActive: true }),
+      listTeamSharedSkills(db, ctx.userId, ctx.flavorId),
+    ]);
     return rpcOk(id, {
-      prompts: MCP_AGENT_SKILLS.map((s) => ({
-        name: s.id,
-        description: s.description,
-        arguments: s.arguments,
-      })),
+      prompts: [
+        ...MCP_AGENT_SKILLS.map((s) => ({
+          name: s.id,
+          description: s.description,
+          arguments: s.arguments,
+        })),
+        ...personal.map((s) => ({
+          name: s.slug,
+          description: `[Personal] ${s.description || s.name}`,
+          arguments: s.arguments,
+        })),
+        ...shared.map((s) => ({
+          name: s.slug,
+          description: `[Equipo${s.ownerName ? ` · ${s.ownerName}` : ""}] ${s.description || s.name}`,
+          arguments: s.arguments,
+        })),
+      ],
     });
   }
 
   if (method === "prompts/get") {
     const promptName = typeof params?.name === "string" ? params.name : "";
-    const skill = getMcpSkillById(promptName);
-    if (!skill) {
-      return rpcErr(id, -32602, `Skill/prompt desconocido: ${promptName}`, 404);
-    }
     const promptArgs =
       params?.arguments && typeof params.arguments === "object"
         ? (params.arguments as Record<string, unknown>)
         : {};
-    return rpcOk(id, {
-      description: skill.description,
-      messages: buildMcpPromptMessages(skill, promptArgs),
-    });
+    const builtIn = getMcpSkillById(promptName);
+    if (builtIn) {
+      return rpcOk(id, {
+        description: builtIn.description,
+        messages: buildMcpPromptMessages(builtIn, promptArgs),
+      });
+    }
+    const personal = await getUserSkillBySlug(db, ctx.userId, ctx.flavorId, promptName);
+    const resolved =
+      personal && personal.active
+        ? personal
+        : await getSharedSkillBySlugOrId(db, ctx.flavorId, promptName);
+
+    if (resolved) {
+      const prefix =
+        resolved.userId === ctx.userId
+          ? "[Personal]"
+          : `[Equipo${resolved.ownerName ? ` · ${resolved.ownerName}` : ""}]`;
+      return rpcOk(id, {
+        description: `${prefix} ${resolved.description || resolved.name}`,
+        messages: buildMcpPromptMessages(
+          {
+            id: resolved.slug,
+            name: resolved.name,
+            category: resolved.category === "custom" ? "operations" : resolved.category,
+            description: resolved.description,
+            arguments: resolved.arguments,
+            tools: resolved.tools,
+            body: resolved.body,
+          },
+          promptArgs,
+        ),
+      });
+    }
+    return rpcErr(id, -32602, `Skill/prompt desconocido: ${promptName}`, 404);
   }
 
   if (method === "resources/list") {
+    const [personal, shared] = await Promise.all([
+      listUserSkills(db, ctx.userId, ctx.flavorId, { onlyActive: true }),
+      listTeamSharedSkills(db, ctx.userId, ctx.flavorId),
+    ]);
     return rpcOk(id, {
-      resources: MCP_AGENT_SKILLS.map((s) => ({
-        uri: getMcpSkillResourceUri(s.id),
-        name: s.name,
-        description: s.description,
-        mimeType: "text/markdown",
-      })),
+      resources: [
+        ...MCP_AGENT_SKILLS.map((s) => ({
+          uri: getMcpSkillResourceUri(s.id),
+          name: s.name,
+          description: s.description,
+          mimeType: "text/markdown",
+        })),
+        ...personal.map((s) => ({
+          uri: getUserSkillResourceUri(s.slug, false),
+          name: `${s.name} (Personal)`,
+          description: s.description || "Skill personal privada",
+          mimeType: "text/markdown",
+        })),
+        ...shared.map((s) => ({
+          uri: getUserSkillResourceUri(s.slug, true),
+          name: `${s.name} (Equipo${s.ownerName ? ` · ${s.ownerName}` : ""})`,
+          description: s.description || "Skill compartida del equipo",
+          mimeType: "text/markdown",
+        })),
+      ],
     });
   }
 
   if (method === "resources/read") {
     const uri = typeof params?.uri === "string" ? params.uri : "";
-    if (!uri.startsWith(SKILL_RESOURCE_PREFIX)) {
-      return rpcErr(id, -32602, `Recurso no encontrado: ${uri}`, 404);
+    if (uri.startsWith(SKILL_RESOURCE_PREFIX)) {
+      const skillId = uri.slice(SKILL_RESOURCE_PREFIX.length);
+      const skill = getMcpSkillById(skillId);
+      if (!skill) {
+        return rpcErr(id, -32602, `Skill no encontrada: ${skillId}`, 404);
+      }
+      return rpcOk(id, {
+        contents: [{ uri, mimeType: "text/markdown", text: formatSkillMarkdown(skill) }],
+      });
     }
-    const skillId = uri.slice(SKILL_RESOURCE_PREFIX.length);
-    const skill = getMcpSkillById(skillId);
-    if (!skill) {
-      return rpcErr(id, -32602, `Skill no encontrada: ${skillId}`, 404);
+    if (uri.startsWith(USER_SKILL_RESOURCE_PREFIX)) {
+      const slug = uri.slice(USER_SKILL_RESOURCE_PREFIX.length);
+      const personal = await getUserSkillBySlug(db, ctx.userId, ctx.flavorId, slug);
+      if (!personal || !personal.active) {
+        return rpcErr(id, -32602, `Skill personal no encontrada: ${slug}`, 404);
+      }
+      return rpcOk(id, {
+        contents: [{ uri, mimeType: "text/markdown", text: formatUserSkillMarkdown(personal) }],
+      });
     }
-    return rpcOk(id, {
-      contents: [
-        {
-          uri,
-          mimeType: "text/markdown",
-          text: formatSkillMarkdown(skill),
-        },
-      ],
-    });
+    if (uri.startsWith(SHARED_SKILL_RESOURCE_PREFIX)) {
+      const slug = uri.slice(SHARED_SKILL_RESOURCE_PREFIX.length);
+      const shared = await getSharedSkillBySlugOrId(db, ctx.flavorId, slug);
+      if (!shared) {
+        return rpcErr(id, -32602, `Skill compartida no encontrada: ${slug}`, 404);
+      }
+      return rpcOk(id, {
+        contents: [{ uri, mimeType: "text/markdown", text: formatUserSkillMarkdown(shared) }],
+      });
+    }
+    return rpcErr(id, -32602, `Recurso no encontrado: ${uri}`, 404);
   }
 
   return rpcErr(id, -32601, `Método no soportado: ${method}`, 404);
