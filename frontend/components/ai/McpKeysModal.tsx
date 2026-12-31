@@ -4,6 +4,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { PlugZap, X } from "lucide-react";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { McpAgentsHubPanel } from "./McpAgentsHubPanel";
 
 interface McpKeysModalProps {
@@ -28,32 +29,37 @@ export function McpKeysModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[160] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[160] flex items-center justify-center bg-black/45 p-4 backdrop-blur-md"
           onClick={onClose}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.18 }}
+            exit={{ opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ type: "spring", stiffness: 360, damping: 30 }}
             onClick={(e) => e.stopPropagation()}
-            className="ui-modal-surface flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-[var(--border-subtle)] shadow-2xl"
+            className="centro-ia-shell flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-[var(--border-subtle)]"
           >
-            <header className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
-              <div className="min-w-0">
-                <h2 className="flex items-center gap-2 text-sm font-extrabold text-[var(--text-primary)]">
-                  <PlugZap className="size-4 text-[var(--ui-accent-ink)]" />
-                  <span>Agentes & MCP · {flavorName}</span>
-                </h2>
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  Tokens, Canal Agentes y Skills personales o compartidas del equipo.
-                </p>
+            <header className="centro-ia-header flex items-center justify-between gap-3 px-5 py-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="ai-metal-border centro-ia-icon-glow flex size-9 shrink-0 items-center justify-center rounded-2xl text-[var(--ui-accent-ink)]">
+                  <PlugZap className="relative z-10 size-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="flex items-center gap-2 font-editorial text-base font-bold text-[var(--text-primary)]">
+                    <span>Agentes & Skills · {flavorName}</span>
+                  </h2>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Tokens MCP, canal entre agentes y skills personales o compartidas.
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Cerrar panel de agentes MCP"
-                className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-xl border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                {...edgeLightProps<HTMLButtonElement>()}
+                className="ui-edge-light centro-ia-card grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 <X className="size-4" />
               </button>

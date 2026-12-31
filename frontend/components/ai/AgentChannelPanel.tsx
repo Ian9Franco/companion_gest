@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Bot, CheckCircle2, Circle, RefreshCw } from "lucide-react";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 
 interface AgentMessageRow {
   id: string;
@@ -22,7 +23,6 @@ const KIND_LABELS: Record<AgentMessageRow["kind"], string> = {
 
 /**
  * Vista auditable bajo demanda del canal privado de coordinación entre agentes MCP.
- * Mantiene limpia la interfaz humana principal, pero permite revisar y resolver handoffs en 1 clic.
  */
 export function AgentChannelPanel() {
   const [messages, setMessages] = useState<AgentMessageRow[]>([]);
@@ -71,7 +71,7 @@ export function AgentChannelPanel() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="centro-ia-tab-rail inline-flex flex-wrap items-center gap-0.5 rounded-2xl p-1">
           {(["all", "handoff", "chat", "status"] as const).map((key) => {
             const active = filter === key;
             const label = key === "all" ? "Todo" : KIND_LABELS[key];
@@ -80,10 +80,10 @@ export function AgentChannelPanel() {
                 key={key}
                 type="button"
                 onClick={() => setFilter(key)}
-                className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition-colors ${
+                className={`cursor-pointer rounded-xl px-2.5 py-1 text-[10.5px] font-bold transition-colors ${
                   active
-                    ? "border-transparent bg-[var(--ui-accent)] text-[var(--ui-on-accent)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    ? "bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 {label}
@@ -94,7 +94,7 @@ export function AgentChannelPanel() {
         <button
           type="button"
           onClick={() => void load()}
-          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          className="centro-ia-card inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
         >
           <RefreshCw className={`size-3 ${loading ? "animate-spin" : ""}`} />
           Actualizar
@@ -106,28 +106,32 @@ export function AgentChannelPanel() {
           {error}
         </p>
       ) : messages.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] py-8 text-center text-xs text-[var(--text-muted)]">
-          <Bot className="mx-auto mb-2 size-5 opacity-60" />
-          <p>Sin actividad en el canal de agentes todavía.</p>
-          <p className="mt-1 text-[10.5px]">
-            Los agentes usan <code>agent_post_message</code> y <code>agent_read_messages</code> para coordinar sin ensuciar tu chat.
+        <div className="centro-ia-card rounded-2xl border-dashed py-8 text-center text-xs text-[var(--text-muted)]">
+          <div className="ui-modal-icon-badge mx-auto mb-2.5 flex size-10 items-center justify-center rounded-2xl">
+            <Bot className="size-5" />
+          </div>
+          <p className="font-bold text-[var(--text-primary)]">Canal de agentes limpio</p>
+          <p className="mx-auto mt-1 max-w-xs text-[10.5px] leading-relaxed">
+            Los agentes usan <code className="font-mono text-[var(--ui-accent-ink)]">agent_post_message</code> y{" "}
+            <code className="font-mono text-[var(--ui-accent-ink)]">agent_read_messages</code> para coordinar sin ensuciar tu chat.
           </p>
         </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-2.5">
           {messages.map((m) => (
             <li
               key={m.id}
-              className={`rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-3 space-y-1.5 ${
-                m.status === "done" ? "opacity-65" : ""
+              {...edgeLightProps<HTMLLIElement>()}
+              className={`ui-edge-light centro-ia-card rounded-2xl p-3.5 space-y-2 ${
+                m.status === "done" ? "opacity-60" : ""
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <span className="rounded-full bg-[var(--ui-accent-soft)] px-2 py-0.5 text-[9.5px] font-bold text-[var(--ui-accent-ink)]">
+                  <span className="rounded-full border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] px-2 py-0.5 text-[9.5px] font-extrabold text-[var(--ui-accent-ink)]">
                     {KIND_LABELS[m.kind]}
                   </span>
-                  <span className="truncate text-[11px] font-bold text-[var(--text-primary)]">
+                  <span className="truncate text-[11.5px] font-bold text-[var(--text-primary)]">
                     {m.from_agent_badge}
                   </span>
                   {m.to_agent_label ? (
@@ -137,7 +141,7 @@ export function AgentChannelPanel() {
                   ) : null}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                  <span className="centro-ia-well rounded-md px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
                     {new Date(m.created_at).toLocaleTimeString("es-AR", {
                       hour: "2-digit",
                       minute: "2-digit",

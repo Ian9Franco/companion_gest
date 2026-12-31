@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { BookOpen, Check, ChevronDown, Copy } from "lucide-react";
+import { edgeLightProps } from "@/components/ui/EdgeLight";
 
 type ClientGuideId = "antigravity" | "cursor" | "claude-code" | "other";
 
@@ -43,14 +44,16 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
   const claudeCmd = `claude mcp add --transport http companion-gest "${mcpUrl}" --header "Authorization: Bearer ${safeToken}"`;
 
   return (
-    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/40 overflow-hidden">
+    <div {...edgeLightProps<HTMLDivElement>()} className="ui-edge-light centro-ia-card overflow-hidden rounded-2xl">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-canvas)]/50"
+        className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-3 text-left text-xs font-extrabold text-[var(--text-primary)]"
       >
-        <span className="flex items-center gap-2">
-          <BookOpen className="size-3.5 text-[var(--ui-accent-ink)]" />
+        <span className="flex items-center gap-2.5">
+          <span className="ui-modal-icon-badge flex size-7 items-center justify-center rounded-lg">
+            <BookOpen className="size-3.5" />
+          </span>
           ¿Cómo conectarlo en tu agente?
         </span>
         <ChevronDown
@@ -59,8 +62,8 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
       </button>
 
       {open && (
-        <div className="space-y-3 border-t border-[var(--border-subtle)] px-3.5 py-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-          <div className="flex flex-wrap gap-1">
+        <div className="space-y-3 border-t border-[var(--border-subtle)] px-3.5 py-3.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          <div className="centro-ia-tab-rail inline-flex flex-wrap gap-0.5 rounded-2xl p-1">
             {(
               [
                 { id: "antigravity", label: "Antigravity" },
@@ -73,10 +76,10 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
                 key={item.id}
                 type="button"
                 onClick={() => setClient(item.id)}
-                className={`cursor-pointer rounded-lg border px-2 py-1 text-[10.5px] font-bold transition-colors ${
+                className={`cursor-pointer rounded-xl px-2.5 py-1 text-[10.5px] font-bold transition-colors ${
                   client === item.id
-                    ? "border-transparent bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]"
-                    : "border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    ? "bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 {item.label}
@@ -87,19 +90,15 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
           {client === "antigravity" && (
             <ol className="list-decimal space-y-1.5 pl-4">
               <li>
-                Abrí tu archivo global{" "}
-                <code className="rounded bg-black/5 px-1 font-mono text-[10.5px] dark:bg-white/10">
-                  ~/.gemini/config/mcp_config.json
-                </code>{" "}
-                (en Windows:{" "}
-                <code className="rounded bg-black/5 px-1 font-mono text-[10.5px] dark:bg-white/10">
+                Abrí{" "}
+                <code className="centro-ia-well rounded px-1.5 py-0.5 font-mono text-[10px]">
                   %USERPROFILE%\.gemini\config\mcp_config.json
-                </code>
-                ).
+                </code>{" "}
+                (macOS/Linux: <code className="font-mono text-[10px]">~/.gemini/config/mcp_config.json</code>).
               </li>
               <li>Pegá el bloque JSON dentro de <code className="font-mono">mcpServers</code> y guardá.</li>
               <li>
-                Verificalo en <strong>Opciones (…) → MCP Servers</strong> y reiniciá la conversación si hace falta.
+                Verificalo en <strong>Additional Options (…) → MCP Servers</strong>.
               </li>
             </ol>
           )}
@@ -107,10 +106,11 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
           {client === "cursor" && (
             <ol className="list-decimal space-y-1.5 pl-4">
               <li>
-                Abrí <code className="rounded bg-black/5 px-1 font-mono text-[10.5px] dark:bg-white/10">~/.cursor/mcp.json</code>{" "}
-                (global) o{" "}
-                <code className="rounded bg-black/5 px-1 font-mono text-[10.5px] dark:bg-white/10">.cursor/mcp.json</code>{" "}
-                en tu repo.
+                Abrí{" "}
+                <code className="centro-ia-well rounded px-1.5 py-0.5 font-mono text-[10px]">
+                  ~/.cursor/mcp.json
+                </code>{" "}
+                o <code className="font-mono text-[10px]">.cursor/mcp.json</code> en tu repo.
               </li>
               <li>Pegá el bloque JSON de abajo y guardá.</li>
               <li>Recargá MCP desde <strong>Settings → MCP</strong>.</li>
@@ -120,7 +120,7 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
           {client === "claude-code" && (
             <div className="space-y-1.5">
               <p>Ejecutá este comando en tu terminal:</p>
-              <div className="flex items-start gap-2 rounded-xl bg-black/10 p-2 font-mono text-[10px] dark:bg-white/10">
+              <div className="centro-ia-well flex items-start gap-2 rounded-xl p-2.5 font-mono text-[10px] text-[var(--text-primary)]">
                 <code className="min-w-0 flex-1 break-all">{claudeCmd}</code>
                 <button
                   type="button"
@@ -132,7 +132,7 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
                 </button>
               </div>
               <p className="text-[10.5px] text-[var(--text-muted)]">
-                Luego verificá con <code className="font-mono">claude mcp list</code>.
+                Verificá con <code className="font-mono">claude mcp list</code>.
               </p>
             </div>
           )}
@@ -147,16 +147,15 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
                 Header: <code className="font-mono text-[10px]">Authorization: Bearer {safeToken}</code>
               </li>
               <li>
-                Si tu app solo acepta Stdio, usá un puente como{" "}
-                <code className="font-mono text-[10px]">npx -y mcp-remote</code> apuntando a la URL y el header.
+                Si tu app solo acepta Stdio, usá <code className="font-mono text-[10px]">npx -y mcp-remote</code>.
               </li>
             </ol>
           )}
 
           {client !== "claude-code" && (
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
                   Bloque JSON
                 </span>
                 <button
@@ -168,14 +167,14 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
                   {copiedKey === "guide-json" ? "Copiado" : "Copiar JSON"}
                 </button>
               </div>
-              <pre className="max-h-36 overflow-auto rounded-xl bg-black/10 p-2 font-mono text-[10px] dark:bg-white/10">
+              <pre className="centro-ia-well max-h-36 overflow-auto rounded-xl p-2.5 font-mono text-[10px] text-[var(--text-primary)]">
                 {jsonSnippet}
               </pre>
             </div>
           )}
 
-          <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] text-amber-800 dark:text-amber-200">
-            <strong>Tip:</strong> Nunca compartas tu token <code className="font-mono">cgm_...</code> ni lo subas a Git. Si quedó visible en una captura, revocalo y generá uno nuevo.
+          <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[10.5px] text-amber-800 dark:text-amber-200">
+            <strong>Tip de seguridad:</strong> nunca subas tu token <code className="font-mono">cgm_...</code> a Git ni lo dejes visible en capturas. Si se expone, revocalo y generá uno nuevo.
           </p>
         </div>
       )}

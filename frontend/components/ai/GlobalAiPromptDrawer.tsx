@@ -149,9 +149,9 @@ export function GlobalAiPromptDrawer() {
       onClose={() => setOpen(false)}
       ariaLabel="Centro IA"
       closeAriaLabel="Cerrar Centro IA"
-      maxWidthClassName="sm:max-w-[40rem]"
+      maxWidthClassName="sm:max-w-[44rem]"
       zIndexClassName="z-[95]"
-      panelClassName="ui-modal-surface !p-0 border-[var(--border-subtle)]"
+      panelClassName="centro-ia-shell !p-0 border-l border-[var(--border-subtle)]"
     >
       <AiDrawerHeader
         hubTab={hubTab}
