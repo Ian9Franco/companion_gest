@@ -10,6 +10,11 @@ import {
   type McpExpiryDays,
   type McpScope,
 } from "@/lib/mcp/agentKeys";
+import {
+  buildMcpConfigJson,
+  buildMcpEntrySnippet,
+  buildMcpServerKey,
+} from "@/lib/mcp/configSnippets";
 import { AgentChannelPanel } from "./AgentChannelPanel";
 import { CentroIaOverviewStrip } from "./CentroIaOverviewStrip";
 import { McpApprovalsPanel } from "./McpApprovalsPanel";
@@ -70,6 +75,7 @@ export function McpAgentsHubPanel({
 }: McpAgentsHubPanelProps) {
   const [tab, setTab] = useState<"tokens" | "channel" | "skills">(initialTab);
   const [keys, setKeys] = useState<McpKeyRow[]>([]);
+  const [flavorId, setFlavorId] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [agentLabel, setAgentLabel] = useState("Antigravity");
@@ -98,6 +104,7 @@ export function McpAgentsHubPanel({
       const res = await fetch("/api/mcp/keys", { cache: "no-store" });
       const data = (await res.json()) as {
         ok?: boolean;
+        flavor?: string;
         keys?: McpKeyRow[];
         error?: string;
       };
@@ -105,6 +112,7 @@ export function McpAgentsHubPanel({
         setError(data.error || "No se pudieron cargar los tokens MCP.");
         return;
       }
+      if (data.flavor) setFlavorId(data.flavor);
       setKeys(data.keys ?? []);
       setNowMs(Date.now());
     } catch {
@@ -205,19 +213,12 @@ export function McpAgentsHubPanel({
       ? `${window.location.origin}/api/mcp`
       : "https://tu-dominio/api/mcp";
 
+  const serverKey = buildMcpServerKey(flavorId);
   const snippetJson = freshToken
-    ? JSON.stringify(
-        {
-          mcpServers: {
-            "companion-gest": {
-              url: mcpUrl,
-              headers: { Authorization: `Bearer ${freshToken}` },
-            },
-          },
-        },
-        null,
-        2,
-      )
+    ? buildMcpConfigJson(mcpUrl, freshToken, serverKey)
+    : "";
+  const entrySnippet = freshToken
+    ? buildMcpEntrySnippet(mcpUrl, freshToken, serverKey)
     : "";
 
   return (
@@ -385,18 +386,29 @@ export function McpAgentsHubPanel({
                     </button>
                   </div>
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
-                        Configuración JSON
+                        Clave: <code className="font-mono text-[var(--text-primary)]">{serverKey}</code>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => void copyText("json", snippetJson)}
-                        className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-bold text-[var(--ui-accent-ink)]"
-                      >
-                        {copiedId === "json" ? <Check className="size-3" /> : <Copy className="size-3" />}
-                        {copiedId === "json" ? "Copiado" : "Copiar JSON"}
-                      </button>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => void copyText("entry", entrySnippet)}
+                          className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          title="Solo la entrada interna para pegar sin pisar otros MCPs"
+                        >
+                          {copiedId === "entry" ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
+                          {copiedId === "entry" ? "Copiado" : "Solo entrada"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void copyText("json", snippetJson)}
+                          className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-bold text-[var(--ui-accent-ink)]"
+                        >
+                          {copiedId === "json" ? <Check className="size-3" /> : <Copy className="size-3" />}
+                          {copiedId === "json" ? "Copiado" : "Copiar JSON"}
+                        </button>
+                      </div>
                     </div>
                     <pre className="centro-ia-well max-h-40 overflow-auto rounded-xl p-3 font-mono text-[10.5px] text-[var(--text-primary)]">
                       {snippetJson}
@@ -517,7 +529,7 @@ export function McpAgentsHubPanel({
                 </div>
               </div>
 
-              <McpSetupGuide mcpUrl={mcpUrl} token={freshToken} />
+              <McpSetupGuide mcpUrl={mcpUrl} token={freshToken} flavorId={flavorId} />
             </>
           )}
         </motion.div>
