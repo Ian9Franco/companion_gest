@@ -46,18 +46,22 @@ function isPrivateHostname(hostname: string): boolean {
     return true;
   }
 
-  // IPv4 RFC1918 / link-local / loopback / metadata ranges
-  const ipv4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  // IPv4 RFC1918 / link-local / loopback / CGNAT / metadata ranges
+  const mappedIpv4 = h.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  const ipv4Target = mappedIpv4 ? mappedIpv4[1]! : h;
+  const ipv4 = ipv4Target.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4) {
     const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
     if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
     if (a === 169 && b === 254) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
+    if (a >= 224) return true;
   }
 
-  // Basic IPv6 private/link-local guard
-  if (h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80:")) {
+  // Basic IPv6 private/link-local/mapped guard
+  if (h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80:") || h.startsWith("::ffff:")) {
     return true;
   }
 
@@ -79,30 +83,55 @@ export function validatePublicStoreUrl(rawUrl: string): URL | null {
   }
 }
 
+const MAX_REDIRECTS = 3;
+
 async function safeFetchText(
   url: string,
   fetchFn: typeof fetch,
   accept: string,
 ): Promise<{ ok: boolean; status: number; text: string; contentType: string }> {
   try {
-    const res = await fetchFn(url, {
-      method: "GET",
-      redirect: "follow",
-      cache: "no-store",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      headers: { "User-Agent": USER_AGENT, Accept: accept },
-    });
-    if (!res.ok) {
-      return { ok: false, status: res.status, text: "", contentType: "" };
+    let currentUrl = url;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      const validated = validatePublicStoreUrl(currentUrl);
+      if (!validated) {
+        return { ok: false, status: 0, text: "", contentType: "" };
+      }
+
+      const res = await fetchFn(validated.toString(), {
+        method: "GET",
+        redirect: "manual",
+        cache: "no-store",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        headers: { "User-Agent": USER_AGENT, Accept: accept },
+      });
+
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get("location");
+        if (!location || hop >= MAX_REDIRECTS) {
+          return { ok: false, status: res.status, text: "", contentType: "" };
+        }
+        const nextUrl = new URL(location, validated.toString()).toString();
+        if (!validatePublicStoreUrl(nextUrl)) {
+          return { ok: false, status: 0, text: "", contentType: "" };
+        }
+        currentUrl = nextUrl;
+        continue;
+      }
+
+      if (!res.ok) {
+        return { ok: false, status: res.status, text: "", contentType: "" };
+      }
+      const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+      const raw = await res.text();
+      return {
+        ok: true,
+        status: res.status,
+        text: raw.slice(0, MAX_BODY_CHARS),
+        contentType,
+      };
     }
-    const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
-    const raw = await res.text();
-    return {
-      ok: true,
-      status: res.status,
-      text: raw.slice(0, MAX_BODY_CHARS),
-      contentType,
-    };
+    return { ok: false, status: 0, text: "", contentType: "" };
   } catch {
     return { ok: false, status: 0, text: "", contentType: "" };
   }

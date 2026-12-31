@@ -42,6 +42,7 @@ describe("MCP agentKeys", () => {
           flavorId: "fanger",
           agentLabel: "Cursor",
           scopes: ["clients:read"],
+          isFlavorAdmin: false,
           authorBadge: "Ian · Agente (Cursor)",
         },
         "clients:write",

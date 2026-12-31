@@ -6,6 +6,12 @@ import {
 } from "@/lib/instagram-providers";
 import { normalizeInstagramFeedMode } from "@/lib/instagram/feedMode";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  isChannelAllowed,
+  isClientVisible,
+  isTaskAllowed,
+  loadMcpClientAccess,
+} from "./accessControl";
 import type { McpAuthContext } from "./agentKeys";
 import type { FlavorClientRecord } from "./intelligenceHandlers";
 
@@ -318,7 +324,8 @@ export async function handleRefreshClientCompetitor(
 }
 
 export async function handleGetTeamOverview(db: AdminDb, ctx: McpAuthContext) {
-  const [ufRes, clientsRes, tasksRes] = await Promise.all([
+  const [access, ufRes, clientsRes, tasksRes] = await Promise.all([
+    loadMcpClientAccess(db, ctx),
     db
       .from("user_flavors")
       .select("user_id, role, profiles(id, name, full_name, email, role_label, app_role)")
@@ -330,7 +337,7 @@ export async function handleGetTeamOverview(db: AdminDb, ctx: McpAuthContext) {
       .is("deleted_at", null),
     db
       .from("tasks")
-      .select("id, status, assigned_to, assignee_ids, due_date")
+      .select("id, client_id, flavor_id, created_by, status, assigned_to, assignee_ids, service_type, content_type, item_type, platforms, platform_statuses, dis_count, vid_count, pub_count, due_date")
       .eq("flavor_id", ctx.flavorId)
       .is("deleted_at", null),
   ]);
@@ -380,6 +387,7 @@ export async function handleGetTeamOverview(db: AdminDb, ctx: McpAuthContext) {
 
   let unassignedActive = 0;
   for (const t of tasksRes.data ?? []) {
+    if (!isTaskAllowed(access, t as Record<string, unknown>)) continue;
     const status = String(t.status ?? "a_planificar");
     if (status === "descartada") continue;
     const assignees = new Set<string>();
@@ -403,7 +411,9 @@ export async function handleGetTeamOverview(db: AdminDb, ctx: McpAuthContext) {
     }
   }
 
-  const activeClientsCount = (clientsRes.data ?? []).filter((c) => !c.archived_at).length;
+  const activeClientsCount = (clientsRes.data ?? []).filter(
+    (c) => !c.archived_at && isClientVisible(access, String(c.id)),
+  ).length;
 
   return {
     flavor: ctx.flavorId,
@@ -462,10 +472,11 @@ export async function handleReadTeamChats(
   const requestedChannel =
     typeof args.channelId === "string" ? args.channelId.trim() : "";
 
-  const [channelsRes, profilesRes] = await Promise.all([
+  const [access, channelsRes, profilesRes] = await Promise.all([
+    loadMcpClientAccess(db, ctx),
     db
       .from("chat_channels")
-      .select("id, kind, name, client_id, participant_low, participant_high, archived_at")
+      .select("id, kind, name, client_id, participant_low, participant_high, member_ids, archived_at")
       .eq("flavor_id", ctx.flavorId)
       .is("archived_at", null),
     db
@@ -501,10 +512,16 @@ export async function handleReadTeamChats(
 
   for (const ch of channelsRes.data ?? []) {
     const isDm = ch.kind === "dm";
-    if (isDm) {
-      const isParticipant =
-        ch.participant_low === ctx.userId || ch.participant_high === ctx.userId;
-      if (!isParticipant) continue;
+    if (
+      !isChannelAllowed(access, {
+        kind: ch.kind,
+        client_id: ch.client_id ? String(ch.client_id) : null,
+        participant_low: ch.participant_low ? String(ch.participant_low) : null,
+        participant_high: ch.participant_high ? String(ch.participant_high) : null,
+        member_ids: Array.isArray(ch.member_ids) ? ch.member_ids.map(String) : null,
+      })
+    ) {
+      continue;
     }
     const id = String(ch.id);
     allowedIds.add(id);

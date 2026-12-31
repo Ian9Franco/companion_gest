@@ -107,7 +107,9 @@ export async function handleGetClientMetaBilling(
   db: AdminDb,
   client: FlavorClientRecord,
   args: Record<string, unknown>,
+  options: { canPersist?: boolean } = {},
 ) {
+  const canPersist = options.canPersist === true;
   const preferLive = args.live !== false;
 
   const { data: links, error } = await db
@@ -153,14 +155,16 @@ export async function handleGetClientMetaBilling(
         const mergedRaw: RawMetaAccountHealth = { ...rawLive, synced_at: nowIso };
         liveHealth = formatAccountHealthSnapshot(mergedRaw);
 
-        // Actualiza caché en Companion sin pisar alertas/placements.
-        await db
-          .from("client_ad_account_links")
-          .update({
-            account_health: mergedRaw,
-            updated_at: nowIso,
-          })
-          .eq("id", link.id);
+        // Solo persistir caché si el token tiene scope `clients:write` (nunca escribir con `clients:read`).
+        if (canPersist) {
+          await db
+            .from("client_ad_account_links")
+            .update({
+              account_health: mergedRaw,
+              updated_at: nowIso,
+            })
+            .eq("id", link.id);
+        }
       } catch (e) {
         liveError = e instanceof Error ? e.message : String(e);
       }
