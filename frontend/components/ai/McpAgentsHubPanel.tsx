@@ -11,9 +11,11 @@ import {
   type McpScope,
 } from "@/lib/mcp/agentKeys";
 import {
+  buildBashNodeMergeCommand,
   buildMcpConfigJson,
   buildMcpEntrySnippet,
   buildMcpServerKey,
+  buildPowerShellMergeCommand,
 } from "@/lib/mcp/configSnippets";
 import { AgentChannelPanel } from "./AgentChannelPanel";
 import { CentroIaOverviewStrip } from "./CentroIaOverviewStrip";
@@ -83,6 +85,9 @@ export function McpAgentsHubPanel({
   const [expiresInDays, setExpiresInDays] = useState<McpExpiryDays>(30);
   const [rotatingId, setRotatingId] = useState<string | null>(null);
   const [freshToken, setFreshToken] = useState<string | null>(null);
+  const [rotatedFromPrefix, setRotatedFromPrefix] = useState<string | null>(null);
+  const [installTarget, setInstallTarget] = useState<"antigravity" | "cursor">("antigravity");
+  const [replaceLegacyKey, setReplaceLegacyKey] = useState(true);
   const [nowMs, setNowMs] = useState<number>(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -133,6 +138,7 @@ export function McpAgentsHubPanel({
     setCreating(true);
     setError(null);
     setFreshToken(null);
+    setRotatedFromPrefix(null);
     try {
       const res = await fetch("/api/mcp/keys", {
         method: "POST",
@@ -165,6 +171,7 @@ export function McpAgentsHubPanel({
     setRotatingId(id);
     setError(null);
     setFreshToken(null);
+    setRotatedFromPrefix(null);
     try {
       const res = await fetch("/api/mcp/keys", {
         method: "PATCH",
@@ -174,6 +181,7 @@ export function McpAgentsHubPanel({
       const data = (await res.json()) as {
         ok?: boolean;
         token?: string;
+        rotatedFromPrefix?: string | null;
         error?: string;
       };
       if (!res.ok || !data.ok || !data.token) {
@@ -181,6 +189,7 @@ export function McpAgentsHubPanel({
         return;
       }
       setFreshToken(data.token);
+      setRotatedFromPrefix(data.rotatedFromPrefix ?? null);
       await loadKeys();
     } catch {
       setError("Error de red al renovar el token.");
@@ -219,6 +228,29 @@ export function McpAgentsHubPanel({
     : "";
   const entrySnippet = freshToken
     ? buildMcpEntrySnippet(mcpUrl, freshToken, serverKey)
+    : "";
+  const mergeOpts = { replacePrefix: rotatedFromPrefix, replaceLegacyKey };
+  const autoWinCmd = freshToken
+    ? buildPowerShellMergeCommand(
+        installTarget === "cursor"
+          ? '"$env:USERPROFILE\\.cursor\\mcp.json"'
+          : '"$env:USERPROFILE\\.gemini\\config\\mcp_config.json"',
+        mcpUrl,
+        freshToken,
+        serverKey,
+        mergeOpts,
+      )
+    : "";
+  const autoUnixCmd = freshToken
+    ? buildBashNodeMergeCommand(
+        installTarget === "cursor"
+          ? ".cursor/mcp.json"
+          : ".gemini/config/mcp_config.json",
+        mcpUrl,
+        freshToken,
+        serverKey,
+        mergeOpts,
+      )
     : "";
 
   return (
@@ -414,6 +446,71 @@ export function McpAgentsHubPanel({
                       {snippetJson}
                     </pre>
                   </div>
+
+                  {/* Instalación automática directa en el config global (lee y hace merge sin pisar otros MCPs) */}
+                  <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-[var(--bg-surface)]/70 p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-primary)]">
+                        Instalar automático en tu config global
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setInstallTarget("antigravity")}
+                          className={`cursor-pointer rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                            installTarget === "antigravity"
+                              ? "border-[var(--ui-accent)]/50 bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]"
+                              : "border-[var(--border-subtle)] text-[var(--text-muted)]"
+                          }`}
+                        >
+                          Antigravity
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setInstallTarget("cursor")}
+                          className={`cursor-pointer rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                            installTarget === "cursor"
+                              ? "border-[var(--ui-accent)]/50 bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]"
+                              : "border-[var(--border-subtle)] text-[var(--text-muted)]"
+                          }`}
+                        >
+                          Cursor
+                        </button>
+                      </div>
+                    </div>
+                    <label className="flex cursor-pointer items-center gap-2 text-[10.5px] text-[var(--text-secondary)]">
+                      <input
+                        type="checkbox"
+                        checked={replaceLegacyKey}
+                        onChange={(e) => setReplaceLegacyKey(e.target.checked)}
+                        className="size-3.5 accent-emerald-600"
+                      />
+                      <span>
+                        Reemplazar clave vieja <code className="font-mono">companion-gest</code> si apunta a esta misma URL
+                      </span>
+                    </label>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void copyText("auto-win", autoWinCmd)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
+                      >
+                        {copiedId === "auto-win" ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                        {copiedId === "auto-win" ? "Comando copiado" : "Instalar auto (Windows PS)"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void copyText("auto-unix", autoUnixCmd)}
+                        className="centro-ia-card inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)]"
+                      >
+                        {copiedId === "auto-unix" ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
+                        {copiedId === "auto-unix" ? "Comando copiado" : "Instalar auto (macOS/Linux)"}
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-[var(--text-muted)]">
+                      El navegador no puede leer tu disco directo. Al pegar el comando en tu terminal, lee tu JSON actual, reemplaza solo este flavor{rotatedFromPrefix ? ` (y la entrada ${rotatedFromPrefix})` : ""} y conserva intactos todos tus demás MCPs.
+                    </p>
+                  </div>
                 </motion.div>
               )}
 
@@ -462,23 +559,48 @@ export function McpAgentsHubPanel({
                                 {k.agent_label}
                               </td>
                               <td className="px-3 py-2.5 font-mono text-[10.5px] text-[var(--text-secondary)]">
-                                {k.token_prefix}…
+                                {k.token_prefix}
                               </td>
                               <td className="px-3 py-2.5">
-                                <span
-                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                                    active && !expired
-                                      ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                                      : "border-[var(--border-subtle)] text-[var(--text-muted)]"
-                                  }`}
-                                >
-                                  <span
-                                    className={`size-1.5 rounded-full ${
-                                      active && !expired ? "bg-emerald-500" : "bg-[var(--text-muted)]"
-                                    }`}
-                                  />
-                                  {expired ? "Vencido" : active ? "Activo" : "Revocado"}
-                                </span>
+                                {(() => {
+                                  const isConnected = active && !expired && Boolean(k.last_used_at);
+                                  const isPending = active && !expired && !k.last_used_at;
+                                  const label = expired
+                                    ? "Vencido"
+                                    : !active
+                                      ? "Revocado"
+                                      : isConnected
+                                        ? "En uso"
+                                        : "Sin conectar";
+                                  const title = isPending
+                                    ? "Token creado, todavía no se conectó ni se usó en ningún agente"
+                                    : isConnected
+                                      ? "Token verificado con uso registrado"
+                                      : undefined;
+                                  return (
+                                    <span
+                                      title={title}
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                        isConnected
+                                          ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                                          : isPending
+                                            ? "border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-300"
+                                            : "border-[var(--border-subtle)] text-[var(--text-muted)]"
+                                      }`}
+                                    >
+                                      <span
+                                        className={`size-1.5 rounded-full ${
+                                          isConnected
+                                            ? "bg-emerald-500"
+                                            : isPending
+                                              ? "bg-amber-500"
+                                              : "bg-[var(--text-muted)]"
+                                        }`}
+                                      />
+                                      {label}
+                                    </span>
+                                  );
+                                })()}
                               </td>
                               <td className="px-3 py-2.5 font-mono text-[10.5px] text-[var(--text-secondary)]">
                                 {k.expires_at

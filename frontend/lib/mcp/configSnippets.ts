@@ -49,6 +49,17 @@ export function buildMcpEntrySnippet(
     .trim();
 }
 
+export interface MergeCommandOptions {
+  /** Prefijo del token viejo (ej. `cgm_2MAnWt…`) para detectar y reemplazar esa entrada exacta al rotar. */
+  replacePrefix?: string | null;
+  /** Si true, reemplaza la clave legacy `companion-gest` cuando apunta exactamente a `mcpUrl`. */
+  replaceLegacyKey?: boolean;
+}
+
+function cleanPrefix(raw?: string | null): string {
+  return (raw ?? "").replace(/…$/, "").trim();
+}
+
 function psSingleQuote(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
@@ -58,50 +69,95 @@ function shSingleQuote(value: string): string {
 }
 
 /**
- * Comando de 1 línea para Windows PowerShell que hace merge seguro de solo
- * `$cfg.mcpServers[$key]` sin pisar otros servidores ya configurados.
+ * Comando de 1 línea para Windows PowerShell que:
+ * - Lee el JSON existente (UTF-8 sin BOM) o crea uno nuevo.
+ * - Si se rota un token, detecta y reemplaza la entrada cuya Authorization coincide con `replacePrefix`.
+ * - Si `replaceLegacyKey` está activo, elimina la clave vieja `companion-gest` solo si apunta a `mcpUrl`.
+ * - Inserta/actualiza únicamente `serverKey` y conserva intactos todos los demás MCPs.
  */
 export function buildPowerShellMergeCommand(
   targetPathExpr: string,
   mcpUrl: string,
   token: string,
   serverKey: string,
+  options: MergeCommandOptions = {},
 ): string {
   const url = psSingleQuote(mcpUrl);
   const auth = psSingleQuote(`Bearer ${token}`);
   const key = psSingleQuote(serverKey);
-  return [
+  const prefix = cleanPrefix(options.replacePrefix);
+  const parts = [
     `$p=${targetPathExpr}`,
     `$d=Split-Path $p`,
     `if(!(Test-Path $d)){New-Item -ItemType Directory -Force -Path $d|Out-Null}`,
-    `$c=if(Test-Path $p){Get-Content $p -Raw|ConvertFrom-Json}else{[pscustomobject]@{}}`,
+    `$c=if(Test-Path $p){$raw=Get-Content $p -Raw;if($raw.Trim()){$raw|ConvertFrom-Json}else{[pscustomobject]@{}}}else{[pscustomobject]@{}}`,
     `if(-not $c.PSObject.Properties['mcpServers'] -or $null -eq $c.mcpServers){$c|Add-Member -NotePropertyName mcpServers -NotePropertyValue ([pscustomobject]@{}) -Force}`,
+    `$s=$c.mcpServers`,
+    `$action=if($s.PSObject.Properties[${key}]){'Actualizado'}else{'Agregado'}`,
+  ];
+
+  if (prefix) {
+    const pLit = psSingleQuote(`Bearer ${prefix}`);
+    parts.push(
+      `foreach($prop in @($s.PSObject.Properties)){if($prop.Name -ne ${key} -and $prop.Value.url -eq ${url} -and "$($prop.Value.headers.Authorization)".StartsWith(${pLit})){$s.PSObject.Properties.Remove($prop.Name);$action="Reemplazado $($prop.Name) ->"}}`,
+    );
+  }
+  if (options.replaceLegacyKey) {
+    parts.push(
+      `if(${key} -ne 'companion-gest' -and $s.PSObject.Properties['companion-gest'] -and $s.'companion-gest'.url -eq ${url}){$s.PSObject.Properties.Remove('companion-gest');$action='Migrado companion-gest ->'}`,
+    );
+  }
+
+  parts.push(
     `$e=[pscustomobject]@{url=${url};headers=[pscustomobject]@{Authorization=${auth}}}`,
-    `$c.mcpServers|Add-Member -NotePropertyName ${key} -NotePropertyValue $e -Force`,
-    `$c|ConvertTo-Json -Depth 10|Set-Content -Path $p -Encoding UTF8`,
-    `Write-Host "OK: actualizado ${serverKey} en $p"`,
-  ].join("; ");
+    `$s|Add-Member -NotePropertyName ${key} -NotePropertyValue $e -Force`,
+    `$json=$c|ConvertTo-Json -Depth 10`,
+    `[System.IO.File]::WriteAllText($p,$json,[System.Text.UTF8Encoding]::new($false))`,
+    `$others=@($s.PSObject.Properties.Name|Where-Object{$_ -ne ${key}})-join ', '`,
+    `Write-Host "OK: $action ${serverKey} en $p (otros MCPs intactos: $(if($others){$others}else{'ninguno'}))"`,
+  );
+
+  return parts.join("; ");
 }
 
 /**
- * Comando de 1 línea para macOS/Linux (usa Node) que hace merge seguro de solo
- * `cfg.mcpServers[key]` sin pisar otros servidores ya configurados.
+ * Comando de 1 línea para macOS/Linux (usa Node) con la misma lógica de merge seguro.
  */
 export function buildBashNodeMergeCommand(
   targetRelativePath: string,
   mcpUrl: string,
   token: string,
   serverKey: string,
+  options: MergeCommandOptions = {},
 ): string {
-  const script = [
+  const prefix = cleanPrefix(options.replacePrefix);
+  const parts = [
     `const fs=require('fs'),os=require('os'),p=require('path');`,
     `const f=p.join(os.homedir(),${JSON.stringify(targetRelativePath)});`,
     `fs.mkdirSync(p.dirname(f),{recursive:true});`,
-    `const c=fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')||'{}'):{};`,
-    `c.mcpServers=c.mcpServers||{};`,
-    `c.mcpServers[${JSON.stringify(serverKey)}]={url:${JSON.stringify(mcpUrl)},headers:{Authorization:${JSON.stringify(`Bearer ${token}`)}}};`,
+    `const raw=fs.existsSync(f)?fs.readFileSync(f,'utf8').trim():'';`,
+    `const c=raw?JSON.parse(raw):{};`,
+    `const s=(c.mcpServers=c.mcpServers||{});`,
+    `let a=s[${JSON.stringify(serverKey)}]?'Actualizado':'Agregado';`,
+  ];
+
+  if (prefix) {
+    parts.push(
+      `for(const k of Object.keys(s)){const v=s[k];if(k!==${JSON.stringify(serverKey)}&&v&&v.url===${JSON.stringify(mcpUrl)}&&String(v.headers&&v.headers.Authorization||'').startsWith(${JSON.stringify(`Bearer ${prefix}`)})){delete s[k];a='Reemplazado '+k+' ->';}}`,
+    );
+  }
+  if (options.replaceLegacyKey) {
+    parts.push(
+      `if(${JSON.stringify(serverKey)}!=='companion-gest'&&s['companion-gest']&&s['companion-gest'].url===${JSON.stringify(mcpUrl)}){delete s['companion-gest'];a='Migrado companion-gest ->';}`,
+    );
+  }
+
+  parts.push(
+    `s[${JSON.stringify(serverKey)}]={url:${JSON.stringify(mcpUrl)},headers:{Authorization:${JSON.stringify(`Bearer ${token}`)}}};`,
     `fs.writeFileSync(f,JSON.stringify(c,null,2)+'\\n');`,
-    `console.log('OK: actualizado',${JSON.stringify(serverKey)},'en',f);`,
-  ].join("");
-  return `node -e ${shSingleQuote(script)}`;
+    `const others=Object.keys(s).filter(k=>k!==${JSON.stringify(serverKey)}).join(', ')||'ninguno';`,
+    `console.log('OK:',a,${JSON.stringify(serverKey)},'en',f,'(otros MCPs intactos:',others+')');`,
+  );
+
+  return `node -e ${shSingleQuote(parts.join(""))}`;
 }

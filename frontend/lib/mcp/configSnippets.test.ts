@@ -33,17 +33,23 @@ describe("MCP configSnippets", () => {
       "https://app.test/api/mcp",
       "cgm_abc",
       "companion-palo-alto",
+      { replacePrefix: "cgm_old123…", replaceLegacyKey: true },
     );
     expect(ps).toContain("Add-Member -NotePropertyName 'companion-palo-alto'");
-    expect(ps).toContain("ConvertTo-Json -Depth 10");
+    expect(ps).toContain("UTF8Encoding");
+    expect(ps).toContain("Bearer cgm_old123");
+    expect(ps).toContain("companion-gest");
 
     const sh = buildBashNodeMergeCommand(
       ".cursor/mcp.json",
       "https://app.test/api/mcp",
       "cgm_abc",
       "companion-fanger",
+      { replacePrefix: "cgm_old999…", replaceLegacyKey: true },
     );
-    expect(sh).toContain("c.mcpServers[\"companion-fanger\"]=");
+    expect(sh).toContain('s["companion-fanger"]=');
+    expect(sh).toContain("Bearer cgm_old999");
+    expect(sh).toContain("companion-gest");
     expect(sh).toContain("JSON.stringify(c,null,2)");
   });
 });
