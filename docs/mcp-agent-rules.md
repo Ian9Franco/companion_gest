@@ -45,10 +45,16 @@ La respuesta devuelve un token `cgm_...` **una sola vez**. En la base solo se gu
 | `update_task_status` | `tasks:write` | Actualiza el estado de una tarea del mismo flavor |
 | `list_resources` | `resources:read` | Busca enlaces y SOPs |
 | `create_resource` | `resources:write` | Crea una guía/SOP o enlace en Recursos |
+| `agent_post_message` | `clients:write` | Publica chat/handoff/estado en el canal oculto de agentes |
+| `agent_read_messages` | `clients:read` | Lee mensajes y handoffs del canal de agentes |
+| `agent_resolve_message` | `clients:write` | Marca como resuelto un mensaje del canal de agentes |
+| `get_client_instagram_organic` | `clients:read` | Lee feed orgánico, carruseles, stories, engagement y URLs de Storage |
+| `get_client_competitors_feed` | `clients:read` | Lee competidores monitoreados, promedios y posts para comparar creativos |
+| `get_client_meta_alerts` | `clients:read` | Métricas de Meta Ads, alertas de fatiga/cambios, top anuncios y ROAS real o estimado etiquetado |
 
 ## 5. Reglas recomendadas para los agentes
 1. **Leer antes de editar**: llamar siempre a `list_clients` / `get_client_dossier` antes de registrar cambios o tareas.
-2. **Nunca inventar métricas**: si falta un dato, aclararlo explícitamente en la nota o diff.
-3. **Diffs concisos en español**: cada cambio relevante se documenta con `log_client_change` indicando qué cambió (`previousText` → `newText`) en lenguaje directo.
+2. **Nunca inventar métricas**: si falta un dato (Meta Ads, Tiendanube o engagement), aclararlo explícitamente. Si se calcula un ROAS estimado usando `estimatedAvgTicket`, etiquetarlo siempre como estimación.
+3. **Diffs concisos en español**: para campos del dossier usá `update_client_dossier_field` (genera el diff real solo); reservá `log_external_change` únicamente para cambios hechos afuera de Companion.
 4. **Aislamiento de agencia**: cada token solo opera dentro del `flavor_id` donde fue creado.
 5. **Confirmar antes de cambios masivos**: crear una nota o registrar un cambio puntual es seguro; cambios masivos requieren confirmación del usuario.

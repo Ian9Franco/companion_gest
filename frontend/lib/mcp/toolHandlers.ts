@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { hasMcpScope, type McpAuthContext } from "./agentKeys";
+import {
+  handleGetClientCompetitorsFeed,
+  handleGetClientInstagramOrganic,
+  handleGetClientMetaAlerts,
+} from "./intelligenceHandlers";
 import { MCP_TOOLS } from "./toolDefinitions";
 
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
@@ -497,6 +502,24 @@ export async function executeMcpTool(
         if (error) throw new Error(error.message);
         if (!data) throw new Error("Mensaje no encontrado en este flavor.");
         return { ok: true, data: { message: data, resolvedBy: ctx.authorBadge } };
+      }
+
+      case "get_client_instagram_organic": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
+        return { ok: true, data: await handleGetClientInstagramOrganic(db, client, args) };
+      }
+
+      case "get_client_competitors_feed": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
+        return { ok: true, data: await handleGetClientCompetitorsFeed(db, client, args) };
+      }
+
+      case "get_client_meta_alerts": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
+        return { ok: true, data: await handleGetClientMetaAlerts(db, client, args) };
       }
 
       default:

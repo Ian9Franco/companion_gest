@@ -260,4 +260,66 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: "get_client_instagram_organic",
+    description:
+      "Obtiene el caché orgánico de Instagram de un cliente (posts, carruseles con todas sus slides, stories, captions, likes/comentarios/vistas y URLs permanentes de Storage) para análisis creativo y de rendimiento.",
+    requiredScope: "clients:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID del cliente en Companion Gest." },
+        limit: { type: "number", description: "Máximo de posts a devolver (default 12, máx. 24)." },
+        includeStories: { type: "boolean", description: "Incluir stories activas cacheadas (default: true)." },
+      },
+      required: ["clientId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_client_competitors_feed",
+    description:
+      "Obtiene los competidores monitoreados de un cliente junto con sus publicaciones recientes, promedios de engagement (likes, comentarios, vistas) y URLs permanentes de Storage para comparar creativos.",
+    requiredScope: "clients:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID del cliente en Companion Gest." },
+        postsPerCompetitor: {
+          type: "number",
+          description: "Máximo de posts por competidor (default 6, máx. 12).",
+        },
+        includeInactive: {
+          type: "boolean",
+          description: "Incluir competidores pausados/inactivos (default: false).",
+        },
+      },
+      required: ["clientId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_client_meta_alerts",
+    description:
+      "Devuelve el estado de rendimiento y alertas de Meta Ads de un cliente (métricas del período, tendencia y fatiga creativa, top anuncios, cambios estructurales recientes y cruce real con Tiendanube si está conectada). Si no hay tienda conectada y se provee `estimatedAvgTicket`, calcula un ROAS estimado explícitamente etiquetado.",
+    requiredScope: "clients:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID del cliente en Companion Gest." },
+        days: { type: "number", description: "Ventana de días a analizar (default 30, mín. 7, máx. 90)." },
+        changesLimit: {
+          type: "number",
+          description: "Cantidad de cambios estructurales recientes (default 20, máx. 50).",
+        },
+        estimatedAvgTicket: {
+          type: "number",
+          description:
+            "Opcional: ticket promedio externo de la tienda online (solo se usa para estimar ROAS etiquetado cuando el cliente NO tiene Tiendanube conectada).",
+        },
+      },
+      required: ["clientId"],
+      additionalProperties: false,
+    },
+  },
 ];
