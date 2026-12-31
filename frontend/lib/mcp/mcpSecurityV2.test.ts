@@ -62,6 +62,74 @@ describe("MCP token expiration & auto-revocation", () => {
     expect(captured.payload).toMatchObject({ enabled: false });
     expect(typeof captured.payload?.revoked_at).toBe("string");
   });
+
+  it("awaits the lazy update builder so last_used_at actually executes", async () => {
+    const rawToken = "cgm_valid_usage_token";
+    let executed = false;
+    let updatedPayload: Record<string, unknown> | null = null;
+    const db = {
+      from: (table: string) => {
+        if (table === "agent_api_keys") {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    id: "k-ok",
+                    user_id: "u-1",
+                    owner_name: "Ian",
+                    flavor_id: "fanger",
+                    agent_label: "Antigravity",
+                    token_hash: hashAgentToken(rawToken),
+                    scopes: ["clients:read"],
+                    enabled: true,
+                    revoked_at: null,
+                    expires_at: "2099-01-01T00:00:00.000Z",
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+            update: (payload: Record<string, unknown>) => ({
+              eq: () => ({
+                then: (resolve: (val: { data: null; error: null }) => unknown) => {
+                  executed = true;
+                  updatedPayload = payload;
+                  return Promise.resolve({ data: null, error: null }).then(resolve);
+                },
+              }),
+            }),
+          };
+        }
+        if (table === "user_flavors") {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({ data: { role: "admin" }, error: null }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "profiles") {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: { approval_status: "approved" }, error: null }),
+              }),
+            }),
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      },
+    };
+
+    const ctx = await authenticateMcpToken(db as never, rawToken);
+    expect(ctx?.keyId).toBe("k-ok");
+    expect(executed).toBe(true);
+    expect(typeof (updatedPayload as Record<string, unknown> | null)?.last_used_at).toBe("string");
+  });
 });
 
 describe("MCP Human-in-the-Loop critical action detection", () => {
