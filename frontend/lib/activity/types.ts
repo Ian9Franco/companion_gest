@@ -7,6 +7,7 @@ export const ACTIVITY_CATEGORIES = [
   "sync",
   "quota",
   "page_view",
+  "interaction",
 ] as const;
 
 export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];

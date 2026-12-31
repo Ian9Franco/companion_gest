@@ -1,7 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { Camera, Eye, EyeOff, Loader2 } from "lucide-react";
+import {
+  readPendingSignupConsent,
+  writePendingSignupConsent,
+} from "@/lib/activity/consent";
 import {
   PROFILE_COLORS,
   ProfileAvatar,
@@ -60,6 +64,10 @@ export function LoginRegisterForm({
   loading,
   onSubmit,
 }: LoginRegisterFormProps) {
+  const [telemetryConsent, setTelemetryConsent] = useState<boolean>(() => {
+    return readPendingSignupConsent() ?? false;
+  });
+
   return (
     <form onSubmit={onSubmit} className="space-y-3">
       <div className="flex items-center gap-3">
@@ -186,6 +194,22 @@ export function LoginRegisterForm({
           ))}
         </div>
       </div>
+
+      <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#e2dccf] bg-white/70 p-2.5 text-[11px] leading-snug text-[#4a4640]">
+        <input
+          type="checkbox"
+          checked={telemetryConsent}
+          onChange={(e) => {
+            const next = e.target.checked;
+            setTelemetryConsent(next);
+            writePendingSignupConsent(next);
+          }}
+          className="mt-0.5 rounded border-[#c9c1b2] accent-[#141413]"
+        />
+        <span>
+          <strong>Opcional:</strong> autorizo recolectar métricas de uso (pantallas, clics y origen) para mejorar Companion Gest. Nunca se guardan contraseñas, chats ni el contenido copiado.
+        </span>
+      </label>
 
       {error && (
         <p role="alert" className="text-xs font-semibold text-rose-600">

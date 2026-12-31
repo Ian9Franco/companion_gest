@@ -27,6 +27,7 @@ import { MobileScrollChromeProvider } from "./MobileScrollChromeContext";
 import { applyFlavorFavicon, flavorFaviconHref } from "@/lib/flavorFavicon";
 import { type SidebarSide, useSidebarSide } from "@/lib/sidebarDock";
 import { useActivityTracker } from "@/lib/activity/useActivityTracker";
+import { TelemetryConsentGate } from "@/components/auth/TelemetryConsentModal";
 
 function ResponsiveTopbar(props: React.ComponentProps<typeof GlobalTopbar>) {
   return (
@@ -55,13 +56,15 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const season = useSeasonalEvent();
   const [paused, setPaused] = React.useState(false);
+  const [telemetryOptIn, setTelemetryOptIn] = React.useState(false);
   const [sidebarSide, setSidebarSide] = useSidebarSide();
   const [dragPreviewSide, setDragPreviewSide] = React.useState<SidebarSide | null>(null);
   // Aplica `data-glass-theme="on"` al montar si el usuario activó el theme Liquid Glass
   useLiquidGlassTheme();
   const { isAsciiLiquid } = useAmbientBackgroundMode();
-  // Telemetría operativa hacia Copenhagen (page.view + heartbeat cada 5m + sendBeacon al cerrar)
-  useActivityTracker(Boolean(currentUser || currentUserId));
+  const activeUid = currentUser?.id ?? currentUserId ?? null;
+  // Telemetría operativa hacia Copenhagen (solo activa cuando el usuario dio consentimiento)
+  useActivityTracker(Boolean(activeUid && telemetryOptIn));
   const fillsViewport =
     pathname === "/tasks" || pathname === "/team" || pathname === "/planner";
 
@@ -221,6 +224,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
       <GlobalInstagramPhonePreview />
       <GlobalDrivePreviewWindows />
       <GlobalThemedTooltip />
+      <TelemetryConsentGate userId={activeUid} onConsentChange={setTelemetryOptIn} />
       <CompanionTourProvider>{null}</CompanionTourProvider>
     </MobileScrollChromeProvider>
   );

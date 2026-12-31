@@ -23,6 +23,7 @@ const ALLOWED_CLIENT_CATEGORIES = new Set<ActivityCategory>([
   "task",
   "client",
   "chat",
+  "interaction",
 ]);
 
 function isValidClientEvent(raw: unknown): raw is ClientActivityEventInput {
