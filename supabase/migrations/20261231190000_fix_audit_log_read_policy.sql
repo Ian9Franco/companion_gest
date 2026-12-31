@@ -1,19 +1,13 @@
 -- ============================================================================
--- Migration: Permitir a admins del flavor leer todo el historial (`audit_log`)
+-- Migration: Permitir a todos los miembros del flavor leer el historial (`audit_log`)
 -- En `20261215170000_client_access.sql` la policy quedó restringida solo a
--- `section = 'team' and action in ('se unió', 'actualizó')` incluso para admins,
--- ocultando todos los registros de Recursos, Clientes, Tareas y Planificador.
+-- `section = 'team' and action in ('se unió', 'actualizó')`, ocultando todos
+-- los registros de Recursos, Clientes, Tareas y Planificador.
 --
--- Los miembros NO admin mantienen la restricción previa para evitar filtrar
--- títulos o comentarios privados de clientes a los que no tienen acceso.
+-- Esta migración habilita la lectura del historial completo dentro del propio
+-- flavor (mantiene el aislamiento estricto por `flavor_id`).
 -- Seguro de re-ejecutar (idempotente).
 -- ============================================================================
 
 alter policy "Same flavor read audit" on public.audit_log
-  using (
-    flavor_id = (select public.current_user_flavor())
-    and (
-      (select public.is_flavor_admin((select public.current_user_flavor())))
-      or (section = 'team' and action in ('se unió', 'actualizó'))
-    )
-  );
+  using (flavor_id = (select public.current_user_flavor()));
