@@ -313,7 +313,7 @@ export function TvaPipelineView() {
                   <p className="mt-1 text-xs text-[#d1a26d]">
                     Arquitectura multi-tenant confinada a tu sesión:{" "}
                     <strong className="text-[#ff9d3b] uppercase">{activeFlavor.agencyName}</strong>{" "}
-                    ({isUserTokenFlavor ? "User Token · Manual" : "System Token · Auto"}) · Meta + Recommendations, Competencia, Feed/Stories 3rd-Party, AES-256-GCM y 66 tablas DB.
+                    ({isUserTokenFlavor ? "User Token · Manual" : "System Token · Auto"}) · Meta + Recommendations, Competencia, Feed/Stories 3rd-Party, AES-256-GCM y {TVA_ARCHIVE_STATS.sqlMigrations} migraciones SQL ({TVA_ARCHIVE_STATS.totalLines.toLocaleString("es-AR")} líneas).
                   </p>
                 </div>
               </div>
@@ -451,7 +451,7 @@ export function TvaPipelineView() {
                         : "text-[#f6c471] hover:bg-[#e8751a]/20"
                     }`}
                   >
-                    Archivo 3D
+                    Archivo del Proyecto
                   </button>
                 </div>
 
