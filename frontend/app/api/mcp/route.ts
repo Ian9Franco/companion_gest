@@ -5,6 +5,7 @@ import {
   extractBearerToken,
   hasMcpScope,
 } from "@/lib/mcp/agentKeys";
+import { checkMcpRateLimit } from "@/lib/mcp/rateLimit";
 import { MCP_TOOLS } from "@/lib/mcp/toolDefinitions";
 import { executeMcpTool } from "@/lib/mcp/toolHandlers";
 import {
@@ -86,6 +87,24 @@ export async function POST(request: NextRequest) {
       -32001,
       "Token MCP inválido, revocado o ausente. Usá Authorization: Bearer cgm_...",
       401,
+    );
+  }
+
+  const rate = await checkMcpRateLimit(db, ctx.keyId);
+  if (!rate.allowed) {
+    const retrySec = rate.resetAt
+      ? Math.max(1, Math.ceil((Date.parse(rate.resetAt) - Date.now()) / 1000))
+      : 60;
+    return NextResponse.json(
+      {
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: -32029,
+          message: `Límite de solicitudes excedido para este token MCP. Reintentá en ${retrySec}s.`,
+        },
+      },
+      { status: 429, headers: { "Retry-After": String(retrySec) } },
     );
   }
 

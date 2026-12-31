@@ -27,12 +27,15 @@ export type FlavorClientRecord = {
   id: string;
   name: string;
   industry?: string | null;
+  palette?: string | null;
   website_url?: string | null;
   next_milestone?: string | null;
   description?: string | null;
   dossier?: unknown;
+  member_ids?: string[] | null;
   flavor_id: string;
   archived_at?: string | null;
+  updated_at?: string | null;
 };
 
 function avgOrNull(values: Array<number | null | undefined>): number | null {
@@ -120,7 +123,9 @@ export async function handleEstimateClientEcommerceTicket(
   db: AdminDb,
   client: FlavorClientRecord,
   args: Record<string, unknown>,
+  options: { canPersist?: boolean } = {},
 ) {
+  const canPersist = options.canPersist === true;
   const refresh = Boolean(args.refresh);
   const overrideUrl = typeof args.websiteUrl === "string" ? args.websiteUrl.trim() : "";
   const targetUrl = overrideUrl || (client.website_url ?? "").trim();
@@ -150,8 +155,9 @@ export async function handleEstimateClientEcommerceTicket(
 
   const estimate = await estimateCatalogTicket(targetUrl);
 
-  // Guardar caché silenciosamente en dossier.catalogBenchmark (sin contaminar dossier.history).
-  if (estimate.ok && estimate.stats && !overrideUrl) {
+  // Solo persistir en `dossier.catalogBenchmark` cuando el token tiene scope `clients:write`.
+  const persisted = Boolean(canPersist && estimate.ok && estimate.stats && !overrideUrl);
+  if (persisted) {
     const prevDossier =
       client.dossier && typeof client.dossier === "object"
         ? { ...(client.dossier as Record<string, unknown>) }
@@ -167,6 +173,7 @@ export async function handleEstimateClientEcommerceTicket(
   return {
     client: { id: client.id, name: client.name, websiteUrl: targetUrl },
     cached: false,
+    persisted,
     estimate,
     attributionEfficiency,
   };

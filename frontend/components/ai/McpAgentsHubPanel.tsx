@@ -4,10 +4,22 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
+import { ALL_MCP_SCOPES, type McpScope } from "@/lib/mcp/agentKeys";
 import { AgentChannelPanel } from "./AgentChannelPanel";
 import { CentroIaOverviewStrip } from "./CentroIaOverviewStrip";
 import { McpMySkillsPanel } from "./McpMySkillsPanel";
 import { McpSetupGuide } from "./McpSetupGuide";
+
+const SCOPE_LABELS: Record<McpScope, string> = {
+  "clients:read": "Clientes (leer)",
+  "clients:write": "Clientes (editar/crear*)",
+  "tasks:read": "Tareas (leer)",
+  "tasks:write": "Tareas (crear/editar)",
+  "planner:read": "Planificador (leer)",
+  "planner:write": "Planificador (crear/editar)",
+  "resources:read": "Recursos (leer)",
+  "resources:write": "Recursos (crear/editar)",
+};
 
 interface McpKeyRow {
   id: string;
@@ -39,9 +51,20 @@ export function McpAgentsHubPanel({
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [agentLabel, setAgentLabel] = useState("Antigravity");
+  const [selectedScopes, setSelectedScopes] = useState<McpScope[]>([...ALL_MCP_SCOPES]);
   const [freshToken, setFreshToken] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const toggleScope = (scope: McpScope) => {
+    setSelectedScopes((prev) =>
+      prev.includes(scope)
+        ? prev.length > 1
+          ? prev.filter((s) => s !== scope)
+          : prev
+        : [...prev, scope],
+    );
+  };
 
   const loadKeys = useCallback(async () => {
     setLoading(true);
@@ -80,7 +103,7 @@ export function McpAgentsHubPanel({
       const res = await fetch("/api/mcp/keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentLabel: agentLabel.trim() }),
+        body: JSON.stringify({ agentLabel: agentLabel.trim(), scopes: selectedScopes }),
       });
       const data = (await res.json()) as {
         ok?: boolean;
@@ -197,6 +220,34 @@ export function McpAgentsHubPanel({
                     </span>
                   </button>
                 </form>
+                <div className="space-y-1.5 pt-1">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                    Permisos (scopes) del token
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ALL_MCP_SCOPES.map((scope) => {
+                      const active = selectedScopes.includes(scope);
+                      return (
+                        <button
+                          key={scope}
+                          type="button"
+                          onClick={() => toggleScope(scope)}
+                          aria-pressed={active}
+                          className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-colors ${
+                            active
+                              ? "border-[var(--ui-accent)]/50 bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]"
+                              : "border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          {SCOPE_LABELS[scope]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-[var(--text-muted)]">
+                    * Crear clientes y editar miembros requiere que el dueño sea admin del flavor.
+                  </p>
+                </div>
               </div>
 
               {error && (

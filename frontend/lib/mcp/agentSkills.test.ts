@@ -49,6 +49,7 @@ describe("MCP agentSkills catalog", () => {
       flavorId: "fanger",
       agentLabel: "Antigravity",
       authorBadge: "Ian · Agente (Antigravity)",
+      isFlavorAdmin: false,
       scopes: ["clients:read"],
     });
     expect(instructions).toContain("update_client_dossier_field");

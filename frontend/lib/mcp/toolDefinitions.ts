@@ -86,6 +86,10 @@ export const MCP_TOOLS: McpToolDefinition[] = [
           description: "Campo exacto a actualizar.",
         },
         value: { type: "string", description: "Nuevo valor completo para ese campo." },
+        expectedUpdatedAt: {
+          type: "string",
+          description: "Opcional: timestamp `updated_at` leído previamente para control de concurrencia.",
+        },
       },
       required: ["clientId", "field", "value"],
       additionalProperties: false,
@@ -105,20 +109,90 @@ export const MCP_TOOLS: McpToolDefinition[] = [
           description: "Sistema o sección externa (ej. 'Meta Ads Manager', 'Web / Checkout').",
         },
         summary: { type: "string", description: "Resumen concreto del cambio externo." },
+        expectedUpdatedAt: {
+          type: "string",
+          description: "Opcional: timestamp `updated_at` leído previamente para control de concurrencia.",
+        },
       },
       required: ["clientId", "sectionLabel", "summary"],
       additionalProperties: false,
     },
   },
   {
+    name: "create_client",
+    description:
+      "Crea un nuevo cliente en el flavor del token (solo administradores del flavor). Replica el alta de la app: `member_ids`, defaults del dossier y canal de chat del cliente.",
+    requiredScope: "clients:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Nombre del cliente." },
+        industry: { type: "string", description: "Rubro (default: General)." },
+        palette: {
+          type: "string",
+          enum: ["amber", "rose", "sage", "lavender", "peach", "violet", "sky", "stone"],
+        },
+        websiteUrl: { type: "string", description: "URL opcional del sitio web." },
+        description: { type: "string", description: "Descripción corta opcional." },
+        nextMilestone: { type: "string", description: "Próximo hito opcional." },
+        memberIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "UUIDs de miembros del flavor con acceso completo (siempre incluye al admin creador).",
+        },
+        contacts: {
+          type: "array",
+          items: { type: "object" },
+          description: "Contactos iniciales opcionales.",
+        },
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "update_client",
+    description:
+      "Actualiza nombre, rubro, contactos, paleta, sitio web, miembros (solo admin) o estado archivado de un cliente. Controla concurrencia con `expectedUpdatedAt` y deja el diff en `dossier.history`.",
+    requiredScope: "clients:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID del cliente." },
+        name: { type: "string" },
+        industry: { type: "string" },
+        palette: {
+          type: "string",
+          enum: ["amber", "rose", "sage", "lavender", "peach", "violet", "sky", "stone"],
+        },
+        websiteUrl: { type: ["string", "null"] },
+        contacts: { type: "array", items: { type: "object" } },
+        memberIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "Solo admin: UUIDs de miembros con acceso completo.",
+        },
+        archived: { type: "boolean", description: "Archivar (true) o restaurar (false) el cliente." },
+        expectedUpdatedAt: { type: "string", description: "Timestamp `updated_at` esperado para control de concurrencia." },
+      },
+      required: ["clientId"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "list_tasks",
     description:
-      "Lista tareas de la agencia (filtrables por cliente, estado o búsqueda).",
+      "Lista tareas o publicaciones accesibles de la agencia (filtrables por cliente, estado e `itemType`). Devuelve `item_type`.",
     requiredScope: "tasks:read",
     inputSchema: {
       type: "object",
       properties: {
         clientId: { type: "string", description: "Filtrar por UUID de cliente." },
+        itemType: {
+          type: "string",
+          enum: ["task", "publication"],
+          description: "Filtrar por tipo de fila (`task` o `publication`).",
+        },
         status: {
           type: "string",
           enum: ["a_planificar", "planificada", "en_progreso", "en_revision", "completada", "descartada"],
@@ -131,7 +205,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "create_task",
     description:
-      "Crea una tarea nueva ligada a un cliente en Companion Gest, estampando la autoría del agente en la descripción si corresponde.",
+      "Crea una tarea nueva (`item_type='task'`) ligada a un cliente, derivando `plan_year/plan_month(0-11)/plan_day` de `dueDate` o hoy (Argentina).",
     requiredScope: "tasks:write",
     inputSchema: {
       type: "object",
@@ -149,14 +223,80 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
         serviceType: { type: "string", description: "Ej. 'Meta Ads', 'Redes', 'Web', 'Diseño'." },
         dueDate: { type: "string", description: "Fecha YYYY-MM-DD opcional." },
+        assigneeIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "UUIDs de responsables del flavor.",
+        },
+        subtasks: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              title: { type: "string" },
+              completed: { type: "boolean" },
+            },
+            required: ["title"],
+          },
+        },
       },
       required: ["clientId", "title"],
       additionalProperties: false,
     },
   },
   {
+    name: "update_task",
+    description:
+      "Actualiza título, descripción, prioridad, estado, `dueDate`, responsables (`assignee_ids` + `task_assignees`), progreso (0-100) o subtareas de una tarea activa.",
+    requiredScope: "tasks:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        taskId: { type: "string", description: "UUID de la tarea." },
+        title: { type: "string" },
+        description: { type: "string" },
+        status: {
+          type: "string",
+          enum: ["a_planificar", "planificada", "en_progreso", "en_revision", "completada", "descartada"],
+        },
+        priority: { type: "string", enum: ["alta", "media", "normal"] },
+        dueDate: { type: ["string", "null"], description: "Fecha YYYY-MM-DD o null." },
+        assigneeIds: { type: "array", items: { type: "string" } },
+        progress: { type: "number", minimum: 0, maximum: 100 },
+        subtasks: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              title: { type: "string" },
+              completed: { type: "boolean" },
+            },
+            required: ["title"],
+          },
+        },
+      },
+      required: ["taskId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "archive_task",
+    description: "Archiva (soft delete con `deleted_at`) una tarea accesible dentro del flavor.",
+    requiredScope: "tasks:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        taskId: { type: "string", description: "UUID de la tarea." },
+      },
+      required: ["taskId"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "update_task_status",
-    description: "Actualiza el estado de una tarea existente dentro del mismo flavor.",
+    description: "Actualiza el estado de una tarea activa (ignora archivadas con `deleted_at`).",
     requiredScope: "tasks:write",
     inputSchema: {
       type: "object",
@@ -168,6 +308,91 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
       },
       required: ["taskId", "status"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_planner_entries",
+    description:
+      "Lista publicaciones del Planificador (`tasks` con `item_type='publication'`), filtrables por cliente y rango de fechas `YYYY-MM-DD`.",
+    requiredScope: "planner:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID opcional del cliente." },
+        fromDate: { type: "string", description: "Fecha inicial YYYY-MM-DD." },
+        toDate: { type: "string", description: "Fecha final YYYY-MM-DD." },
+        limit: { type: "number", description: "Máximo de resultados (default 100, máx. 200)." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "create_planner_entry",
+    description:
+      "Crea una publicación en el Planificador (`item_type='publication'`). Convierte `date` (`YYYY-MM-DD`) a `plan_*` y aplica `publicationPresets` del dossier si se pasa `presetId`.",
+    requiredScope: "planner:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID del cliente." },
+        date: { type: "string", description: "Fecha YYYY-MM-DD (default: hoy AR)." },
+        title: { type: "string", description: "Título (opcional si se pasa `presetId`)." },
+        presetId: { type: "string", description: "ID de un preset en `dossier.publicationPresets`." },
+        contentType: { type: "string", description: "Ej. Post, Reel, Carrusel, Historia." },
+        platforms: { type: "array", items: { type: "string" }, description: "IG, IH, FB, TT, LI, YT, EM, X." },
+        platformStatuses: { type: "object", description: "Mapa `{ [plataforma]: estado }`." },
+        pubCount: { type: "number" },
+        disCount: { type: "number" },
+        vidCount: { type: "number" },
+        notes: { type: "string" },
+        status: {
+          type: "string",
+          enum: ["a_planificar", "planificada", "en_progreso", "en_revision", "completada"],
+        },
+        assigneeIds: { type: "array", items: { type: "string" } },
+      },
+      required: ["clientId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "update_planner_entry",
+    description: "Actualiza una publicación activa del Planificador (`item_type='publication'`).",
+    requiredScope: "planner:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        entryId: { type: "string", description: "UUID de la publicación." },
+        date: { type: "string", description: "Fecha YYYY-MM-DD." },
+        title: { type: "string" },
+        contentType: { type: "string" },
+        platforms: { type: "array", items: { type: "string" } },
+        platformStatuses: { type: "object" },
+        pubCount: { type: "number" },
+        disCount: { type: "number" },
+        vidCount: { type: "number" },
+        notes: { type: "string" },
+        status: {
+          type: "string",
+          enum: ["a_planificar", "planificada", "en_progreso", "en_revision", "completada", "descartada"],
+        },
+        assigneeIds: { type: "array", items: { type: "string" } },
+      },
+      required: ["entryId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "archive_planner_entry",
+    description: "Archiva (soft delete `deleted_at`) una publicación del Planificador.",
+    requiredScope: "planner:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        entryId: { type: "string", description: "UUID de la publicación." },
+      },
+      required: ["entryId"],
       additionalProperties: false,
     },
   },
@@ -203,8 +428,58 @@ export const MCP_TOOLS: McpToolDefinition[] = [
           description: "Etiquetas de categoría opcionales.",
         },
         pinned: { type: "boolean", description: "Fijar arriba (default: false)." },
+        clientId: { type: "string", description: "UUID opcional del cliente vinculado." },
+        taskId: { type: "string", description: "UUID opcional de la tarea vinculada." },
       },
       required: ["title"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "update_resource",
+    description:
+      "Actualiza un recurso existente (título, descripción, url, contenido, categorías, `pinned`, `clientId`, `taskId`) validando flavor y acceso.",
+    requiredScope: "resources:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        resourceId: { type: "string", description: "UUID del recurso." },
+        title: { type: "string" },
+        description: { type: "string" },
+        url: { type: "string" },
+        content: { type: "string" },
+        categories: { type: "array", items: { type: "string" } },
+        pinned: { type: "boolean" },
+        clientId: { type: ["string", "null"] },
+        taskId: { type: ["string", "null"] },
+      },
+      required: ["resourceId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "archive_resource",
+    description: "Archiva un recurso (soft delete `deleted_at`) validando flavor y acceso al cliente.",
+    requiredScope: "resources:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        resourceId: { type: "string", description: "UUID del recurso." },
+      },
+      required: ["resourceId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "delete_resource",
+    description: "Elimina definitivamente un recurso validando flavor y acceso al cliente.",
+    requiredScope: "resources:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        resourceId: { type: "string", description: "UUID del recurso." },
+      },
+      required: ["resourceId"],
       additionalProperties: false,
     },
   },
@@ -338,7 +613,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "get_client_meta_billing",
     description:
-      "Consulta el estado de cuenta y facturación de Meta Ads de un cliente (Activa vs. Deuda/sin liquidar, saldo actual `balance`, gastado acumulado `amountSpent`, tope `spendCap`, motivo de bloqueo y medio de pago / saldo prepago). Por defecto consulta Meta en vivo (`live: true`) y actualiza el caché en Companion.",
+      "Consulta el estado de cuenta y facturación de Meta Ads de un cliente (Activa vs. Deuda/sin liquidar, saldo actual `balance`, gastado acumulado `amountSpent`, tope `spendCap`, motivo de bloqueo y medio de pago / saldo prepago). Solo persiste en caché si el token tiene `clients:write`.",
     requiredScope: "clients:read",
     inputSchema: {
       type: "object",
@@ -374,7 +649,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "estimate_client_ecommerce_ticket",
     description:
-      "Releva automáticamente los precios públicos del e-commerce de un cliente (WooCommerce Store API, Shopify JSON, Tiendanube / JSON-LD) para calcular mediana y promedio de ticket (sin outliers) y estimar el % de eficacia de atribución de Meta según los canales conocidos (Google Ads, local físico, WhatsApp/DM, marketplace). Cachea el resultado en `dossier.catalogBenchmark` por 7 días.",
+      "Releva automáticamente los precios públicos del e-commerce de un cliente (WooCommerce Store API, Shopify JSON, Tiendanube / JSON-LD) para calcular mediana y promedio de ticket (sin outliers) y estimar el % de eficacia de atribución de Meta. Solo persiste `dossier.catalogBenchmark` si el token tiene `clients:write`.",
     requiredScope: "clients:read",
     inputSchema: {
       type: "object",

@@ -8,6 +8,8 @@ export const ALL_MCP_SCOPES = [
   "clients:write",
   "tasks:read",
   "tasks:write",
+  "planner:read",
+  "planner:write",
   "resources:read",
   "resources:write",
 ] as const;
@@ -21,6 +23,8 @@ export interface McpAuthContext {
   flavorId: string;
   agentLabel: string;
   scopes: McpScope[];
+  /** True si el dueño del token es admin activo (`user_flavors.role = 'admin'`) del flavor. */
+  isFlavorAdmin: boolean;
   /** Atribución legible que se estampa en notas, historial Git y recursos creados vía MCP. */
   authorBadge: string;
 }
@@ -69,7 +73,8 @@ export function hasMcpScope(ctx: McpAuthContext, required: McpScope): boolean {
 
 /**
  * Autentica un token `cgm_...` contra `public.agent_api_keys` (solo hash SHA-256).
- * Actualiza `last_used_at` sin bloquear la respuesta principal.
+ * Además exige que el dueño siga en `user_flavors` del flavor del token y que su
+ * perfil en `profiles` siga en `approval_status === 'approved'`.
  */
 export async function authenticateMcpToken(
   db: AdminDb,
@@ -88,6 +93,32 @@ export async function authenticateMcpToken(
     return null;
   }
 
+  const userId = String(data.user_id);
+  const flavorId = String(data.flavor_id);
+
+  // Verificar membresía activa en el flavor del token y aprobación del perfil.
+  const [membershipRes, profileRes] = await Promise.all([
+    db
+      .from("user_flavors")
+      .select("role")
+      .eq("user_id", userId)
+      .eq("flavor_id", flavorId)
+      .maybeSingle(),
+    db
+      .from("profiles")
+      .select("approval_status")
+      .eq("id", userId)
+      .maybeSingle(),
+  ]);
+
+  if (membershipRes.error || !membershipRes.data) {
+    return null;
+  }
+  if (profileRes.error || profileRes.data?.approval_status !== "approved") {
+    return null;
+  }
+
+  const isFlavorAdmin = membershipRes.data.role === "admin";
   const ownerName = String(data.owner_name ?? "").trim() || "Equipo";
   const agentLabel = String(data.agent_label ?? "").trim() || "Agente";
   const scopes = sanitizeScopes(data.scopes);
@@ -100,11 +131,12 @@ export async function authenticateMcpToken(
 
   return {
     keyId: String(data.id),
-    userId: String(data.user_id),
+    userId,
     ownerName,
-    flavorId: String(data.flavor_id),
+    flavorId,
     agentLabel,
     scopes,
+    isFlavorAdmin,
     authorBadge: `${ownerName} · Agente (${agentLabel})`,
   };
 }
