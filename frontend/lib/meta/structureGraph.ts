@@ -8,6 +8,12 @@ import {
   parseMessagingConversations,
   parsePurchaseValueFromActionValues,
 } from "@/lib/meta/graph";
+import {
+  extractCreativeDestinationUrls,
+  extractCreativeUrlTags,
+  formatGeoTargetingSummary,
+  type MetaTargetingInput,
+} from "@/lib/meta/targetingAndUrls";
 import type {
   ClientAd,
   ClientAdFormat,
@@ -37,12 +43,7 @@ export type MetaAdSetRow = {
   daily_budget?: string;
   lifetime_budget?: string;
   created_time?: string;
-  targeting?: {
-    age_min?: number;
-    age_max?: number;
-    genders?: number[];
-    geo_locations?: { cities?: { name: string }[]; countries?: string[] };
-  };
+  targeting?: MetaTargetingInput;
 };
 
 type MetaStoryCallToAction = {
@@ -64,6 +65,7 @@ export type MetaCreativeRow = {
   call_to_action_type?: string;
   object_type?: string;
   effective_object_story_id?: string;
+  url_tags?: string;
   asset_feed_spec?: Record<string, unknown>;
   object_story_spec?: {
     page_welcome_message?: unknown;
@@ -74,6 +76,7 @@ export type MetaCreativeRow = {
       picture?: string;
       image_hash?: string;
       child_attachments?: Array<{
+        link?: string;
         page_welcome_message?: unknown;
         call_to_action?: MetaStoryCallToAction;
       }>;
@@ -89,6 +92,7 @@ export type MetaCreativeRow = {
       call_to_action?: MetaStoryCallToAction;
     };
     template_data?: {
+      link?: string;
       message?: string;
       name?: string;
       page_welcome_message?: unknown;
@@ -151,9 +155,9 @@ const ALERT_AD_STATUSES = new Set(["DISAPPROVED", "WITH_ISSUES", "PENDING_REVIEW
 const CAMPAIGN_FIELDS =
   "id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time,created_time";
 const ADSET_FIELDS =
-  "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,created_time,targeting{age_min,age_max,genders,geo_locations}";
+  "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,created_time,targeting{age_min,age_max,genders,geo_locations,excluded_geo_locations}";
 const AD_FIELDS =
-  "id,name,status,effective_status,adset_id,created_time,creative{id,thumbnail_url,image_url,title,body,call_to_action_type,object_type,effective_object_story_id,asset_feed_spec,object_story_spec}";
+  "id,name,status,effective_status,adset_id,created_time,creative{id,thumbnail_url,image_url,title,body,call_to_action_type,object_type,effective_object_story_id,url_tags,asset_feed_spec,object_story_spec}";
 
 function actPath(adAccountId: string, sub: string): string {
   return `${normalizeActId(adAccountId)}/${sub}`;
@@ -381,17 +385,7 @@ export function metaStartDate(iso: string | undefined): string | undefined {
 }
 
 export function summarizeTargeting(t?: MetaAdSetRow["targeting"]): string | undefined {
-  if (!t) return undefined;
-  const parts: string[] = [];
-  if (t.age_min || t.age_max) {
-    parts.push(`${t.age_min ?? "?"}-${t.age_max ?? "65+"} años`);
-  }
-  const cities = t.geo_locations?.cities?.map((c) => c.name).filter(Boolean);
-  if (cities?.length) parts.push(cities.slice(0, 3).join(", "));
-  else if (t.geo_locations?.countries?.length) {
-    parts.push(t.geo_locations.countries.join(", "));
-  }
-  return parts.length ? parts.join(" · ") : undefined;
+  return formatGeoTargetingSummary(t);
 }
 
 export function mapMetaObjective(objective?: string): string {
@@ -762,13 +756,19 @@ export function extractCreativeCopy(creative?: MetaCreativeRow): {
   headline: string;
   primaryText: string;
   url: string;
+  destinationUrls: string[];
+  urlTags: string;
 } {
   const link = creative?.object_story_spec?.link_data;
   const video = creative?.object_story_spec?.video_data;
+  const tpl = creative?.object_story_spec?.template_data;
+  const destinationUrls = extractCreativeDestinationUrls(creative);
   return {
-    headline: creative?.title || link?.name || video?.title || "",
-    primaryText: creative?.body || link?.message || video?.message || "",
-    url: link?.link || "",
+    headline: creative?.title || link?.name || video?.title || tpl?.name || "",
+    primaryText: creative?.body || link?.message || video?.message || tpl?.message || "",
+    url: destinationUrls[0] || "",
+    destinationUrls,
+    urlTags: extractCreativeUrlTags(creative),
   };
 }
 

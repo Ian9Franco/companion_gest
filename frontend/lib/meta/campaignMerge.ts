@@ -21,6 +21,7 @@ import {
   type MetaAdSetRow,
   type MetaCampaignRow,
 } from "@/lib/meta/structureGraph";
+import { extractGeoTargeting } from "@/lib/meta/targetingAndUrls";
 import { findAdMatchAcrossSets, findEntityMatch } from "@/lib/meta/mergeMatch";
 import { healMetaCampaigns } from "@/lib/meta/mergeHeal";
 import { primaryResultsCount, resultLabelForObjective } from "@/lib/meta/metricsCompare";
@@ -178,7 +179,9 @@ function mergeAd(
     primaryText: copy.primaryText || base.primaryText,
     cta: mapMetaCta(row.creative?.call_to_action_type) || base.cta,
     url: prev?.url?.trim() ? prev.url : copy.url || base.url,
-    utmParams: prev?.utmParams?.trim() ? prev.utmParams : base.utmParams,
+    destinationUrls:
+      copy.destinationUrls.length > 0 ? copy.destinationUrls : prev?.destinationUrls,
+    utmParams: prev?.utmParams?.trim() ? prev.utmParams : copy.urlTags || base.utmParams,
     notes: unionNotes(prev?.notes, base.notes),
     results: nextResults,
     creativeThumbnailUrl: thumb || highResImage || prev?.creativeThumbnailUrl,
@@ -274,6 +277,7 @@ function mergeAdSet(
   campaignName?: string,
 ): ClientAdSet {
   const audienceLabel = summarizeTargeting(row.targeting);
+  const geoTargeting = extractGeoTargeting(row.targeting);
   const base: ClientAdSet = prev ?? {
     id: makeId("adset"),
     name: row.name?.trim() || `Conjunto ${row.id}`,
@@ -295,6 +299,7 @@ function mergeAdSet(
     dailyBudget: formatMetaBudgetCents(row.daily_budget, ctx.currency) ?? base.dailyBudget,
     audienceId: base.audienceId,
     audienceLabel: audienceLabel || base.audienceLabel,
+    geoTargeting: geoTargeting ?? prev?.geoTargeting,
     notes: unionNotes(prev?.notes, base.notes),
     ads: mergedAds,
     metaSevenDaySpend: sevenDay.spend ?? base.metaSevenDaySpend,
