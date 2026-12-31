@@ -1,8 +1,11 @@
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import {
+  handleCreateResource,
   handleGetResource,
   handleUpdateResource,
   handleUploadResourceMedia,
+  replaceInlineDataImagesInContent,
 } from "./resourceHandlers";
 import type { McpAuthContext } from "./agentKeys";
 
@@ -150,24 +153,30 @@ describe("MCP resource migration tools", () => {
 
   it("uploads base64 image isolated by flavor and blocks invalid MIME / private hosts", async () => {
     const db = makeDb();
-    const tinyPng = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).toString("base64");
+    const tinyPng = await sharp({
+      create: { width: 64, height: 64, channels: 3, background: { r: 80, g: 140, b: 220 } },
+    })
+      .png()
+      .toBuffer();
     const up = await handleUploadResourceMedia(db as never, adminCtx, {
       resourceId: RESOURCE_ID,
       fileName: "Avatar Guía.png",
       mimeType: "image/png",
-      base64: tinyPng,
+      base64: tinyPng.toString("base64"),
     });
     expect(up.path.startsWith(`fanger/${RESOURCE_ID}/`)).toBe(true);
-    expect(up.path.endsWith("avatar-guia.png")).toBe(true);
+    expect(up.path.endsWith(".webp") || up.path.endsWith(".png")).toBe(true);
+    expect(up.bytesBefore).toBe(tinyPng.byteLength);
+    expect(up.bytesAfter).toBeLessThanOrEqual(tinyPng.byteLength);
     expect(up.markdown).toBe(`![Avatar Guía](${up.url})`);
 
     await expect(
       handleUploadResourceMedia(db as never, adminCtx, {
         fileName: "script.svg",
         mimeType: "image/svg+xml",
-        base64: tinyPng,
+        base64: tinyPng.toString("base64"),
       }),
-    ).rejects.toThrow(/mimeType/i);
+    ).rejects.toThrow(/SVG/i);
 
     await expect(
       handleUploadResourceMedia(db as never, adminCtx, {
@@ -176,5 +185,29 @@ describe("MCP resource migration tools", () => {
         sourceUrl: "https://localhost/internal.png",
       }),
     ).rejects.toThrow(/host público/i);
+  });
+
+  it("replaces inline base64 data: images in content with public URLs and never stores base64", async () => {
+    const db = makeDb();
+    const png = await sharp({
+      create: { width: 40, height: 40, channels: 3, background: { r: 220, g: 50, b: 50 } },
+    })
+      .png()
+      .toBuffer();
+    const dataUri = `data:image/png;base64,${png.toString("base64")}`;
+    const md = `# Guía\n![Foto](${dataUri})\nFin.`;
+
+    const replaced = await replaceInlineDataImagesInContent(db as never, adminCtx, md, RESOURCE_ID);
+    expect(replaced).not.toContain("data:image/");
+    expect(replaced).toContain("https://cdn.test/storage/v1/object/public/resource-media/");
+
+    // Also verify create_resource path doesn't choke and rejects inline SVG
+    await expect(
+      handleCreateResource(db as never, adminCtx, {
+        title: "SVG test",
+        entryType: "sop",
+        content: "![bad](data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=)",
+      }),
+    ).rejects.toThrow(/SVG/i);
   });
 });

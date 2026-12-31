@@ -4,6 +4,7 @@
 
 
 - Versión de `frontend/package.json`: `v0.7.14`
+
 - Demo en vivo: https://companion-gest.vercel.app/
 - Repositorio: https://github.com/Ian9Franco/companion_gest
 - Actualizado: 2026-12-31
