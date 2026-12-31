@@ -977,7 +977,7 @@ function PlannerViewInner() {
             ) : (
               <>
                 <p className="font-editorial text-lg font-bold text-[#141413]">
-                  Ninguna tarea visible
+                  Ninguna entrada visible
                 </p>
                 <p className="text-xs text-[#5C5A55]">
                   Elegí un cliente, o la vista global, para ver su plan. La próxima vez se abre esa misma vista.

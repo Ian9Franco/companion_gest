@@ -235,7 +235,11 @@ export function ClientBannerBackground({
               setFailedState({ key: srcKey, usedFallback: true, dead: true });
             }
           }}
-          className="h-full w-full scale-[1.32] object-cover opacity-55 blur-[13px] saturate-[1.08] transition-opacity duration-500"
+          className={
+            variant === "dossier"
+              ? "h-full w-full scale-[1.06] object-cover opacity-75 blur-[4px] saturate-[1.1] transition-opacity duration-500"
+              : "h-full w-full scale-[1.08] object-cover opacity-80 blur-[3px] saturate-[1.12] transition-opacity duration-500"
+          }
         />
       ) : (
         <AsciiDefaultWaterLayer variant={variant} seed={seed} />
@@ -246,7 +250,7 @@ export function ClientBannerBackground({
         className="absolute inset-0"
         style={{
           background: resolvedImgSrc
-            ? `linear-gradient(135deg, color-mix(in srgb, ${palette.bg} 78%, transparent) 0%, color-mix(in srgb, ${palette.motif} 62%, transparent) 55%, color-mix(in srgb, ${palette.bg} 72%, transparent) 100%)`
+            ? `linear-gradient(135deg, color-mix(in srgb, ${palette.bg} 42%, transparent) 0%, color-mix(in srgb, ${palette.motif} 26%, transparent) 55%, color-mix(in srgb, ${palette.bg} 48%, transparent) 100%)`
             : `linear-gradient(135deg, color-mix(in srgb, ${palette.bg} 82%, transparent) 0%, color-mix(in srgb, ${palette.motif} 66%, transparent) 100%)`,
         }}
       />
