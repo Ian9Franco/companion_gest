@@ -2146,25 +2146,30 @@ html[data-glass-theme="on"][data-flavor][data-theme="night"] {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 42%);
 }
 
-/* Liquid Glass Dynamic Island — acabado cristalino alineado al LiquidNavbar móvil */
-[data-glass-theme="on"] .dynamic-island-shell-glass {
-  --island-glass-bg: rgba(255, 255, 255, 0.56);
-  --island-glass-rim: rgba(255, 255, 255, 0.82);
+/* Liquid Glass Dynamic Island — acabado cristalino alineado al LiquidNavbar móvil.
+   Especificidad alta (html[data-glass-theme="on"][data-flavor]...) para ganar
+   siempre a los tokens de día/tarde/noche de TODOS los flavors (Palo Alto, Fanger, Companion). */
+html[data-glass-theme="on"] .dynamic-island-shell-glass,
+html[data-glass-theme="on"][data-flavor] .dynamic-island-shell-glass,
+html[data-glass-theme="on"][data-flavor][data-theme="morning"] .dynamic-island-shell-glass,
+html[data-glass-theme="on"][data-flavor][data-theme="afternoon"] .dynamic-island-shell-glass {
+  --island-glass-bg: rgba(255, 255, 255, 0.64);
+  --island-glass-rim: rgba(255, 255, 255, 0.86);
   --island-glass-hairline: rgba(11, 19, 43, 0.14);
   /* Tokens internos de contraste para cristal CLARO (Mañana / Tarde) */
   --text-sidebar: #0b132b;
-  --text-sidebar-muted: rgba(11, 19, 43, 0.68);
+  --text-sidebar-muted: rgba(11, 19, 43, 0.72);
   --text-sidebar-active: #0b132b;
-  --bg-sidebar-card: rgba(255, 255, 255, 0.66);
-  --bg-sidebar-hover: rgba(255, 255, 255, 0.86);
+  --bg-sidebar-card: rgba(255, 255, 255, 0.72);
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.90);
   --bg-sidebar-active: rgba(11, 19, 43, 0.12);
-  --bg-sidebar-island: rgba(255, 255, 255, 0.72);
-  --border-sidebar: rgba(11, 19, 43, 0.14);
+  --bg-sidebar-island: rgba(255, 255, 255, 0.78);
+  --border-sidebar: rgba(11, 19, 43, 0.15);
   background:
-    radial-gradient(120% 140% at 24% 0%, rgba(255, 255, 255, 0.52), transparent 58%),
+    radial-gradient(120% 140% at 24% 0%, rgba(255, 255, 255, 0.56), transparent 58%),
     var(--island-glass-bg);
   border: 1px solid var(--island-glass-hairline);
-  color: var(--text-sidebar);
+  color: #0b132b;
   backdrop-filter: blur(18px) saturate(1.35) brightness(1.06);
   -webkit-backdrop-filter: blur(18px) saturate(1.35) brightness(1.06);
   box-shadow:
@@ -2174,30 +2179,45 @@ html[data-glass-theme="on"][data-flavor][data-theme="night"] {
     0 2px 8px rgba(0, 25, 60, 0.10);
 }
 
-html[data-island-expanded="1"][data-glass-theme="on"] .dynamic-island-shell-glass {
-  --island-glass-bg: rgba(255, 255, 255, 0.78);
+/* Ajuste de tintas fijas dentro de la isla en día (cristal claro) */
+html[data-glass-theme="on"]:not([data-theme="night"]) .dynamic-island-shell-glass :is(.text-white, .text-white\/90, .text-white\/80):not(.bg-\[\#1DB954\]):not(.ui-action):not([class*="bg-amber-"]):not([class*="bg-emerald-"]):not([class*="bg-blue-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]):not([class*="bg-neutral-9"]) {
+  color: #0b132b;
+}
+
+html[data-glass-theme="on"]:not([data-theme="night"]) .dynamic-island-shell-glass :is(.text-amber-100, .text-amber-200, .text-amber-300) {
+  color: #78350f;
+}
+
+html[data-glass-theme="on"]:not([data-theme="night"]) .dynamic-island-shell-glass .text-red-200 {
+  color: #991b1b;
+}
+
+html[data-island-expanded="1"][data-glass-theme="on"] .dynamic-island-shell-glass,
+html[data-island-expanded="1"][data-glass-theme="on"][data-flavor] .dynamic-island-shell-glass {
+  --island-glass-bg: rgba(255, 255, 255, 0.80);
   backdrop-filter: blur(22px) saturate(1.4) brightness(1.06);
   -webkit-backdrop-filter: blur(22px) saturate(1.4) brightness(1.06);
 }
 
-[data-glass-theme="on"][data-theme="night"] .dynamic-island-shell-glass {
-  --island-glass-bg: rgba(12, 18, 34, 0.62);
+html[data-glass-theme="on"][data-theme="night"] .dynamic-island-shell-glass,
+html[data-glass-theme="on"][data-flavor][data-theme="night"] .dynamic-island-shell-glass {
+  --island-glass-bg: rgba(12, 18, 34, 0.68);
   --island-glass-rim: rgba(255, 255, 255, 0.34);
   --island-glass-hairline: rgba(255, 255, 255, 0.20);
   /* Tokens internos de contraste para cristal OSCURO (Noche) */
   --text-sidebar: #f1f7ff;
-  --text-sidebar-muted: rgba(241, 247, 255, 0.74);
+  --text-sidebar-muted: rgba(241, 247, 255, 0.78);
   --text-sidebar-active: #ffffff;
-  --bg-sidebar-card: rgba(255, 255, 255, 0.11);
-  --bg-sidebar-hover: rgba(255, 255, 255, 0.19);
-  --bg-sidebar-active: rgba(255, 255, 255, 0.22);
-  --bg-sidebar-island: rgba(12, 18, 34, 0.76);
+  --bg-sidebar-card: rgba(255, 255, 255, 0.12);
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.20);
+  --bg-sidebar-active: rgba(255, 255, 255, 0.24);
+  --bg-sidebar-island: rgba(12, 18, 34, 0.80);
   --border-sidebar: rgba(255, 255, 255, 0.18);
   background:
     radial-gradient(120% 140% at 24% 0%, rgba(255, 255, 255, 0.16), transparent 58%),
     var(--island-glass-bg);
   border-color: var(--island-glass-hairline);
-  color: var(--text-sidebar);
+  color: #f1f7ff;
   box-shadow:
     inset 0 1px 1px var(--island-glass-rim),
     inset 0 0 0 1px rgba(255, 255, 255, 0.14),
@@ -2205,8 +2225,22 @@ html[data-island-expanded="1"][data-glass-theme="on"] .dynamic-island-shell-glas
     0 2px 8px rgba(0, 0, 0, 0.24);
 }
 
-html[data-island-expanded="1"][data-glass-theme="on"][data-theme="night"] .dynamic-island-shell-glass {
-  --island-glass-bg: rgba(12, 18, 34, 0.80);
+/* Ajuste de tintas fijas dentro de la isla en noche (cristal oscuro) */
+html[data-glass-theme="on"][data-theme="night"] .dynamic-island-shell-glass :is(.text-neutral-950, .text-neutral-900):not([class*="bg-amber-"]):not([class*="bg-white"]):not(.ui-action) {
+  color: #f1f7ff;
+}
+
+html[data-glass-theme="on"][data-theme="night"] .dynamic-island-shell-glass :is(.text-amber-800, .text-amber-900, .text-amber-950):not([class*="bg-amber-1"]):not([class*="bg-amber-2"]) {
+  color: #fde68a;
+}
+
+html[data-glass-theme="on"][data-theme="night"] .dynamic-island-shell-glass .text-red-900 {
+  color: #fecaca;
+}
+
+html[data-island-expanded="1"][data-glass-theme="on"][data-theme="night"] .dynamic-island-shell-glass,
+html[data-island-expanded="1"][data-glass-theme="on"][data-flavor][data-theme="night"] .dynamic-island-shell-glass {
+  --island-glass-bg: rgba(12, 18, 34, 0.82);
   backdrop-filter: blur(24px) saturate(1.42) brightness(1.04);
   -webkit-backdrop-filter: blur(24px) saturate(1.42) brightness(1.04);
 }
