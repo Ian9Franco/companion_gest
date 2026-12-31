@@ -328,7 +328,7 @@ export async function handleGetTeamOverview(db: AdminDb, ctx: McpAuthContext) {
     loadMcpClientAccess(db, ctx),
     db
       .from("user_flavors")
-      .select("user_id, role, profiles(id, name, full_name, email, role_label, app_role)")
+      .select("user_id, role, profiles(id, display_name, email, role)")
       .eq("flavor_id", ctx.flavorId),
     db
       .from("clients")
@@ -367,14 +367,13 @@ export async function handleGetTeamOverview(db: AdminDb, ctx: McpAuthContext) {
       | null;
     const uid = String(row.user_id);
     const name =
-      String(prof?.name ?? "").trim() ||
-      String(prof?.full_name ?? "").trim() ||
+      String(prof?.display_name ?? "").trim() ||
       String(prof?.email ?? "").split("@")[0] ||
       "Miembro";
     memberStats.set(uid, {
       userId: uid,
       name,
-      roleLabel: String(prof?.role_label ?? ""),
+      roleLabel: String(prof?.role ?? ""),
       flavorRole: String(row.role ?? "member"),
       aPlanificar: 0,
       planificada: 0,
@@ -481,7 +480,7 @@ export async function handleReadTeamChats(
       .is("archived_at", null),
     db
       .from("user_flavors")
-      .select("user_id, profiles(id, name, full_name, email)")
+      .select("user_id, profiles(id, display_name, email)")
       .eq("flavor_id", ctx.flavorId),
   ]);
 
@@ -494,8 +493,7 @@ export async function handleReadTeamChats(
       | null;
     namesByUid.set(
       String(row.user_id),
-      String(prof?.name ?? "").trim() ||
-        String(prof?.full_name ?? "").trim() ||
+      String(prof?.display_name ?? "").trim() ||
         String(prof?.email ?? "").split("@")[0] ||
         "Miembro",
     );

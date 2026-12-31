@@ -33,6 +33,7 @@ function makeDb() {
     content: "# Paso 1\nSubir referencia.",
     categories: ["Diseño"],
     pinned: false,
+    created_by: USER_ID,
     updated_at: "2026-12-31T00:00:00Z",
     deleted_at: null,
   };
@@ -54,6 +55,34 @@ function makeDb() {
       },
     },
     from: (table: string) => {
+      if (table === "user_flavors") {
+        const memberRows = [
+          {
+            user_id: USER_ID,
+            profiles: { id: USER_ID, display_name: "Ian", email: "ian@test.com" },
+          },
+          {
+            user_id: "33333333-3333-4333-8333-333333333333",
+            profiles: {
+              id: "33333333-3333-4333-8333-333333333333",
+              display_name: "SofiC",
+              email: "sofi@test.com",
+            },
+          },
+        ];
+        return {
+          select: () => ({
+            eq: () => ({
+              in: async (_col: string, ids: string[]) => ({
+                data: memberRows.filter((r) => ids.includes(r.user_id)),
+                error: null,
+              }),
+              then: (resolve: (val: { data: typeof memberRows; error: null }) => unknown) =>
+                Promise.resolve({ data: memberRows, error: null }).then(resolve),
+            }),
+          }),
+        };
+      }
       if (table === "clients") {
         return {
           select: () => ({
@@ -112,8 +141,11 @@ describe("MCP resource migration tools", () => {
     const res = await handleUpdateResource(db as never, adminCtx, {
       resourceId: RESOURCE_ID,
       entryType: "sop",
+      authorName: "SofiC",
     });
     expect(res.resource.entry_type).toBe("sop");
+    expect(res.resource.created_by).toBe("33333333-3333-4333-8333-333333333333");
+    expect(res.resource.authorName).toBe("SofiC");
   });
 
   it("uploads base64 image isolated by flavor and blocks invalid MIME / private hosts", async () => {

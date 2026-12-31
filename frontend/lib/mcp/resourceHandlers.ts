@@ -48,10 +48,78 @@ async function ensureTaskAccess(db: AdminDb, ctx: McpAuthContext, taskId: string
   }
 }
 
+async function loadFlavorAuthorNames(
+  db: AdminDb,
+  flavorId: string,
+  userIds: string[],
+): Promise<Map<string, string>> {
+  const unique = Array.from(new Set(userIds.filter((id) => UUID_RE.test(id))));
+  const out = new Map<string, string>();
+  if (unique.length === 0) return out;
+  const { data } = await db
+    .from("user_flavors")
+    .select("user_id, profiles(id, display_name, email)")
+    .eq("flavor_id", flavorId)
+    .in("user_id", unique);
+  for (const row of data ?? []) {
+    const prof = (Array.isArray(row.profiles) ? row.profiles[0] : row.profiles) as
+      | Record<string, unknown>
+      | null;
+    const label =
+      String(prof?.display_name ?? "").trim() ||
+      String(prof?.email ?? "").split("@")[0] ||
+      "";
+    if (label) out.set(String(row.user_id), label);
+  }
+  return out;
+}
+
+async function resolveAuthorUserId(
+  db: AdminDb,
+  ctx: McpAuthContext,
+  args: Record<string, unknown>,
+): Promise<{ userId: string; authorName: string } | null> {
+  const rawCreatedBy = asString(args.createdBy, 64);
+  const rawAuthorName = asString(args.authorName, 120);
+  if (!rawCreatedBy && !rawAuthorName) return null;
+
+  if (rawCreatedBy) {
+    const uid = assertUuid(rawCreatedBy, "createdBy");
+    const names = await loadFlavorAuthorNames(db, ctx.flavorId, [uid]);
+    if (!names.has(uid)) {
+      throw new Error("createdBy debe pertenecer a un miembro activo de este flavor.");
+    }
+    return { userId: uid, authorName: names.get(uid) ?? "" };
+  }
+
+  const target = rawAuthorName.toLowerCase();
+  const { data } = await db
+    .from("user_flavors")
+    .select("user_id, profiles(id, display_name, email)")
+    .eq("flavor_id", ctx.flavorId);
+  for (const row of data ?? []) {
+    const prof = (Array.isArray(row.profiles) ? row.profiles[0] : row.profiles) as
+      | Record<string, unknown>
+      | null;
+    const displayName = String(prof?.display_name ?? "").trim();
+    const emailPrefix = String(prof?.email ?? "").split("@")[0]?.trim() ?? "";
+    if (
+      displayName.toLowerCase() === target ||
+      emailPrefix.toLowerCase() === target
+    ) {
+      return {
+        userId: String(row.user_id),
+        authorName: displayName || emailPrefix,
+      };
+    }
+  }
+  throw new Error(`No se encontró un miembro '${rawAuthorName}' en este flavor.`);
+}
+
 async function loadAccessibleResource(db: AdminDb, ctx: McpAuthContext, resourceId: string) {
   const { data, error } = await db
     .from("resources")
-    .select("id, client_id, task_id, title, description, url, entry_type, content, categories, pinned, updated_at, deleted_at")
+    .select("id, client_id, task_id, title, description, url, entry_type, content, categories, pinned, created_by, updated_at, deleted_at")
     .eq("id", resourceId)
     .eq("flavor_id", ctx.flavorId)
     .maybeSingle();
@@ -78,7 +146,7 @@ export async function handleListResources(
 
   let query = db
     .from("resources")
-    .select("id, client_id, task_id, title, description, url, entry_type, categories, pinned, updated_at, deleted_at")
+    .select("id, client_id, task_id, title, description, url, entry_type, categories, pinned, created_by, updated_at, deleted_at")
     .eq("flavor_id", ctx.flavorId)
     .is("deleted_at", null)
     .order("pinned", { ascending: false })
@@ -100,7 +168,18 @@ export async function handleListResources(
     })
     .slice(0, limit);
 
-  return { count: rows.length, resources: rows };
+  const authorMap = await loadFlavorAuthorNames(
+    db,
+    ctx.flavorId,
+    rows.map((r) => String(r.created_by ?? "")),
+  );
+  return {
+    count: rows.length,
+    resources: rows.map((r) => ({
+      ...r,
+      authorName: r.created_by ? authorMap.get(String(r.created_by)) ?? null : null,
+    })),
+  };
 }
 
 export async function handleGetResource(
@@ -110,7 +189,17 @@ export async function handleGetResource(
 ) {
   const resourceId = assertUuid(args.resourceId, "resourceId");
   const { resource } = await loadAccessibleResource(db, ctx, resourceId);
-  return { resource };
+  const authorMap = resource.created_by
+    ? await loadFlavorAuthorNames(db, ctx.flavorId, [String(resource.created_by)])
+    : new Map<string, string>();
+  return {
+    resource: {
+      ...resource,
+      authorName: resource.created_by
+        ? authorMap.get(String(resource.created_by)) ?? null
+        : null,
+    },
+  };
 }
 
 export async function handleCreateResource(
@@ -138,6 +227,8 @@ export async function handleCreateResource(
   const taskId = args.taskId ? assertUuid(args.taskId, "taskId") : null;
   if (clientId) await ensureAccessibleClient(db, ctx, clientId);
   if (taskId) await ensureTaskAccess(db, ctx, taskId);
+  const resolvedAuthor = await resolveAuthorUserId(db, ctx, args);
+  const createdById = resolvedAuthor?.userId ?? ctx.userId;
 
   const { data, error } = await db
     .from("resources")
@@ -154,10 +245,10 @@ export async function handleCreateResource(
       content,
       categories,
       pinned,
-      created_by: ctx.userId,
+      created_by: createdById,
       updated_at: new Date().toISOString(),
     })
-    .select("id, client_id, task_id, title, entry_type, url, pinned")
+    .select("id, client_id, task_id, title, entry_type, url, pinned, created_by")
     .single();
 
   if (error) throw new Error(error.message);
@@ -169,10 +260,16 @@ export async function handleCreateResource(
     toolName: "create_resource",
     entityType: "resource",
     entityId: String(data.id),
-    diff: { entryType, clientId, taskId, pinned },
+    diff: { entryType, clientId, taskId, pinned, createdBy: createdById },
   });
 
-  return { resource: data, author: ctx.authorBadge };
+  return {
+    resource: {
+      ...data,
+      authorName: resolvedAuthor?.authorName ?? ctx.ownerName,
+    },
+    author: ctx.authorBadge,
+  };
 }
 
 export async function handleUpdateResource(
@@ -242,6 +339,11 @@ export async function handleUpdateResource(
       diff.taskId = taskId;
     }
   }
+  const resolvedAuthor = await resolveAuthorUserId(db, ctx, args);
+  if (resolvedAuthor) {
+    updates.created_by = resolvedAuthor.userId;
+    diff.createdBy = { from: resource.created_by, to: resolvedAuthor.userId };
+  }
 
   const { data, error } = await db
     .from("resources")
@@ -249,7 +351,7 @@ export async function handleUpdateResource(
     .eq("id", resourceId)
     .eq("flavor_id", ctx.flavorId)
     .is("deleted_at", null)
-    .select("id, client_id, task_id, title, url, entry_type, categories, pinned, updated_at")
+    .select("id, client_id, task_id, title, url, entry_type, categories, pinned, created_by, updated_at")
     .maybeSingle();
 
   if (error) throw new Error(error.message);
@@ -265,7 +367,17 @@ export async function handleUpdateResource(
     diff,
   });
 
-  return { resource: data, updatedBy: ctx.authorBadge };
+  const authorMap = data.created_by
+    ? await loadFlavorAuthorNames(db, ctx.flavorId, [String(data.created_by)])
+    : new Map<string, string>();
+
+  return {
+    resource: {
+      ...data,
+      authorName: resolvedAuthor?.authorName ?? (data.created_by ? authorMap.get(String(data.created_by)) ?? null : null),
+    },
+    updatedBy: ctx.authorBadge,
+  };
 }
 
 export async function handleArchiveResource(
