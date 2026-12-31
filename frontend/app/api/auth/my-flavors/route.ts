@@ -53,7 +53,7 @@ export async function GET() {
           String(profile.display_name ?? "").trim() ||
           String(profile.name ?? "").trim() ||
           String(profile.username ?? "").trim() ||
-          "equipo",
+          "variante",
         activeFlavorId: null,
         flavors: [] as UserFlavorOption[],
       });
@@ -89,7 +89,7 @@ export async function GET() {
       String(profile.name ?? "").trim() ||
       String(profile.username ?? "").trim() ||
       String(profile.email ?? "").split("@")[0] ||
-      "equipo";
+      "variante";
 
     return NextResponse.json({
       ok: true,

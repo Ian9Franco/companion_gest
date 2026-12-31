@@ -68,7 +68,7 @@ export function MissMinutesFlavorPicker({
       <div className="relative w-full max-w-[330px]">
         <div className="relative rounded-2xl border-2 border-[#d6cfc0] bg-white px-4 py-2.5 text-center shadow-sm">
           <p className="text-[12.5px] font-bold leading-snug text-[#151310]">
-            “¿A qué flavor vas hoy, {selection.displayName}?”
+            “¡Hey, {selection.displayName}! Tic-tac… ¿a qué línea temporal viajamos hoy?”
           </p>
           <span
             aria-hidden
