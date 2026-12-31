@@ -825,9 +825,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       initialAuthHandled = true;
       if (session?.user) {
         startBootFromSession();
-      } else {
-        finishWithoutSession();
+        return;
       }
+      // En recargas duras, INITIAL_SESSION puede llegar null antes de que Supabase termine
+      // de restaurar la sesión desde storage/cookies; re-confirmar con getSession().
+      void supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          if (cancelled || signingOut.current || initialDone) return;
+          if (data.session?.user) {
+            startBootFromSession();
+          } else {
+            finishWithoutSession();
+          }
+        })
+        .catch(() => {
+          if (!cancelled && !signingOut.current && !initialDone) {
+            finishWithoutSession();
+          }
+        });
     };
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {

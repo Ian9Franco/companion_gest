@@ -28,7 +28,9 @@ import { SlidingGroup } from "@/components/ui/SlidingGroup";
 import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
+import { buildMetaAdAccountCampaignsUrl } from "@/lib/meta/adsManagerUrl";
 import { ArrowLeftRight, Check, Copy, ExternalLink, FolderOpen, GripVertical, Megaphone, Plus, Sparkles, StickyNote, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
@@ -564,6 +566,8 @@ export function ClientAgendaPlanner({
       <PromoteToAdModal
         sourceTask={promoteTask}
         campaigns={promoteClientObj?.dossier?.activeCampaigns}
+        adAccountId={promoteClientObj?.dossier?.integrations?.adAccountId}
+        businessId={promoteClientObj?.dossier?.integrations?.businessId}
         flavorId={selectedFlavorId}
         clientName={promoteClientObj?.name}
         createdBy={currentUser?.id ?? ""}
@@ -629,17 +633,36 @@ export function ClientAgendaPlanner({
           <span className="hidden md:inline text-[#9A968E] font-medium">
             · Clic en cada red para cambiar estado (A realizar → Programado → Publicado)
           </span>
-          {clientId && clientHasMeta && (
-            <a
-              href={buildClientCampaignManagerHref(clientId)}
-              className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20"
-              title="Abrir Campaign Manager (Meta Ads) de este cliente"
-            >
-              <Megaphone className="w-2.5 h-2.5" />
-              <span>Campaign Manager</span>
-              <ExternalLink className="w-2.5 h-2.5" />
-            </a>
-          )}
+          {clientId && clientHasMeta && (() => {
+            const metaAccountUrl = buildMetaAdAccountCampaignsUrl(
+              clientDossier?.integrations?.adAccountId,
+            );
+            return (
+              <span className="inline-flex items-center gap-1">
+                <Link
+                  href={buildClientCampaignManagerHref(clientId)}
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20"
+                  title="Ir al Dossier del cliente (Marketing & Ads)"
+                >
+                  <FolderOpen className="w-2.5 h-2.5" />
+                  <span>Dossier</span>
+                </Link>
+                {metaAccountUrl && (
+                  <a
+                    href={metaAccountUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-indigo-700"
+                    title="Abrir Administrador de anuncios de Meta en nueva pestaña"
+                  >
+                    <Megaphone className="w-2.5 h-2.5" />
+                    <span>Meta Ads</span>
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                )}
+              </span>
+            );
+          })()}
         </div>
       </div>
 
@@ -1142,14 +1165,14 @@ export function ClientAgendaPlanner({
                                   <span>{boost ? boost.label : "Pautar"}</span>
                                 </button>
                                 {boost && task.clientId && (
-                                  <a
+                                  <Link
                                     href={buildClientCampaignManagerHref(task.clientId)}
                                     onClick={(e) => e.stopPropagation()}
-                                    title="Ir al Campaign Manager de este cliente"
+                                    title="Ir al Dossier (Marketing & Ads) de este cliente"
                                     className="hidden sm:inline-flex items-center justify-center rounded border border-amber-500/35 bg-amber-500/10 px-1 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
                                   >
-                                    <ExternalLink className="w-2.5 h-2.5" />
-                                  </a>
+                                    <FolderOpen className="w-2.5 h-2.5" />
+                                  </Link>
                                 )}
                               </span>
                             );
@@ -1162,20 +1185,16 @@ export function ClientAgendaPlanner({
                             );
                             if (!endAlert) return null;
                             const isHot = endAlert.kind === "expired_still_active";
-                            return (
-                              <a
-                                href={
-                                  task.clientId
-                                    ? buildClientCampaignManagerHref(
-                                        task.clientId,
-                                        task.adPlan?.campaignName
-                                          ? { entityName: task.adPlan.campaignName, entityLevel: "campaña" }
-                                          : undefined,
-                                      )
-                                    : undefined
-                                }
+                            return task.clientId ? (
+                              <Link
+                                href={buildClientCampaignManagerHref(
+                                  task.clientId,
+                                  task.adPlan?.campaignName
+                                    ? { entityName: task.adPlan.campaignName, entityLevel: "campaña" }
+                                    : undefined,
+                                )}
                                 onClick={(e) => e.stopPropagation()}
-                                title={`${endAlert.detail} — clic para abrir Campaign Manager`}
+                                title={`${endAlert.detail} — clic para abrir el Dossier del cliente`}
                                 className={`hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold border shrink-0 ${
                                   isHot
                                     ? "border-rose-500/45 bg-rose-500/15 text-rose-700 dark:text-rose-300"
@@ -1183,8 +1202,19 @@ export function ClientAgendaPlanner({
                                 }`}
                               >
                                 <span>{endAlert.label}</span>
-                                {task.clientId && <ExternalLink className="w-2.5 h-2.5 shrink-0" />}
-                              </a>
+                                <FolderOpen className="w-2.5 h-2.5 shrink-0" />
+                              </Link>
+                            ) : (
+                              <span
+                                title={endAlert.detail}
+                                className={`hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold border shrink-0 ${
+                                  isHot
+                                    ? "border-rose-500/45 bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                                    : "border-amber-500/40 bg-amber-500/12 text-amber-800 dark:text-amber-200"
+                                }`}
+                              >
+                                <span>{endAlert.label}</span>
+                              </span>
                             );
                           })()}
                           {isAd && adSummary && (

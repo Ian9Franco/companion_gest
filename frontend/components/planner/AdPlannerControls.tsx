@@ -1,9 +1,14 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { buildClientCampaignManagerHref } from "@/lib/planner/phase3Signals";
-import { ExternalLink, Megaphone } from "lucide-react";
+import {
+  buildMetaAdAccountCampaignsUrl,
+  buildMetaAdsManagerUrl,
+} from "@/lib/meta/adsManagerUrl";
+import { ExternalLink, FolderOpen, Megaphone } from "lucide-react";
 import {
   AD_PLATFORMS,
   AD_PLATFORM_STATUS_META,
@@ -78,10 +83,14 @@ export function AgendaAdPlatformSlots({
 export function AdPlanInspectorSection({
   task,
   campaigns,
+  adAccountId,
+  businessId,
   patchDraft,
 }: {
   task: TaskItem;
   campaigns?: ClientCampaign[];
+  adAccountId?: string | null;
+  businessId?: string | null;
   patchDraft: (patch: Partial<TaskItem>) => void;
 }) {
   const plan = task.adPlan ?? {};
@@ -120,6 +129,17 @@ export function AdPlanInspectorSection({
     inheritedBudget || inheritedObjective || inheritedAudience,
   );
 
+  const metaAdsUrl =
+    (linkedCampaign?.externalId && adAccountId
+      ? buildMetaAdsManagerUrl({
+          adAccountId,
+          businessId,
+          entityLevel: linkedAdSet?.externalId ? "adset" : "campaign",
+          entityId: linkedAdSet?.externalId ?? linkedCampaign.externalId,
+          campaignId: linkedCampaign.externalId,
+        })
+      : null) ?? buildMetaAdAccountCampaignsUrl(adAccountId);
+
   return (
     <div className="space-y-3 rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.05] p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -127,21 +147,35 @@ export function AdPlanInspectorSection({
           <Megaphone className="size-3.5 shrink-0" />
           <span>Configuración de pauta</span>
         </div>
-        {task.clientId && (
-          <a
-            href={buildClientCampaignManagerHref(
-              task.clientId,
-              inheritedCampaignName
-                ? { entityName: inheritedCampaignName, entityLevel: "campaña" }
-                : undefined,
-            )}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-500/30 bg-[var(--bg-surface)]/80 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10"
-            title="Abrir Campaign Manager de este cliente"
-          >
-            <span>Campaign Manager</span>
-            <ExternalLink className="size-2.5 shrink-0" />
-          </a>
-        )}
+        <div className="flex flex-wrap items-center gap-1">
+          {task.clientId && (
+            <Link
+              href={buildClientCampaignManagerHref(
+                task.clientId,
+                inheritedCampaignName
+                  ? { entityName: inheritedCampaignName, entityLevel: "campaña" }
+                  : undefined,
+              )}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-500/30 bg-[var(--bg-surface)]/80 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10"
+              title="Ir al Dossier del cliente (Marketing & Ads)"
+            >
+              <FolderOpen className="size-2.5 shrink-0" />
+              <span>Dossier</span>
+            </Link>
+          )}
+          {metaAdsUrl && (
+            <a
+              href={metaAdsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-500/30 bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-indigo-700"
+              title="Abrir Administrador de anuncios de Meta en nueva pestaña"
+            >
+              <span>Meta Ads</span>
+              <ExternalLink className="size-2.5 shrink-0" />
+            </a>
+          )}
+        </div>
       </div>
 
       {inheritedCampaignName && (
