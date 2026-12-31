@@ -527,7 +527,7 @@ export function McpAgentsHubPanel({
                             className="size-3.5 accent-emerald-600"
                           />
                           <span>
-                            Reemplazar clave vieja <code className="font-mono">companion-gest</code> si apunta a esta misma URL
+                            Actualizar también si todavía tenés guardada la conexión antigua (<code className="font-mono">companion-gest</code>)
                           </span>
                         </label>
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -548,9 +548,14 @@ export function McpAgentsHubPanel({
                             {copiedId === "auto-unix" ? "Comando copiado" : "Instalar auto (macOS/Linux)"}
                           </button>
                         </div>
-                        <p className="text-[10px] text-[var(--text-muted)]">
-                          Al pegar el comando en tu terminal, lee tu JSON actual, reemplaza solo este flavor{rotatedFromPrefix ? ` (y la entrada ${rotatedFromPrefix})` : ""} y conserva intactos todos tus demás MCPs.
-                        </p>
+                        <div className="space-y-1 text-[10.5px] leading-relaxed text-[var(--text-secondary)]">
+                          <p>
+                            Copiá el botón según tu computadora, pegalo en la consola (PowerShell o Terminal) y apretá <strong>Enter</strong>. Solo actualiza esta agencia{rotatedFromPrefix ? ` (reemplaza la llave ${rotatedFromPrefix})` : ""} sin borrar otras conexiones que ya tengas. Cuando termines, recargá tu asistente para empezar a usarlo.
+                          </p>
+                          <p className="text-[10px] text-[var(--text-muted)]">
+                            <strong>Vencimiento automático:</strong> por seguridad, esta llave deja de funcionar sola pasados <strong>{expiresInDays} días</strong>. Cuando venza, volvé acá, tocá <strong>Renovar</strong> y repetí este mismo paso.
+                          </p>
+                        </div>
                       </>
                     ) : targetMeta.mode === "claude-cli" ? (
                       <div className="flex flex-wrap items-center gap-1.5">
