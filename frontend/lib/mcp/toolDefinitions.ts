@@ -314,7 +314,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "list_planner_entries",
     description:
-      "Lista publicaciones del Planificador (`tasks` con `item_type='publication'`), filtrables por cliente y rango de fechas `YYYY-MM-DD`.",
+      "Lista publicaciones y anuncios del Planificador (`tasks` con `item_type='publication'`), incluyendo `publicationStatus` y `adPlan` (campaña, conjunto, presupuesto, objetivo, público, fechas), filtrables por cliente y rango `YYYY-MM-DD`.",
     requiredScope: "planner:read",
     inputSchema: {
       type: "object",
@@ -339,9 +339,19 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         date: { type: "string", description: "Fecha YYYY-MM-DD (default: hoy AR)." },
         title: { type: "string", description: "Título (opcional si se pasa `presetId`)." },
         presetId: { type: "string", description: "ID de un preset en `dossier.publicationPresets`." },
-        contentType: { type: "string", description: "Ej. Post, Reel, Carrusel, Historia." },
-        platforms: { type: "array", items: { type: "string" }, description: "IG, IH, FB, TT, LI, YT, EM, X." },
+        contentType: { type: "string", description: "Ej. Post, Reel, Carrusel, Historia, Anuncio." },
+        platforms: { type: "array", items: { type: "string" }, description: "Redes orgánicas: IG, IH, FB, TT, LI, YT, EM, X." },
         platformStatuses: { type: "object", description: "Mapa `{ [plataforma]: estado }`." },
+        publicationStatus: {
+          type: "string",
+          enum: ["pendiente", "planificada", "programada", "parcial", "publicada", "cancelada"],
+          description: "Estado de publicación o pauta (para Anuncio: publicada = En pauta, pendiente = A cargar).",
+        },
+        adPlan: {
+          type: "object",
+          description:
+            "Metadata de pauta para `contentType='Anuncio'`: `{ platforms: { META_ADS: 'pendiente'|'programado'|'publicado', GOOGLE_ADS?, TIKTOK_ADS?, LI_ADS? }, budget?, endDate? (YYYY-MM-DD), endTime? (HH:mm), objective?, audience?, campaignId?, campaignName?, adSetId?, adSetName?, sourceTaskId? }`.",
+        },
         pubCount: { type: "number" },
         disCount: { type: "number" },
         vidCount: { type: "number" },
@@ -369,6 +379,14 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         contentType: { type: "string" },
         platforms: { type: "array", items: { type: "string" } },
         platformStatuses: { type: "object" },
+        publicationStatus: {
+          type: "string",
+          enum: ["pendiente", "planificada", "programada", "parcial", "publicada", "cancelada"],
+        },
+        adPlan: {
+          type: ["object", "null"],
+          description: "Actualiza o limpia (`null`) `adPlan` en `_workflow.adPlan`.",
+        },
         pubCount: { type: "number" },
         disCount: { type: "number" },
         vidCount: { type: "number" },
