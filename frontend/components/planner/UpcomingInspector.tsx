@@ -764,7 +764,11 @@ export function UpcomingInspector({
 
         {/* Plataformas: anuncio (pauta) vs publicación orgánica */}
         {isAdEntry(view) ? (
-          <AdPlanInspectorSection task={view} patchDraft={patchDraft} />
+          <AdPlanInspectorSection
+            task={view}
+            campaigns={client?.dossier?.activeCampaigns}
+            patchDraft={patchDraft}
+          />
         ) : (
         <div className="space-y-2">
           <label className="block text-[11px] font-bold uppercase text-[var(--text-muted)]">
