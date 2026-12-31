@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { optimizeImage } from "@/lib/media/optimizeImage";
 import type { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   ensureAccessibleClient,
@@ -211,7 +212,8 @@ export async function handleCreateResource(
   if (!title) throw new Error("title es obligatorio.");
   const entryType = args.entryType === "sop" ? "sop" : "link";
   const url = asString(args.url, 1000);
-  const content = asString(args.content, 20000);
+  const rawContent = asString(args.content, 200000);
+  const content = await replaceInlineDataImagesInContent(db, ctx, rawContent, null);
   const rawDesc = asString(args.description, 500);
   const description = rawDesc
     ? `${rawDesc} · (${ctx.authorBadge})`
@@ -304,7 +306,8 @@ export async function handleUpdateResource(
     diff.entryType = { from: resource.entry_type, to: args.entryType };
   }
   if (typeof args.content === "string") {
-    updates.content = asString(args.content, 20000);
+    const rawContent = asString(args.content, 200000);
+    updates.content = await replaceInlineDataImagesInContent(db, ctx, rawContent, resourceId);
     diff.content = "updated";
   }
   if (Array.isArray(args.categories)) {
@@ -443,13 +446,20 @@ export async function handleDeleteResource(
 }
 
 const RESOURCE_MEDIA_BUCKET = "resource-media";
-const MAX_RESOURCE_MEDIA_BYTES = 5 * 1024 * 1024;
+const MAX_RESOURCE_MEDIA_BYTES = 10 * 1024 * 1024;
+const RESOURCE_MEDIA_CACHE_CONTROL = "31536000";
 const ALLOWED_RESOURCE_MIME_TYPES = new Map<string, string>([
   ["image/jpeg", "jpg"],
+  ["image/jpg", "jpg"],
   ["image/png", "png"],
   ["image/webp", "webp"],
   ["image/gif", "gif"],
+  ["image/heic", "heic"],
+  ["image/heif", "heif"],
+  ["image/avif", "avif"],
 ]);
+
+const INLINE_DATA_IMAGE_RE = /data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=_-]+)/gi;
 
 function isBlockedSourceHost(hostname: string): boolean {
   const host = hostname.toLowerCase();
@@ -482,15 +492,128 @@ function safeFileSlug(fileName: string, fallbackExt: string): string {
   return `${base || "imagen"}.${fallbackExt}`;
 }
 
+async function uploadOptimizedResourceImage(
+  db: AdminDb,
+  ctx: McpAuthContext,
+  params: {
+    resourceId: string | null;
+    fileName: string;
+    mimeType: string;
+    bytes: Buffer;
+  },
+) {
+  if (params.bytes.byteLength === 0 || params.bytes.byteLength > MAX_RESOURCE_MEDIA_BYTES) {
+    throw new Error("La imagen debe pesar entre 1 byte y 10 MB antes de optimizar.");
+  }
+
+  const optimized = await optimizeImage(params.bytes, params.mimeType);
+  const scopeFolder = params.resourceId ?? "general";
+  const path = `${ctx.flavorId}/${scopeFolder}/${randomUUID()}-${safeFileSlug(params.fileName, optimized.ext)}`;
+
+  const { error: uploadErr } = await db.storage
+    .from(RESOURCE_MEDIA_BUCKET)
+    .upload(path, optimized.buffer, {
+      contentType: optimized.contentType,
+      cacheControl: RESOURCE_MEDIA_CACHE_CONTROL,
+      upsert: false,
+    });
+  if (uploadErr) {
+    throw new Error(`No se pudo subir la imagen a '${RESOURCE_MEDIA_BUCKET}': ${uploadErr.message}`);
+  }
+
+  const url = db.storage.from(RESOURCE_MEDIA_BUCKET).getPublicUrl(path).data.publicUrl;
+  const alt = params.fileName.replace(/\.[^.]+$/, "").trim() || "imagen";
+
+  await logMcpAudit(db, ctx, {
+    section: "resources",
+    action: "subió imagen de recurso",
+    target: params.fileName,
+    toolName: "upload_resource_media",
+    entityType: "resource_media",
+    entityId: params.resourceId ?? path,
+    diff: {
+      path,
+      mimeType: optimized.contentType,
+      bytesBefore: optimized.bytesBefore,
+      bytesAfter: optimized.bytesAfter,
+      width: optimized.width,
+      height: optimized.height,
+      optimized: optimized.optimized,
+    },
+  });
+
+  return {
+    url,
+    path,
+    mimeType: optimized.contentType,
+    bytes: optimized.bytesAfter,
+    bytesBefore: optimized.bytesBefore,
+    bytesAfter: optimized.bytesAfter,
+    width: optimized.width,
+    height: optimized.height,
+    optimized: optimized.optimized,
+    markdown: `![${alt}](${url})`,
+    resourceId: params.resourceId,
+  };
+}
+
+/**
+ * Reemplaza cualquier imagen `data:image/...;base64,...` embebida en Markdown/HTML
+ * subiéndola optimizada a `resource-media`, para no guardar nunca base64 en la DB.
+ */
+export async function replaceInlineDataImagesInContent(
+  db: AdminDb,
+  ctx: McpAuthContext,
+  content: string,
+  resourceId: string | null,
+): Promise<string> {
+  if (!content || !content.includes("data:image/")) return content;
+  const matches = [...content.matchAll(INLINE_DATA_IMAGE_RE)];
+  if (!matches.length) return content;
+
+  let out = content;
+  const cache = new Map<string, string>();
+  let idx = 0;
+
+  for (const m of matches) {
+    const full = m[0];
+    if (cache.has(full)) continue;
+    idx += 1;
+    const mime = m[1]!.toLowerCase();
+    const b64 = m[2]!;
+    if (mime.includes("svg")) {
+      throw new Error("Las imágenes SVG embebidas (data:image/svg+xml) no están permitidas.");
+    }
+    const bytes = Buffer.from(b64, "base64");
+    const uploaded = await uploadOptimizedResourceImage(db, ctx, {
+      resourceId,
+      fileName: `inline-${idx}`,
+      mimeType: mime,
+      bytes,
+    });
+    cache.set(full, uploaded.url);
+  }
+
+  for (const [dataUri, publicUrl] of cache) {
+    out = out.replaceAll(dataUri, publicUrl);
+  }
+  return out;
+}
+
 export async function handleUploadResourceMedia(
   db: AdminDb,
   ctx: McpAuthContext,
   args: Record<string, unknown>,
 ) {
   const mimeType = asString(args.mimeType, 64).toLowerCase().split(";")[0]!.trim();
+  if (mimeType.includes("svg")) {
+    throw new Error("Las imágenes SVG no están permitidas. Subí PNG, JPEG, WebP, GIF, HEIC o AVIF.");
+  }
   const ext = ALLOWED_RESOURCE_MIME_TYPES.get(mimeType);
   if (!ext) {
-    throw new Error("mimeType inválido. Permitidos: image/jpeg, image/png, image/webp, image/gif.");
+    throw new Error(
+      "mimeType inválido. Permitidos: image/jpeg, image/png, image/webp, image/gif, image/heic, image/heif, image/avif.",
+    );
   }
 
   const rawFileName = asString(args.fileName, 140) || `imagen.${ext}`;
@@ -526,38 +649,10 @@ export async function handleUploadResourceMedia(
     bytes = Buffer.from(ab);
   }
 
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_RESOURCE_MEDIA_BYTES) {
-    throw new Error("La imagen debe pesar entre 1 byte y 5 MB.");
-  }
-
-  const scopeFolder = resourceId ?? "general";
-  const path = `${ctx.flavorId}/${scopeFolder}/${randomUUID()}-${safeFileSlug(rawFileName, ext)}`;
-  const { error: uploadErr } = await db.storage
-    .from(RESOURCE_MEDIA_BUCKET)
-    .upload(path, bytes, { contentType: mimeType, upsert: false });
-  if (uploadErr) {
-    throw new Error(`No se pudo subir la imagen a '${RESOURCE_MEDIA_BUCKET}': ${uploadErr.message}`);
-  }
-
-  const url = db.storage.from(RESOURCE_MEDIA_BUCKET).getPublicUrl(path).data.publicUrl;
-  const alt = rawFileName.replace(/\.[^.]+$/, "").trim() || "imagen";
-
-  await logMcpAudit(db, ctx, {
-    section: "resources",
-    action: "subió imagen de recurso",
-    target: rawFileName,
-    toolName: "upload_resource_media",
-    entityType: "resource_media",
-    entityId: resourceId ?? path,
-    diff: { path, mimeType, bytes: bytes.byteLength },
-  });
-
-  return {
-    url,
-    path,
-    mimeType,
-    bytes: bytes.byteLength,
-    markdown: `![${alt}](${url})`,
+  return uploadOptimizedResourceImage(db, ctx, {
     resourceId,
-  };
+    fileName: rawFileName,
+    mimeType,
+    bytes,
+  });
 }

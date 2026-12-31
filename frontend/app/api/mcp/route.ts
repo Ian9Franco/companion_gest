@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   authenticateMcpToken,

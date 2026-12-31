@@ -48,6 +48,7 @@ function resolveEnableMockData(): string {
 }
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["sharp"],
   // NO habilitar `cacheComponents` ni `partialPrefetching` aquí: con Next 16 el primer tap/click
   // en `<Link prefetch>` puede quedar “en stall”. Precarga explícita en `lib/sectionPreload.ts`
   // + `router.prefetch` al hover (ver `SectionNavLink`) evita eso sin quitar animaciones.
