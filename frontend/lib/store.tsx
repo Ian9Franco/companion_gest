@@ -37,6 +37,13 @@ import { ProfileIconId } from "@/components/ui/ProfileIcon";
 import { formatMessageForClientNote, formatMessagePreview } from "./chatMedia";
 import { INVALID_LOGIN_MESSAGE } from "@/lib/auth/loginCredentials";
 import { signInViaLoginApi } from "@/lib/auth/passwordSignIn";
+import {
+  readRememberedFlavorForToday,
+  resolvePostLoginFlavorDecision,
+  writeRememberedFlavorForToday,
+  type PendingFlavorSelection,
+  type UserFlavorOption,
+} from "@/lib/auth/flavorPicker";
 import { changePasswordPayloadErrors } from "@/lib/auth/changePassword";
 import {
   isValidUsername,
@@ -247,6 +254,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [taskReads, setTaskReads] = useState<Record<string, string[]>>({});
   const [channelReads, setChannelReads] = useState<ChannelReadMap>({});
   const [allowedFlavorIds, setAllowedFlavorIds] = useState<string[]>([]);
+  const [pendingFlavorSelection, setPendingFlavorSelection] =
+    useState<PendingFlavorSelection | null>(null);
   const [flavorEpoch, setFlavorEpoch] = useState(0);
   const [hydrated, setHydrated] = useState(false);
   const [authReady, setAuthReady] = useState(
@@ -376,6 +385,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     loadedFlavorRef.current = null;
     setCurrentUserId(null);
     setAccountApprovalGate(null);
+    setPendingFlavorSelection(null);
     setAllowedFlavorIds([]);
     setMembers([]);
     setClients([]);
@@ -987,18 +997,56 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectFlavor(flavorId);
       return { ok: true };
     }
-    const { error } = await supabase.rpc("switch_active_flavor", {
-      target_flavor: flavorId,
-    });
-    if (error) {
+    const res = await fetch("/api/auth/select-flavor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ flavorId }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      const payload = (await res?.json().catch(() => ({}))) as { error?: string };
       return {
         ok: false,
-        error: `No tenés acceso a ${flavorCatalog?.[flavorId]?.agencyName ?? "ese espacio"}.`,
+        error:
+          payload.error ||
+          `No tenés acceso a ${flavorCatalog?.[flavorId]?.agencyName ?? "ese espacio"}.`,
       };
     }
     selectFlavor(flavorId);
     setFlavorEpoch((n) => n + 1);
     return { ok: true };
+  };
+
+  const confirmFlavorSelection = async (
+    flavorId: string,
+    rememberForToday = false
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const pending = pendingFlavorSelection;
+    if (!pending) return { ok: false, error: "No hay selección pendiente." };
+    const res = await fetch("/api/auth/select-flavor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ flavorId }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      const payload = (await res?.json().catch(() => ({}))) as { error?: string };
+      return { ok: false, error: payload.error || "No tenés acceso a ese espacio." };
+    }
+    if (rememberForToday) {
+      writeRememberedFlavorForToday(pending.userId, flavorId);
+    }
+    signingOut.current = false;
+    setAllowedFlavorIds(pending.flavors.map((f) => f.id));
+    flavorIdRef.current = flavorId;
+    setSelectedFlavorId(flavorId);
+    writeCachedFlavor(flavorId);
+    setPendingFlavorSelection(null);
+    setFlavorEpoch((n) => n + 1);
+    return { ok: true };
+  };
+
+  const cancelFlavorSelection = () => {
+    setPendingFlavorSelection(null);
+    void logout();
   };
 
   const clearFlavor = () => {
@@ -1373,11 +1421,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     setAccountApprovalGate(null);
 
-    const { data: memberships } = await supabase
-      .from("user_flavors")
-      .select("flavor_id")
-      .eq("user_id", data.user.id);
-    const authorizedFlavors = (memberships ?? []).map((row) => String(row.flavor_id));
+    const myFlavorsRes = await fetch("/api/auth/my-flavors", {
+      cache: "no-store",
+    }).catch(() => null);
+    const myFlavorsPayload = (await myFlavorsRes?.json().catch(() => null)) as {
+      ok?: boolean;
+      displayName?: string;
+      activeFlavorId?: string | null;
+      flavors?: UserFlavorOption[];
+    } | null;
+
+    let authorizedFlavors: string[] = [];
+    let flavorOptions: UserFlavorOption[] = [];
+    let serverActiveFlavorId: string | null = null;
+    let displayName = "equipo";
+
+    if (myFlavorsRes?.ok && myFlavorsPayload?.ok && Array.isArray(myFlavorsPayload.flavors)) {
+      flavorOptions = myFlavorsPayload.flavors;
+      authorizedFlavors = flavorOptions.map((f) => f.id);
+      serverActiveFlavorId = myFlavorsPayload.activeFlavorId ?? null;
+      displayName = myFlavorsPayload.displayName || displayName;
+    } else {
+      const { data: memberships } = await supabase
+        .from("user_flavors")
+        .select("flavor_id")
+        .eq("user_id", data.user.id);
+      authorizedFlavors = (memberships ?? []).map((row) => String(row.flavor_id));
+      flavorOptions = authorizedFlavors.map((id) => ({
+        id,
+        name: id,
+        tagline: "",
+        logo: "/companion.jpg",
+        color: "#141413",
+      }));
+    }
+
     if (authorizedFlavors.length === 0) {
       setAccountApprovalGate("pending");
       setCurrentUserId(data.user.id);
@@ -1387,28 +1465,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
-    const { data: selfProfile } = await supabase
-      .from("profiles")
-      .select("flavor_id, active_flavor_id")
-      .eq("id", data.user.id)
-      .maybeSingle();
-
-    const cachedFlavor = readCachedFlavor();
-    const targetFlavor =
-      (cachedFlavor && authorizedFlavors.includes(cachedFlavor) ? cachedFlavor : null) ??
-      (selfProfile?.active_flavor_id && authorizedFlavors.includes(String(selfProfile.active_flavor_id))
-        ? String(selfProfile.active_flavor_id)
-        : null) ??
-      (selfProfile?.flavor_id && authorizedFlavors.includes(String(selfProfile.flavor_id))
-        ? String(selfProfile.flavor_id)
-        : null) ??
-      authorizedFlavors[0];
-
-    await supabase.rpc("switch_active_flavor", {
-      target_flavor: targetFlavor,
+    // Bug fix: tras un login nuevo con 2+ flavors, ignorar la cache local como decisión automática;
+    // usar el último flavor activo solo para preseleccionar (salvo "Recordar por hoy" vigente).
+    const rememberedToday = readRememberedFlavorForToday(data.user.id);
+    const decision = resolvePostLoginFlavorDecision({
+      flavors: flavorOptions,
+      activeFlavorId: serverActiveFlavorId,
+      rememberedFlavorId: rememberedToday,
     });
 
+    if (decision.needsPicker) {
+      signingOut.current = false;
+      setAllowedFlavorIds(authorizedFlavors);
+      setCurrentUserId(data.user.id);
+      setPendingFlavorSelection({
+        userId: data.user.id,
+        displayName,
+        flavors: flavorOptions,
+        preselectedFlavorId: decision.preselectedFlavorId ?? authorizedFlavors[0]!,
+      });
+      return { ok: true };
+    }
+
+    const targetFlavor = decision.preselectedFlavorId ?? authorizedFlavors[0]!;
+    await fetch("/api/auth/select-flavor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ flavorId: targetFlavor }),
+    }).catch(() => null);
+
     signingOut.current = false;
+    setPendingFlavorSelection(null);
     setAllowedFlavorIds(authorizedFlavors);
     flavorIdRef.current = targetFlavor;
     setSelectedFlavorId(targetFlavor);
@@ -3268,8 +3355,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         channelReads,
         allowedFlavorIds,
         accountApprovalGate,
+        pendingFlavorSelection,
         selectFlavor,
         switchAgency,
+        confirmFlavorSelection,
+        cancelFlavorSelection,
         clearFlavor,
         loginAs,
         loginWithEmail,

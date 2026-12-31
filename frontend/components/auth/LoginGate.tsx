@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence } from "framer-motion";
 import { ArrowRight, Eye, EyeOff, Loader2, UserPlus } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -17,6 +18,7 @@ import {
   type AsciiLiquidStageHandle,
 } from "@/components/ui/AsciiLiquidStage";
 import { LoginRegisterForm } from "@/components/auth/LoginRegisterForm";
+import { MissMinutesFlavorPicker } from "@/components/auth/MissMinutesFlavorPicker";
 
 const LOGIN_SCENE_STORAGE_KEY = "companion:ascii-login-scene:v1";
 
@@ -35,6 +37,9 @@ export function LoginGate() {
     loginAs,
     loginWithEmail,
     registerMember,
+    pendingFlavorSelection,
+    confirmFlavorSelection,
+    cancelFlavorSelection,
   } = useAppStore();
   const hasSupabase = isSupabaseConfigured();
   const stageRef = useRef<AsciiLiquidStageHandle>(null);
@@ -146,7 +151,20 @@ export function LoginGate() {
           />
         </div>
 
-        <div className="flex flex-1 flex-col justify-center pt-5">
+        <AnimatePresence mode="wait">
+        {pendingFlavorSelection ? (
+          <div key="flavor-picker" className="flex flex-1 flex-col justify-center pt-3">
+            <MissMinutesFlavorPicker
+              selection={pendingFlavorSelection}
+              onConfirm={async (flavorId, remember) => {
+                stageRef.current?.ripple(1.5);
+                return confirmFlavorSelection(flavorId, remember);
+              }}
+              onCancel={cancelFlavorSelection}
+            />
+          </div>
+        ) : (
+        <div key="auth-form" className="flex flex-1 flex-col justify-center pt-5">
           <p className="text-[13px] font-semibold leading-tight text-[#4a4640]">
             {mode === "register" ? "Solicitar acceso a" : "Ingresar a"}
           </p>
@@ -326,6 +344,8 @@ export function LoginGate() {
             )}
           </div>
         </div>
+        )}
+        </AnimatePresence>
       </AsciiLiquidStage>
 
       <AvatarEditorModal
