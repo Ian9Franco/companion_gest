@@ -1,7 +1,123 @@
+"use client";
+
+import { useMemo } from "react";
+import { useReducedMotion } from "framer-motion";
+import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
+
 /**
  * Presets centralizados de física y curvas para Framer Motion.
  * Mantienen consistencia táctil y orgánica en toda la aplicación.
  */
+
+export type MotionSurfaceMode = "squishy" | "liquid" | "reduced";
+
+export interface SurfaceMotionProfile {
+  mode: MotionSurfaceMode;
+  isReduced: boolean;
+  isLiquid: boolean;
+  spring: { type: "spring"; stiffness: number; damping: number; mass: number } | { duration: number };
+  layout: { type: "spring"; stiffness: number; damping: number; mass: number } | { duration: number };
+  collapse: { type: "spring"; stiffness: number; damping: number; mass: number } | { duration: number };
+  panel: { type: "spring"; stiffness: number; damping: number; mass: number } | { duration: number };
+  press: { type: "spring"; stiffness: number; damping: number; mass: number } | { duration: number };
+  chevron: { type: "spring"; stiffness: number; damping: number; mass: number } | { duration: number };
+  /** Hover y press del perfil (sin escalas cuando `reducedMotion` está activo). */
+  whileHover: { scale?: number };
+  whileTap: { scale?: number; scaleX?: number; scaleY?: number };
+  /** Blur del backdrop animado (solo en superficies principales en modo `liquid`). */
+  liquidBlurKeyframes: readonly [number, number, number] | null;
+  /** Stagger de labels en sidebar (segundos). */
+  labelStagger: number;
+}
+
+export const SQUISHY_SPRING = {
+  type: "spring" as const,
+  stiffness: 520,
+  damping: 32,
+  mass: 0.9,
+};
+
+export const LIQUID_SPRING = {
+  type: "spring" as const,
+  stiffness: 260,
+  damping: 26,
+  mass: 1.1,
+};
+
+export const REDUCED_FADE = {
+  duration: 0.12,
+};
+
+export const MOTION_PROFILES = {
+  squishy: {
+    mode: "squishy" as const,
+    isReduced: false,
+    isLiquid: false,
+    spring: SQUISHY_SPRING,
+    layout: SQUISHY_SPRING,
+    collapse: SQUISHY_SPRING,
+    panel: { type: "spring" as const, stiffness: 460, damping: 32, mass: 0.92 },
+    press: { type: "spring" as const, stiffness: 580, damping: 30, mass: 0.8 },
+    chevron: SQUISHY_SPRING,
+    whileHover: { scale: 1.018 },
+    whileTap: { scaleX: 1.024, scaleY: 0.97 },
+    liquidBlurKeyframes: null,
+    labelStagger: 0.024,
+  } satisfies SurfaceMotionProfile,
+  liquid: {
+    mode: "liquid" as const,
+    isReduced: false,
+    isLiquid: true,
+    spring: LIQUID_SPRING,
+    layout: LIQUID_SPRING,
+    collapse: LIQUID_SPRING,
+    panel: { type: "spring" as const, stiffness: 230, damping: 25, mass: 1.15 },
+    press: { type: "spring" as const, stiffness: 320, damping: 26, mass: 1.0 },
+    chevron: LIQUID_SPRING,
+    whileHover: { scale: 1.012 },
+    whileTap: { scale: 0.975 },
+    liquidBlurKeyframes: [18, 24, 18] as const,
+    labelStagger: 0.028,
+  } satisfies SurfaceMotionProfile,
+  reduced: {
+    mode: "reduced" as const,
+    isReduced: true,
+    isLiquid: false,
+    spring: REDUCED_FADE,
+    layout: REDUCED_FADE,
+    collapse: REDUCED_FADE,
+    panel: REDUCED_FADE,
+    press: REDUCED_FADE,
+    chevron: REDUCED_FADE,
+    whileHover: {},
+    whileTap: {},
+    liquidBlurKeyframes: null,
+    labelStagger: 0,
+  } satisfies SurfaceMotionProfile,
+} as const;
+
+export function resolveSurfaceMotionProfile(params: {
+  liquidGlass: boolean;
+  reducedMotion?: boolean | null;
+}): SurfaceMotionProfile {
+  if (params.reducedMotion) return MOTION_PROFILES.reduced;
+  return params.liquidGlass ? MOTION_PROFILES.liquid : MOTION_PROFILES.squishy;
+}
+
+/**
+ * Hook reactivo que elige el perfil de movimiento según el tema actual:
+ * - `prefers-reduced-motion` → fade de 120 ms sin escalas ni resortes.
+ * - Liquid Glass activado → perfil `liquid` más blando.
+ * - Superficie sólida → perfil `squishy` con ligero overshoot y squash & stretch sutil.
+ */
+export function useSurfaceMotion(): SurfaceMotionProfile {
+  const { enabled: liquidGlass } = useLiquidGlassTheme();
+  const reducedMotion = useReducedMotion();
+  return useMemo(
+    () => resolveSurfaceMotionProfile({ liquidGlass, reducedMotion }),
+    [liquidGlass, reducedMotion],
+  );
+}
 
 /**
  * Spring maestro compartido para superficies flotantes principales:

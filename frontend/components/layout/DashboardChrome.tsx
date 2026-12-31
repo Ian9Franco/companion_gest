@@ -2,9 +2,9 @@
 
 import React, { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { useAppStore } from "@/lib/store";
-import { EXPAND_PANEL_VARIANTS } from "@/lib/motion/presets";
+import { EXPAND_PANEL_VARIANTS, useSurfaceMotion } from "@/lib/motion/presets";
 import { useSeasonalEvent } from "@/lib/seasonalEvents";
 import { SidebarIsland } from "./SidebarIsland";
 import { GlobalTopbar } from "./GlobalTopbar";
@@ -61,6 +61,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   const [dragPreviewSide, setDragPreviewSide] = React.useState<SidebarSide | null>(null);
   // Aplica `data-glass-theme="on"` al montar si el usuario activó el theme Liquid Glass
   useLiquidGlassTheme();
+  const surfaceMotion = useSurfaceMotion();
   const { isAsciiLiquid } = useAmbientBackgroundMode();
   const activeUid = currentUser?.id ?? currentUserId ?? null;
   // Telemetría operativa hacia Copenhagen (solo activa cuando el usuario dio consentimiento)
@@ -134,9 +135,11 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   return (
     <MobileScrollChromeProvider enabled>
       <SectionPreloadEffect />
+      <LayoutGroup id="app-shell-layout">
       <div
         data-season={season}
         data-sidebar-side={sidebarSide}
+        data-motion-mode={surfaceMotion.mode}
         className={`app-shell-root relative flex h-dvh w-full max-w-[100vw] gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:p-3.5 ${
           sidebarSide === "right" ? "lg:flex-row-reverse" : "lg:flex-row"
         }`}
@@ -173,8 +176,10 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
           onSideChange={setSidebarSide}
           onDragPreviewSide={setDragPreviewSide}
         />
-        <div
+        <motion.div
           id="app-scroll-capture-root"
+          layout
+          transition={surfaceMotion.layout}
           className="app-main-column relative z-10 flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden [contain:layout]"
         >
           <ResponsiveTopbar paused={paused} onPause={setPaused} />
@@ -214,8 +219,9 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
               </div>
             </main>
           </div>
-        </div>
+        </motion.div>
       </div>
+      </LayoutGroup>
       <NewItemModal />
       <GlobalAiPromptDrawer />
       <AiAgentSessionDrawer />

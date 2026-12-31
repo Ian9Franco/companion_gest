@@ -9,8 +9,8 @@
 Resuelve un problema real de agencias de marketing, diseño y desarrollo: centralizar en un solo sistema **clientes, planificación, tareas, chat interno, entregables en Drive, métricas reales de Meta Ads y ventas de Tiendanube** — con aislamiento estricto de datos y credenciales por agencia.
 
 - **Demo en vivo:** [companion-gest.vercel.app](https://companion-gest.vercel.app/)
-
-- **Versión:** `v0.7.14` (`frontend/package.json`) · **82 migraciones SQL** · **66 tablas con RLS**
+ feat/motion-squishy-liquid-system
+- **Versión:** `v0.7.15` (`frontend/package.json`) · **82 migraciones SQL** · **66 tablas con RLS**
 
 - **Privacidad:** [companion-gest.vercel.app/privacy](https://companion-gest.vercel.app/privacy)
 
