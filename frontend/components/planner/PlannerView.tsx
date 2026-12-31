@@ -609,7 +609,7 @@ function PlannerViewInner() {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 4 }}
                       transition={MOTION_SPRINGS.snappy}
-                      className="space-y-2 rounded-2xl border border-[#E6E2D8] bg-white p-2.5 shadow-[var(--shadow-float)]"
+                      className="glass-dropdown-surface space-y-2 rounded-2xl border border-[#E6E2D8] bg-white p-2.5 shadow-[var(--shadow-float)]"
                     >
                       <div className="planner-search flex items-center gap-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-3 py-2">
                         <Search className="w-3.5 h-3.5 text-[#9A968E]" />

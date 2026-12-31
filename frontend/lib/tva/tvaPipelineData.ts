@@ -172,22 +172,23 @@ export const TVA_NODES: TvaNode[] = [
   {
     id: "sacred-db",
     code: "SLT-05",
-    label: "Supabase PostgreSQL (66 Tablas)",
+    label: "Supabase PostgreSQL (82 Migraciones)",
     shortLabel: "Supabase DB",
     zone: "trunk",
     domain: "database",
     size: "trunk",
     x: 1310,
     y: TVA_TRUNK_Y,
-    badge: "66 TABLAS",
+    badge: "82 SQL · RLS",
     liveRelayNode: "db",
     summary:
-      "Persistencia central multi-tenant con Row Level Security (RLS), Realtime WebSockets y migraciones versionadas.",
+      "Persistencia central multi-tenant con Row Level Security (RLS), Realtime WebSockets, bucket resource-media (WebP) y 82 migraciones versionadas.",
     items: [
       "flavors · profiles · user_flavors · audit_log",
+      "mcp_agent_keys · rate_limits · resource-media",
       "agency_profile_invitations · flavor_access_requests",
       "signup_approval_tokens · flavor_categories",
-      "workspace_snapshots",
+      "workspace_snapshots · visual_verification",
     ],
   },
 
@@ -784,6 +785,28 @@ export const TVA_SIMULATIONS: TvaSimulation[] = [
       { nodeId: "branch-services", action: "Envía email con Resend SDK (/signup-approval)" },
       { nodeId: "sacred-db", action: "Actualiza profiles.approval_status = 'approved'" },
       { nodeId: "leaf-db-team-cloud", action: "Registra push_dispatches VAPID" },
+    ],
+  },
+  {
+    id: "mcp-agent-call",
+    label: "Agente MCP (RBAC)",
+    description: "Autenticación Bearer con expiración, verificación de membresía, rate-limit y auditoría.",
+    steps: [
+      { nodeId: "sacred-auth", action: "authenticateMcpToken: valida hash, expiración y aprobación" },
+      { nodeId: "sacred-tenant-router", action: "Confina la tool al flavor_id del token" },
+      { nodeId: "sacred-policy", action: "Aplica RBAC por cliente + rate-limit persistente" },
+      { nodeId: "sacred-db", action: "Ejecuta lectura/escritura y registra diff en audit_log" },
+    ],
+  },
+  {
+    id: "upload-resource-webp",
+    label: "Subir Imagen WebP",
+    description: "Optimización automática en servidor con sharp (1200px, q=72, sin EXIF).",
+    steps: [
+      { nodeId: "sacred-app", action: "Frontend o MCP envía base64 o sourceUrl" },
+      { nodeId: "sacred-auth", action: "Valida scope resources:write y acceso al cliente" },
+      { nodeId: "sacred-policy", action: "Rechaza SVG y limita entrada a 40M píxeles" },
+      { nodeId: "sacred-db", action: "Sube .webp inmutable a resource-media + audita bytes" },
     ],
   },
 ];

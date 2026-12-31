@@ -835,7 +835,7 @@ export function TasksView() {
                         role="listbox"
                         aria-label="Filtrar por cliente"
                         aria-multiselectable
-                        className="space-y-2 rounded-2xl border border-[#E6E2D8] bg-white p-2.5 shadow-[var(--shadow-float)]"
+                        className="glass-dropdown-surface space-y-2 rounded-2xl border border-[#E6E2D8] bg-white p-2.5 shadow-[var(--shadow-float)]"
                       >
                         <div className="flex items-center gap-2 rounded-xl border border-[#E6E2D8] bg-[var(--bg-canvas)] px-2.5 py-1.5">
                           <Search className="h-3.5 w-3.5 text-[#9A968E]" />

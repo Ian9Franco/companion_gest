@@ -21,7 +21,7 @@ export function FrostedOverlayBackdrop({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={MOTION_SPRINGS.gentle}
-      className="absolute inset-0 cursor-default bg-black/30 backdrop-blur-[1px]"
+      className="absolute inset-0 cursor-default bg-black/26 backdrop-blur-[3px]"
       onClick={onClose}
     />
   );

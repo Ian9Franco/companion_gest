@@ -39,7 +39,9 @@ import {
   type TvaNode,
 } from "@/lib/tva/tvaPipelineData";
 import { useTvaAnomalies } from "@/lib/tva/useTvaAnomalies";
+import { TVA_ARCHIVE_STATS } from "@/lib/tva/tvaFileTreeData";
 import { MissMinutesPreloader } from "./MissMinutesPreloader";
+import { TvaFileTree } from "./TvaFileTree";
 import "./tva.css";
 
 function nodeDimensions(node: TvaNode): { w: number; h: number } {
@@ -87,6 +89,7 @@ export function TvaPipelineView() {
   const [alertsOpen, setAlertsOpen] = useState(false);
 
   const [preloaderDone, setPreloaderDone] = useState(false);
+  const [viewMode, setViewMode] = useState<"nexus" | "archive">("nexus");
   const [selectedId, setSelectedId] = useState<string>("sacred-tenant-router");
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [domainFilter, setDomainFilter] = useState<TvaDomainId>("all");
@@ -419,6 +422,39 @@ export function TvaPipelineView() {
                   </span>
                 )}
 
+                <div
+                  role="tablist"
+                  aria-label="Modo de vista TVA"
+                  className="inline-flex rounded-lg border border-[#e8751a]/45 bg-[#120b07] p-0.5"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={viewMode === "nexus"}
+                    onClick={() => setViewMode("nexus")}
+                    className={`cursor-pointer rounded-md px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition-colors ${
+                      viewMode === "nexus"
+                        ? "bg-[#e8751a] text-[#090604]"
+                        : "text-[#f6c471] hover:bg-[#e8751a]/20"
+                    }`}
+                  >
+                    Mapa Nexus
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={viewMode === "archive"}
+                    onClick={() => setViewMode("archive")}
+                    className={`cursor-pointer rounded-md px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition-colors ${
+                      viewMode === "archive"
+                        ? "bg-[#e8751a] text-[#090604]"
+                        : "text-[#f6c471] hover:bg-[#e8751a]/20"
+                    }`}
+                  >
+                    Archivo 3D
+                  </button>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => setPreloaderDone(false)}
@@ -434,6 +470,12 @@ export function TvaPipelineView() {
               </div>
             </header>
 
+            {viewMode === "archive" ? (
+              <div className="relative z-10">
+                <TvaFileTree />
+              </div>
+            ) : (
+            <>
             {/* Barra de Simulación de Acciones de la App */}
             <div className="relative z-10 rounded-2xl border border-[#e8751a]/35 bg-[#120b07]/95 p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1312,8 +1354,10 @@ export function TvaPipelineView() {
                   <div className="grid grid-cols-2 gap-2 text-center">
                     <div className="rounded-xl border border-[#e8751a]/30 bg-[#0e0906] p-2">
                       <Database className="mx-auto size-3.5 text-[#ff9d3b]" />
-                      <p className="mt-1 text-base font-black text-[#fce5be] tabular-nums">66</p>
-                      <p className="text-[9px] uppercase tracking-wider text-[#d1a26d]">Tablas DB</p>
+                      <p className="mt-1 text-base font-black text-[#fce5be] tabular-nums">
+                        {TVA_ARCHIVE_STATS.sqlMigrations}
+                      </p>
+                      <p className="text-[9px] uppercase tracking-wider text-[#d1a26d]">Migraciones</p>
                     </div>
                     <div className="rounded-xl border border-[#e8751a]/30 bg-[#0e0906] p-2">
                       <Lock className="mx-auto size-3.5 text-[#ff9d3b]" />
@@ -1395,6 +1439,8 @@ export function TvaPipelineView() {
                 </div>
               </div>
             </div>
+            </>
+            )}
           </motion.section>
         )}
       </AnimatePresence>
