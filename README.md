@@ -11,7 +11,9 @@ Resuelve un problema real de agencias de marketing, diseño y desarrollo: centra
 - **Demo en vivo:** [companion-gest.vercel.app](https://companion-gest.vercel.app/)
 
 - **Versión:** `v0.7.14` (`frontend/package.json`) · **82 migraciones SQL** · **66 tablas con RLS**
+
 - **Privacidad:** [companion-gest.vercel.app/privacy](https://companion-gest.vercel.app/privacy)
+
 - **Contexto completo para IAs / LLMs:** [`llms.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms.txt) · [`llms-full.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt) (mapa técnico TVA + 28 docs)
 
 ---
