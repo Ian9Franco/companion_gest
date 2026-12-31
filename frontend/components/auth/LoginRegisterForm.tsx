@@ -207,7 +207,7 @@ export function LoginRegisterForm({
           className="mt-0.5 rounded border-[#c9c1b2] accent-[#141413]"
         />
         <span>
-          <strong>Opcional:</strong> dale una mano a Ian dejando que Companion registre métricas básicas de uso (pantallas, clics y dispositivo) para seguir mejorándola. Nunca guardo contraseñas, chats ni lo que copiás.
+          <strong>Opcional:</strong> si me dejás, Companion anota pantallas abiertas, clics en botones, tipo de dispositivo y conteo de copias para decidir qué mejorar. Nunca registro contraseñas, tokens, chats ni lo que copiás.
         </span>
       </label>
 

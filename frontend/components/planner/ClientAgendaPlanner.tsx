@@ -1,4 +1,11 @@
 "use client";
+import {
+  isAdEntry,
+  patchAdPlatformStatus,
+  summarizeAdPlan,
+  type AdPlatform,
+} from "@/lib/planner/adEntry";
+import { AgendaAdPlatformSlots } from "./AdPlannerControls";
 import { StageSelect } from "@/components/tasks/StageSelect";
 import {
   channelPatch,
@@ -14,7 +21,7 @@ import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeftRight, Check, Copy, FolderOpen, GripVertical, Plus, StickyNote, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Check, Copy, FolderOpen, GripVertical, Megaphone, Plus, StickyNote, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -351,6 +358,10 @@ export function ClientAgendaPlanner({
       return;
     }
     patchPlannerTaskDraft(task.id, channelPatch(task, platform));
+  };
+
+  const cycleAdPlatformStatus = (task: TaskItem, platform: AdPlatform, remove = false) => {
+    patchPlannerTaskDraft(task.id, patchAdPlatformStatus(task, platform, remove));
   };
 
   const clientDossier = clients.find((c) => c.id === clientId)?.dossier;
@@ -795,7 +806,9 @@ export function ClientAgendaPlanner({
                       );
                     }
 
-                    const allCountsZero = allProductionCountsEmpty(task);
+                    const isAd = isAdEntry(task);
+                    const adSummary = isAd ? summarizeAdPlan(task) : "";
+                    const allCountsZero = !isAd && allProductionCountsEmpty(task);
                     const rowTone = plannerEntryRowTone(task);
                     const assignee =
                       members.find((m) => m.id === task.assigneeIds?.[0]) ?? creator;
@@ -835,7 +848,9 @@ export function ClientAgendaPlanner({
                         title={
                           allCountsZero
                             ? "Atención: Publicaciones, Diseños y Videos están todos en 0"
-                            : undefined
+                            : isAd && adSummary
+                              ? `Pauta: ${adSummary}`
+                              : undefined
                         }
                         className={`agenda-entry group relative rounded-xl [--task-detail-radius:0.75rem] px-3 py-2 flex flex-wrap items-center gap-2.5 max-md:gap-2 border max-w-full transition-colors cursor-pointer task-detail-card ${
                           enteringIds[task.id] ? "agenda-enter-from-left " : ""
@@ -850,9 +865,11 @@ export function ClientAgendaPlanner({
                               ? isDraft
                                 ? "border-dashed border-[#EF4444]/65 bg-[#EF4444]/10"
                                 : "border-[#EF4444]/55 bg-[#EF4444]/10"
-                              : isDraft
-                                ? "border-dashed border-[#0EA5E9] bg-[var(--ui-accent-soft)]"
-                                : rowToneClass || "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                              : isAd
+                                ? "border-indigo-500/35 border-l-[3px] border-l-indigo-500 bg-indigo-500/[0.045]"
+                                : isDraft
+                                  ? "border-dashed border-[#0EA5E9] bg-[var(--ui-accent-soft)]"
+                                  : rowToneClass || "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
                         }`}
                       >
                         {/* Drag handle */}
@@ -951,6 +968,15 @@ export function ClientAgendaPlanner({
                               </span>
                             </span>
                           )}
+                          {isAd && adSummary && (
+                            <span
+                              title={adSummary}
+                              className="hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25 min-w-0 max-w-[45%] truncate shrink-0"
+                            >
+                              <Megaphone className="w-2.5 h-2.5 shrink-0" />
+                              <span className="truncate">{adSummary}</span>
+                            </span>
+                          )}
                           {hasAnyNotes && (() => {
                             const notePreview =
                               task.internalNotes?.trim() || task.notes?.trim() || "";
@@ -984,26 +1010,46 @@ export function ClientAgendaPlanner({
                           })()}
                         </div>
 
-                        <AgendaPlatformSlots task={task} onCycle={cyclePlatformStatus} />
+                        {isAd ? (
+                          <AgendaAdPlatformSlots task={task} onCycle={cycleAdPlatformStatus} />
+                        ) : (
+                          <AgendaPlatformSlots task={task} onCycle={cyclePlatformStatus} />
+                        )}
 
                         <div className="agenda-fields max-md:flex max-md:flex-wrap max-md:w-full max-md:items-center max-md:gap-1.5 md:contents md:overflow-visible">
                           {showAgendaCounters && (
-                            <span
-                              title={`Publicaciones: ${displayProductionCount(task.pubCount)} · Diseños: ${displayProductionCount(task.disCount)} · Videos: ${displayProductionCount(task.vidCount)} (editor a la derecha)`}
-                              className={`hidden md:inline-flex w-[4.5rem] shrink-0 justify-center items-center gap-0.5 rounded-md px-1 py-1 font-mono text-[10px] font-extrabold border-2 relative z-[1] ${
-                                allCountsZero
-                                  ? "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300"
-                                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-                              }`}
-                            >
-                              <span>P{displayProductionCount(task.pubCount)}</span>
-                              <span>D{displayProductionCount(task.disCount)}</span>
-                              <span>V{displayProductionCount(task.vidCount)}</span>
-                            </span>
+                            isAd ? (
+                              <span
+                                title={adSummary ? `Pauta: ${adSummary}` : "Anuncio de pauta (sin presupuesto cargado)"}
+                                className="hidden md:inline-flex w-[4.5rem] shrink-0 justify-center items-center gap-0.5 rounded-md px-1 py-1 font-mono text-[10px] font-extrabold border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 truncate relative z-[1]"
+                              >
+                                {task.adPlan?.budget?.trim() || "Pauta"}
+                              </span>
+                            ) : (
+                              <span
+                                title={`Publicaciones: ${displayProductionCount(task.pubCount)} · Diseños: ${displayProductionCount(task.disCount)} · Videos: ${displayProductionCount(task.vidCount)} (editor a la derecha)`}
+                                className={`hidden md:inline-flex w-[4.5rem] shrink-0 justify-center items-center gap-0.5 rounded-md px-1 py-1 font-mono text-[10px] font-extrabold border-2 relative z-[1] ${
+                                  allCountsZero
+                                    ? "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                                }`}
+                              >
+                                <span>P{displayProductionCount(task.pubCount)}</span>
+                                <span>D{displayProductionCount(task.disCount)}</span>
+                                <span>V{displayProductionCount(task.vidCount)}</span>
+                              </span>
+                            )
                           )}
 
-                          <span className="hidden md:inline-flex min-w-[4rem] max-w-[5rem] shrink-0 justify-center rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-1 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] truncate">
-                            {task.contentType}
+                          <span
+                            className={`hidden md:inline-flex min-w-[4rem] max-w-[5rem] shrink-0 justify-center items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold truncate ${
+                              isAd
+                                ? "bg-indigo-500/12 border-indigo-500/35 text-indigo-700 dark:text-indigo-300"
+                                : "bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)]"
+                            }`}
+                          >
+                            {isAd && <Megaphone className="w-2.5 h-2.5 shrink-0" />}
+                            <span className="truncate">{task.contentType}</span>
                           </span>
 
                           <StageSelect
@@ -1073,11 +1119,19 @@ export function ClientAgendaPlanner({
                           </div>
                         </div>
 
-                        <AgendaPlatformSlots
-                          task={task}
-                          onCycle={cyclePlatformStatus}
-                          className="agenda-mobile-networks flex-wrap items-center gap-0.5 max-md:basis-full max-md:max-w-full"
-                        />
+                        {isAd ? (
+                          <AgendaAdPlatformSlots
+                            task={task}
+                            onCycle={cycleAdPlatformStatus}
+                            className="agenda-mobile-networks flex-wrap items-center gap-1 max-md:basis-full max-md:max-w-full"
+                          />
+                        ) : (
+                          <AgendaPlatformSlots
+                            task={task}
+                            onCycle={cyclePlatformStatus}
+                            className="agenda-mobile-networks flex-wrap items-center gap-0.5 max-md:basis-full max-md:max-w-full"
+                          />
+                        )}
                       </div>
                     );
                   })}

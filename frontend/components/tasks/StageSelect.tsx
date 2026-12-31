@@ -2,6 +2,7 @@
 import type { TaskItem, TeamMember, TaskStatus } from "@/lib/types";
 import { TASK_STATUS_META } from "@/lib/types";
 import { ListboxSelect } from "@/components/ui/ListboxSelect";
+import { adStageLabel, isAdEntry } from "@/lib/planner/adEntry";
 import {
   hasPublication,
   publicationOf,
@@ -39,8 +40,9 @@ export function StageSelect({
   stage,
 }: Props & { stage: "production" | "publication" }) {
   const production = stage === "production";
+  const isAd = isAdEntry(task);
   const pub = publicationOf(task);
-  const name = production ? "Producción" : "Publicación";
+  const name = production ? "Producción" : isAd ? "Pauta" : "Publicación";
   const changed = production ? task.productionChange : task.publicationChange;
   const meta = production ? TASK_STATUS_META[task.status] : publishing[pub];
   const creator = members.find((m) => m.id === task.createdBy)?.name;
@@ -91,7 +93,7 @@ export function StageSelect({
     const pubOptions = (Object.keys(publishing) as PublicationState[])
       .filter((s) => s !== "parcial" || pub === "parcial")
       .filter((s) => s !== "parcial")
-      .map((s) => ({ value: s, label: publishing[s].label }));
+      .map((s) => ({ value: s, label: adStageLabel(s, isAd, publishing[s].label) }));
 
     return (
       <div
@@ -125,7 +127,7 @@ export function StageSelect({
     : (Object.keys(publishing) as PublicationState[])
         .filter((s) => s !== "parcial" || pub === "parcial")
         .filter((s) => s !== "parcial")
-        .map((s) => ({ value: s as string, label: publishing[s].label }));
+        .map((s) => ({ value: s as string, label: adStageLabel(s, isAd, publishing[s].label) }));
 
   return (
     <div className="block min-w-0 space-y-1" title={title} onClick={(e) => e.stopPropagation()}>
