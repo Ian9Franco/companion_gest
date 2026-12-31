@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { FLAVORS } from "@/lib/flavors";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -8,16 +8,25 @@ import type { UserFlavorOption } from "@/lib/auth/flavorPicker";
  * Devuelve únicamente los flavors a los que pertenece el usuario autenticado
  * (con nombre, tagline, logo y color). Nunca se expone antes de autenticar.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const supabase = await createSupabaseServerClient();
     const admin = getSupabaseAdminClient();
-    if (!supabase || !admin) {
+    if (!admin) {
       return NextResponse.json({ ok: false, error: "Servicio no disponible." }, { status: 503 });
     }
 
-    const { data: userData } = await supabase.auth.getUser();
-    const user = userData.user;
+    const authHeader = request.headers.get("authorization");
+    const bearerToken = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
+    let user = null;
+    if (bearerToken) {
+      const { data } = await admin.auth.getUser(bearerToken);
+      user = data.user ?? null;
+    }
+    if (!user && supabase) {
+      const { data } = await supabase.auth.getUser();
+      user = data.user ?? null;
+    }
     if (!user) {
       return NextResponse.json({ ok: false, error: "No autenticado." }, { status: 401 });
     }

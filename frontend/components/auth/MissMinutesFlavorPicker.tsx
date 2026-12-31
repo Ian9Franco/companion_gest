@@ -108,7 +108,7 @@ export function MissMinutesFlavorPicker({
             >
               <div className="flex min-w-0 items-center gap-2.5">
                 <span
-                  className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#e2dccf] bg-white p-1"
+                  className="flex h-9 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#e2dccf] bg-white px-1.5 py-1"
                   style={active ? { borderColor: flavor.color } : undefined}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
