@@ -70,6 +70,7 @@ export function GlobalRightDock() {
   const [items, setItems] = useState<ShowcaseItem[]>([]);
   const [loadedFlavor, setLoadedFlavor] = useState<string | null>(null);
   const phoneContainerRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -150,12 +151,31 @@ export function GlobalRightDock() {
     else setSquishKey((k) => k + 1);
   };
 
+  // Contrae el mini menú al clickear afuera (sin cerrar el mini celular si está abierto).
+  useEffect(() => {
+    if (!expanded) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (dockRef.current?.contains(target)) return;
+      setExpanded(false);
+      try {
+        window.localStorage.setItem(DOCK_OPEN_KEY, "0");
+      } catch {
+        /* ignore */
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [expanded]);
+
   const isLeft = side === "left";
 
   return (
     <>
       {/* Handle + panel lateral contraíble (se ancla a izq o der) */}
       <motion.div
+        ref={dockRef}
         layout
         transition={SQUISHY_SPRING}
         className={`pointer-events-none fixed top-1/2 z-[65] hidden -translate-y-1/2 items-center md:flex ${

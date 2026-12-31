@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { BookOpen, Check, ChevronDown, Copy } from "lucide-react";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 
-type ClientGuideId = "antigravity" | "cursor" | "claude-code" | "other";
+type ClientGuideId = "antigravity" | "cursor" | "claude-code" | "codex" | "other";
 
 interface McpSetupGuideProps {
   mcpUrl: string;
@@ -42,6 +42,14 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
   );
 
   const claudeCmd = `claude mcp add --transport http companion-gest "${mcpUrl}" --header "Authorization: Bearer ${safeToken}"`;
+  const codexCmd = `codex mcp add companion-gest --url "${mcpUrl}" --bearer-token-env_var COMPANION_MCP_TOKEN`;
+  const codexToml = `[mcp_servers.companion-gest]
+url = "${mcpUrl}"
+bearer_token_env_var = "COMPANION_MCP_TOKEN"
+
+# Alternativa directa sin variable de entorno:
+# [mcp_servers.companion-gest.http_headers]
+# Authorization = "Bearer ${safeToken}"`;
 
   return (
     <div {...edgeLightProps<HTMLDivElement>()} className="ui-edge-light centro-ia-card overflow-hidden rounded-2xl">
@@ -69,6 +77,7 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
                 { id: "antigravity", label: "Antigravity" },
                 { id: "cursor", label: "Cursor" },
                 { id: "claude-code", label: "Claude Code" },
+                { id: "codex", label: "Codex" },
                 { id: "other", label: "Otros / Desktop" },
               ] as const
             ).map((item) => (
@@ -137,6 +146,54 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
             </div>
           )}
 
+          {client === "codex" && (
+            <div className="space-y-2">
+              <ol className="list-decimal space-y-1.5 pl-4">
+                <li>
+                  Abrí{" "}
+                  <code className="centro-ia-well rounded px-1.5 py-0.5 font-mono text-[10px]">
+                    %USERPROFILE%\.codex\config.toml
+                  </code>{" "}
+                  (macOS/Linux: <code className="font-mono text-[10px]">~/.codex/config.toml</code>).
+                </li>
+                <li>
+                  Pegá el bloque TOML de abajo (recomendado: exportá{" "}
+                  <code className="font-mono text-[10px]">COMPANION_MCP_TOKEN</code> con tu token).
+                </li>
+                <li>O registralo por CLI y reiniciá Codex:</li>
+              </ol>
+              <div className="centro-ia-well flex items-start gap-2 rounded-xl p-2.5 font-mono text-[10px] text-[var(--text-primary)]">
+                <code className="min-w-0 flex-1 break-all">{codexCmd}</code>
+                <button
+                  type="button"
+                  onClick={() => void copy("codex-cmd", codexCmd)}
+                  className="shrink-0 cursor-pointer text-[var(--ui-accent-ink)]"
+                  title="Copiar comando"
+                >
+                  {copiedKey === "codex-cmd" ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                    Bloque TOML
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void copy("codex-toml", codexToml)}
+                    className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-bold text-[var(--ui-accent-ink)]"
+                  >
+                    {copiedKey === "codex-toml" ? <Check className="size-3" /> : <Copy className="size-3" />}
+                    {copiedKey === "codex-toml" ? "Copiado" : "Copiar TOML"}
+                  </button>
+                </div>
+                <pre className="centro-ia-well max-h-40 overflow-auto rounded-xl p-2.5 font-mono text-[10px] text-[var(--text-primary)]">
+                  {codexToml}
+                </pre>
+              </div>
+            </div>
+          )}
+
           {client === "other" && (
             <ol className="list-decimal space-y-1.5 pl-4">
               <li>Elegí transporte <strong>Streamable HTTP</strong> (no SSE legado).</li>
@@ -152,7 +209,7 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
             </ol>
           )}
 
-          {client !== "claude-code" && (
+          {client !== "claude-code" && client !== "codex" && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
