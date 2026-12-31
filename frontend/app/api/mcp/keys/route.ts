@@ -122,7 +122,7 @@ export async function PATCH(request: NextRequest) {
 
     const { data: existing, error: fetchErr } = await db
       .from("agent_api_keys")
-      .select("id, agent_label, owner_name, scopes")
+      .select("id, agent_label, owner_name, token_prefix, scopes")
       .eq("id", id)
       .eq("user_id", uid)
       .eq("flavor_id", flavor)
@@ -168,6 +168,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({
       ok: true,
       rotatedFromId: id,
+      rotatedFromPrefix: existing.token_prefix,
       token: rawToken,
       key: created,
       warning: "Token renovado. El anterior quedó revocado automáticamente.",
