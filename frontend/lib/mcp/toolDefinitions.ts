@@ -440,6 +440,20 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_resource",
+    description:
+      "Lee un recurso/SOP completo incluyendo `content` (Markdown), `entry_type`, `categories`, `pinned`, `client_id`, `task_id` y `updated_at`.",
+    requiredScope: "resources:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        resourceId: { type: "string", description: "UUID del recurso." },
+      },
+      required: ["resourceId"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "create_resource",
     description: "Crea una guía/SOP o enlace útil en Recursos del flavor activo.",
     requiredScope: "resources:write",
@@ -476,6 +490,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         title: { type: "string" },
         description: { type: "string" },
         url: { type: "string" },
+        entryType: { type: "string", enum: ["link", "sop"] },
         content: { type: "string" },
         categories: { type: "array", items: { type: "string" } },
         pinned: { type: "boolean" },
@@ -483,6 +498,24 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         taskId: { type: ["string", "null"] },
       },
       required: ["resourceId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upload_resource_media",
+    description:
+      "Sube una imagen (PNG, JPG, WebP o GIF, máx. 5 MB) al bucket `resource-media` aislado por flavor y devuelve la URL pública + snippet Markdown `![alt](url)` listo para embeber en un SOP.",
+    requiredScope: "resources:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        resourceId: { type: "string", description: "UUID opcional del recurso al que pertenece." },
+        fileName: { type: "string", description: "Nombre de archivo (ej. avatar-guia.png)." },
+        mimeType: { type: "string", enum: ["image/jpeg", "image/png", "image/webp", "image/gif"] },
+        base64: { type: "string", description: "Imagen codificada en base64 (sin o con prefijo data:)." },
+        sourceUrl: { type: "string", description: "Alternativa: URL pública https:// desde donde descargar la imagen." },
+      },
+      required: ["fileName", "mimeType"],
       additionalProperties: false,
     },
   },

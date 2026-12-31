@@ -35,8 +35,10 @@ import {
   handleArchiveResource,
   handleCreateResource,
   handleDeleteResource,
+  handleGetResource,
   handleListResources,
   handleUpdateResource,
+  handleUploadResourceMedia,
 } from "./resourceHandlers";
 import {
   handleArchiveTask,
@@ -304,10 +306,14 @@ export async function executeMcpTool(
 
       case "list_resources":
         return { ok: true, data: await handleListResources(db, ctx, args) };
+      case "get_resource":
+        return { ok: true, data: await handleGetResource(db, ctx, args) };
       case "create_resource":
         return { ok: true, data: await handleCreateResource(db, ctx, args) };
       case "update_resource":
         return { ok: true, data: await handleUpdateResource(db, ctx, args) };
+      case "upload_resource_media":
+        return { ok: true, data: await handleUploadResourceMedia(db, ctx, args) };
       case "archive_resource":
         return { ok: true, data: await handleArchiveResource(db, ctx, args) };
       case "delete_resource":

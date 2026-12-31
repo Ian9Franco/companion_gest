@@ -103,6 +103,16 @@ export async function handleListResources(
   return { count: rows.length, resources: rows };
 }
 
+export async function handleGetResource(
+  db: AdminDb,
+  ctx: McpAuthContext,
+  args: Record<string, unknown>,
+) {
+  const resourceId = assertUuid(args.resourceId, "resourceId");
+  const { resource } = await loadAccessibleResource(db, ctx, resourceId);
+  return { resource };
+}
+
 export async function handleCreateResource(
   db: AdminDb,
   ctx: McpAuthContext,
@@ -190,6 +200,11 @@ export async function handleUpdateResource(
   if (typeof args.url === "string") {
     updates.url = asString(args.url, 1000);
     diff.url = updates.url;
+  }
+  if (args.entryType === "link" || args.entryType === "sop") {
+    updates.entry_type = args.entryType;
+    updates.kind = args.entryType === "sop" ? "doc" : "tool";
+    diff.entryType = { from: resource.entry_type, to: args.entryType };
   }
   if (typeof args.content === "string") {
     updates.content = asString(args.content, 20000);
@@ -313,4 +328,124 @@ export async function handleDeleteResource(
   });
 
   return { deleted: true, resourceId, title: resource.title, deletedBy: ctx.authorBadge };
+}
+
+const RESOURCE_MEDIA_BUCKET = "resource-media";
+const MAX_RESOURCE_MEDIA_BYTES = 5 * 1024 * 1024;
+const ALLOWED_RESOURCE_MIME_TYPES = new Map<string, string>([
+  ["image/jpeg", "jpg"],
+  ["image/png", "png"],
+  ["image/webp", "webp"],
+  ["image/gif", "gif"],
+]);
+
+function isBlockedSourceHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host === "127.0.0.1" ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    host.startsWith("10.") ||
+    host.startsWith("192.168.") ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    host.startsWith("169.254.")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function safeFileSlug(fileName: string, fallbackExt: string): string {
+  const base = fileName
+    .replace(/\.[^.]+$/, "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return `${base || "imagen"}.${fallbackExt}`;
+}
+
+export async function handleUploadResourceMedia(
+  db: AdminDb,
+  ctx: McpAuthContext,
+  args: Record<string, unknown>,
+) {
+  const mimeType = asString(args.mimeType, 64).toLowerCase().split(";")[0]!.trim();
+  const ext = ALLOWED_RESOURCE_MIME_TYPES.get(mimeType);
+  if (!ext) {
+    throw new Error("mimeType inválido. Permitidos: image/jpeg, image/png, image/webp, image/gif.");
+  }
+
+  const rawFileName = asString(args.fileName, 140) || `imagen.${ext}`;
+  const resourceId = args.resourceId ? assertUuid(args.resourceId, "resourceId") : null;
+  if (resourceId) {
+    const { resource } = await loadAccessibleResource(db, ctx, resourceId);
+    if (resource.deleted_at) throw new Error("Este recurso está archivado.");
+  }
+
+  const base64Input = typeof args.base64 === "string" ? args.base64.trim() : "";
+  const sourceUrl = asString(args.sourceUrl, 1200);
+  if (!base64Input && !sourceUrl) {
+    throw new Error("Indicá `base64` o `sourceUrl` (https://...).");
+  }
+
+  let bytes: Buffer;
+  if (base64Input) {
+    const cleaned = base64Input.replace(/^data:[^;]+;base64,/i, "");
+    bytes = Buffer.from(cleaned, "base64");
+  } else {
+    let parsed: URL;
+    try {
+      parsed = new URL(sourceUrl);
+    } catch {
+      throw new Error("sourceUrl debe ser una URL válida.");
+    }
+    if (parsed.protocol !== "https:" || isBlockedSourceHost(parsed.hostname)) {
+      throw new Error("sourceUrl debe usar https:// y un host público.");
+    }
+    const res = await fetch(parsed.toString(), { redirect: "error" });
+    if (!res.ok) throw new Error(`No se pudo descargar sourceUrl (HTTP ${res.status}).`);
+    const ab = await res.arrayBuffer();
+    bytes = Buffer.from(ab);
+  }
+
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_RESOURCE_MEDIA_BYTES) {
+    throw new Error("La imagen debe pesar entre 1 byte y 5 MB.");
+  }
+
+  const scopeFolder = resourceId ?? "general";
+  const path = `${ctx.flavorId}/${scopeFolder}/${randomUUID()}-${safeFileSlug(rawFileName, ext)}`;
+  const { error: uploadErr } = await db.storage
+    .from(RESOURCE_MEDIA_BUCKET)
+    .upload(path, bytes, { contentType: mimeType, upsert: false });
+  if (uploadErr) {
+    throw new Error(`No se pudo subir la imagen a '${RESOURCE_MEDIA_BUCKET}': ${uploadErr.message}`);
+  }
+
+  const url = db.storage.from(RESOURCE_MEDIA_BUCKET).getPublicUrl(path).data.publicUrl;
+  const alt = rawFileName.replace(/\.[^.]+$/, "").trim() || "imagen";
+
+  await logMcpAudit(db, ctx, {
+    section: "resources",
+    action: "subió imagen de recurso",
+    target: rawFileName,
+    toolName: "upload_resource_media",
+    entityType: "resource_media",
+    entityId: resourceId ?? path,
+    diff: { path, mimeType, bytes: bytes.byteLength },
+  });
+
+  return {
+    url,
+    path,
+    mimeType,
+    bytes: bytes.byteLength,
+    markdown: `![${alt}](${url})`,
+    resourceId,
+  };
 }
