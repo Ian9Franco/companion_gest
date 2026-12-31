@@ -436,6 +436,69 @@ export async function executeMcpTool(
         return { ok: true, data: { resource: data, author: ctx.authorBadge } };
       }
 
+      case "agent_post_message": {
+        const body = asString(args.body, 4000);
+        if (!body) throw new Error("body es obligatorio.");
+        const kindRaw = asString(args.kind, 16) || "chat";
+        const kind = ["chat", "handoff", "status"].includes(kindRaw) ? kindRaw : "chat";
+        const toAgentLabel = asString(args.toAgentLabel, 60) || null;
+        const clientId = args.clientId ? assertUuid(args.clientId, "clientId") : null;
+        if (clientId) await ensureFlavorClient(db, clientId, ctx.flavorId);
+
+        const { data, error } = await db
+          .from("agent_workspace_messages")
+          .insert({
+            flavor_id: ctx.flavorId,
+            client_id: clientId,
+            from_user_id: ctx.userId,
+            from_agent_badge: ctx.authorBadge,
+            to_agent_label: toAgentLabel,
+            kind,
+            status: "open",
+            body,
+          })
+          .select("id, kind, status, to_agent_label, created_at")
+          .single();
+
+        if (error) throw new Error(error.message);
+        return { ok: true, data: { message: data, from: ctx.authorBadge } };
+      }
+
+      case "agent_read_messages": {
+        const limit = asLimit(args.limit, 30, 80);
+        let query = db
+          .from("agent_workspace_messages")
+          .select("id, client_id, from_agent_badge, to_agent_label, kind, status, body, created_at")
+          .eq("flavor_id", ctx.flavorId)
+          .order("created_at", { ascending: false })
+          .limit(limit);
+
+        if (args.status === "open" || args.status === "done") {
+          query = query.eq("status", args.status);
+        }
+        if (args.kind === "chat" || args.kind === "handoff" || args.kind === "status") {
+          query = query.eq("kind", args.kind);
+        }
+        const { data, error } = await query;
+        if (error) throw new Error(error.message);
+        return { ok: true, data: { count: (data ?? []).length, messages: data ?? [] } };
+      }
+
+      case "agent_resolve_message": {
+        const messageId = assertUuid(args.messageId, "messageId");
+        const { data, error } = await db
+          .from("agent_workspace_messages")
+          .update({ status: "done", resolved_at: new Date().toISOString() })
+          .eq("id", messageId)
+          .eq("flavor_id", ctx.flavorId)
+          .select("id, status, resolved_at")
+          .maybeSingle();
+
+        if (error) throw new Error(error.message);
+        if (!data) throw new Error("Mensaje no encontrado en este flavor.");
+        return { ok: true, data: { message: data, resolvedBy: ctx.authorBadge } };
+      }
+
       default:
         return { ok: false, error: `Herramienta no implementada: ${toolName}` };
     }

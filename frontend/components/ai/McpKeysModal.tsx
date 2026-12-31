@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Copy, Loader2, PlugZap, Plus, Trash2, X } from "lucide-react";
+import { Bot, Check, Copy, Loader2, PlugZap, Plus, Trash2, X } from "lucide-react";
+import { AgentChannelPanel } from "./AgentChannelPanel";
 
 interface McpKeyRow {
   id: string;
@@ -24,6 +25,7 @@ interface McpKeysModalProps {
 }
 
 export function McpKeysModal({ open, onClose, flavorName }: McpKeysModalProps) {
+  const [tab, setTab] = useState<"tokens" | "channel">("tokens");
   const [keys, setKeys] = useState<McpKeyRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -174,7 +176,38 @@ export function McpKeysModal({ open, onClose, flavorName }: McpKeysModalProps) {
               </button>
             </header>
 
+            <div className="flex items-center gap-1 border-b border-[var(--border-subtle)] px-5 py-2">
+              <button
+                type="button"
+                onClick={() => setTab("tokens")}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  tab === "tokens"
+                    ? "bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <PlugZap className="size-3.5" />
+                Tokens MCP
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("channel")}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  tab === "channel"
+                    ? "bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Bot className="size-3.5" />
+                Canal Agentes
+              </button>
+            </div>
+
             <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              {tab === "channel" ? (
+                <AgentChannelPanel />
+              ) : (
+                <>
               <form onSubmit={handleCreate} className="flex flex-wrap gap-2">
                 <input
                   type="text"
@@ -287,6 +320,8 @@ export function McpKeysModal({ open, onClose, flavorName }: McpKeysModalProps) {
                   </ul>
                 )}
               </div>
+                </>
+              )}
             </div>
           </motion.div>
         </motion.div>

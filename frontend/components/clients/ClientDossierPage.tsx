@@ -18,6 +18,7 @@ import {
   FileText,
   Pencil,
   RotateCcw,
+  Settings2,
   BrainCircuit,
   Trash2,
   TrendingUp,
@@ -43,6 +44,8 @@ import { ClientDossierMarketingTab } from "./ClientDossierMarketingTab";
 import { ClientDossierWebTab } from "./ClientDossierWebTab";
 import { ClientDossierCustomTab } from "./ClientDossierCustomTab";
 import { ClientDossierActivityTab } from "./ClientDossierActivityTab";
+import { ClientCustomTabsManagerModal } from "./ClientCustomTabsManagerModal";
+import { ClientExportModal } from "./ClientExportModal";
 import { ClientMessageTemplatesPanel } from "./ClientMessageTemplatesPanel";
 import { MetaMessageTemplatesSection } from "./MetaMessageTemplatesSection";
 import { ClientPrioritizeToggle } from "@/components/clients/ClientPrioritizeToggle";
@@ -90,6 +93,7 @@ function normalizeSavedTab(raw: string | undefined, customTabIds: string[]): Tab
 export function ClientDossierPage({ clientId }: { clientId: string }) {
   const {
     clients,
+    clientNotes,
     tasks,
     updateClientFields,
     updateClientDossier,
@@ -126,6 +130,8 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
   const editingPeer = dossierPeers.find((p) => p.editing) ?? null;
   const [historyVersion, setHistoryVersion] = useState(0);
   const [showNewTabInput, setShowNewTabInput] = useState(false);
+  const [showTabsManager, setShowTabsManager] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
   const [newTabTitle, setNewTabTitle] = useState("");
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
@@ -611,7 +617,46 @@ export function ClientDossierPage({ clientId }: { clientId: string }) {
             <FolderPlus className="w-3.5 h-3.5" /> Nueva solapa
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={() => setShowTabsManager(true)}
+          title="Configurar, renombrar, reordenar o eliminar solapas personalizadas"
+          className="shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+        >
+          <Settings2 className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Solapas</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowExportModal(true)}
+          title="Exportación selectiva del dossier en Markdown"
+          className="shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+        >
+          <FileDown className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Exportar</span>
+        </button>
       </nav>
+
+      <ClientCustomTabsManagerModal
+        open={showTabsManager}
+        onClose={() => setShowTabsManager(false)}
+        tabs={customTabs}
+        onSaveTabs={(nextTabs) => {
+          updateClientDossier(client.id, {
+            ...client.dossier,
+            customTabs: nextTabs,
+          });
+        }}
+      />
+
+      <ClientExportModal
+        open={showExportModal}
+        onClose={() => setShowExportModal(false)}
+        client={client}
+        notes={clientNotes.filter((n) => n.clientId === client.id)}
+      />
 
       {/* Workspace 2 columnas: 70% contenido principal + 30% Notas & Git Diff */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">

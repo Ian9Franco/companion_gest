@@ -208,4 +208,56 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: "agent_post_message",
+    description:
+      "Publica un mensaje, estado o handoff (tarea entre agentes) en el canal limpio de coordinación de agentes MCP, sin ensuciar el chat humano principal.",
+    requiredScope: "clients:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        body: { type: "string", description: "Mensaje o consigna concreta para otro agente." },
+        kind: {
+          type: "string",
+          enum: ["chat", "handoff", "status"],
+          description: "Tipo de entrada (default: chat).",
+        },
+        toAgentLabel: {
+          type: "string",
+          description: "Opcional: etiqueta del agente destinatario (ej. 'Cursor', 'Grok').",
+        },
+        clientId: { type: "string", description: "UUID opcional del cliente relacionado." },
+      },
+      required: ["body"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "agent_read_messages",
+    description:
+      "Lee mensajes y handoffs pendientes del canal limpio de agentes MCP de esta agencia.",
+    requiredScope: "clients:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        status: { type: "string", enum: ["open", "done"] },
+        kind: { type: "string", enum: ["chat", "handoff", "status"] },
+        limit: { type: "number", description: "Máximo de resultados (default 30, máx. 80)." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "agent_resolve_message",
+    description: "Marca como resuelto (`done`) un mensaje o handoff del canal de agentes.",
+    requiredScope: "clients:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        messageId: { type: "string", description: "UUID del mensaje en el canal de agentes." },
+      },
+      required: ["messageId"],
+      additionalProperties: false,
+    },
+  },
 ];

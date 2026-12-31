@@ -37,6 +37,7 @@ import {
   type MetaChangeKindFilter,
 } from "@/lib/meta/gitHistoryMerge";
 import { META_SYNCED_EVENT, readMetaCache, writeMetaCache } from "@/lib/meta/metaCache";
+import { isAgentAuthor } from "./ClientExportModal";
 import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
 import { ShareMetaToChatButton } from "@/components/clients/ShareMetaToChatButton";
 
@@ -495,7 +496,11 @@ export function ClientDossierSidebar({
   const [metaRange, setMetaRange] = useState<MetaStructureHistoryRange>("all");
   const [metaLimit, setMetaLimit] = useState(120);
   const [originFilter, setOriginFilter] = useState<"all" | "dossier" | "meta">("all");
+  const [actorFilter, setActorFilter] = useState<"all" | "human" | "agent">("all");
   const [kindFilter, setKindFilter] = useState<MetaChangeKindFilter>("all");
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [historyYear, setHistoryYear] = useState<string>("all");
+  const [historyMonth, setHistoryMonth] = useState<string>("all");
 
   const loadMetaHistory = useCallback(
     async (forceRefresh = false) => {
@@ -603,11 +608,49 @@ export function ClientDossierSidebar({
     [visibleHistory, visibleMetaRows],
   );
 
-  const visibleItems = useMemo(() => {
-    if (originFilter === "dossier") return mergedHistory.filter((i) => i.origin === "dossier");
-    if (originFilter === "meta") return mergedHistory.filter((i) => i.origin === "meta");
-    return mergedHistory;
-  }, [mergedHistory, originFilter]);
+  const historyYears = useMemo(() => {
+    const years = new Set<string>();
+    for (const item of mergedHistory) {
+      const iso =
+        item.origin === "dossier"
+          ? item.entry.createdAt
+          : item.row.sync_date;
+      const y = iso ? new Date(iso).getFullYear() : NaN;
+      if (Number.isFinite(y)) years.add(String(y));
+    }
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [mergedHistory]);
+
+  const filteredItems = useMemo(() => {
+    return mergedHistory.filter((item) => {
+      if (originFilter === "dossier" && item.origin !== "dossier") return false;
+      if (originFilter === "meta" && item.origin !== "meta") return false;
+      if (actorFilter !== "all") {
+        const isAgent =
+          item.origin === "dossier"
+            ? isAgentAuthor(item.entry.authorName, (item.entry as { viaAgent?: boolean }).viaAgent)
+            : false;
+        if (actorFilter === "agent" && !isAgent) return false;
+        if (actorFilter === "human" && isAgent) return false;
+      }
+      if (historyExpanded && (historyYear !== "all" || historyMonth !== "all")) {
+        const iso =
+          item.origin === "dossier"
+            ? item.entry.createdAt
+            : item.row.sync_date;
+        const d = iso ? new Date(iso) : null;
+        if (!d || Number.isNaN(d.getTime())) return false;
+        if (historyYear !== "all" && String(d.getFullYear()) !== historyYear) return false;
+        if (historyMonth !== "all" && String(d.getMonth() + 1) !== historyMonth) return false;
+      }
+      return true;
+    });
+  }, [mergedHistory, originFilter, actorFilter, historyExpanded, historyYear, historyMonth]);
+
+  const visibleItems = useMemo(
+    () => (historyExpanded ? filteredItems : filteredItems.slice(0, 6)),
+    [filteredItems, historyExpanded],
+  );
 
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -780,6 +823,77 @@ export function ClientDossierSidebar({
             </li>
           </ul>
         </details>
+
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1" role="group" aria-label="Filtrar por autor">
+            {(
+              [
+                ["all", "Todos"],
+                ["human", "Humanos"],
+                ["agent", "Agentes"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={actorFilter === id}
+                onClick={() => setActorFilter(id)}
+                className={`cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-bold transition-colors ${
+                  actorFilter === id
+                    ? "border-transparent bg-[var(--ui-accent)] text-[var(--ui-on-accent)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {filteredItems.length > 6 || historyExpanded ? (
+            <button
+              type="button"
+              onClick={() => setHistoryExpanded((v) => !v)}
+              className="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+            >
+              {historyExpanded
+                ? "Ver solo últimos"
+                : `Ver todo (${filteredItems.length})`}
+            </button>
+          ) : null}
+        </div>
+
+        {historyExpanded ? (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-2">
+            <select
+              aria-label="Filtrar historial por año"
+              value={historyYear}
+              onChange={(e) => setHistoryYear(e.target.value)}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[10.5px] font-bold text-[var(--text-primary)]"
+            >
+              <option value="all">Todos los años</option>
+              {historyYears.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filtrar historial por mes"
+              value={historyMonth}
+              onChange={(e) => setHistoryMonth(e.target.value)}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[10.5px] font-bold text-[var(--text-primary)]"
+            >
+              <option value="all">Todos los meses</option>
+              {[
+                "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+                "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+              ].map((label, idx) => (
+                <option key={label} value={String(idx + 1)}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
 
         {isMarketingTab && metaHasLinks !== false && (
           <div className="flex flex-wrap items-center gap-1.5">

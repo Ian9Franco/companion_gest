@@ -62,6 +62,7 @@ export function ResourceDetailDrawer({
   const [draftContent, setDraftContent] = useState("");
   const [draftCats, setDraftCats] = useState<string[]>([]);
   const [comments, setComments] = useState<ResourceComment[]>([]);
+  const [threadFilter, setThreadFilter] = useState<"all" | "comments" | "acks">("all");
   const [commentBody, setCommentBody] = useState("");
   const [commentError, setCommentError] = useState("");
   const [toast, setToast] = useState("");
@@ -435,13 +436,52 @@ export function ResourceDetailDrawer({
           </button>
         </div>
 
-        {/* Conversación agrupada automáticamente por día y hora */}
+        {/* Conversación agrupada automáticamente por día y hora (con filtro Todo / Comentarios / OKs) */}
         <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
-            Conversación ({chatComments.length})
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
+              Conversación ({chatComments.length})
+            </h3>
+            <div className="flex items-center gap-1" role="group" aria-label="Filtrar conversación">
+              {(
+                [
+                  ["all", "Todo"],
+                  ["comments", "Comentarios"],
+                  ["acks", `OKs (${acks.length})`],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={threadFilter === id}
+                  onClick={() => setThreadFilter(id)}
+                  className={`cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-bold transition-colors ${
+                    threadFilter === id
+                      ? "border-[#141413] bg-[#141413] text-white"
+                      : "border-[#E6E2D8] bg-[#FAF8F3] text-[#5C5A55] hover:text-[#141413]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="space-y-2">
-            {chatComments.length === 0 ? (
+            {threadFilter === "acks" ? (
+              acks.length === 0 ? (
+                <p className="text-xs text-[#9A968E]">Todavía nadie marcó OK.</p>
+              ) : (
+                acks.map(([uid, name]) => (
+                  <div
+                    key={uid}
+                    className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11px] font-bold text-emerald-800"
+                  >
+                    <Check className="size-3.5" />
+                    <span>{name} marcó lectura OK</span>
+                  </div>
+                ))
+              )
+            ) : chatComments.length === 0 ? (
               <p className="text-xs text-[#9A968E]">
                 Todavía no hay comentarios en esta entrada.
               </p>
@@ -486,6 +526,11 @@ export function ResourceDetailDrawer({
                 );
               })
             )}
+            {threadFilter === "all" && acks.length > 0 ? (
+              <p className="pt-1 text-[10.5px] font-semibold text-emerald-700">
+                ✓ OK confirmado por: {acks.map(([, n]) => n).join(", ")}
+              </p>
+            ) : null}
           </div>
           <form onSubmit={handleSendComment} className="flex gap-2">
             <input

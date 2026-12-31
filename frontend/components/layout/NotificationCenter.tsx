@@ -25,6 +25,7 @@ import {
 } from "@/lib/meta/changeFormat";
 import { getMetaChangeEventIso } from "@/lib/meta/structureChangeSort";
 import { MetaChangeAdsManagerButton } from "@/components/meta/MetaChangeAdsContext";
+import { isAgentAuthor } from "@/components/clients/ClientExportModal";
 import { FluidDrawer } from "@/components/ui/FluidDrawer";
 
 type NotifCategory = "all" | "mentions" | "meta" | "tasks" | "git";
@@ -82,6 +83,7 @@ export function NotificationCenter() {
   const [notifTab, setNotifTab] = useState<NotifCategory>("all");
   const [hasOpened, setHasOpened] = useState(false);
   const [gitExpanded, setGitExpanded] = useState(false);
+  const [gitActor, setGitActor] = useState<"all" | "human" | "agent">("all");
   const [gitYear, setGitYear] = useState<string>("all");
   const [gitMonth, setGitMonth] = useState<string>("all");
   const [seenStateMap, setSeenStateMap] = useState<Record<string, NotifSeenState>>({});
@@ -174,8 +176,13 @@ export function NotificationCenter() {
   }, [gitEntries]);
 
   const visibleGitEntries = useMemo(() => {
-    if (!gitExpanded) return gitEntries.slice(0, 6);
-    return gitEntries.filter((e) => {
+    const byActor = gitEntries.filter((e) => {
+      if (gitActor === "all") return true;
+      const isAgent = isAgentAuthor(e.authorName);
+      return gitActor === "agent" ? isAgent : !isAgent;
+    });
+    if (!gitExpanded) return byActor.slice(0, 6);
+    return byActor.filter((e) => {
       if (gitYear === "all" && gitMonth === "all") return true;
       const d = e.createdAt ? new Date(e.createdAt) : null;
       if (!d || Number.isNaN(d.getTime())) return false;
@@ -183,7 +190,7 @@ export function NotificationCenter() {
       if (gitMonth !== "all" && String(d.getMonth() + 1) !== gitMonth) return false;
       return true;
     });
-  }, [gitEntries, gitExpanded, gitYear, gitMonth]);
+  }, [gitEntries, gitActor, gitExpanded, gitYear, gitMonth]);
 
   const sortedMetaQuickView = useMemo(() => {
     const clientIds = new Set(clients.map((c) => c.id));
@@ -574,11 +581,29 @@ export function NotificationCenter() {
               ) : (
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-1.5 px-0.5">
-                    <span className="text-[10.5px] font-semibold text-[var(--text-muted)]">
-                      {gitExpanded
-                        ? `Mostrando ${visibleGitEntries.length} de ${gitEntries.length}`
-                        : `Últimos ${visibleGitEntries.length} de ${gitEntries.length}`}
-                    </span>
+                    <div className="flex items-center gap-1" role="group" aria-label="Filtrar por autor">
+                      {(
+                        [
+                          ["all", "Todos"],
+                          ["human", "Humanos"],
+                          ["agent", "Agentes"],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={gitActor === id}
+                          onClick={() => setGitActor(id)}
+                          className={`cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-bold transition-colors ${
+                            gitActor === id
+                              ? "border-transparent bg-[var(--text-primary)] text-[var(--bg-surface)]"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                     <button
                       type="button"
                       onClick={() => setGitExpanded((v) => !v)}
