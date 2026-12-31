@@ -3370,3 +3370,96 @@ html[data-theme-reveal]::view-transition-new(root) {
 .agenda-date-col {
   background: inherit;
 }
+
+/* ============================================================================
+   Colapso fluido de contenedores (sidebars desplegadas / ventana angosta)
+   ============================================================================ */
+.main-container-shell {
+  container-type: inline-size;
+  container-name: main-content;
+}
+
+.app-shell-root .app-main-column {
+  transition: padding 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar-island-frame {
+  transition:
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Right dock rápido (Sólido + Liquid Glass claro / noche) */
+.right-dock-surface {
+  background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.right-dock-handle {
+  background-color: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+[data-glass-theme="on"] .right-dock-surface,
+[data-glass-theme="on"] .right-dock-handle {
+  background:
+    radial-gradient(120% 140% at 24% 0%, rgba(255, 255, 255, 0.44), transparent 60%),
+    rgba(255, 255, 255, 0.62);
+  border-color: rgba(11, 19, 43, 0.14);
+  color: #0b132b;
+  backdrop-filter: blur(20px) saturate(1.36) brightness(1.05);
+  -webkit-backdrop-filter: blur(20px) saturate(1.36) brightness(1.05);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.8),
+    0 16px 38px -14px rgba(0, 25, 60, 0.34);
+}
+
+[data-glass-theme="on"][data-theme="night"] .right-dock-surface,
+[data-glass-theme="on"][data-theme="night"] .right-dock-handle {
+  background:
+    radial-gradient(120% 140% at 24% 0%, rgba(255, 255, 255, 0.16), transparent 60%),
+    rgba(12, 18, 34, 0.72);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #f1f7ff;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.3),
+    0 16px 38px -14px rgba(0, 0, 0, 0.56);
+}
+
+/* Reacomodo progresivo basado en el ancho real disponible (no solo viewport) */
+@container main-content (width < 60rem) {
+  .main-container-shell .grid.xl\:grid-cols-4,
+  .main-container-shell .grid.lg\:grid-cols-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .main-container-shell .grid.xl\:grid-cols-3,
+  .main-container-shell .grid.lg\:grid-cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container main-content (width < 46rem) {
+  .main-container-shell .grid.xl\:grid-cols-4,
+  .main-container-shell .grid.lg\:grid-cols-4,
+  .main-container-shell .grid.xl\:grid-cols-3,
+  .main-container-shell .grid.lg\:grid-cols-3,
+  .main-container-shell .grid.md\:grid-cols-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Mantener títulos y controles sin saltos bruscos cuando se despliega una sidebar */
+[data-sidebar-expanded="1"] .main-container-shell > * {
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell-root .app-main-column,
+  .sidebar-island-frame {
+    transition: none;
+  }
+}

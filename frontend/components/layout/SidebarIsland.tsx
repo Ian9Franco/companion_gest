@@ -66,6 +66,7 @@ export function SidebarIsland({
   side = "left",
   onSideChange,
   onDragPreviewSide,
+  onExpandedChange,
 }: {
   season: Season | null;
   effectsPaused: boolean;
@@ -73,6 +74,7 @@ export function SidebarIsland({
   side?: SidebarSide;
   onSideChange?: (next: SidebarSide) => void;
   onDragPreviewSide?: (preview: SidebarSide | null) => void;
+  onExpandedChange?: (expanded: boolean) => void;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -128,6 +130,10 @@ export function SidebarIsland({
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   };
+
+  useEffect(() => {
+    onExpandedChange?.(expanded);
+  }, [expanded, onExpandedChange]);
 
   useEffect(() => {
     if (!userMenuOpen && !isHoveredRef.current && !isDraggingRef.current) {
@@ -307,21 +313,31 @@ export function SidebarIsland({
                   />
                 )}
               </span>
-              {expanded && (
-                <motion.div
-                  initial={{ opacity: 0, x: -4 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                  className="leading-tight whitespace-nowrap min-w-0 overflow-hidden"
-                >
-                  <span className="font-editorial text-[15px] font-bold tracking-tight block text-[var(--text-sidebar)] leading-[1.1]">
-                    {activeFlavor.agencyName}
-                  </span>
-                  <span className="text-[9px] uppercase tracking-widest text-[var(--text-sidebar-muted)] font-semibold">
-                    by {activeFlavor.baseProduct}
-                  </span>
-                </motion.div>
-              )}
+              <motion.div
+                initial={false}
+                animate={{
+                  opacity: expanded ? 1 : 0,
+                  x: surfaceMotion.isReduced ? 0 : expanded ? 0 : -6,
+                }}
+                transition={
+                  surfaceMotion.isReduced
+                    ? surfaceMotion.panel
+                    : {
+                        duration: expanded ? 0.2 : 0.11,
+                        delay: expanded ? 0.03 : 0,
+                        ease: MOTION_EASING.editorial,
+                      }
+                }
+                aria-hidden={!expanded}
+                className="leading-tight whitespace-nowrap min-w-0 overflow-hidden"
+              >
+                <span className="font-editorial text-[15px] font-bold tracking-tight block text-[var(--text-sidebar)] leading-[1.1]">
+                  {activeFlavor.agencyName}
+                </span>
+                <span className="text-[9px] uppercase tracking-widest text-[var(--text-sidebar-muted)] font-semibold">
+                  by {activeFlavor.baseProduct}
+                </span>
+              </motion.div>
             </Link>
           </div>
 
