@@ -53,7 +53,10 @@ La respuesta devuelve un token `cgm_...` **una sola vez**. En la base solo se gu
 | `get_client_meta_alerts` | `clients:read` | Métricas de Meta Ads, alertas de fatiga/cambios, top anuncios y ROAS real o estimado etiquetado con eficacia |
 | `estimate_client_ecommerce_ticket` | `clients:read` | Releva precios públicos del e-commerce (WooCommerce, Shopify, Tiendanube/JSON-LD), calcula mediana/promedio y % de eficacia de atribución |
 
-## 5. Reglas recomendadas para los agentes
+## 5. Skills incluidas por defecto (Prompts + Resources MCP)
+El servidor MCP expone **14 skills listas para usar** automáticamente vía `prompts/list`, `prompts/get`, `resources/list` y `resources/read` (`companion://skills/<id>`), además de copias portables en [docs/mcp-skills/README.md](./mcp-skills/README.md).
+
+## 6. Reglas recomendadas para los agentes
 1. **Leer antes de editar**: llamar siempre a `list_clients` / `get_client_dossier` antes de registrar cambios o tareas.
 2. **Nunca inventar métricas**: si falta un dato (Meta Ads, Tiendanube o engagement), aclararlo explícitamente. Si se calcula un ROAS estimado usando `estimatedAvgTicket`, etiquetarlo siempre como estimación.
 3. **Diffs concisos en español**: para campos del dossier usá `update_client_dossier_field` (genera el diff real solo); reservá `log_external_change` únicamente para cambios hechos afuera de Companion.

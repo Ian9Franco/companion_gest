@@ -1,0 +1,100 @@
+import { PERFORMANCE_SKILLS } from "./skills/performanceSkills";
+import { OPERATIONS_SKILLS } from "./skills/operationsSkills";
+import { GROWTH_SKILLS } from "./skills/growthSkills";
+import type { McpAuthContext } from "./agentKeys";
+
+export type McpSkillCategory = "performance" | "operations" | "growth";
+
+export interface McpSkillArgument {
+  name: string;
+  description: string;
+  required: boolean;
+}
+
+export interface McpAgentSkill {
+  id: string;
+  name: string;
+  category: McpSkillCategory;
+  description: string;
+  arguments: McpSkillArgument[];
+  tools: string[];
+  body: string;
+}
+
+export const MCP_AGENT_SKILLS: McpAgentSkill[] = [
+  ...PERFORMANCE_SKILLS,
+  ...OPERATIONS_SKILLS,
+  ...GROWTH_SKILLS,
+];
+
+export const SKILL_RESOURCE_PREFIX = "companion://skills/";
+
+export function getMcpSkillById(id: string): McpAgentSkill | null {
+  return MCP_AGENT_SKILLS.find((s) => s.id === id) ?? null;
+}
+
+export function getMcpSkillResourceUri(id: string): string {
+  return `${SKILL_RESOURCE_PREFIX}${id}`;
+}
+
+export function formatSkillMarkdown(skill: McpAgentSkill): string {
+  const argsLine =
+    skill.arguments.length > 0
+      ? skill.arguments
+          .map((a) => `  - \`${a.name}\`${a.required ? " (requerido)" : " (opcional)"}: ${a.description}`)
+          .join("\n")
+      : "  - Ninguno";
+
+  return [
+    "---",
+    `name: ${skill.id}`,
+    `description: "${skill.description.replaceAll('"', '\\"')}"`,
+    `category: ${skill.category}`,
+    "---",
+    "",
+    skill.body,
+    "",
+    "## Tools MCP relacionadas",
+    skill.tools.map((t) => `- \`${t}\``).join("\n"),
+    "",
+    "## Parámetros sugeridos",
+    argsLine,
+    "",
+  ].join("\n");
+}
+
+export function buildMcpPromptMessages(
+  skill: McpAgentSkill,
+  args: Record<string, unknown> = {},
+) {
+  const provided = Object.entries(args)
+    .filter(([, v]) => typeof v === "string" && v.trim().length > 0)
+    .map(([k, v]) => `- ${k}: ${String(v).trim()}`)
+    .join("\n");
+
+  const contextBlock = provided
+    ? `\n\n## Contexto de esta ejecución\n${provided}`
+    : "";
+
+  return [
+    {
+      role: "user",
+      content: {
+        type: "text",
+        text: `${skill.body}${contextBlock}`,
+      },
+    },
+  ];
+}
+
+export function buildMcpServerInstructions(ctx: McpAuthContext): string {
+  const skillList = MCP_AGENT_SKILLS.map((s) => s.id).join(", ");
+  return (
+    `Conectado a Companion Gest (agencia/flavor: ${ctx.flavorId}) como ${ctx.authorBadge}. ` +
+    `Reglas clave: (1) leé siempre list_clients / get_client_dossier antes de editar; ` +
+    `(2) nunca inventes métricas, precios ni ventas — si no hay tienda conectada usá estimate_client_ecommerce_ticket y etiquetá el ROAS como estimación; ` +
+    `(3) para cambios internos en el dossier usá update_client_dossier_field (calcula diff real solo) y reservá log_external_change para cambios fuera de Companion; ` +
+    `(4) coordiná handoffs entre agentes en el canal oculto (agent_post_message / agent_read_messages / agent_resolve_message). ` +
+    `Tenés ${MCP_AGENT_SKILLS.length} skills listas vía MCP prompts/list y resources/list (${skillList}). Usalas por defecto según el pedido del usuario.`
+  );
+}

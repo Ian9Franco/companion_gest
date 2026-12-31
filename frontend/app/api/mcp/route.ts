@@ -7,6 +7,15 @@ import {
 } from "@/lib/mcp/agentKeys";
 import { MCP_TOOLS } from "@/lib/mcp/toolDefinitions";
 import { executeMcpTool } from "@/lib/mcp/toolHandlers";
+import {
+  MCP_AGENT_SKILLS,
+  SKILL_RESOURCE_PREFIX,
+  buildMcpPromptMessages,
+  buildMcpServerInstructions,
+  formatSkillMarkdown,
+  getMcpSkillById,
+  getMcpSkillResourceUri,
+} from "@/lib/mcp/agentSkills";
 
 type JsonRpcRequest = {
   jsonrpc?: string;
@@ -45,6 +54,7 @@ export async function GET() {
     protocol: "MCP Streamable HTTP (JSON-RPC 2.0)",
     auth: "Authorization: Bearer cgm_<token>",
     toolsCount: MCP_TOOLS.length,
+    skillsCount: MCP_AGENT_SKILLS.length,
   });
 }
 
@@ -87,10 +97,10 @@ export async function POST(request: NextRequest) {
       serverInfo: SERVER_INFO,
       capabilities: {
         tools: { listChanged: false },
+        prompts: { listChanged: false },
+        resources: { listChanged: false },
       },
-      instructions:
-        `Conectado a Companion Gest (agencia: ${ctx.flavorId}) como ${ctx.authorBadge}. ` +
-        `Leé siempre el dossier antes de proponer cambios, no inventes métricas y registrá diffs concisos en español con log_client_change.`,
+      instructions: buildMcpServerInstructions(ctx),
     });
   }
 
@@ -132,6 +142,64 @@ export async function POST(request: NextRequest) {
     }
     return rpcOk(id, {
       content: [{ type: "text", text: JSON.stringify(result.data, null, 2) }],
+    });
+  }
+
+  if (method === "prompts/list") {
+    return rpcOk(id, {
+      prompts: MCP_AGENT_SKILLS.map((s) => ({
+        name: s.id,
+        description: s.description,
+        arguments: s.arguments,
+      })),
+    });
+  }
+
+  if (method === "prompts/get") {
+    const promptName = typeof params?.name === "string" ? params.name : "";
+    const skill = getMcpSkillById(promptName);
+    if (!skill) {
+      return rpcErr(id, -32602, `Skill/prompt desconocido: ${promptName}`, 404);
+    }
+    const promptArgs =
+      params?.arguments && typeof params.arguments === "object"
+        ? (params.arguments as Record<string, unknown>)
+        : {};
+    return rpcOk(id, {
+      description: skill.description,
+      messages: buildMcpPromptMessages(skill, promptArgs),
+    });
+  }
+
+  if (method === "resources/list") {
+    return rpcOk(id, {
+      resources: MCP_AGENT_SKILLS.map((s) => ({
+        uri: getMcpSkillResourceUri(s.id),
+        name: s.name,
+        description: s.description,
+        mimeType: "text/markdown",
+      })),
+    });
+  }
+
+  if (method === "resources/read") {
+    const uri = typeof params?.uri === "string" ? params.uri : "";
+    if (!uri.startsWith(SKILL_RESOURCE_PREFIX)) {
+      return rpcErr(id, -32602, `Recurso no encontrado: ${uri}`, 404);
+    }
+    const skillId = uri.slice(SKILL_RESOURCE_PREFIX.length);
+    const skill = getMcpSkillById(skillId);
+    if (!skill) {
+      return rpcErr(id, -32602, `Skill no encontrada: ${skillId}`, 404);
+    }
+    return rpcOk(id, {
+      contents: [
+        {
+          uri,
+          mimeType: "text/markdown",
+          text: formatSkillMarkdown(skill),
+        },
+      ],
     });
   }
 
