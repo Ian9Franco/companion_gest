@@ -41,6 +41,8 @@ describe("MCP configSnippets", () => {
     expect(ps).toContain("UTF8Encoding");
     expect(ps).toContain("Bearer cgm_old123");
     expect(ps).toContain("companion-gest");
+    expect(ps).toContain("Tus otras conexiones no se tocaron");
+    expect(ps).toContain("Siguiente paso:");
 
     const sh = buildBashNodeMergeCommand(
       ".cursor/mcp.json",
@@ -52,6 +54,7 @@ describe("MCP configSnippets", () => {
     expect(sh).toContain('s["companion-fanger"]=');
     expect(sh).toContain("Bearer cgm_old999");
     expect(sh).toContain("companion-gest");
+    expect(sh).toContain("Tus otras conexiones no se tocaron");
     expect(sh).toContain("JSON.stringify(c,null,2)");
   });
 
