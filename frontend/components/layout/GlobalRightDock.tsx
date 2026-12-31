@@ -21,19 +21,13 @@ import {
   openAiPromptDrawer,
 } from "@/lib/ai/aiDrawerEvents";
 import type { ShowcaseItem } from "@/lib/dashboard/showcaseMocks";
+import { useSurfaceMotion } from "@/lib/motion/presets";
 import { useAppStore } from "@/lib/store";
 
 const DOCK_OPEN_KEY = "companion:right-dock-open:v1";
 const DOCK_SIDE_KEY = "companion:right-dock-side:v1";
 
 type DockSide = "left" | "right";
-
-const SQUISHY_SPRING = {
-  type: "spring" as const,
-  stiffness: 340,
-  damping: 22,
-  mass: 0.85,
-};
 
 const SIDE_WINDOW_LINKS = [
   { id: "chatgpt", label: "ChatGPT", url: "https://chatgpt.com/" },
@@ -61,6 +55,7 @@ function openDockedSideWindow(url: string) {
  */
 export function GlobalRightDock() {
   const { activeFlavor } = useAppStore();
+  const surfaceMotion = useSurfaceMotion();
   const [expanded, setExpanded] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   // Se monta una sola vez al abrir por primera vez para no perder tab, scroll ni caché al ocultar
@@ -177,7 +172,7 @@ export function GlobalRightDock() {
       <motion.div
         ref={dockRef}
         layout
-        transition={SQUISHY_SPRING}
+        transition={surfaceMotion.layout}
         className={`pointer-events-none fixed top-1/2 z-[65] hidden -translate-y-1/2 items-center md:flex ${
           isLeft ? "left-0 flex-row-reverse" : "right-0 flex-row"
         }`}
@@ -186,18 +181,26 @@ export function GlobalRightDock() {
           {expanded ? (
             <motion.aside
               key="dock-panel"
-              initial={{ x: isLeft ? -24 : 24, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: isLeft ? -24 : 24, opacity: 0 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              initial={
+                surfaceMotion.isReduced
+                  ? { opacity: 0 }
+                  : { x: isLeft ? -22 : 22, opacity: 0, scale: surfaceMotion.isLiquid ? 0.96 : 0.98 }
+              }
+              animate={
+                surfaceMotion.isReduced
+                  ? { opacity: 1 }
+                  : { x: 0, opacity: 1, scale: 1 }
+              }
+              exit={
+                surfaceMotion.isReduced
+                  ? { opacity: 0 }
+                  : { x: isLeft ? -18 : 18, opacity: 0, scale: surfaceMotion.isLiquid ? 0.96 : 0.98 }
+              }
+              transition={surfaceMotion.panel}
               aria-label="Barra lateral rápida"
-              className={`pointer-events-auto flex flex-col gap-1.5 rounded-2xl border border-[var(--border-subtle)] p-2 shadow-[0_16px_42px_-12px_rgba(0,0,0,0.35)] backdrop-blur-2xl ${
+              className={`right-dock-surface pointer-events-auto flex flex-col gap-1.5 rounded-2xl border border-[var(--border-subtle)] p-2 shadow-[0_16px_42px_-12px_rgba(0,0,0,0.35)] ${
                 isLeft ? "ml-0.5" : "mr-0.5"
               }`}
-              style={{
-                backgroundColor:
-                  "color-mix(in srgb, var(--bg-surface) 90%, transparent)",
-              }}
             >
               <button
                 type="button"
@@ -280,15 +283,11 @@ export function GlobalRightDock() {
           aria-expanded={expanded}
           aria-label={expanded ? "Contraer dock lateral" : "Expandir dock lateral"}
           title={expanded ? "Contraer dock lateral" : "Atajos: Celular, IA y ventana lateral"}
-          className={`pointer-events-auto flex h-16 w-6 cursor-pointer flex-col items-center justify-center gap-1 border border-[var(--border-subtle)] text-[var(--text-secondary)] shadow-md backdrop-blur-xl transition-colors hover:text-[var(--text-primary)] ${
+          className={`right-dock-handle pointer-events-auto flex h-16 w-6 cursor-pointer flex-col items-center justify-center gap-1 border border-[var(--border-subtle)] text-[var(--text-secondary)] shadow-md transition-colors hover:text-[var(--text-primary)] ${
             isLeft
               ? "rounded-r-xl border-l-0"
               : "rounded-l-xl border-r-0"
           }`}
-          style={{
-            backgroundColor:
-              "color-mix(in srgb, var(--bg-surface) 88%, transparent)",
-          }}
         >
           {expanded ? (
             isLeft ? <ChevronLeft className="size-3.5" /> : <ChevronRight className="size-3.5" />
@@ -325,7 +324,7 @@ export function GlobalRightDock() {
                   pointerEvents: "none" as const,
                 }
           }
-          transition={SQUISHY_SPRING}
+          transition={surfaceMotion.layout}
           aria-hidden={!phoneOpen}
           className={`fixed bottom-4 z-[64] hidden w-[300px] sm:block ${
             isLeft ? "left-10" : "right-10"
@@ -337,9 +336,15 @@ export function GlobalRightDock() {
         >
           <motion.div
             key={squishKey}
-            initial={squishKey > 0 ? { scaleX: 1.045, scaleY: 0.96 } : false}
-            animate={{ scaleX: 1, scaleY: 1 }}
-            transition={SQUISHY_SPRING}
+            initial={
+              !surfaceMotion.isReduced && squishKey > 0
+                ? surfaceMotion.isLiquid
+                  ? { scale: 0.96 }
+                  : { scaleX: 1.045, scaleY: 0.96 }
+                : false
+            }
+            animate={{ scale: 1, scaleX: 1, scaleY: 1 }}
+            transition={surfaceMotion.spring}
           >
             <div className="mb-1.5 flex cursor-grab items-center justify-between gap-1.5 px-1 active:cursor-grabbing">
               <button

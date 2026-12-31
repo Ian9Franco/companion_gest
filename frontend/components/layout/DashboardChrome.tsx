@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { useAppStore } from "@/lib/store";
 import { EXPAND_PANEL_VARIANTS, useSurfaceMotion } from "@/lib/motion/presets";
+import { useDrawerPushOffset } from "@/lib/motion/drawerPush";
 import { useSeasonalEvent } from "@/lib/seasonalEvents";
 import { SidebarIsland } from "./SidebarIsland";
 import { GlobalTopbar } from "./GlobalTopbar";
@@ -19,8 +20,7 @@ import { CompanionTourProvider } from "@/components/tour/CompanionTourProvider";
 import { GlobalThemedTooltip } from "@/components/ui/GlobalThemedTooltip";
 import { RouteBody } from "./RouteBody";
 import { SectionPreloadEffect } from "./SectionPreloadEffect";
-import { ThemeFerrofluidBackground } from "./ThemeFerrofluidBackground";
-import { AsciiLiquidBackdrop } from "./AsciiLiquidBackdrop";
+import { AmbientBackgroundStage } from "./AmbientBackgroundStage";
 import { useLiquidGlassTheme } from "@/lib/liquidGlassTheme";
 import { useAmbientBackgroundMode } from "@/lib/ambientBackgroundMode";
 import { MobileScrollChromeProvider } from "./MobileScrollChromeContext";
@@ -58,10 +58,12 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   const [paused, setPaused] = React.useState(false);
   const [telemetryOptIn, setTelemetryOptIn] = React.useState(false);
   const [sidebarSide, setSidebarSide] = useSidebarSide();
+  const [sidebarExpanded, setSidebarExpanded] = React.useState(false);
   const [dragPreviewSide, setDragPreviewSide] = React.useState<SidebarSide | null>(null);
   // Aplica `data-glass-theme="on"` al montar si el usuario activó el theme Liquid Glass
   useLiquidGlassTheme();
   const surfaceMotion = useSurfaceMotion();
+  const drawerPushPx = useDrawerPushOffset();
   const { isAsciiLiquid } = useAmbientBackgroundMode();
   const activeUid = currentUser?.id ?? currentUserId ?? null;
   // Telemetría operativa hacia Copenhagen (solo activa cuando el usuario dio consentimiento)
@@ -139,16 +141,19 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
       <div
         data-season={season}
         data-sidebar-side={sidebarSide}
+        data-sidebar-expanded={sidebarExpanded ? "1" : "0"}
+        data-drawer-pushed={drawerPushPx > 0 ? "1" : "0"}
         data-motion-mode={surfaceMotion.mode}
-        className={`app-shell-root relative flex h-dvh w-full max-w-[100vw] gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:p-3.5 ${
+        style={
+          drawerPushPx > 0
+            ? ({ "--drawer-push-offset": `${drawerPushPx}px` } as React.CSSProperties)
+            : undefined
+        }
+        className={`app-shell-root relative flex h-dvh w-full max-w-[100vw] gap-3 xl:gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:p-3 xl:p-3.5 transition-[gap,padding] duration-300 ${
           sidebarSide === "right" ? "lg:flex-row-reverse" : "lg:flex-row"
         }`}
       >
-        {isAsciiLiquid ? (
-          <AsciiLiquidBackdrop paused={paused} />
-        ) : (
-          <ThemeFerrofluidBackground paused={paused} />
-        )}
+        <AmbientBackgroundStage isAsciiLiquid={isAsciiLiquid} paused={paused} />
         <AnimatePresence>
           {dragPreviewSide && (
             <motion.div
@@ -175,12 +180,11 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
           side={sidebarSide}
           onSideChange={setSidebarSide}
           onDragPreviewSide={setDragPreviewSide}
+          onExpandedChange={setSidebarExpanded}
         />
-        <motion.div
+        <div
           id="app-scroll-capture-root"
-          layout
-          transition={surfaceMotion.layout}
-          className="app-main-column relative z-10 flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden [contain:layout]"
+          className="app-main-column relative z-10 flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden"
         >
           <ResponsiveTopbar paused={paused} onPause={setPaused} />
 
@@ -211,7 +215,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
               className={`main-scroll-surface min-h-0 min-w-0 max-w-full flex-1 overflow-x-clip lg:pt-4 lg:pl-0 lg:pr-1.5 ${fillsViewport ? "overflow-y-auto lg:overflow-y-hidden" : "overflow-y-auto"}`}
             >
               <div
-                className={`mobile-scroll-pad min-w-0 w-full max-w-full overflow-x-clip ${fillsViewport ? "mobile-viewport-panel lg:flex lg:h-full lg:min-h-0 lg:flex-col" : ""}`}
+                className={`mobile-scroll-pad main-container-shell min-w-0 w-full max-w-full overflow-x-clip ${fillsViewport ? "mobile-viewport-panel lg:flex lg:h-full lg:min-h-0 lg:flex-col" : ""}`}
               >
                 <RouteBody className={fillsViewport ? "min-w-0 w-full lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : "min-w-0 w-full"}>
                   {children}
@@ -219,7 +223,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
               </div>
             </main>
           </div>
-        </motion.div>
+        </div>
       </div>
       </LayoutGroup>
       <NewItemModal />
