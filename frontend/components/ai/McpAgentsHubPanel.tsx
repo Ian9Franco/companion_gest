@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Bot, Check, Copy, Loader2, PlugZap, Plus, Sparkles, Trash2 } from "lucide-react";
 import { AgentChannelPanel } from "./AgentChannelPanel";
 import { McpMySkillsPanel } from "./McpMySkillsPanel";
+import { McpSetupGuide } from "./McpSetupGuide";
 
 interface McpKeyRow {
   id: string;
@@ -232,6 +233,8 @@ export function McpAgentsHubPanel({
                 </div>
               </div>
             )}
+
+            <McpSetupGuide mcpUrl={mcpUrl} token={freshToken} />
 
             <div className="space-y-2">
               <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
