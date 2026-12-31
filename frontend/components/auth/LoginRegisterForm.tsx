@@ -207,7 +207,7 @@ export function LoginRegisterForm({
           className="mt-0.5 rounded border-[#c9c1b2] accent-[#141413]"
         />
         <span>
-          <strong>Opcional:</strong> autorizo recolectar métricas de uso (pantallas, clics y origen) para mejorar Companion Gest. Nunca se guardan contraseñas, chats ni el contenido copiado.
+          <strong>Opcional:</strong> dale una mano a Ian dejando que Companion registre métricas básicas de uso (pantallas, clics y dispositivo) para seguir mejorándola. Nunca guardo contraseñas, chats ni lo que copiás.
         </span>
       </label>
 

@@ -147,10 +147,10 @@ export function TelemetryConsentGate({
               </div>
               <div className="space-y-1">
                 <h2 className="font-editorial text-lg font-bold text-[var(--text-primary)]">
-                  Ayudanos a mejorar Companion Gest
+                  ¡Hola! Soy Ian 👋
                 </h2>
                 <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  ¿Autorizás recolectar métricas de uso (pantallas visitadas, clics en botones, origen/dispositivo y conteo de copias) para mejorar la plataforma?
+                  Estoy recolectando métricas básicas de uso (qué pantallas se abren, qué botones se usan más, desde qué dispositivo entrás y cuántas veces se copia algo) para seguir puliendo Companion y hacerte el día a día más fácil. ¿Me das una mano con eso?
                 </p>
               </div>
             </div>
@@ -158,7 +158,7 @@ export function TelemetryConsentGate({
             <div className="flex items-start gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-[11px] text-emerald-800 dark:text-emerald-200">
               <ShieldCheck className="mt-0.5 size-4 shrink-0" />
               <p className="leading-relaxed">
-                <strong>Nunca</strong> se guardan contraseñas, API keys, texto de tus chats ni el contenido real de lo que copiás. Tu elección se guarda una sola vez en tu cuenta.
+                Quedate tranquilo/a: <strong>nunca</strong> guardo contraseñas, API keys, el texto de tus chats ni lo que copiás. Es 100% opcional y te lo pregunto esta sola vez.
               </p>
             </div>
 
@@ -169,7 +169,7 @@ export function TelemetryConsentGate({
                 onClick={() => void handleChoose(false)}
                 className="centro-ia-card h-9 cursor-pointer rounded-xl px-3.5 text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50"
               >
-                Solo lo esencial
+                Prefiero que no
               </button>
               <button
                 type="button"
@@ -177,7 +177,7 @@ export function TelemetryConsentGate({
                 onClick={() => void handleChoose(true)}
                 className="ui-action h-9 cursor-pointer rounded-xl px-4 text-xs font-bold disabled:opacity-50"
               >
-                Aceptar y continuar
+                Sí, dale nomás
               </button>
             </div>
           </motion.div>
