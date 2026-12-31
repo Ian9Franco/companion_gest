@@ -336,6 +336,42 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_client_meta_billing",
+    description:
+      "Consulta el estado de cuenta y facturación de Meta Ads de un cliente (Activa vs. Deuda/sin liquidar, saldo actual `balance`, gastado acumulado `amountSpent`, tope `spendCap`, motivo de bloqueo y medio de pago / saldo prepago). Por defecto consulta Meta en vivo (`live: true`) y actualiza el caché en Companion.",
+    requiredScope: "clients:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID del cliente en Companion Gest." },
+        live: {
+          type: "boolean",
+          description: "Consultar Meta Graph API en vivo (default: true). Si false, lee el último caché.",
+        },
+      },
+      required: ["clientId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "refresh_client_meta_ads",
+    description:
+      "Fuerza una sincronización real en vivo de campañas, métricas diarias, cambios estructurales, estado de facturación (`accountHealth`) y alertas oficiales de Meta Ads para un cliente. Respeta un cooldown de 90 segundos por cliente para proteger la cuota de Meta.",
+    requiredScope: "clients:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        clientId: { type: "string", description: "UUID del cliente en Companion Gest." },
+        days: {
+          type: "number",
+          description: "Ventana de días a sincronizar (default 30, máx. 90).",
+        },
+      },
+      required: ["clientId"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "estimate_client_ecommerce_ticket",
     description:
       "Releva automáticamente los precios públicos del e-commerce de un cliente (WooCommerce Store API, Shopify JSON, Tiendanube / JSON-LD) para calcular mediana y promedio de ticket (sin outliers) y estimar el % de eficacia de atribución de Meta según los canales conocidos (Google Ads, local físico, WhatsApp/DM, marketplace). Cachea el resultado en `dossier.catalogBenchmark` por 7 días.",

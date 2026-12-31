@@ -16,6 +16,10 @@ import {
   resolveDateWindows,
   type PeriodSummaryMetrics,
 } from "./periodComparison";
+import {
+  formatAccountHealthSnapshot,
+  type RawMetaAccountHealth,
+} from "./metaLiveHandlers";
 
 type AdminDb = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
 
@@ -545,7 +549,9 @@ export async function handleGetClientMetaAlerts(
   ] = await Promise.all([
     db
       .from("client_ad_account_links")
-      .select("id, external_account_id, name, last_synced_at, last_error")
+      .select(
+        "id, external_account_id, name, last_synced_at, last_error, account_health, meta_alerts, placement_insights, placement_synced_at",
+      )
       .eq("client_id", client.id)
       .eq("flavor_id", client.flavor_id)
       .eq("source", "meta")
@@ -887,6 +893,21 @@ export async function handleGetClientMetaAlerts(
     };
   }
 
+  const dossierObj =
+    client.dossier && typeof client.dossier === "object"
+      ? (client.dossier as Record<string, unknown>)
+      : {};
+  const activeCampaigns = Array.isArray(dossierObj.activeCampaigns)
+    ? dossierObj.activeCampaigns.slice(0, 25)
+    : [];
+
+  const metaOfficialAlerts = links.flatMap((l) =>
+    Array.isArray(l.meta_alerts) ? l.meta_alerts : [],
+  );
+  const placements = links.flatMap((l) =>
+    Array.isArray(l.placement_insights) ? l.placement_insights.slice(0, 10) : [],
+  );
+
   return {
     client: { id: client.id, name: client.name },
     period: { from: fromDate, to: toDate, days, label: primary.label, daysWithMetaData: metaRows.length },
@@ -895,6 +916,10 @@ export async function handleGetClientMetaAlerts(
       name: l.name,
       lastSyncedAt: l.last_synced_at,
       lastError: l.last_error,
+      accountHealth: formatAccountHealthSnapshot(
+        l.account_health as RawMetaAccountHealth | null,
+      ),
+      placementSyncedAt: l.placement_synced_at ?? null,
     })),
     metrics: {
       currency,
@@ -904,6 +929,9 @@ export async function handleGetClientMetaAlerts(
     comparison,
     roasSummary,
     alerts,
+    metaOfficialAlerts,
+    activeCampaigns,
+    placements,
     topAds,
     recentChanges,
   };

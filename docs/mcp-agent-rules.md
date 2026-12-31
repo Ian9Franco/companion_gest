@@ -50,7 +50,9 @@ La respuesta devuelve un token `cgm_...` **una sola vez**. En la base solo se gu
 | `agent_resolve_message` | `clients:write` | Marca como resuelto un mensaje del canal de agentes |
 | `get_client_instagram_organic` | `clients:read` | Lee feed orgánico, carruseles, stories, engagement y URLs de Storage |
 | `get_client_competitors_feed` | `clients:read` | Lee competidores monitoreados, promedios y posts para comparar creativos |
-| `get_client_meta_alerts` | `clients:read` | Métricas por `days` (hasta 185), `month`, `fromDate`/`toDate` y comparativa `comparePrevious` / `compareMonth` / `compareFromDate`–`compareToDate`, alertas de fatiga y ROAS real o estimado |
+| `get_client_meta_alerts` | `clients:read` | Métricas por `days` (hasta 185), `month`, `fromDate`/`toDate`, comparativas (`comparePrevious` / `compareMonth`), `accountHealth`, `metaOfficialAlerts`, `activeCampaigns`, `placements` y ROAS real o estimado |
+| `get_client_meta_billing` | `clients:read` | Estado de cuenta y facturación Meta en vivo (`Activa` vs. `Deuda`), `balance`, `amountSpent`, `spendCap` y medio de pago / saldo prepago |
+| `refresh_client_meta_ads` | `clients:write` | Fuerza sync real en vivo de campañas, métricas, estructura, facturación y alertas de Meta (con cooldown de 90s por cliente) |
 | `estimate_client_ecommerce_ticket` | `clients:read` | Releva precios públicos del e-commerce (WooCommerce, Shopify, Tiendanube/JSON-LD), calcula mediana/promedio y % de eficacia de atribución |
 | `list_my_skills` | `clients:read` | Lista tus skills propias y las compartidas por compañeros del mismo flavor |
 | `save_my_skill` | `clients:write` | Crea/actualiza una skill propia (privada o `shared: true` para el equipo) |

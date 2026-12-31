@@ -7,6 +7,10 @@ import {
   handleGetClientInstagramOrganic,
   handleGetClientMetaAlerts,
 } from "./intelligenceHandlers";
+import {
+  handleGetClientMetaBilling,
+  handleRefreshClientMetaAds,
+} from "./metaLiveHandlers";
 import { MCP_TOOLS } from "./toolDefinitions";
 import {
   cloneSharedSkillToMine,
@@ -531,6 +535,18 @@ export async function executeMcpTool(
         const clientId = assertUuid(args.clientId, "clientId");
         const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
         return { ok: true, data: await handleGetClientMetaAlerts(db, client, args) };
+      }
+
+      case "get_client_meta_billing": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
+        return { ok: true, data: await handleGetClientMetaBilling(db, client, args) };
+      }
+
+      case "refresh_client_meta_ads": {
+        const clientId = assertUuid(args.clientId, "clientId");
+        const client = await ensureFlavorClient(db, clientId, ctx.flavorId);
+        return { ok: true, data: await handleRefreshClientMetaAds(db, client, args) };
       }
 
       case "estimate_client_ecommerce_ticket": {
