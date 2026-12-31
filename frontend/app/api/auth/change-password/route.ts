@@ -93,12 +93,14 @@ export async function POST(request: NextRequest) {
 
   const { data: profile } = await admin
     .from("profiles")
-    .select("name, active_flavor_id, flavor_id")
+    .select("display_name, username, active_flavor_id, flavor_id")
     .eq("id", user.id)
     .maybeSingle();
   const flavorId = String(profile?.active_flavor_id || profile?.flavor_id || "companion");
   const displayName =
-    typeof profile?.name === "string" && profile.name.trim() ? profile.name.trim() : null;
+    (typeof profile?.display_name === "string" && profile.display_name.trim()) ||
+    (typeof profile?.username === "string" && profile.username.trim()) ||
+    null;
 
   if (signInError || !signInData.session) {
     trackActivity({

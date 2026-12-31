@@ -55,13 +55,13 @@ export async function POST(request: NextRequest) {
 
     const { data: profile } = await db
       .from("profiles")
-      .select("name, full_name, email")
+      .select("display_name, username, email")
       .eq("id", uid)
       .maybeSingle();
 
     const ownerName =
-      String(profile?.name ?? "").trim() ||
-      String(profile?.full_name ?? "").trim() ||
+      String(profile?.display_name ?? "").trim() ||
+      String(profile?.username ?? "").trim() ||
       String(profile?.email ?? "").split("@")[0] ||
       "Usuario";
 

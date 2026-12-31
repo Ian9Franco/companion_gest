@@ -34,11 +34,11 @@ export async function GET(request: NextRequest) {
     if (userIds.length > 0) {
       const { data: profiles } = await db
         .from("profiles")
-        .select("id, full_name, username, avatar_url")
+        .select("id, display_name, username, avatar_url")
         .in("id", Array.from(new Set(userIds)));
       for (const p of profiles ?? []) {
         profileMap.set(String(p.id), {
-          name: String(p.full_name || p.username || "Integrante"),
+          name: String(p.display_name || p.username || "Integrante"),
           avatarUrl: p.avatar_url ? String(p.avatar_url) : undefined,
         });
       }

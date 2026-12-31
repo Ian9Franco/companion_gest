@@ -38,8 +38,12 @@ export async function loadFlavorMetaSyncRow(
 }
 
 export async function fetchProfileDisplayName(db: SupabaseClient, uid: string): Promise<string> {
-  const { data } = await db.from("profiles").select("name, username").eq("id", uid).maybeSingle();
-  const name = String(data?.name || data?.username || "").trim();
+  const { data } = await db
+    .from("profiles")
+    .select("display_name, username")
+    .eq("id", uid)
+    .maybeSingle();
+  const name = String(data?.display_name || data?.username || "").trim();
   return name || "Usuario";
 }
 

@@ -43,10 +43,13 @@ async function loadOwnerProfileInfo(
 ): Promise<{ name: string; isAdmin: boolean }> {
   const { data } = await db
     .from("profiles")
-    .select("name, app_role")
+    .select("display_name, username, app_role")
     .eq("id", uid)
     .maybeSingle();
-  const rawName = typeof data?.name === "string" ? data.name.trim() : "";
+  const rawName =
+    (typeof data?.display_name === "string" && data.display_name.trim()) ||
+    (typeof data?.username === "string" && data.username.trim()) ||
+    "";
   return {
     name: rawName || "Usuario",
     isAdmin: data?.app_role === "admin",

@@ -82,13 +82,15 @@ export async function POST(request: NextRequest) {
   // Identidad y flavor SIEMPRE desde la sesión/perfil en servidor (nunca del body)
   const { data: profile } = await db
     .from("profiles")
-    .select("name, active_flavor_id, flavor_id")
+    .select("display_name, username, active_flavor_id, flavor_id")
     .eq("id", user.id)
     .maybeSingle();
 
   const flavorId = String(profile?.active_flavor_id || profile?.flavor_id || "companion");
   const displayName =
-    (typeof profile?.name === "string" && profile.name.trim()) ||
+    (typeof profile?.display_name === "string" && profile.display_name.trim()) ||
+    (typeof profile?.username === "string" && profile.username.trim()) ||
+    (typeof user.user_metadata?.display_name === "string" && user.user_metadata.display_name.trim()) ||
     (typeof user.user_metadata?.name === "string" && user.user_metadata.name.trim()) ||
     user.id.slice(0, 8);
 

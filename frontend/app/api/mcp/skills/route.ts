@@ -17,12 +17,12 @@ async function resolveOwnerName(
 ): Promise<string> {
   const { data } = await db
     .from("profiles")
-    .select("name, full_name, email")
+    .select("display_name, username, email")
     .eq("id", uid)
     .maybeSingle();
   return (
-    String(data?.name ?? "").trim() ||
-    String(data?.full_name ?? "").trim() ||
+    String(data?.display_name ?? "").trim() ||
+    String(data?.username ?? "").trim() ||
     String(data?.email ?? "").split("@")[0] ||
     "Usuario"
   );
