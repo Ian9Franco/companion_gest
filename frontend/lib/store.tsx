@@ -1434,7 +1434,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let authorizedFlavors: string[] = [];
     let flavorOptions: UserFlavorOption[] = [];
     let serverActiveFlavorId: string | null = null;
-    let displayName = "equipo";
+    let displayName = "variante";
 
     if (myFlavorsRes?.ok && myFlavorsPayload?.ok && Array.isArray(myFlavorsPayload.flavors)) {
       flavorOptions = myFlavorsPayload.flavors;
