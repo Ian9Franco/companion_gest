@@ -314,7 +314,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "list_planner_entries",
     description:
-      "Lista publicaciones y anuncios del Planificador (`tasks` con `item_type='publication'`), incluyendo `publicationStatus` y `adPlan` (campaña, conjunto, presupuesto, objetivo, público, fechas), filtrables por cliente y rango `YYYY-MM-DD`.",
+      "Lista publicaciones y anuncios del Planificador (`tasks` con `item_type='publication'`), incluyendo `publicationStatus`, `adPlan` (campaña, conjunto, presupuesto, objetivo, público, fechas) y `verification` (`verified` / `suggested` / `missing` + link externo), filtrables por cliente y rango `YYYY-MM-DD`.",
     requiredScope: "planner:read",
     inputSchema: {
       type: "object",
@@ -339,7 +339,16 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         date: { type: "string", description: "Fecha YYYY-MM-DD (default: hoy AR)." },
         title: { type: "string", description: "Título (opcional si se pasa `presetId`)." },
         presetId: { type: "string", description: "ID de un preset en `dossier.publicationPresets`." },
-        contentType: { type: "string", description: "Ej. Post, Reel, Carrusel, Historia, Anuncio." },
+        contentType: { type: "string", description: "Formato orgánico (Post, Reel, Carrusel, Historia, Flyer...) o de anuncio (Anuncio, Reel, Video, Carrusel...)." },
+        entryMode: {
+          type: "string",
+          enum: ["organic", "ad"],
+          description: "Alterna entre entrada orgánica y pauta (`ad` activa `adPlan.isAd=true` aunque `contentType` sea `Reel` o `Video`).",
+        },
+        isAd: {
+          type: "boolean",
+          description: "Alias booleano de `entryMode`: `true` = Pauta/Anuncio, `false` = Orgánico.",
+        },
         platforms: { type: "array", items: { type: "string" }, description: "Redes orgánicas: IG, IH, FB, TT, LI, YT, EM, X." },
         platformStatuses: { type: "object", description: "Mapa `{ [plataforma]: estado }`." },
         publicationStatus: {
@@ -377,6 +386,8 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         date: { type: "string", description: "Fecha YYYY-MM-DD." },
         title: { type: "string" },
         contentType: { type: "string" },
+        entryMode: { type: "string", enum: ["organic", "ad"] },
+        isAd: { type: "boolean" },
         platforms: { type: "array", items: { type: "string" } },
         platformStatuses: { type: "object" },
         publicationStatus: {

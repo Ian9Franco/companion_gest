@@ -2,7 +2,8 @@
 
 import React from "react";
 import { motion } from "framer-motion";
-import { Megaphone } from "lucide-react";
+import { buildClientCampaignManagerHref } from "@/lib/planner/phase3Signals";
+import { ExternalLink, Megaphone } from "lucide-react";
 import {
   AD_OBJECTIVE_SUGGESTIONS,
   AD_PLATFORMS,
@@ -90,9 +91,26 @@ export function AdPlanInspectorSection({
 
   return (
     <div className="space-y-3 rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.05] p-3">
-      <div className="flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-        <Megaphone className="size-3.5" />
-        <span>Configuración de pauta</span>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+          <Megaphone className="size-3.5" />
+          <span>Configuración de pauta</span>
+        </div>
+        {task.clientId && (
+          <a
+            href={buildClientCampaignManagerHref(
+              task.clientId,
+              plan.campaignName
+                ? { entityName: plan.campaignName, entityLevel: "campaña" }
+                : undefined,
+            )}
+            className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-[var(--bg-surface)]/80 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10"
+            title="Abrir Campaign Manager de este cliente"
+          >
+            <span>Campaign Manager</span>
+            <ExternalLink className="size-2.5" />
+          </a>
+        )}
       </div>
 
       {plan.campaignName && (

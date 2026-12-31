@@ -165,7 +165,7 @@ describe("planner promoteToAd helpers", () => {
       createdBy: "u1",
     });
 
-    expect(created.contentType).toBe("Anuncio");
+    expect(created.contentType).toBe("Reel");
     expect(created.itemType).toBe("publication");
     expect(created.title).toBe("[Pauta] Reel Lanzamiento Verano");
     expect(created.platforms).toEqual([]);
@@ -174,6 +174,7 @@ describe("planner promoteToAd helpers", () => {
     expect(created.driveRefs).toEqual(["space:item"]);
     expect(created.localPaths).toEqual(["D:\\Cliente\\reel.mp4"]);
     expect(created.adPlan).toEqual({
+      isAd: true,
       platforms: { META_ADS: "pendiente" },
       campaignId: "meta-traffic",
       campaignName: "Tráfico IG Perfil",

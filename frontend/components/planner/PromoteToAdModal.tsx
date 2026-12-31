@@ -2,7 +2,8 @@
 
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, Megaphone, X } from "lucide-react";
+import { buildClientCampaignManagerHref } from "@/lib/planner/phase3Signals";
+import { AlertTriangle, ExternalLink, Megaphone, X } from "lucide-react";
 import type { ClientCampaign, TaskItem } from "@/lib/types";
 import { publicationOf } from "@/lib/taskWorkflow";
 import {
@@ -181,14 +182,27 @@ function PromoteToAdModalBody({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-          >
-            <X className="size-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <a
+              href={buildClientCampaignManagerHref(
+                sourceTask.clientId,
+                selectedCampaign ? { entityName: selectedCampaign.name, entityLevel: "campaña" } : undefined,
+              )}
+              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[10.5px] font-bold text-[var(--text-secondary)] hover:border-indigo-400/60 hover:text-[var(--text-primary)]"
+              title="Abrir Campaign Manager de este cliente"
+            >
+              <ExternalLink className="size-3" />
+              <span className="hidden sm:inline">Campaign Manager</span>
+            </a>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar"
+              className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
         </div>
 
         {/* Coherencia orgánico -> pauta */}

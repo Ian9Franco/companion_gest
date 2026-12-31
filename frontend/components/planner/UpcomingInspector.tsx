@@ -1,9 +1,12 @@
 "use client";
 import {
+  AD_CONTENT_TYPES,
+  ORGANIC_CONTENT_TYPES,
   computeDurationEndDate,
   formatShortEndDate,
   isAdEntry,
   patchAdPlanFields,
+  switchEntryModePatch,
 } from "@/lib/planner/adEntry";
 import { AdPlanInspectorSection } from "./AdPlannerControls";
 import { InspectorVerificationCard } from "./VerificationBadge";
@@ -625,19 +628,60 @@ export function UpcomingInspector({
           </div>
         )}
 
+        {/* Selector Orgánico vs Pauta + Tipo separado */}
+        {hasPublication(view) && (
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
+            <button
+              type="button"
+              onClick={() => patchDraft(switchEntryModePatch(view, "organic"))}
+              className={`cursor-pointer rounded-lg py-1.5 text-[11px] font-extrabold transition-colors ${
+                !isAdEntry(view)
+                  ? "bg-[var(--text-primary)] text-[var(--bg-surface)] shadow-sm"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              Orgánico
+            </button>
+            <button
+              type="button"
+              onClick={() => patchDraft(switchEntryModePatch(view, "ad"))}
+              className={`cursor-pointer rounded-lg py-1.5 text-[11px] font-extrabold transition-colors ${
+                isAdEntry(view)
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              Anuncio (Pauta)
+            </button>
+          </div>
+        )}
+
         {/* Tipo + Estado */}
         <div className={hasPublication(view) ? "block" : "grid grid-cols-2 gap-2"}>
           <div>
             <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
-              Tipo
+              {isAdEntry(view) ? "Tipo de anuncio" : "Tipo"}
             </label>
             <ListboxSelect
-              value={view.contentType}
-              ariaLabel="Tipo de contenido"
+              value={
+                isAdEntry(view)
+                  ? AD_CONTENT_TYPES.includes(view.contentType)
+                    ? view.contentType
+                    : "Anuncio"
+                  : view.contentType === "Anuncio"
+                    ? "Otro"
+                    : view.contentType
+              }
+              ariaLabel={isAdEntry(view) ? "Tipo de anuncio" : "Tipo de contenido orgánico"}
               fullLabel
               className="w-full"
-              triggerClassName="rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-2.5 py-2 text-xs font-bold text-[var(--text-primary)] shadow-none"
-              options={CONTENT_TYPES.map((ct) => ({ value: ct, label: ct }))}
+              triggerClassName={`rounded-xl bg-[var(--bg-canvas)] border px-2.5 py-2 text-xs font-bold text-[var(--text-primary)] shadow-none ${
+                isAdEntry(view) ? "border-indigo-500/40" : "border-[var(--border-subtle)]"
+              }`}
+              options={(isAdEntry(view) ? AD_CONTENT_TYPES : hasPublication(view) ? ORGANIC_CONTENT_TYPES : CONTENT_TYPES).map((ct) => ({
+                value: ct,
+                label: ct,
+              }))}
               onChange={(ct) =>
                 patchDraft({
                   contentType: ct as ContentType,

@@ -1,5 +1,9 @@
 import type { ClientAdSet, ClientCampaign, TaskItem } from "@/lib/types";
-import { computeDurationEndDate, type AdDurationPreset } from "@/lib/planner/adEntry";
+import {
+  AD_CONTENT_TYPES,
+  computeDurationEndDate,
+  type AdDurationPreset,
+} from "@/lib/planner/adEntry";
 
 export interface PromoteAdSetOption {
   id: string;
@@ -197,10 +201,13 @@ export function buildPromotedAdTaskInput({
     publicationStatus: "pendiente",
     priority: sourceTask.priority,
     category: campaign ? "Meta Ads" : sourceTask.category || "Meta Ads",
-    contentType: "Anuncio",
+    contentType: AD_CONTENT_TYPES.includes(sourceTask.contentType)
+      ? sourceTask.contentType
+      : "Anuncio",
     platforms: [],
     platformStatuses: {},
     adPlan: {
+      isAd: true,
       platforms: { META_ADS: "pendiente" },
       ...(campaign ? { campaignId: campaign.id, campaignName: campaign.name } : {}),
       ...(adSet ? { adSetId: adSet.id, adSetName: adSet.name } : {}),

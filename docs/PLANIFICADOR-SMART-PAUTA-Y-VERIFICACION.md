@@ -82,3 +82,22 @@ Conecta `frontend/lib/planner/matchOrganicPost.ts` y `frontend/app/api/cron/inst
    - **IG Stories (expiran a las 24 h):** **nunca** auto-confirma solo por hora; solo `verified` si hay coincidencia inequívoca de texto/caption. Sin señal de identidad, queda como `suggested` guardando captura/hora antes de las 24 h.
 4. **Alertas *"Sin detectar"*:** si pasaron `3 h` (`MISSING_AFTER_HOURS`) del horario programado y no apareció nada, marca `missing` y notifica.
 5. **Trazabilidad:** esquema unificado `_workflow.verification` (`status`, `source`, `score`, `matchedExternalId`, `matchedPermalink`, `matchedThumbnail`, `matchedLabel`, `rejectedIds`, `checkedAt`, `verifiedAt`, `autoChanged`) con `publicationChange.by = "system:auto-check"`. Los IDs descartados se guardan en `rejectedIds` para no volver a sugerirse.
+
+---
+
+## Fase 3 — Señales proactivas, accesos al Campaign Manager y MCP (Implementada)
+
+### Qué agrega
+- **`frontend/lib/planner/phase3Signals.ts`** (+ **`phase3Signals.test.ts`**):
+  - `buildClientCampaignManagerHref(clientId, opts?)`: link directo al **Campaign Manager** del cliente (`/clients/[id]?tab=marketing`, con `metaEntityName` / `metaEntityLevel` opcionales).
+  - `evaluateAdEndDateAlert(task, campaigns, todayIso?)`: detecta anuncios con `endDate` vencida que **siguen activos en Meta Ads** (`expired_still_active`), vencidos (`expired`) o por vencer en ≤48 h (`expiring_soon`).
+  - `computeBoostSuggestion(task, organicPosts)`: sugiere **`Pautar`** cuando una publicación orgánica ya verificada supera `1.3×` la mediana de engagement (`likes + 2×comentarios + 3×compartidos`) del cliente (mínimo 3 posts en caché de IG).
+- **Accesos rápidos al Campaign Manager:**
+  - Toolbar de `ClientAgendaPlanner.tsx` (cuando hay un cliente con Meta seleccionado).
+  - Header de `PromoteToAdModal.tsx` (para revisar presupuestos/conjuntos al pautar desde una sugerencia).
+  - `AdPlanInspectorSection` en `AdPlannerControls.tsx` y chips de vencimiento / sugerencia de alto rendimiento en `ClientAgendaPlanner.tsx`.
+- **Lectura en MCP (`frontend/lib/mcp/plannerHandlers.ts` y `toolDefinitions.ts`):**
+  - `list_planner_entries`, `create_planner_entry` y `update_planner_entry` ahora exponen `verification` (`verified` / `suggested` / `missing` + link externo) en cada fila.
+
+### Mejora futura opcional
+- **Hash perceptual / similitud visual** para auto-verificar **IG Stories** sin caption comparando el flyer adjunto (Drive) contra la captura de la historia antes de que expire a las 24 h.
