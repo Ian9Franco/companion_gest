@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     const [profileRes, membershipsRes] = await Promise.all([
       admin
         .from("profiles")
-        .select("display_name, name, username, email, active_flavor_id, flavor_id, approval_status")
+        .select("display_name, username, email, active_flavor_id, flavor_id, approval_status")
         .eq("id", user.id)
         .maybeSingle(),
       admin
@@ -60,9 +60,8 @@ export async function GET(request: NextRequest) {
         ok: true,
         displayName:
           String(profile.display_name ?? "").trim() ||
-          String(profile.name ?? "").trim() ||
           String(profile.username ?? "").trim() ||
-          "equipo",
+          "variante",
         activeFlavorId: null,
         flavors: [] as UserFlavorOption[],
       });
@@ -95,10 +94,9 @@ export async function GET(request: NextRequest) {
 
     const displayName =
       String(profile.display_name ?? "").trim() ||
-      String(profile.name ?? "").trim() ||
       String(profile.username ?? "").trim() ||
       String(profile.email ?? "").split("@")[0] ||
-      "equipo";
+      "variante";
 
     return NextResponse.json({
       ok: true,
