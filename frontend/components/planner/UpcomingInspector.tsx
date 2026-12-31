@@ -1,4 +1,10 @@
 "use client";
+import {
+  formatShortEndDate,
+  isAdEntry,
+  patchAdPlanFields,
+} from "@/lib/planner/adEntry";
+import { AdPlanInspectorSection } from "./AdPlannerControls";
 import { StageSelect, StatusAttribution } from "@/components/tasks/StageSelect";
 import { channelPatch, hasPublication, isPlannerEntryComplete } from "@/lib/taskWorkflow";
 
@@ -489,53 +495,82 @@ export function UpcomingInspector({
           />
         </div>
 
-        {/* Día del mes (libre para borrar y escribir 03 o 25) + Horario */}
-        <div className="grid grid-cols-3 gap-2">
-          <div>
-            <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
-              Día (01–31)
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={2}
-              value={dayDraft}
-              onChange={(e) =>
-                setDayDraft(e.target.value.replace(/[^0-9]/g, ""))
-              }
-              onBlur={commitDayDraft}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  commitDayDraft();
-                  (e.target as HTMLInputElement).blur();
+        {/* Fecha del planificador + hora (publicación) o fecha de finalización (anuncio) */}
+        {isAdEntry(view) ? (
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+                Día inicio (01–31)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={2}
+                value={dayDraft}
+                onChange={(e) =>
+                  setDayDraft(e.target.value.replace(/[^0-9]/g, ""))
                 }
-              }}
-              className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono font-bold tabular-nums focus:outline-none focus:border-[#141413]"
-            />
+                onBlur={commitDayDraft}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    commitDayDraft();
+                    (e.target as HTMLInputElement).blur();
+                  }
+                }}
+                className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono font-bold tabular-nums focus:outline-none focus:border-[#141413]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+                Fecha de fin {view.adPlan?.endDate ? `(${formatShortEndDate(view.adPlan.endDate)})` : "(opcional)"}
+              </label>
+              <input
+                type="date"
+                value={view.adPlan?.endDate ?? ""}
+                onChange={(e) =>
+                  patchDraft(patchAdPlanFields(view, { endDate: e.target.value }))
+                }
+                className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2 py-1.5 text-xs font-mono tabular-nums focus:outline-none focus:border-indigo-500"
+              />
+            </div>
           </div>
-          <div>
-            <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
-              Inicio
-            </label>
-            <input
-              type="time"
-              value={view.startTime}
-              onChange={(e) => patchDraft({ startTime: e.target.value })}
-              className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2 py-1.5 text-xs font-mono tabular-nums focus:outline-none"
-            />
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+                Día (01–31)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={2}
+                value={dayDraft}
+                onChange={(e) =>
+                  setDayDraft(e.target.value.replace(/[^0-9]/g, ""))
+                }
+                onBlur={commitDayDraft}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    commitDayDraft();
+                    (e.target as HTMLInputElement).blur();
+                  }
+                }}
+                className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2.5 py-1.5 text-xs font-mono font-bold tabular-nums focus:outline-none focus:border-[#141413]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
+                Hora de publicación
+              </label>
+              <input
+                type="time"
+                value={view.startTime}
+                onChange={(e) => patchDraft({ startTime: e.target.value })}
+                className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2 py-1.5 text-xs font-mono tabular-nums focus:outline-none"
+              />
+            </div>
           </div>
-          <div>
-            <label className="block text-[10px] font-bold uppercase text-[#9A968E] mb-1">
-              Fin
-            </label>
-            <input
-              type="time"
-              value={view.endTime}
-              onChange={(e) => patchDraft({ endTime: e.target.value })}
-              className="w-full rounded-xl bg-[var(--bg-canvas)] border border-[#E6E2D8] px-2 py-1.5 text-xs font-mono tabular-nums focus:outline-none"
-            />
-          </div>
-        </div>
+        )}
 
         {/* Tipo + Estado */}
         <div className={hasPublication(view) ? "block" : "grid grid-cols-2 gap-2"}>
@@ -588,7 +623,7 @@ export function UpcomingInspector({
         </div>
 
         {/* Contadores de producción (Publicaciones / Diseños / Videos) */}
-        {activeFlavor.features.productionCounters && !(view.tags ?? []).includes("nota_interna") && (
+        {activeFlavor.features.productionCounters && !(view.tags ?? []).includes("nota_interna") && !isAdEntry(view) && (
           <div>
             <label className="block text-[11px] font-bold uppercase text-[var(--text-muted)] mb-1.5">
               Cantidades (PUB / DIS / VID)
@@ -625,7 +660,10 @@ export function UpcomingInspector({
           </div>
         )}
 
-        {/* Plataformas */}
+        {/* Plataformas: anuncio (pauta) vs publicación orgánica */}
+        {isAdEntry(view) ? (
+          <AdPlanInspectorSection task={view} patchDraft={patchDraft} />
+        ) : (
         <div className="space-y-2">
           <label className="block text-[11px] font-bold uppercase text-[var(--text-muted)]">
             Dónde se sube
@@ -689,6 +727,7 @@ export function UpcomingInspector({
             </div>
           )}
         </div>
+        )}
 
         <DriveLinks key={view.id} value={view.driveRefs} disabled={isSoftLocked} onChange={(driveRefs) => patchDraft({driveRefs})} />
 

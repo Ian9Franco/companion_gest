@@ -147,10 +147,10 @@ export function TelemetryConsentGate({
               </div>
               <div className="space-y-1">
                 <h2 className="font-editorial text-lg font-bold text-[var(--text-primary)]">
-                  ¡Hola! Soy Ian 👋
+                  Un segundo, soy Ian
                 </h2>
                 <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Estoy recolectando métricas básicas de uso (qué pantallas se abren, qué botones se usan más, desde qué dispositivo entrás y cuántas veces se copia algo) para seguir puliendo Companion y hacerte el día a día más fácil. ¿Me das una mano con eso?
+                  Para decidir qué mejorar y qué sacar de Companion, necesito ver cómo se usa de verdad en el día a día. Si aceptás, la app anota pantallas abiertas, clics en botones, tipo de dispositivo y conteo de copias. Nada más que eso.
                 </p>
               </div>
             </div>
@@ -158,7 +158,7 @@ export function TelemetryConsentGate({
             <div className="flex items-start gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-[11px] text-emerald-800 dark:text-emerald-200">
               <ShieldCheck className="mt-0.5 size-4 shrink-0" />
               <p className="leading-relaxed">
-                Quedate tranquilo/a: <strong>nunca</strong> guardo contraseñas, API keys, el texto de tus chats ni lo que copiás. Es 100% opcional y te lo pregunto esta sola vez.
+                Cero contenido sensible: <strong>nunca</strong> se registran contraseñas, tokens, textos de chat ni lo que copiás. Es opcional y esta es la única vez que te lo pido.
               </p>
             </div>
 
@@ -177,7 +177,7 @@ export function TelemetryConsentGate({
                 onClick={() => void handleChoose(true)}
                 className="ui-action h-9 cursor-pointer rounded-xl px-4 text-xs font-bold disabled:opacity-50"
               >
-                Sí, dale nomás
+                Dale, me sirve
               </button>
             </div>
           </motion.div>

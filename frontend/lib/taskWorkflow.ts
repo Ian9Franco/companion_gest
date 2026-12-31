@@ -1,4 +1,12 @@
 import {
+  AD_PLATFORMS,
+  isAdEntry,
+  parseAdPlan,
+  serializeAdPlan,
+  summarizeAdPlatformStatus,
+  type AdPlanDetails,
+} from "./planner/adEntry";
+import {
   PUBLISH_PLATFORMS,
   TASK_STATUS_META,
   type TaskItem,
@@ -21,6 +29,7 @@ export type Workflow = {
   publicationStatus?: PublicationState;
   productionChange?: StageChange;
   publicationChange?: StageChange;
+  adPlan?: AdPlanDetails;
 };
 
 export function hasPublication(task: TaskItem) {
@@ -52,6 +61,9 @@ function summarize(t: TaskItem): PublicationState {
 }
 export function publicationOf(task: TaskItem): PublicationState {
   if (task.publicationStatus) return task.publicationStatus;
+  if (isAdEntry(task) && task.adPlan?.platforms) {
+    return summarizeAdPlatformStatus(task.adPlan.platforms);
+  }
   const inferred = summarize(task);
   return inferred === "pendiente" && task.status === "planificada" ? "planificada" : inferred;
 }
@@ -104,6 +116,18 @@ export function isPlannerEntryComplete(task: TaskItem): boolean {
 export function publicationPatch(task: TaskItem, state: PublicationState): Partial<TaskItem> {
   const stage =
     state === "publicada" ? "publicado" : state === "programada" ? "programado" : "pendiente";
+  if (isAdEntry(task)) {
+    const adPlatforms = AD_PLATFORMS.map((p) => p.id).filter(
+      (id) => task.adPlan?.platforms?.[id] !== undefined,
+    );
+    return {
+      publicationStatus: state,
+      adPlan: {
+        ...(task.adPlan ?? {}),
+        platforms: Object.fromEntries(adPlatforms.map((id) => [id, stage])),
+      },
+    };
+  }
   const channels = networks(task);
   return {
     publicationStatus: state,
@@ -146,6 +170,10 @@ export function recordChanges(before: TaskItem, after: TaskItem, actor?: string 
     PUBLISH_PLATFORMS.some(
       ({ id }) =>
         (before.platformStatuses?.[id] ?? "pendiente") !== (after.platformStatuses?.[id] ?? "pendiente"),
+    ) ||
+    AD_PLATFORMS.some(
+      ({ id }) =>
+        (before.adPlan?.platforms?.[id] ?? "pendiente") !== (after.adPlan?.platforms?.[id] ?? "pendiente"),
     );
   return {
     ...after,
@@ -160,10 +188,11 @@ export function recordChanges(before: TaskItem, after: TaskItem, actor?: string 
 // El campo JSONB ya se sincroniza con tareas. Separar los metadatos de las claves de redes al leer.
 export function encodeWorkflow(task: TaskItem) {
   const { publicationStatus, productionChange, publicationChange } = task;
+  const adPlan = serializeAdPlan(task.adPlan);
   return {
     ...task.platformStatuses,
-    ...(publicationStatus || productionChange || publicationChange
-      ? { _workflow: { publicationStatus, productionChange, publicationChange } }
+    ...(publicationStatus || productionChange || publicationChange || adPlan
+      ? { _workflow: { publicationStatus, productionChange, publicationChange, adPlan } }
       : {}),
   };
 }
@@ -192,5 +221,6 @@ export function decodeWorkflow(raw: unknown) {
         : undefined,
     productionChange: change(meta?.productionChange),
     publicationChange: change(meta?.publicationChange),
+    adPlan: parseAdPlan(meta?.adPlan),
   };
 }
