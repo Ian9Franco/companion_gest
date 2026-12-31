@@ -314,7 +314,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "list_planner_entries",
     description:
-      "Lista publicaciones y anuncios del Planificador (`tasks` con `item_type='publication'`), incluyendo `publicationStatus` y `adPlan` (campaña, conjunto, presupuesto, objetivo, público, fechas), filtrables por cliente y rango `YYYY-MM-DD`.",
+      "Lista publicaciones y anuncios del Planificador (`tasks` con `item_type='publication'`), incluyendo `publicationStatus`, `adPlan` (campaña, conjunto, presupuesto, objetivo, público, fechas) y `verification` (`verified` / `suggested` / `missing` + link externo), filtrables por cliente y rango `YYYY-MM-DD`.",
     requiredScope: "planner:read",
     inputSchema: {
       type: "object",

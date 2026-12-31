@@ -1,3 +1,4 @@
+import { parseVerification } from "@/lib/planner/verification";
 import { parseAdPlan, type AdPlanDetails } from "@/lib/planner/adEntry";
 import { publishing, type PublicationState } from "@/lib/taskWorkflow";
 import {
@@ -163,6 +164,7 @@ function formatPlannerRow(row: Record<string, unknown>) {
     platforms: Array.isArray(row.platforms) ? row.platforms : [],
     platformStatuses: sanitizePlatformStatuses(rawPs),
     adPlan: parseAdPlan(wf.adPlan) ?? null,
+    verification: parseVerification(wf.verification) ?? null,
     pubCount: Number(row.pub_count ?? 0),
     disCount: Number(row.dis_count ?? 0),
     vidCount: Number(row.vid_count ?? 0),

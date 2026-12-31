@@ -5,6 +5,12 @@ import {
   summarizeAdPlan,
   type AdPlatform,
 } from "@/lib/planner/adEntry";
+import {
+  buildClientCampaignManagerHref,
+  computeBoostSuggestion,
+  evaluateAdEndDateAlert,
+} from "@/lib/planner/phase3Signals";
+import type { OrganicMediaItem } from "@/lib/meta/organicMediaGraph";
 import { AgendaAdPlatformSlots } from "./AdPlannerControls";
 import { PromoteToAdModal } from "./PromoteToAdModal";
 import { AgendaVerificationBadge } from "./VerificationBadge";
@@ -23,7 +29,7 @@ import { sparkleOnCompletion } from "@/lib/seasonalEvents";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeftRight, Check, Copy, FolderOpen, GripVertical, Megaphone, Plus, StickyNote, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Check, Copy, ExternalLink, FolderOpen, GripVertical, Megaphone, Plus, Sparkles, StickyNote, Trash2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import {
   CLIENT_PALETTES,
@@ -311,6 +317,7 @@ export function ClientAgendaPlanner({
 
   const [agendaFilter, setAgendaFilter] = useState<AgendaFilter>("all");
   const [promoteTask, setPromoteTask] = useState<TaskItem | null>(null);
+  const [cachedOrganicPosts, setCachedOrganicPosts] = useState<OrganicMediaItem[]>([]);
   const [presetPicker, setPresetPicker] = useState<{
     day: number;
     mode: PresetPickerMode;
@@ -498,6 +505,38 @@ export function ClientAgendaPlanner({
 
   const pickerPresets = presetPicker ? dayPresetsFor(presetPicker.day) : [];
 
+  useEffect(() => {
+    if (!clientId) {
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/clients/${encodeURIComponent(clientId)}/instagram-organic`, {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean; posts?: OrganicMediaItem[] } | null) => {
+        if (!cancelled && data?.ok && Array.isArray(data.posts)) {
+          setCachedOrganicPosts(data.posts);
+        }
+      })
+      .catch(() => {
+        /* silencioso: solo habilita sugerencia de alto rendimiento */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId]);
+
+  const effectiveOrganicPosts = clientId ? cachedOrganicPosts : [];
+  const todayIso = today
+    ? `${today.year}-${String(today.month + 1).padStart(2, "0")}-${String(today.day).padStart(2, "0")}`
+    : undefined;
+
+  const clientHasMeta = Boolean(
+    clientId &&
+      clientDossier?.activeCampaigns?.some((c) => c.channel === "Meta Ads" && !c.metaAbsent),
+  );
+
   const promotedBySourceId = useMemo(() => {
     const map = new Map<string, TaskItem[]>();
     for (const t of storeTasks) {
@@ -590,6 +629,17 @@ export function ClientAgendaPlanner({
           <span className="hidden md:inline text-[#9A968E] font-medium">
             · Clic en cada red para cambiar estado (A realizar → Programado → Publicado)
           </span>
+          {clientId && clientHasMeta && (
+            <a
+              href={buildClientCampaignManagerHref(clientId)}
+              className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20"
+              title="Abrir Campaign Manager (Meta Ads) de este cliente"
+            >
+              <Megaphone className="w-2.5 h-2.5" />
+              <span>Campaign Manager</span>
+              <ExternalLink className="w-2.5 h-2.5" />
+            </a>
+          )}
         </div>
       </div>
 
@@ -1060,23 +1110,81 @@ export function ClientAgendaPlanner({
                               ),
                             );
                             if (!hasMeta) return null;
+                            const boost = computeBoostSuggestion(task, effectiveOrganicPosts);
                             return (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setPromoteTask(task);
-                                }}
-                                title="Crear entrada de anuncio en Meta Ads vinculada a esta publicación"
-                                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 cursor-pointer shrink-0 transition-opacity ${
-                                  isSelected
-                                    ? "opacity-100"
-                                    : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                              <span className="inline-flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setPromoteTask(task);
+                                  }}
+                                  title={
+                                    boost
+                                      ? `Supera ${boost.ratio.toFixed(1)}× la mediana de engagement (${boost.engagement} vs ${boost.medianEngagement}). Clic para pautar.`
+                                      : "Crear entrada de anuncio en Meta Ads vinculada a esta publicación"
+                                  }
+                                  className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold border cursor-pointer shrink-0 transition-opacity ${
+                                    boost
+                                      ? "border-amber-500/45 bg-amber-500/15 text-amber-800 dark:text-amber-200 opacity-100"
+                                      : `border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 ${
+                                          isSelected
+                                            ? "opacity-100"
+                                            : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                                        }`
+                                  }`}
+                                >
+                                  {boost ? (
+                                    <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                                  ) : (
+                                    <Megaphone className="w-2.5 h-2.5 shrink-0" />
+                                  )}
+                                  <span>{boost ? boost.label : "Pautar"}</span>
+                                </button>
+                                {boost && task.clientId && (
+                                  <a
+                                    href={buildClientCampaignManagerHref(task.clientId)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    title="Ir al Campaign Manager de este cliente"
+                                    className="hidden sm:inline-flex items-center justify-center rounded border border-amber-500/35 bg-amber-500/10 px-1 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
+                                  >
+                                    <ExternalLink className="w-2.5 h-2.5" />
+                                  </a>
+                                )}
+                              </span>
+                            );
+                          })()}
+                          {isAd && (() => {
+                            const endAlert = evaluateAdEndDateAlert(
+                              task,
+                              clientObj?.dossier?.activeCampaigns,
+                              todayIso,
+                            );
+                            if (!endAlert) return null;
+                            const isHot = endAlert.kind === "expired_still_active";
+                            return (
+                              <a
+                                href={
+                                  task.clientId
+                                    ? buildClientCampaignManagerHref(
+                                        task.clientId,
+                                        task.adPlan?.campaignName
+                                          ? { entityName: task.adPlan.campaignName, entityLevel: "campaña" }
+                                          : undefined,
+                                      )
+                                    : undefined
+                                }
+                                onClick={(e) => e.stopPropagation()}
+                                title={`${endAlert.detail} — clic para abrir Campaign Manager`}
+                                className={`hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold border shrink-0 ${
+                                  isHot
+                                    ? "border-rose-500/45 bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                                    : "border-amber-500/40 bg-amber-500/12 text-amber-800 dark:text-amber-200"
                                 }`}
                               >
-                                <Megaphone className="w-2.5 h-2.5 shrink-0" />
-                                <span>Pautar</span>
-                              </button>
+                                <span>{endAlert.label}</span>
+                                {task.clientId && <ExternalLink className="w-2.5 h-2.5 shrink-0" />}
+                              </a>
                             );
                           })()}
                           {isAd && adSummary && (
