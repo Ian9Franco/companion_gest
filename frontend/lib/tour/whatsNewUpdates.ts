@@ -23,6 +23,42 @@ export interface WhatsNewRelease {
  */
 export const WHATS_NEW_RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-31-planificador-smart-y-liquid-island",
+    date: "2026-12-31",
+    label: "Planificador Smart, Dynamic Island Liquid y más",
+    steps: [
+      {
+        id: "island",
+        route: "/",
+        section: "Novedad · 31 dic",
+        title: "Dynamic Island cristalina (Liquid Glass)",
+        body: "Con Liquid Glass activo, la Dynamic Island y el satélite de Spotify adoptan el mismo acabado transparente, brillo superior y sombra suave de la navbar móvil, con animaciones adaptativas.",
+        mobileBody: "La isla adopta el acabado Liquid Glass cristalino de la navbar móvil.",
+      },
+      {
+        id: "scope",
+        route: "/planner",
+        section: "Novedad · 31 dic",
+        title: "Planificador Smart: Orgánico vs Anuncio",
+        body: "Ahora podés alternar rápido entre Orgánico y Anuncio (Pauta) con su propio dropdown. Usá el botón Pautar en un post para elegir campaña/conjunto de Meta (Tráfico e Interacción primero) y saltar directo al Campaign Manager.",
+      },
+      {
+        id: "dossier",
+        route: "/clients",
+        section: "Novedad · 31 dic",
+        title: "Verificación automática y banners con Reel",
+        body: "El Planificador detecta publicaciones y anuncios reales (Auto OK, sugerencias en 1 clic y alertas Sin detectar). Además, los banners de clientes ahora lucen mucho mejor el último Reel.",
+      },
+      {
+        id: "library",
+        route: "/resources",
+        section: "Novedad · 31 dic",
+        title: "Recursos optimizados e Historial completo",
+        body: "Las imágenes de SOPs se optimizan automáticamente a WebP liviano, se guarda el autor real en Recursos y el Historial lateral ya muestra todos los cambios del flavor.",
+      },
+    ],
+  },
+  {
     id: "2026-12-31-centro-ia-y-skills-v2",
     date: "2026-12-31",
     label: "Centro IA, Skills compartidas y MCP en vivo",
