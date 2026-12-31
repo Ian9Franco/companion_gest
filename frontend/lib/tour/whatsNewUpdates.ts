@@ -23,6 +23,42 @@ export interface WhatsNewRelease {
  */
 export const WHATS_NEW_RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-31-centro-ia-y-skills-v2",
+    date: "2026-12-31",
+    label: "Centro IA, Skills compartidas y MCP en vivo",
+    steps: [
+      {
+        id: "island",
+        route: "/",
+        section: "Novedad · 31 dic",
+        title: "Bienvenido a Centro IA",
+        body: "El viejo Estudio de Prompts evolucionó a Centro IA: desde el dock lateral o la isla ahora accedés a Prompts, Collage PNG, Tokens MCP, Canal Agentes y Skills en un solo lugar.",
+        mobileBody: "Abrí Centro IA para usar Prompts, Tokens MCP, Canal Agentes y Skills desde un solo lugar.",
+      },
+      {
+        id: "dossier",
+        route: "/clients",
+        section: "Novedad · 31 dic",
+        title: "IG, Competencia y ROAS en vivo",
+        body: "Las miniaturas de Instagram se guardan en Storage para no expirar. Además, los agentes MCP ya comparan creativos, alertas Meta (mes vs. mes) y estiman el ticket promedio del e-commerce.",
+      },
+      {
+        id: "create",
+        route: "/",
+        section: "Novedad · 31 dic",
+        title: "Skills personales y compartidas",
+        body: "Sumamos 14 skills base por defecto y una pestaña Skills para crear las tuyas (privadas o compartidas), publicarlas en el Canal Agentes y clonar las de tus compañeros.",
+      },
+      {
+        id: "library",
+        route: "/resources",
+        section: "Novedad · 31 dic",
+        title: "Dar OK, Solapas y Comisiones",
+        body: "También siguen listas las mejoras de Dar OK con fechas automáticas, Solapas y Exportar en clientes, progreso 0–100% en tareas y Comisiones por tarifa fija con CSV/PDF.",
+      },
+    ],
+  },
+  {
     id: "2026-12-31-mcp-solapas-equipo-comisiones",
     date: "2026-12-31",
     label: "Canal Agentes MCP, Solapas, Dar OK y Comisiones",
