@@ -2,14 +2,14 @@
 
 > Plataforma web y PWA de gestión operativa multi-flavor (marca blanca) para agencias de marketing, diseño y desarrollo web. Construida con Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion y Supabase (Auth, PostgreSQL con RLS, Realtime, Storage y Edge Functions).
 
-- Versión de `frontend/package.json`: `v0.7.5`
+- Versión de `frontend/package.json`: `v0.7.6`
 - Demo en vivo: https://companion-gest.vercel.app/
 - Repositorio: https://github.com/Ian9Franco/companion_gest
-- Actualizado: 2026-12-30
+- Actualizado: 2026-12-31
 
 ## Contexto completo en un solo archivo
 
-- [llms-full.txt (GitHub raw)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt): README + mapa técnico completo de TVA (23 nodos, 33 conexiones, 9 simulaciones) + 25 documentos técnicos de `docs/` en un único archivo.
+- [llms-full.txt (GitHub raw)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt): README + mapa técnico completo de TVA (23 nodos, 33 conexiones, 9 simulaciones) + 27 documentos técnicos de `docs/` en un único archivo.
 - [llms-full.txt (Vercel)](https://companion-gest.vercel.app/llms-full.txt): misma versión servida desde el despliegue.
 
 ## Qué incluye la arquitectura TVA
@@ -44,8 +44,10 @@
 - [Conectar IA directamente en la interfaz de Companion](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/CONECTAR-IA-EN-COMPANION.md): Guía práctica para integrar ejecución de IA adentro de la propia interfaz de Companion (Estudio de Prompts IA en GlobalAiPromptDrawer, fichas de cliente y panel de Pauta), reuti...
 - [Telemetría operativa hacia Copenhagen Intelligence](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/copenhagen-telemetry.md): Companion Gest envía eventos operativos (presencia, pantallas visitadas, auth, tareas, clientes, chat, syncs de Meta/Tiendanube y cuotas de scraping) a Copenhagen (POST /api/com...
 - [Drive — Guía de velocidad e interacción](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/DRIVE-GUIA-INTERACCION.md): Complementa drive.md (privacidad, OAuth, go-live) y DRIVE-GO-LIVE.md. Este documento describe cómo funciona hoy el flujo de tokens y las llamadas a Google, dónde se pierde tiemp...
+- [Companion Gest — Servidor MCP](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/mcp-agent-rules.md): Endpoint Streamable HTTP (JSON-RPC 2.0) para conectar Antigravity, Cursor, Claude Code/Desktop, Codex, Grok u otro cliente MCP a una agencia (flavor) de Companion Gest con permi...
 - [Piloto — contenido orgánico Instagram (Palo Alto)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/meta-organic-pilot.md): Prueba técnica para leer últimas publicaciones de un perfil Business y validar tokens/permisos antes de ficha 360, dashboard y notificaciones.
 - [MVP de tareas offline y sincronización bidireccional](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/MVP-TAREAS-OFFLINE.md): Nota de estado (especificación fundacional): Este documento describe el diseño original pensado para una arquitectura offline-first con Tauri + SQLite y Dexie/IndexedDB. La apli...
+- [Planificador Smart: Pauta vs. Orgánico y Verificación Real](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/PLANIFICADOR-SMART-PAUTA-Y-VERIFICACION.md): Documentación viva de la evolución del Planificador (frontend/components/planner/ + frontend/lib/planner/), dividida en fases incrementales.
 
 ## Nota de exclusión
 
