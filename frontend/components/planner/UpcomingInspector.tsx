@@ -915,6 +915,39 @@ export function UpcomingInspector({
           </span>
         </div>
 
+        {/* Progreso manual 0–100% en tramos de 10% */}
+        <div className="pt-2 border-t border-[#E6E2D8] space-y-1.5">
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase text-[#9A968E]">
+            <span>Progreso</span>
+            <span className="tabular-nums text-[var(--text-primary)]">
+              {view.progress ?? 0}%
+            </span>
+          </div>
+          <div className="grid grid-cols-10 gap-1" role="group" aria-label="Progreso de la tarea">
+            {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((step) => {
+              const current = view.progress ?? 0;
+              const filled = current >= step;
+              return (
+                <button
+                  key={step}
+                  type="button"
+                  title={`Marcar ${step}%${current === step ? " (clic de nuevo para 0%)" : ""}`}
+                  aria-label={`Progreso ${step}%`}
+                  aria-pressed={filled}
+                  onClick={() =>
+                    patchDraft({ progress: current === step ? 0 : step })
+                  }
+                  className={`h-2.5 cursor-pointer rounded-sm transition-colors ${
+                    filled
+                      ? "bg-[var(--ui-accent-ink)]"
+                      : "bg-[var(--border-subtle)] hover:bg-[var(--border-strong)]"
+                  }`}
+                />
+              );
+            })}
+          </div>
+        </div>
+
         {/* Subtareas */}
         {view.subtasks.length > 0 && (
           <div className="pt-2 border-t border-[#E6E2D8] space-y-1.5">

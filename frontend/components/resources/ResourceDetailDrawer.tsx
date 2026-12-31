@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CalendarPlus, ExternalLink, Pin, Send, Trash2, X } from "lucide-react";
+import { Check, ExternalLink, Pin, Send, Trash2, X } from "lucide-react";
+import { UncPathChips } from "@/components/ui/UncPathChips";
 import { useAppStore } from "@/lib/store";
 import { DRAWER_PANEL_VARIANTS, EXPAND_PANEL_VARIANTS } from "@/lib/motion/presets";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
@@ -14,6 +15,26 @@ import {
   insertResourceComment,
 } from "@/lib/supabase/roadmapSync";
 import { ChatMessageBody } from "@/components/team/ChatMessageBody";
+
+const ACK_TOKEN = "[ACK:OK]";
+
+function formatDayHeader(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Sin fecha";
+  const today = new Date();
+  const yesterday = new Date(today.getTime() - 86_400_000);
+  if (d.toDateString() === today.toDateString()) {
+    return `Hoy · ${d.toLocaleDateString("es-AR", { day: "2-digit", month: "short" })}`;
+  }
+  if (d.toDateString() === yesterday.toDateString()) {
+    return `Ayer · ${d.toLocaleDateString("es-AR", { day: "2-digit", month: "short" })}`;
+  }
+  return d.toLocaleDateString("es-AR", {
+    day: "2-digit",
+    month: "short",
+    year: d.getFullYear() !== today.getFullYear() ? "numeric" : undefined,
+  });
+}
 
 interface ResourceDetailDrawerProps {
   resource: ResourceItem | null;
@@ -117,10 +138,37 @@ export function ResourceDetailDrawer({
     setEditing(false);
   };
 
-  const insertTodayStamp = () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const who = currentUser?.name ?? "Equipo";
-    setDraftContent((prev) => `${prev ? `${prev}\n` : ""}${today} [${who}] `);
+  const { acks, chatComments } = useMemo(() => {
+    const ackUsers = new Map<string, string>();
+    const regular: ResourceComment[] = [];
+    for (const c of comments) {
+      if (c.body.trim() === ACK_TOKEN) {
+        const who = members.find((m) => m.id === c.authorId)?.name ?? "Equipo";
+        ackUsers.set(c.authorId, who);
+      } else {
+        regular.push(c);
+      }
+    }
+    return { acks: Array.from(ackUsers.entries()), chatComments: regular };
+  }, [comments, members]);
+
+  const myAcked = Boolean(currentUser && acks.some(([id]) => id === currentUser.id));
+
+  const handleGiveOk = async () => {
+    if (!resource || !currentUser || myAcked) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    const err = await insertResourceComment(
+      supabase,
+      activeFlavor.id,
+      resource.id,
+      currentUser.id,
+      ACK_TOKEN,
+    );
+    if (!err) {
+      const rows = await fetchResourceComments(supabase, resource.id);
+      setComments(rows);
+    }
   };
 
   const handleSendComment = async (e: React.FormEvent) => {
@@ -312,15 +360,6 @@ export function ResourceDetailDrawer({
                 );
               })}
             </div>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={insertTodayStamp}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#FAF8F3] border border-[#E6E2D8] px-2.5 py-1 text-[11px] font-bold text-[#5C5A55] hover:text-[#141413] cursor-pointer"
-              >
-                <CalendarPlus className="w-3.5 h-3.5" /> Insertar fecha
-              </button>
-            </div>
             <textarea
               rows={10}
               value={draftContent}
@@ -363,34 +402,87 @@ export function ResourceDetailDrawer({
                 <ChatMessageBody text={resource.content} onToast={setToast} />
               </div>
             )}
+            <UncPathChips text={`${resource.description ?? ""}\n${resource.content ?? ""}`} className="pt-1" />
             {toast && <p className="text-[11px] font-semibold text-[#14532D]">{toast}</p>}
           </motion.div>
         )}
         </AnimatePresence>
 
-        {/* Conversación */}
+        {/* Acuse de lectura compartido (Dar OK) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white border border-[#E6E2D8] px-4 py-2.5">
+          <div className="min-w-0 text-[11px] text-[#5C5A55]">
+            {acks.length === 0 ? (
+              <span>Todavía nadie marcó OK en este recurso.</span>
+            ) : (
+              <span>
+                <strong className="font-bold text-[#141413]">Leído ({acks.length}):</strong>{" "}
+                {acks.map(([, name]) => name).join(", ")}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={myAcked}
+            onClick={() => void handleGiveOk()}
+            className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-[11px] font-bold transition-colors ${
+              myAcked
+                ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-800 cursor-default"
+                : "border-[#E6E2D8] bg-[#FAF8F3] text-[#141413] hover:border-[#141413] cursor-pointer"
+            }`}
+          >
+            <Check className="size-3.5" />
+            {myAcked ? "OK dado" : "Dar OK"}
+          </button>
+        </div>
+
+        {/* Conversación agrupada automáticamente por día y hora */}
         <div className="rounded-2xl bg-white border border-[#E6E2D8] p-4 space-y-3">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#5C5A55]">
-            Conversación ({comments.length})
+            Conversación ({chatComments.length})
           </h3>
           <div className="space-y-2">
-            {comments.length === 0 ? (
+            {chatComments.length === 0 ? (
               <p className="text-xs text-[#9A968E]">
                 Todavía no hay comentarios en esta entrada.
               </p>
             ) : (
-              comments.map((c) => {
+              chatComments.map((c, idx) => {
                 const author = members.find((m) => m.id === c.authorId);
+                const dayLabel = formatDayHeader(c.createdAt);
+                const prevDayLabel =
+                  idx > 0 ? formatDayHeader(chatComments[idx - 1]!.createdAt) : null;
+                const showDayDivider = dayLabel !== prevDayLabel;
+                const timeStr = (() => {
+                  const d = new Date(c.createdAt);
+                  return Number.isNaN(d.getTime())
+                    ? ""
+                    : d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
+                })();
                 return (
-                  <div
-                    key={c.id}
-                    className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2.5"
-                  >
-                    <p className="text-[11px] font-bold text-[#141413]">
-                      {author?.name ?? "Equipo"}
-                    </p>
-                    <ChatMessageBody text={c.body} onToast={setToast} />
-                  </div>
+                  <React.Fragment key={c.id}>
+                    {showDayDivider ? (
+                      <div className="flex items-center gap-2 pt-1">
+                        <span className="h-px flex-1 bg-[#E6E2D8]" />
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#9A968E]">
+                          {dayLabel}
+                        </span>
+                        <span className="h-px flex-1 bg-[#E6E2D8]" />
+                      </div>
+                    ) : null}
+                    <div className="rounded-xl bg-[#FAF8F3] border border-[#E6E2D8] p-2.5">
+                      <div className="flex items-center justify-between gap-2 mb-0.5">
+                        <p className="text-[11px] font-bold text-[#141413]">
+                          {author?.name ?? "Equipo"}
+                        </p>
+                        {timeStr ? (
+                          <span className="font-mono text-[10px] text-[#9A968E] tabular-nums">
+                            {timeStr}
+                          </span>
+                        ) : null}
+                      </div>
+                      <ChatMessageBody text={c.body} onToast={setToast} />
+                    </div>
+                  </React.Fragment>
                 );
               })
             )}
