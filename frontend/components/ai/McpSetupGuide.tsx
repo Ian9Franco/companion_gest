@@ -91,6 +91,22 @@ bearer_token_env_var = "COMPANION_MCP_TOKEN"
     </div>
   );
 
+  const renderCopyPath = (copyId: string, pathText: string) => (
+    <button
+      type="button"
+      onClick={() => void copy(copyId, pathText)}
+      title="Clic para copiar la ruta"
+      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-current/15 bg-current/5 px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors hover:bg-current/10"
+    >
+      <span>{pathText}</span>
+      {copiedKey === copyId ? (
+        <Check className="size-2.5 shrink-0 text-emerald-500" />
+      ) : (
+        <Copy className="size-2.5 shrink-0 opacity-60" />
+      )}
+    </button>
+  );
+
   const items: LiquidAccordionItem[] = [
     {
       id: "antigravity",
@@ -99,10 +115,12 @@ bearer_token_env_var = "COMPANION_MCP_TOKEN"
         <div>
           <ol className="list-decimal space-y-1 pl-4">
             <li>
-              Abrí <code className="font-mono text-[10.5px]">%USERPROFILE%\.gemini\config\mcp_config.json</code>{" "}
-              (macOS/Linux: <code className="font-mono text-[10.5px]">~/.gemini/config/mcp_config.json</code>).
+              Abrí {renderCopyPath("ag-win", "%USERPROFILE%\\.gemini\\config\\mcp_config.json")}{" "}
+              (macOS/Linux: {renderCopyPath("ag-unix", "~/.gemini/config/mcp_config.json")}).
             </li>
-            <li>Pegá el bloque dentro de <code className="font-mono">mcpServers</code> y guardá.</li>
+            <li>
+              Pegá el bloque dentro de <code className="font-mono">mcpServers</code> y guardá. Podés sumar varios flavors en el mismo archivo usando nombres distintos (ej. <code className="font-mono text-[10px]">companion-agencia-1</code>).
+            </li>
             <li>Verificalo en <strong>Additional Options (…) → MCP Servers</strong>.</li>
           </ol>
           {renderJsonBlock("ag-json")}
@@ -116,8 +134,8 @@ bearer_token_env_var = "COMPANION_MCP_TOKEN"
         <div>
           <ol className="list-decimal space-y-1 pl-4">
             <li>
-              Abrí <code className="font-mono text-[10.5px]">~/.cursor/mcp.json</code> o{" "}
-              <code className="font-mono text-[10.5px]">.cursor/mcp.json</code> en tu repo.
+              Abrí {renderCopyPath("cur-global", "~/.cursor/mcp.json")} o{" "}
+              {renderCopyPath("cur-repo", ".cursor/mcp.json")} en tu repo.
             </li>
             <li>Pegá el bloque JSON y recargá desde <strong>Settings → MCP</strong>.</li>
           </ol>
@@ -152,8 +170,8 @@ bearer_token_env_var = "COMPANION_MCP_TOKEN"
         <div className="space-y-2">
           <ol className="list-decimal space-y-1 pl-4">
             <li>
-              Abrí <code className="font-mono text-[10.5px]">%USERPROFILE%\.codex\config.toml</code>{" "}
-              (macOS/Linux: <code className="font-mono text-[10.5px]">~/.codex/config.toml</code>).
+              Abrí {renderCopyPath("codex-win", "%USERPROFILE%\\.codex\\config.toml")}{" "}
+              (macOS/Linux: {renderCopyPath("codex-unix", "~/.codex/config.toml")}).
             </li>
             <li>Exportá <code className="font-mono text-[10.5px]">COMPANION_MCP_TOKEN</code> o usá <code className="font-mono text-[10.5px]">http_headers</code>.</li>
           </ol>
