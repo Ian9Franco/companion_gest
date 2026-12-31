@@ -2,14 +2,14 @@
 
 > Plataforma web y PWA de gestión operativa multi-flavor (marca blanca) para agencias de marketing, diseño y desarrollo web. Construida con Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion y Supabase (Auth, PostgreSQL con RLS, Realtime, Storage y Edge Functions).
 
-- Versión de `frontend/package.json`: `v0.7.9`
+- Versión de `frontend/package.json`: `v0.7.10`
 - Demo en vivo: https://companion-gest.vercel.app/
 - Repositorio: https://github.com/Ian9Franco/companion_gest
 - Actualizado: 2026-12-31
 
 ## Contexto completo en un solo archivo
 
-- [llms-full.txt (GitHub raw)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt): README + mapa técnico completo de TVA (23 nodos, 33 conexiones, 9 simulaciones) + 27 documentos técnicos de `docs/` en un único archivo.
+- [llms-full.txt (GitHub raw)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt): README + mapa técnico completo de TVA (23 nodos, 33 conexiones, 9 simulaciones) + 28 documentos técnicos de `docs/` en un único archivo.
 - [llms-full.txt (Vercel)](https://companion-gest.vercel.app/llms-full.txt): misma versión servida desde el despliegue.
 
 ## Qué incluye la arquitectura TVA
@@ -40,6 +40,7 @@
 - [Estilo Artístico y Sistema Visual — `companion_gest`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/ESTILO-ARTISTICO-Y-SISTEMA-VISUAL.md): Este documento define la dirección de arte, la identidad visual y los Design Tokens de companiongest. Surge de sintetizar las cuatro referencias visuales del proyecto para logra...
 - [Sistema de Animaciones y Microinteracciones — `companion_gest`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/SISTEMA-DE-ANIMACIONES-Y-MICROINTERACCIONES.md): La fluidez animada es parte central de la identidad del producto: cada interacción debe sentirse táctil, orgánica y con respuesta inmediata (especialmente importante en una app...
 - [Estado migraciones SQL (repo vs Supabase `companion`)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/SUPABASE-MIGRATIONS-STATUS.md): Proyecto Supabase: ealoanvogcbyrgdoimje (companion, Palo Alto org).
+- [Arquitectura de Verificación Visual y Funnel de Notificaciones](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/ARQUITECTURA-VERIFICACION-VISUAL-Y-NOTIFICACIONES.md): Plan incremental para verificar con precisión IG Stories sin caption (incluyendo casos de plantillas repetidas, versiones v1 → v2 y publicaciones multi-día) y conectar cada even...
 - [Auditoría técnica y roadmap de Companion Gest](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/AUDITORIA-ROADMAP.md): Revisión del 17 de diciembre de 2026 sobre el commit 0613d3e. Incluye revisión del código, build, TypeScript, lint, Vitest y una prueba local de acceso a clientes. La configurac...
 - [Conectar IA directamente en la interfaz de Companion](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/CONECTAR-IA-EN-COMPANION.md): Guía práctica para integrar ejecución de IA adentro de la propia interfaz de Companion (Estudio de Prompts IA en GlobalAiPromptDrawer, fichas de cliente y panel de Pauta), reuti...
 - [Telemetría operativa hacia Copenhagen Intelligence](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/docs/copenhagen-telemetry.md): Companion Gest envía eventos operativos (presencia, pantallas visitadas, auth, tareas, clientes, chat, syncs de Meta/Tiendanube y cuotas de scraping) a Copenhagen (POST /api/com...
