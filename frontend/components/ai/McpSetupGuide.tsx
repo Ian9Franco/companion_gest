@@ -3,6 +3,13 @@
 import React, { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import {
+  buildBashNodeMergeCommand,
+  buildMcpConfigJson,
+  buildMcpEntrySnippet,
+  buildMcpServerKey,
+  buildPowerShellMergeCommand,
+} from "@/lib/mcp/configSnippets";
+import {
   LiquidAccordion,
   type LiquidAccordionItem,
 } from "@/components/ui/liquid-glass-accordion";
@@ -10,6 +17,7 @@ import {
 interface McpSetupGuideProps {
   mcpUrl: string;
   token?: string | null;
+  flavorId?: string | null;
 }
 
 function useSurfaceTone(): "light" | "dark" {
@@ -32,10 +40,11 @@ function useSurfaceTone(): "light" | "dark" {
   return tone;
 }
 
-export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
+export function McpSetupGuide({ mcpUrl, token, flavorId }: McpSetupGuideProps) {
   const tone = useSurfaceTone();
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const safeToken = token || "cgm_<TU_TOKEN>";
+  const serverKey = buildMcpServerKey(flavorId);
 
   const copy = async (key: string, text: string) => {
     try {
@@ -47,43 +56,100 @@ export function McpSetupGuide({ mcpUrl, token }: McpSetupGuideProps) {
     }
   };
 
-  const jsonSnippet = JSON.stringify(
-    {
-      mcpServers: {
-        "companion-gest": {
-          url: mcpUrl,
-          headers: { Authorization: `Bearer ${safeToken}` },
-        },
-      },
-    },
-    null,
-    2,
+  const jsonSnippet = buildMcpConfigJson(mcpUrl, safeToken, serverKey);
+  const entrySnippet = buildMcpEntrySnippet(mcpUrl, safeToken, serverKey);
+
+  const agWinCmd = buildPowerShellMergeCommand(
+    '"$env:USERPROFILE\\.gemini\\config\\mcp_config.json"',
+    mcpUrl,
+    safeToken,
+    serverKey,
+  );
+  const agUnixCmd = buildBashNodeMergeCommand(
+    ".gemini/config/mcp_config.json",
+    mcpUrl,
+    safeToken,
+    serverKey,
+  );
+  const curWinCmd = buildPowerShellMergeCommand(
+    '"$env:USERPROFILE\\.cursor\\mcp.json"',
+    mcpUrl,
+    safeToken,
+    serverKey,
+  );
+  const curUnixCmd = buildBashNodeMergeCommand(
+    ".cursor/mcp.json",
+    mcpUrl,
+    safeToken,
+    serverKey,
   );
 
-  const claudeCmd = `claude mcp add --transport http companion-gest "${mcpUrl}" --header "Authorization: Bearer ${safeToken}"`;
-  const codexCmd = `codex mcp add companion-gest --url "${mcpUrl}" --bearer-token-env_var COMPANION_MCP_TOKEN`;
-  const codexToml = `[mcp_servers.companion-gest]
+  const claudeCmd = `claude mcp add --transport http ${serverKey} "${mcpUrl}" --header "Authorization: Bearer ${safeToken}"`;
+  const codexCmd = `codex mcp add ${serverKey} --url "${mcpUrl}" --bearer-token-env_var COMPANION_MCP_TOKEN`;
+  const codexToml = `[mcp_servers.${serverKey}]
 url = "${mcpUrl}"
 bearer_token_env_var = "COMPANION_MCP_TOKEN"
 
 # Alternativa directa sin variable de entorno:
-# [mcp_servers.companion-gest.http_headers]
+# [mcp_servers.${serverKey}.http_headers]
 # Authorization = "Bearer ${safeToken}"`;
+
+  const renderInstallButtons = (prefix: string, winCmd: string, unixCmd: string) => (
+    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => void copy(`${prefix}-win`, winCmd)}
+        className="centro-ia-card inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10.5px] font-bold hover:opacity-90"
+        title="Actualiza solo esta clave sin pisar tus otros MCPs"
+      >
+        {copiedKey === `${prefix}-win` ? (
+          <Check className="size-3 text-emerald-500" />
+        ) : (
+          <Copy className="size-3" />
+        )}
+        {copiedKey === `${prefix}-win` ? "Copiado" : "Instalar auto (Windows PS)"}
+      </button>
+      <button
+        type="button"
+        onClick={() => void copy(`${prefix}-unix`, unixCmd)}
+        className="centro-ia-card inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10.5px] font-bold hover:opacity-90"
+        title="Actualiza solo esta clave sin pisar tus otros MCPs"
+      >
+        {copiedKey === `${prefix}-unix` ? (
+          <Check className="size-3 text-emerald-500" />
+        ) : (
+          <Copy className="size-3" />
+        )}
+        {copiedKey === `${prefix}-unix` ? "Copiado" : "Instalar auto (macOS/Linux)"}
+      </button>
+    </div>
+  );
 
   const renderJsonBlock = (copyId: string) => (
     <div className="mt-2.5 space-y-1.5">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-70">
-          Bloque JSON
+          Clave: <code className="font-mono">{serverKey}</code>
         </span>
-        <button
-          type="button"
-          onClick={() => void copy(copyId, jsonSnippet)}
-          className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-bold hover:opacity-80"
-        >
-          {copiedKey === copyId ? <Check className="size-3" /> : <Copy className="size-3" />}
-          {copiedKey === copyId ? "Copiado" : "Copiar JSON"}
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => void copy(`${copyId}-entry`, entrySnippet)}
+            className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-bold opacity-80 hover:opacity-100"
+            title="Solo la entrada interna para no pisar otros MCPs"
+          >
+            {copiedKey === `${copyId}-entry` ? <Check className="size-3" /> : <Copy className="size-3" />}
+            {copiedKey === `${copyId}-entry` ? "Copiado" : "Solo entrada"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void copy(copyId, jsonSnippet)}
+            className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-bold hover:opacity-80"
+          >
+            {copiedKey === copyId ? <Check className="size-3" /> : <Copy className="size-3" />}
+            {copiedKey === copyId ? "Copiado" : "Copiar JSON"}
+          </button>
+        </div>
       </div>
       <pre className="centro-ia-well max-h-36 overflow-auto rounded-xl p-2.5 font-mono text-[10px]">
         {jsonSnippet}
@@ -123,6 +189,7 @@ bearer_token_env_var = "COMPANION_MCP_TOKEN"
             </li>
             <li>Verificalo en <strong>Additional Options (…) → MCP Servers</strong>.</li>
           </ol>
+          {renderInstallButtons("ag-inst", agWinCmd, agUnixCmd)}
           {renderJsonBlock("ag-json")}
         </div>
       ),
@@ -138,6 +205,7 @@ bearer_token_env_var = "COMPANION_MCP_TOKEN"
             </li>
             <li>Pegá el bloque JSON y recargá desde <strong>Settings → MCP</strong>.</li>
           </ol>
+          {renderInstallButtons("cur-inst", curWinCmd, curUnixCmd)}
           {renderJsonBlock("cur-json")}
         </div>
       ),
