@@ -11,12 +11,21 @@ export async function POST(request: NextRequest) {
   try {
     const supabase = await createSupabaseServerClient();
     const admin = getSupabaseAdminClient();
-    if (!supabase || !admin) {
+    if (!admin) {
       return NextResponse.json({ ok: false, error: "Servicio no disponible." }, { status: 503 });
     }
 
-    const { data: userData } = await supabase.auth.getUser();
-    const user = userData.user;
+    const authHeader = request.headers.get("authorization");
+    const bearerToken = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
+    let user = null;
+    if (bearerToken) {
+      const { data } = await admin.auth.getUser(bearerToken);
+      user = data.user ?? null;
+    }
+    if (!user && supabase) {
+      const { data } = await supabase.auth.getUser();
+      user = data.user ?? null;
+    }
     if (!user) {
       return NextResponse.json({ ok: false, error: "No autenticado." }, { status: 401 });
     }

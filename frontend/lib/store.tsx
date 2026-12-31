@@ -997,9 +997,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectFlavor(flavorId);
       return { ok: true };
     }
+    const { data: sessData } = await supabase.auth.getSession();
+    const accessToken = sessData.session?.access_token;
     const res = await fetch("/api/auth/select-flavor", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
       body: JSON.stringify({ flavorId }),
     }).catch(() => null);
     if (!res?.ok) {
@@ -1022,9 +1027,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   ): Promise<{ ok: boolean; error?: string }> => {
     const pending = pendingFlavorSelection;
     if (!pending) return { ok: false, error: "No hay selección pendiente." };
+    const supabase = getSupabaseClient();
+    const { data: sessData } = supabase
+      ? await supabase.auth.getSession()
+      : { data: { session: null } };
+    const accessToken = sessData.session?.access_token;
     const res = await fetch("/api/auth/select-flavor", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
       body: JSON.stringify({ flavorId }),
     }).catch(() => null);
     if (!res?.ok) {
@@ -1423,6 +1436,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const myFlavorsRes = await fetch("/api/auth/my-flavors", {
       cache: "no-store",
+      headers: { Authorization: `Bearer ${apiLogin.access_token}` },
     }).catch(() => null);
     const myFlavorsPayload = (await myFlavorsRes?.json().catch(() => null)) as {
       ok?: boolean;
@@ -1490,7 +1504,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const targetFlavor = decision.preselectedFlavorId ?? authorizedFlavors[0]!;
     await fetch("/api/auth/select-flavor", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiLogin.access_token}`,
+      },
       body: JSON.stringify({ flavorId: targetFlavor }),
     }).catch(() => null);
 
