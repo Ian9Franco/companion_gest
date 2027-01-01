@@ -2085,20 +2085,30 @@ html[data-glass-theme="on"][data-flavor][data-theme="night"] {
 [data-glass-theme="on"] [class*="shadow-[var(--shadow-float)]"],
 [data-glass-theme="on"] [role="listbox"],
 [data-glass-theme="on"] [role="menu"] {
-  background-color: rgba(252, 250, 245, 0.92) !important;
+  background-color: rgba(252, 250, 245, 0.94) !important;
   background-image: linear-gradient(
     160deg,
-    rgba(255, 255, 255, 0.72),
-    rgba(252, 249, 242, 0.88)
+    rgba(255, 255, 255, 0.76),
+    rgba(252, 249, 242, 0.92)
   ) !important;
-  border-color: rgba(11, 19, 43, 0.15) !important;
-  color: #141413;
+  border-color: rgba(11, 19, 43, 0.16) !important;
+  color: #141413 !important;
   backdrop-filter: blur(24px) saturate(1.42);
   -webkit-backdrop-filter: blur(24px) saturate(1.42);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.88),
     0 20px 46px -16px rgba(15, 10, 8, 0.34),
     0 2px 10px rgba(15, 10, 8, 0.10) !important;
+}
+
+[data-glass-theme="on"] :is(.dossier-header-select-menu, [role="listbox"], [role="menu"]) [role="option"] {
+  color: #141413 !important;
+}
+
+[data-glass-theme="on"] :is(.dossier-header-select-menu, [role="listbox"], [role="menu"]) [role="option"]:hover,
+[data-glass-theme="on"] :is(.dossier-header-select-menu, [role="listbox"], [role="menu"]) [role="option"][aria-selected="true"] {
+  background-color: rgba(11, 19, 43, 0.08) !important;
+  color: #0b132b !important;
 }
 
 [data-glass-theme="on"] .glass-dropdown-surface .planner-search,
@@ -2115,18 +2125,28 @@ html[data-glass-theme="on"][data-flavor][data-theme="night"] {
 [data-glass-theme="on"][data-theme="night"] [class*="shadow-[var(--shadow-float)]"],
 [data-glass-theme="on"][data-theme="night"] [role="listbox"],
 [data-glass-theme="on"][data-theme="night"] [role="menu"] {
-  background-color: rgba(20, 19, 26, 0.92) !important;
+  background-color: rgba(20, 19, 26, 0.94) !important;
   background-image: linear-gradient(
     160deg,
     rgba(255, 244, 232, 0.10),
-    rgba(16, 15, 22, 0.92)
+    rgba(16, 15, 22, 0.94)
   ) !important;
   border-color: rgba(255, 242, 228, 0.22) !important;
-  color: #f4f1ea;
+  color: #f4f1ea !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 242, 228, 0.22),
     0 22px 50px -16px rgba(0, 0, 0, 0.64),
     0 2px 10px rgba(0, 0, 0, 0.28) !important;
+}
+
+[data-glass-theme="on"][data-theme="night"] :is(.dossier-header-select-menu, [role="listbox"], [role="menu"]) [role="option"] {
+  color: #f4f1ea !important;
+}
+
+[data-glass-theme="on"][data-theme="night"] :is(.dossier-header-select-menu, [role="listbox"], [role="menu"]) [role="option"]:hover,
+[data-glass-theme="on"][data-theme="night"] :is(.dossier-header-select-menu, [role="listbox"], [role="menu"]) [role="option"][aria-selected="true"] {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
 }
 
 [data-glass-theme="on"][data-theme="night"] .glass-dropdown-surface .planner-search,
@@ -3600,7 +3620,54 @@ html[data-theme-reveal]::view-transition-new(root) {
 @media (prefers-reduced-motion: reduce) {
   .app-shell-root,
   .app-shell-root .app-main-column,
-  .sidebar-island-frame {
+  .sidebar-island-frame,
+  .ripple-pulse-ring,
+  .island-ripple-wave {
     transition: none;
+    animation: none;
   }
+}
+
+/* ============================================================================
+   Ripple Pulse Loader & Dynamic Island Real-Time Aura (inspirado en 21st.dev)
+   ============================================================================ */
+@keyframes ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.28);
+    opacity: 0.34;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+}
+
+@keyframes island-ripple-emit {
+  0% {
+    transform: scale(1);
+    opacity: 0.78;
+  }
+  65% {
+    opacity: 0.24;
+  }
+  100% {
+    transform: scale(1.16, 1.85);
+    opacity: 0;
+  }
+}
+
+.ripple-pulse-ring {
+  border-width: 1px;
+  border-style: solid;
+  animation: ripple 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.island-ripple-wave {
+  border-width: 1.5px;
+  border-style: solid;
+  animation: island-ripple-emit 1.15s cubic-bezier(0.16, 1, 0.3, 1) 1 forwards;
 }
