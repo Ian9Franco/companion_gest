@@ -46,6 +46,14 @@ import {
 } from "@/lib/auth/flavorPicker";
 import { changePasswordPayloadErrors } from "@/lib/auth/changePassword";
 import {
+  buildAuthSessionSnapshot,
+  clearAuthSessionSnapshot,
+  memberFromAuthSnapshot,
+  readAuthSessionSnapshot,
+  writeAuthSessionSnapshot,
+  type AuthSessionSnapshot,
+} from "@/lib/auth/sessionSnapshot";
+import {
   isValidUsername,
   normalizeUsernameInput,
   usernameValidationMessage,
@@ -165,20 +173,28 @@ export {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ children }: { children: React.ReactNode }) {
+export function AppProvider({
+  children,
+  initialAuthSnapshot = null,
+}: {
+  children: React.ReactNode;
+  initialAuthSnapshot?: AuthSessionSnapshot | null;
+}) {
   // Seed data is only for a local demo without Supabase. A configured project
   // always shares the flavor workspace, even if the mock flag was left on.
   const useMocks = shouldUseMockData();
+  const bootSnapshot =
+    !useMocks && isSupabaseConfigured() ? initialAuthSnapshot : null;
   const [taskUndoStack, setTaskUndoStack] = useState<TaskUndoEntry[]>([]);
 
   const [selectedFlavorId, setSelectedFlavorId] = useState<string | null>(
-    useMocks ? ENV_CONFIG.activeFlavor : null
+    useMocks ? ENV_CONFIG.activeFlavor : bootSnapshot?.flavorId ?? null
   );
   const [members, setMembers] = useState<TeamMember[]>(
-    useMocks ? SEED_MEMBERS : []
+    useMocks ? SEED_MEMBERS : bootSnapshot ? [memberFromAuthSnapshot(bootSnapshot)] : []
   );
   const [currentUserId, setCurrentUserId] = useState<string | null>(
-    useMocks ? "m1" : null
+    useMocks ? "m1" : bootSnapshot?.userId ?? null
   );
   const [clients, setClients] = useState<Client[]>(
     useMocks ? SEED_CLIENTS : []
@@ -253,11 +269,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [taskReads, setTaskReads] = useState<Record<string, string[]>>({});
   const [channelReads, setChannelReads] = useState<ChannelReadMap>({});
-  const [allowedFlavorIds, setAllowedFlavorIds] = useState<string[]>([]);
+  const [allowedFlavorIds, setAllowedFlavorIds] = useState<string[]>(
+    bootSnapshot?.allowedFlavorIds ?? []
+  );
   const [pendingFlavorSelection, setPendingFlavorSelection] =
     useState<PendingFlavorSelection | null>(null);
   const [flavorEpoch, setFlavorEpoch] = useState(0);
-  const [hydrated, setHydrated] = useState(false);
+  const [hydrated, setHydrated] = useState(Boolean(bootSnapshot));
   const [authReady, setAuthReady] = useState(
     () => shouldUseMockData() || !isSupabaseConfigured()
   );
@@ -268,7 +286,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const cacheIdentity = useRef<{ userId: string; flavorId: string } | null>(null);
   const signingOut = useRef(false);
   const signingIn = useRef(false);
-  const flavorIdRef = useRef(ENV_CONFIG.activeFlavor);
+  const flavorIdRef = useRef(bootSnapshot?.flavorId ?? ENV_CONFIG.activeFlavor);
+  const currentUserIdRef = useRef<string | null>(
+    useMocks ? "m1" : bootSnapshot?.userId ?? null
+  );
+  const allowedFlavorIdsRef = useRef<string[]>(bootSnapshot?.allowedFlavorIds ?? []);
   const loadedFlavorRef = useRef<string | null>(null);
   const lastVisibleSyncRef = useRef<number>(0);
   const clientSaveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -323,10 +345,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         } else {
           setPushPermission("unsupported");
         }
-        const savedFlavor = readCachedFlavor();
+        const snapshot =
+          isSupabaseConfigured() && !useMocks ? readAuthSessionSnapshot() : null;
+        const savedFlavor = snapshot?.flavorId ?? readCachedFlavor();
         if (savedFlavor) {
           setSelectedFlavorId(savedFlavor);
           flavorIdRef.current = savedFlavor;
+        }
+        if (snapshot) {
+          setCurrentUserId(snapshot.userId);
+          currentUserIdRef.current = snapshot.userId;
+          setAllowedFlavorIds(snapshot.allowedFlavorIds);
+          allowedFlavorIdsRef.current = snapshot.allowedFlavorIds;
+          setSelectedFlavorId(snapshot.flavorId);
+          flavorIdRef.current = snapshot.flavorId;
+          setMembers((prev) =>
+            prev.some((member) => member.id === snapshot.userId)
+              ? prev
+              : [memberFromAuthSnapshot(snapshot)]
+          );
         }
         if (localStorage.getItem("companion_busy_mode_v1") === "1") {
           setIsBusy(true);
@@ -379,10 +416,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [useMocks]);
 
+  const persistAuthSnapshot = useCallback((
+    userId: string,
+    flavorId: string,
+    flavorIds: string[],
+    member?: TeamMember | null,
+  ) => {
+    const snapshot = buildAuthSessionSnapshot({
+      userId,
+      flavorId,
+      allowedFlavorIds: flavorIds,
+      member: member ?? null,
+    });
+    if (snapshot) writeAuthSessionSnapshot(snapshot);
+  }, []);
+
   const clearAuthenticatedWorkspace = useCallback(() => {
     cacheIdentity.current = null;
     remoteAuthoritative.current = false;
     loadedFlavorRef.current = null;
+    currentUserIdRef.current = null;
+    allowedFlavorIdsRef.current = [];
+    clearAuthSessionSnapshot();
+    clearCachedFlavor();
+    setSelectedFlavorId(null);
     setCurrentUserId(null);
     setAccountApprovalGate(null);
     setPendingFlavorSelection(null);
@@ -514,19 +571,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       if (cancelled || token !== requestSeq || signingOut.current) return;
       if (!user) {
+        currentUserIdRef.current = null;
+        allowedFlavorIdsRef.current = [];
         setCurrentUserId(null);
         setAllowedFlavorIds([]);
         setMessages([]);
+        clearAuthSessionSnapshot();
+        clearCachedFlavor();
         initialDone = true;
         return;
       }
+
+      const previousUserId = currentUserIdRef.current;
+      if (previousUserId && previousUserId !== user.id) {
+        clearAuthSessionSnapshot();
+        clearCachedFlavor();
+      }
+      currentUserIdRef.current = user.id;
+      setCurrentUserId(user.id);
 
       const desiredFlavor = readCachedFlavor() ?? flavorIdRef.current ?? null;
 
       const denyUnauthenticatedFlavor = () => {
         if (cancelled || token !== requestSeq || signingOut.current) return;
+        currentUserIdRef.current = null;
         setCurrentUserId(null);
         setAllowedFlavorIds([]);
+        allowedFlavorIdsRef.current = [];
         setMembers([]);
         setClients([]);
         setTasks([]);
@@ -535,14 +606,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setChatChannels([]);
         setNotifications([]);
         setAuditLog([]);
+        clearAuthSessionSnapshot();
+        clearCachedFlavor();
         initialDone = true;
       };
 
       if (mode === "full") {
         if (!await ensureOwnProfile(supabase, user, null, { create: false })) {
           if (!cancelled && token === requestSeq) {
+            currentUserIdRef.current = null;
             setCurrentUserId(null);
             setMessages([]);
+            clearAuthSessionSnapshot();
             initialDone = true;
           }
           return;
@@ -553,6 +628,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!cancelled && token === requestSeq) {
             setAccountApprovalGate(approvalGate);
             setCurrentUserId(user.id);
+            currentUserIdRef.current = user.id;
+            clearAuthSessionSnapshot();
             initialDone = true;
           }
           return;
@@ -574,19 +651,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         const { data: self, error: profileError } = await supabase
           .from("profiles")
-          .select("flavor_id, active_flavor_id")
+          .select("flavor_id, active_flavor_id, display_name, email, role, profile_icon, profile_color, avatar_url, username")
           .eq("id", user.id)
           .maybeSingle();
         if (profileError) console.warn("[Supabase profiles]", profileError.message);
 
-        const candidateFlavor =
-          (desiredFlavor && authorizedFlavors.includes(desiredFlavor) ? desiredFlavor : null) ??
+        // Flavor autoritativo: perfil + membresías. La caché solo es hint si coincide.
+        const profileFlavor =
           (self?.active_flavor_id && authorizedFlavors.includes(String(self.active_flavor_id))
             ? String(self.active_flavor_id)
             : null) ??
           (self?.flavor_id && authorizedFlavors.includes(String(self.flavor_id))
             ? String(self.flavor_id)
-            : null) ??
+            : null);
+        const candidateFlavor =
+          profileFlavor ??
+          (desiredFlavor && authorizedFlavors.includes(desiredFlavor) ? desiredFlavor : null) ??
           authorizedFlavors[0];
 
         const { data: switched, error: switchError } = await supabase.rpc(
@@ -599,11 +679,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : candidateFlavor;
 
         setAllowedFlavorIds(authorizedFlavors);
+        allowedFlavorIdsRef.current = authorizedFlavors;
         cacheIdentity.current = { userId: user.id, flavorId: activeFlavorId };
 
         flavorIdRef.current = activeFlavorId;
         setSelectedFlavorId(activeFlavorId);
         writeCachedFlavor(activeFlavorId);
+        persistAuthSnapshot(user.id, activeFlavorId, authorizedFlavors, {
+          id: user.id,
+          name: String(self?.display_name || user.email?.split("@")[0] || "Usuario"),
+          email: String(self?.email || user.email || ""),
+          role: String(self?.role || "Colaborador"),
+          icon: (self?.profile_icon || "sparkles") as TeamMember["icon"],
+          color: String(self?.profile_color || "#F6C8E4"),
+          avatarUrl: self?.avatar_url ? String(self.avatar_url) : undefined,
+          username: self?.username ? String(self.username) : undefined,
+          status: "online",
+        });
+        setMembers((prev) =>
+          prev.some((member) => member.id === user.id)
+            ? prev
+            : [{
+                id: user.id,
+                name: String(self?.display_name || user.email?.split("@")[0] || "Usuario"),
+                email: String(self?.email || user.email || ""),
+                role: String(self?.role || "Colaborador"),
+                icon: (self?.profile_icon || "sparkles") as TeamMember["icon"],
+                color: String(self?.profile_color || "#F6C8E4"),
+                avatarUrl: self?.avatar_url ? String(self.avatar_url) : undefined,
+                username: self?.username ? String(self.username) : undefined,
+                status: "online",
+              }]
+        );
 
         // Solo limpiamos memoria cuando cambiamos a OTRA agencia; al refrescar la misma,
         // conservamos el caché local visible (stale-while-revalidate) mientras sincroniza.
@@ -654,7 +761,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       // Empty RLS results are authoritative. Never re-import previously visible rows.
       const snap = await loadWorkspace(supabase, flavorIdRef.current);
-      if (!snap || cancelled || token !== requestSeq || signingOut.current) return;
+      if (cancelled || token !== requestSeq || signingOut.current) return;
+      if (!snap) {
+        // La sesión sigue válida: no devolver al login si el workspace falló.
+        setCurrentUserId(user.id);
+        currentUserIdRef.current = user.id;
+        setSyncError("No se pudo cargar el espacio. Reintentá en unos segundos.");
+        initialDone = true;
+        return;
+      }
       const drafts = sanitizeOutboundMessages(
         readLocalMessages(user.id, snap.flavorId).filter((message) => message.authorId === user.id &&
           (message.sendState === "sending" || message.sendState === "failed")),
@@ -665,6 +780,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       applyRemote(snap);
       setCurrentUserId(user.id);
+      currentUserIdRef.current = user.id;
+      const selfMember = snap.members.find((member) => member.id === user.id) ?? null;
+      const flavorIds =
+        allowedFlavorIdsRef.current.length > 0
+          ? allowedFlavorIdsRef.current
+          : [snap.flavorId];
+      persistAuthSnapshot(user.id, snap.flavorId, flavorIds, selfMember);
       void fetchTaskReads(supabase).then((reads) => {
         if (!cancelled) setTaskReads(reads);
       });
@@ -808,8 +930,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const finishWithoutSession = () => {
       if (cancelled || signingOut.current) return;
+      currentUserIdRef.current = null;
+      allowedFlavorIdsRef.current = [];
       setCurrentUserId(null);
       setAllowedFlavorIds([]);
+      clearAuthSessionSnapshot();
+      clearCachedFlavor();
       initialDone = true;
       markAuthReady();
     };
@@ -818,6 +944,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void boot("full").finally(() => {
         markAuthReady();
       });
+    };
+
+    const restoreSessionWithRetry = async () => {
+      const expectSession = Boolean(currentUserIdRef.current || readAuthSessionSnapshot());
+      const attempts = expectSession ? 5 : 2;
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.user) return data.session;
+        const { data: authData } = await supabase.auth.getUser();
+        if (authData.user) {
+          const again = await supabase.auth.getSession();
+          if (again.data.session?.user) return again.data.session;
+        }
+        if (attempt < attempts - 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 80 * (attempt + 1)));
+        }
+      }
+      return null;
     };
 
     const handleInitialAuth = (session: { user: { id: string } } | null) => {
@@ -829,11 +973,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       // En recargas duras, INITIAL_SESSION puede llegar null antes de que Supabase termine
       // de restaurar la sesión desde storage/cookies; re-confirmar con getSession().
-      void supabase.auth
-        .getSession()
-        .then(({ data }) => {
+      void restoreSessionWithRetry()
+        .then((restored) => {
           if (cancelled || signingOut.current || initialDone) return;
-          if (data.session?.user) {
+          if (restored?.user) {
             startBootFromSession();
           } else {
             finishWithoutSession();
@@ -862,10 +1005,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         markAuthReady();
         return;
       }
-      if (event === "SIGNED_IN" && session?.user && !initialDone && !signingIn.current) {
+      if (
+        (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") &&
+        session?.user &&
+        !signingIn.current
+      ) {
         // Auth callbacks run under the Supabase client's session lock.
+        // Si un restore temprano marcó "sin sesión", un SIGNED_IN posterior
+        // tiene que reabrir el boot: no esperar a que el usuario toque el login.
         window.setTimeout(() => {
-          if (!cancelled && !initialDone && !signingOut.current) startBootFromSession();
+          if (cancelled || signingOut.current) return;
+          if (!initialDone || !currentUserIdRef.current) startBootFromSession();
         }, 0);
       }
     });
@@ -896,7 +1046,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("online", onNetOnline);
       window.removeEventListener("offline", onNetOffline);
     };
-  }, [useMocks, flavorEpoch, clearAuthenticatedWorkspace, prunePrivateContent]);
+  }, [useMocks, flavorEpoch, clearAuthenticatedWorkspace, prunePrivateContent, persistAuthSnapshot]);
 
   useEffect(() => {
     if (!hydrated || !selectedFlavorId) return;
@@ -1033,6 +1183,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     }
     selectFlavor(flavorId);
+    persistAuthSnapshot(
+      currentUserIdRef.current ?? "",
+      flavorId,
+      allowedFlavorIdsRef.current.length > 0 ? allowedFlavorIdsRef.current : allowedFlavorIds,
+    );
     setFlavorEpoch((n) => n + 1);
     return { ok: true };
   };
@@ -1064,10 +1219,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       writeRememberedFlavorForToday(pending.userId, flavorId);
     }
     signingOut.current = false;
-    setAllowedFlavorIds(pending.flavors.map((f) => f.id));
+    const nextFlavorIds = pending.flavors.map((f) => f.id);
+    setAllowedFlavorIds(nextFlavorIds);
+    allowedFlavorIdsRef.current = nextFlavorIds;
     flavorIdRef.current = flavorId;
     setSelectedFlavorId(flavorId);
     writeCachedFlavor(flavorId);
+    persistAuthSnapshot(pending.userId, flavorId, nextFlavorIds);
     setPendingFlavorSelection(null);
     setFlavorEpoch((n) => n + 1);
     return { ok: true };
@@ -1530,9 +1688,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     signingOut.current = false;
     setPendingFlavorSelection(null);
     setAllowedFlavorIds(authorizedFlavors);
+    allowedFlavorIdsRef.current = authorizedFlavors;
+    currentUserIdRef.current = data.user.id;
     flavorIdRef.current = targetFlavor;
     setSelectedFlavorId(targetFlavor);
     writeCachedFlavor(targetFlavor);
+    persistAuthSnapshot(data.user.id, targetFlavor, authorizedFlavors);
     setFlavorEpoch((n) => n + 1);
     return { ok: true };
   };
@@ -1626,7 +1787,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
     const supabase = getSupabaseClient();
     if (!supabase) {
-      setCurrentUserId(null);
+      clearAuthenticatedWorkspace();
       return;
     }
     signingOut.current = true;
