@@ -1,6 +1,6 @@
 # Companion Gest — Contexto Técnico Completo para LLMs
 
-- Versión (`frontend/package.json`): `v0.7.31`
+- Versión (`frontend/package.json`): `v0.7.32`
 
 - Repositorio: https://github.com/Ian9Franco/companion_gest
 - Demo en vivo: https://companion-gest.vercel.app/
@@ -21,7 +21,7 @@
 Resuelve un problema real de agencias de marketing, diseño y desarrollo: centralizar en un solo sistema **clientes, planificación, tareas, chat interno, entregables en Drive, métricas reales de Meta Ads y ventas de Tiendanube** — con aislamiento estricto de datos y credenciales por agencia.
 
 - **Demo en vivo:** [companion-gest.vercel.app](https://companion-gest.vercel.app/)
-- **Versión:** `v0.7.31` (`frontend/package.json`) · **82 migraciones SQL** · **66 tablas con RLS**
+- **Versión:** `v0.7.32` (`frontend/package.json`) · **82 migraciones SQL** · **66 tablas con RLS**
 
 
 - **Versión:** `v0.7.14` (`frontend/package.json`) · **82 migraciones SQL** · **66 tablas con RLS**

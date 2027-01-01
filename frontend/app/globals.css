@@ -24,19 +24,19 @@
   :root {
     --mobile-chrome-top-pad: 4.5rem;
     --mobile-chrome-bottom-pad: 7.5rem;
-    /* Solid → squishy (ligero overshoot elástico y orgánico) */
-    --mobile-chrome-duration: 460ms;
-    --mobile-nav-label-duration: 380ms;
-    --mobile-chrome-ease: cubic-bezier(0.34, 1.38, 0.44, 1);
-    --mobile-chrome-scale-ease: cubic-bezier(0.28, 1.46, 0.38, 1);
+    /* Solid → squishy (overshoot elástico táctil) */
+    --mobile-chrome-duration: 440ms;
+    --mobile-nav-label-duration: 360ms;
+    --mobile-chrome-ease: cubic-bezier(0.34, 1.48, 0.44, 1);
+    --mobile-chrome-scale-ease: cubic-bezier(0.34, 1.56, 0.44, 1);
   }
 
-  /* Liquid Glass → liquid (fluido, sedoso, viscoso sin rebote brusco) */
+  /* Liquid Glass → liquid (fluido, sedoso, viscoso sin rebote) */
   html[data-glass-theme="on"] {
-    --mobile-chrome-duration: 580ms;
-    --mobile-nav-label-duration: 500ms;
-    --mobile-chrome-ease: cubic-bezier(0.18, 0.9, 0.22, 1);
-    --mobile-chrome-scale-ease: cubic-bezier(0.16, 0.92, 0.2, 1);
+    --mobile-chrome-duration: 620ms;
+    --mobile-nav-label-duration: 520ms;
+    --mobile-chrome-ease: cubic-bezier(0.18, 0.94, 0.24, 1);
+    --mobile-chrome-scale-ease: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   input,
@@ -90,12 +90,16 @@
 
   [data-dynamic-island-anchor] {
     transform-origin: center top;
-    transition: transform var(--mobile-chrome-duration) var(--mobile-chrome-scale-ease);
+    transform: translate3d(0, 0, 0) scale(1);
+    transition:
+      transform var(--mobile-chrome-duration) var(--mobile-chrome-scale-ease),
+      opacity var(--mobile-chrome-duration) var(--mobile-chrome-ease);
     will-change: transform;
   }
 
   html[data-mobile-island-compact="1"]:not([data-island-expanded="1"]) [data-dynamic-island-anchor] {
-    transform: translate3d(0, -1px, 0) scale(0.88);
+    transform: translate3d(0, -2px, 0) scale(0.82);
+    opacity: 0.94;
   }
 
   .responsive-topbar-inner {
@@ -117,6 +121,21 @@
   .mobile-bottom-nav-dock {
     transition: transform var(--mobile-chrome-duration) var(--mobile-chrome-ease);
     will-change: transform;
+  }
+
+  /* LiquidNavbar mobile real (`SidebarIsland` renderiza `.nimbus-nav`, no `.mobile-bottom-nav`) */
+  .mobile-bottom-nav-dock .nimbus-nav {
+    transform: translate3d(0, 0, 0) scale(1);
+    transform-origin: center bottom;
+    transition:
+      transform var(--mobile-chrome-duration) var(--mobile-chrome-scale-ease),
+      opacity var(--mobile-chrome-duration) var(--mobile-chrome-ease);
+    will-change: transform;
+  }
+
+  html[data-mobile-nav-compact="1"] .mobile-bottom-nav-dock .nimbus-nav {
+    transform: translate3d(0, 8px, 0) scale(0.8);
+    opacity: 0.94;
   }
 
   .mobile-bottom-nav {
@@ -398,6 +417,7 @@
 
 @media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
   .mobile-bottom-nav-dock,
+  .mobile-bottom-nav-dock .nimbus-nav,
   .mobile-bottom-nav,
   .mobile-bottom-nav-inner,
   .mobile-nav-item,
@@ -413,6 +433,7 @@
     transform: none;
   }
 
+  html[data-mobile-nav-compact="1"] .mobile-bottom-nav-dock .nimbus-nav,
   html[data-mobile-nav-compact="1"] .mobile-bottom-nav {
     transform: none;
   }
