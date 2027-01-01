@@ -8,6 +8,8 @@ Aplicar en orden desde `supabase/migrations/`:
 supabase/migrations/20261231021500_agent_api_keys.sql
 supabase/migrations/20261231033000_mcp_user_skills.sql
 supabase/migrations/20261231100000_mcp_hardening_and_scopes.sql
+supabase/migrations/20261231180000_resource_media_bucket.sql
+supabase/migrations/20270101024500_tasks_links_comments_media.sql
 ```
 
 ## 2. Generar tu token personal de agente
@@ -73,6 +75,9 @@ La respuesta devuelve el token `cgm_...` **una sola vez**. En la base solo se gu
 | `update_task` | `tasks:write` | Edita título, descripción, prioridad, estado, `dueDate`, `assigneeIds` (`task_assignees`), `progress` 0–100 y subtareas |
 | `update_task_status` | `tasks:write` | Actualiza estado de una tarea activa (ignora archivadas con `deleted_at`) |
 | `archive_task` | `tasks:write` | Archiva (soft delete `deleted_at`) una tarea accesible |
+| `list_task_comments` | `tasks:read` | Lista comentarios, entregas, aprobaciones, cambios pedidos y eventos de sistema (`task_comments`) |
+| `add_task_comment` | `tasks:write` | Agrega comentario, entrega o decisión (`comment`, `delivery`, `approval`, `changes_requested`) con `replyToId` y `attachments` |
+| `upload_task_media` | `tasks:write` | Sube imagen al bucket `task-media` optimizada server-side a WebP q=72 (máx. 1200 px, sin EXIF) |
 
 ### Planificador (`item_type = 'publication'`)
 | Tool | Scope | Qué hace |
@@ -86,8 +91,10 @@ La respuesta devuelve el token `cgm_...` **una sola vez**. En la base solo se gu
 | Tool | Scope | Qué hace |
 | :--- | :--- | :--- |
 | `list_resources` | `resources:read` | Busca enlaces y SOPs activos accesibles según `client_id` / `task_id` |
+| `get_resource` | `resources:read` | Lee un recurso/SOP completo incluyendo `content` (Markdown) |
 | `create_resource` | `resources:write` | Crea enlace o SOP (opcionalmente ligado a `clientId` / `taskId`) |
-| `update_resource` | `resources:write` | Edita título, descripción, url, contenido, categorías, `pinned`, `clientId`, `taskId` |
+| `update_resource` | `resources:write` | Edita título, descripción, url, contenido, `entryType`, categorías, `pinned`, `clientId`, `taskId` |
+| `upload_resource_media` | `resources:write` | Sube imagen a `resource-media` optimizada a WebP q=72 (máx. 1200 px, sin EXIF) |
 | `archive_resource` | `resources:write` | Archiva (soft delete `deleted_at`) un recurso |
 | `delete_resource` | `resources:write` | Elimina definitivamente un recurso accesible |
 

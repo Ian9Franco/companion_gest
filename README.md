@@ -10,7 +10,7 @@ Resuelve un problema real de agencias de marketing, diseño y desarrollo: centra
 
 - **Demo en vivo:** [companion-gest.vercel.app](https://companion-gest.vercel.app/)
  feat/motion-squishy-liquid-system
-- **Versión:** `v0.7.33` (`frontend/package.json`) · **82 migraciones SQL** · **66 tablas con RLS**
+- **Versión:** `v0.7.36` (`frontend/package.json`) · **83 migraciones SQL** · **66 tablas con RLS**
 
 - **Privacidad:** [companion-gest.vercel.app/privacy](https://companion-gest.vercel.app/privacy)
 
@@ -105,7 +105,7 @@ companion_gest/
 │   ├── lib/                  # Store, flavors, crypto, meta, tiendanube, drive, pinterest, ai, activity, tva y caché SWR
 │   ├── public/               # Assets, Service Worker (sw.js), llms.txt y llms-full.txt
 │   └── styles/               # Tokens multi-flavor y temas horarios
-├── supabase/migrations/      # 67 migraciones SQL canónicas
+├── supabase/migrations/      # 83 migraciones SQL canónicas
 ├── edge/                     # Edge Functions (task-push, signup-approval)
 ├── db/tests/                 # Pruebas DB en memoria con PGlite
 ├── scripts/                  # bump-version.mjs, generate-llms-txt.mjs

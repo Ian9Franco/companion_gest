@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { warmClientDossierRoute } from "@/lib/sectionPreload";
@@ -38,6 +38,8 @@ import { ClientPrioritizeToggle } from "@/components/clients/ClientPrioritizeTog
 import { InstagramBatchSyncButton } from "@/components/clients/InstagramBatchSyncButton";
 
 const CLIENTS_INDUSTRY_FILTER_LAYOUT = "clients-industry-filter";
+const INITIAL_CLIENTS_BATCH = 16;
+const CLIENTS_BATCH_STEP = 16;
 
 /**
  * Directorio de Clientes con enlace directo a la página completa 360° (/clients/[id]).
@@ -191,6 +193,61 @@ export function ClientsView() {
       return a.name.localeCompare(b.name, "es");
     });
   }, [scopedClients, showCategoryDivision, selectedCategory, isClientPrioritized]);
+
+  const clientsBatchKey = `${selectedFlavorId}|${listMode}|${selectedCategory}|${showCategoryDivision}`;
+  const [clientsBatch, setClientsBatch] = useState({ key: clientsBatchKey, count: INITIAL_CLIENTS_BATCH });
+  const visibleClientsCount =
+    clientsBatch.key === clientsBatchKey ? clientsBatch.count : INITIAL_CLIENTS_BATCH;
+  const setVisibleClientsCount = (updater: (prev: number) => number) => {
+    setClientsBatch((prev) => {
+      const base = prev.key === clientsBatchKey ? prev.count : INITIAL_CLIENTS_BATCH;
+      return { key: clientsBatchKey, count: updater(base) };
+    });
+  };
+  const clientsSentinelRef = useRef<HTMLDivElement | null>(null);
+
+  const visibleClients = useMemo(
+    () => filteredClients.slice(0, visibleClientsCount),
+    [filteredClients, visibleClientsCount]
+  );
+  const hasMoreClients = visibleClients.length < filteredClients.length;
+
+  useEffect(() => {
+    if (!hasMoreClients) return;
+    const sentinel = clientsSentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleClientsCount((prev) =>
+            Math.min(filteredClients.length, prev + CLIENTS_BATCH_STEP)
+          );
+        }
+      },
+      { rootMargin: "320px" }
+    );
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [hasMoreClients, filteredClients.length]);
+
+  const clientStatsById = useMemo(() => {
+    const taskTotal = new Map<string, number>();
+    const taskDone = new Map<string, number>();
+    for (const t of tasks) {
+      if (!t.clientId) continue;
+      taskTotal.set(t.clientId, (taskTotal.get(t.clientId) ?? 0) + 1);
+      if (t.status === "completada") {
+        taskDone.set(t.clientId, (taskDone.get(t.clientId) ?? 0) + 1);
+      }
+    }
+    const resourceCount = new Map<string, number>();
+    for (const r of resources) {
+      if (!r.clientId) continue;
+      resourceCount.set(r.clientId, (resourceCount.get(r.clientId) ?? 0) + 1);
+    }
+    const memberById = new Map(members.map((m) => [m.id, m]));
+    return { taskTotal, taskDone, resourceCount, memberById };
+  }, [tasks, resources, members]);
 
   const categoriesPresent = useMemo(() => {
     if (manageRubros) return industryCategories;
@@ -649,21 +706,16 @@ export function ClientsView() {
       </AnimatePresence>
 
       <div className="grid min-w-0 grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        {filteredClients.map((client) => {
+        {visibleClients.map((client) => {
           const palette = getIndustryPaletteTokens(client.industryCategory);
           const bannerMedia = resolveClientBannerMedia(client, feedReelMap);
-          const clientTasks = tasks.filter((t) => t.clientId === client.id);
-          const done = clientTasks.filter((t) => t.status === "completada").length;
-          const pct =
-            clientTasks.length > 0
-              ? Math.round((done / clientTasks.length) * 100)
-              : 0;
-          const clientMembers = members.filter((m) =>
-            client.memberIds.includes(m.id)
-          );
-          const clientResources = resources.filter(
-            (r) => r.clientId === client.id
-          );
+          const totalTasks = clientStatsById.taskTotal.get(client.id) ?? 0;
+          const done = clientStatsById.taskDone.get(client.id) ?? 0;
+          const pct = totalTasks > 0 ? Math.round((done / totalTasks) * 100) : 0;
+          const clientMembers = client.memberIds
+            .map((id) => clientStatsById.memberById.get(id))
+            .filter((m): m is (typeof members)[number] => Boolean(m));
+          const clientResourcesCount = clientStatsById.resourceCount.get(client.id) ?? 0;
           const activeServicesCount = (client.dossier.services ?? []).filter(
             (s) => s.active
           ).length;
@@ -671,9 +723,11 @@ export function ClientsView() {
           return (
             <motion.article
               key={client.id}
-              initial={{ opacity: 0.75 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.2 }}
+              initial={false}
+              style={{
+                contentVisibility: "auto",
+                containIntrinsicSize: "0 270px",
+              }}
               className="rounded-[24px] ui-panel ui-card-interaction client-industry-card p-3.5 flex flex-col justify-between min-w-0"
             >
               <div>
@@ -774,7 +828,7 @@ export function ClientsView() {
                 <div className="flex items-center gap-2 min-w-0">
                   <AvatarStack members={clientMembers} max={3} size="xs" />
                   <span className="text-[11px] font-semibold text-[#5C5A55] tabular-nums truncate">
-                    {clientTasks.length}t · {clientResources.length}r
+                    {totalTasks}t · {clientResourcesCount}r
                     {activeServicesCount > 0 ? ` · ${activeServicesCount}s` : ""}
                   </span>
                 </div>
@@ -826,6 +880,22 @@ export function ClientsView() {
           );
         })}
       </div>
+
+      {hasMoreClients && (
+        <div ref={clientsSentinelRef} className="flex justify-center py-3">
+          <button
+            type="button"
+            onClick={() =>
+              setVisibleClientsCount((prev) =>
+                Math.min(filteredClients.length, prev + CLIENTS_BATCH_STEP)
+              )
+            }
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-bold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+          >
+            Mostrar más clientes ({filteredClients.length - visibleClients.length} restantes)
+          </button>
+        </div>
+      )}
     </RevealStack>
 
       {metaSync?.isFlavorAdmin && (

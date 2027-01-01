@@ -34,6 +34,8 @@ import { ChatMessageCard } from "@/components/team/ChatMessageCard";
 import { flashChatMessage } from "@/lib/flashHighlight";
 import { MentionComposer } from "@/components/team/MentionComposer";
 import { TeamMembersPanel } from "@/components/team/TeamMembersPanel";
+import { TeamWorkloadGrid } from "@/components/team/TeamWorkloadGrid";
+import { TeamReviewQueue } from "@/components/team/TeamReviewQueue";
 import { SignupApprovalsPanel } from "@/components/team/SignupApprovalsPanel";
 import {
   ChatParticipantsButton,
@@ -995,6 +997,8 @@ export function TeamView() {
           </div>
 
           <ClientAccessPanel key={[selectedFlavorId, currentUser?.id].join(":")} />
+          <TeamReviewQueue />
+          <TeamWorkloadGrid />
           <SignupApprovalsPanel userId={currentUser?.id} />
           <TeamMembersPanel
             agencyName={activeFlavor.agencyName}
