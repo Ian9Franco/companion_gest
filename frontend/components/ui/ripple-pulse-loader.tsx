@@ -79,50 +79,50 @@ export function RipplePulseLoader({
 }
 
 export interface IslandRippleAuraProps {
-  /** Key incremental para disparar una nueva ráfaga de pulsos desde la isla. */
-  pulseKey: number;
-  /** Variante cromática según el evento en tiempo real. */
+  /** Controla si el beam líquido está emitiendo activamente. */
+  active?: boolean;
+  /** @deprecated Usar `active`. Se mantiene por compatibilidad. */
+  pulseKey?: number;
+  /** Respeta prefers-reduced-motion con borde estático sutil. */
+  reducedMotion?: boolean;
+  /** Variante cromática según el evento. */
   tone?: RippleTone;
-  /** Cantidad de ondas emanando hacia afuera. */
+  /** @deprecated Sin efecto en el modo liquid beam continuo. */
   waves?: number;
   className?: string;
 }
 
 /**
- * Emisor reutilizable de pulsos en tiempo real diseñado para la Dynamic Island.
- * Emana ondas concéntricas hacia afuera cuando termina un proceso en segundo plano,
- * llega un mensaje/cambio de otro usuario o se detecta un error en Meta/Tiendanube.
+ * Beam líquido perimetral para la Dynamic Island.
+ * Emite un borde cónico fluido con resplandor suave y una onda líquida
+ * contenida (sin recortarse en el borde superior) mientras existan
+ * notificaciones sin ver. Se desvanece al abrir las notificaciones.
  */
 export function IslandRippleAura({
+  active,
   pulseKey,
-  tone = "accent",
-  waves = 3,
+  reducedMotion = false,
+  tone = "info",
   className,
 }: IslandRippleAuraProps) {
-  if (pulseKey <= 0) return null;
+  const isActive = active ?? (pulseKey !== undefined && pulseKey > 0);
   const color = TONE_COLOR[tone];
 
   return (
     <div
-      key={`island-ripple-${pulseKey}`}
       aria-hidden="true"
+      data-beam-active={isActive ? "1" : "0"}
       className={cn(
-        "pointer-events-none absolute inset-0 overflow-visible rounded-[inherit]",
+        "island-liquid-beam pointer-events-none absolute inset-0 overflow-visible rounded-[inherit]",
+        isActive ? "is-active" : "",
+        reducedMotion ? "is-reduced" : "",
         className,
       )}
       style={{ "--ripple-color": color } as React.CSSProperties}
     >
-      {Array.from({ length: Math.max(1, Math.min(4, waves)) }).map((_, idx) => (
-        <span
-          key={idx}
-          className="island-ripple-wave pointer-events-none absolute inset-0 rounded-[inherit]"
-          style={{
-            animationDelay: `${idx * 0.24}s`,
-            borderColor: `color-mix(in srgb, ${color} 72%, transparent)`,
-            boxShadow: `0 0 22px -4px color-mix(in srgb, ${color} 55%, transparent)`,
-          }}
-        />
-      ))}
+      <span className="island-liquid-beam-aura pointer-events-none absolute rounded-[inherit]" />
+      <span className="island-liquid-beam-ring pointer-events-none absolute rounded-[inherit]" />
+      <span className="island-liquid-beam-wave pointer-events-none absolute inset-0 rounded-[inherit]" />
     </div>
   );
 }

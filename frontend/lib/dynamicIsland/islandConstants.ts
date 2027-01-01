@@ -47,4 +47,5 @@ export const ISLAND_OPEN_SEARCH_EVENT = "companion:island-open-search";
 export const ISLAND_OPEN_NEWTASK_EVENT = "companion:island-open-newtask";
 export const ISLAND_OPEN_MENU_EVENT = "companion:island-open-menu";
 export const ISLAND_OPEN_NOTIFICATIONS_EVENT = "companion:island-open-notifications";
+export const ISLAND_NOTIFICATIONS_OPENED_EVENT = "companion:notifications-opened";
 export const ISLAND_OPEN_HISTORY_EVENT = "companion:island-open-history";

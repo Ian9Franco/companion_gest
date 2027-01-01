@@ -228,7 +228,7 @@ export function IslandQuickActions({
         whileHover={reducedMotion ? undefined : { scale: 1.05 }}
         whileTap={reducedMotion ? undefined : { scale: 0.94 }}
         transition={MOTION_SPRINGS.gentle}
-        className={`relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation lg:hidden ${ghost} ${focusRing}`}
+        className={`relative hidden size-8 shrink-0 cursor-pointer items-center justify-center rounded-full touch-manipulation ${ghost} ${focusRing}`}
       >
         <Bell className="size-3.5" aria-hidden />
         {unreadNotifications > 0 ? (

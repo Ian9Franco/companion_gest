@@ -16,7 +16,10 @@ import {
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { useAppStore } from "@/lib/store";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
-import { ISLAND_OPEN_NOTIFICATIONS_EVENT } from "@/lib/dynamicIsland/islandConstants";
+import {
+  ISLAND_NOTIFICATIONS_OPENED_EVENT,
+  ISLAND_OPEN_NOTIFICATIONS_EVENT,
+} from "@/lib/dynamicIsland/islandConstants";
 import { useMetaAdsHeaderQuickView } from "@/lib/meta/useMetaAdsHeaderQuickView";
 import {
   CHANGE_KIND_META,
@@ -252,6 +255,7 @@ export function NotificationCenter() {
 
   useEffect(() => {
     if (!open) return;
+    window.dispatchEvent(new Event(ISLAND_NOTIFICATIONS_OPENED_EVENT));
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();

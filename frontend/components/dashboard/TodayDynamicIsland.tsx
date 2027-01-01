@@ -2,7 +2,7 @@
 
 import { AnimatePresence, LayoutGroup } from "framer-motion";
 import { useMemo } from "react";
-import { useIslandActivityPulse } from "@/lib/dynamicIsland/useIslandActivityPulse";
+import { useIslandNotificationBeam } from "@/lib/dynamicIsland/useIslandActivityPulse";
 import { islandContentVariants } from "@/lib/dynamicIsland/islandContentVariants";
 import {
   ISLAND_OPEN_HISTORY_EVENT,
@@ -67,6 +67,7 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
     progress,
     incomingNotification,
     notificationActivityActive,
+    unreadNotificationIds,
     spotify,
     toggleSpotify,
   } = state;
@@ -91,7 +92,7 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
           ? "spotify"
           : "default";
 
-  const activityPulseKey = useIslandActivityPulse(glowVariant, expandedMode);
+  const notificationBeamActive = useIslandNotificationBeam(unreadNotificationIds);
 
   const contentVariants = useMemo(
     () => islandContentVariants(Boolean(reducedMotion)),
@@ -133,7 +134,7 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
         textPrimary={ui.textPrimary}
         tone={ui.tone}
         glowVariant={glowVariant}
-        activityPulseKey={activityPulseKey}
+        notificationBeamActive={notificationBeamActive}
         onShellPointerEnter={handleShellPointerEnter}
         onShellPointerLeave={handleShellPointerLeave}
         onLongPress={toggleMenu}
