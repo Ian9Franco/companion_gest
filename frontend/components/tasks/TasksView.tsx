@@ -102,6 +102,9 @@ export function TasksView() {
     selectedFlavorId,
   } = useAppStore();
   const [unreadFirst, setUnreadFirst] = useState(false);
+  // Mantiene fijas las tareas que se marcaron leídas al girarlas durante la sesión
+  // para que no salten al fondo de la lista/columna mientras el usuario las mira.
+  const [stickyUnreadIds, setStickyUnreadIds] = useState<Set<string>>(() => new Set());
   const [sortBy, setSortBy] = useState<TaskSort>("recent");
   const [preferredMode, setPreferredMode] = useState<TasksMode>();
   const mobile = useSyncExternalStore(subscribeToViewport, readMobile, readServerMobile);
@@ -333,13 +336,18 @@ export function TasksView() {
     };
     const sorted = [...base].sort(compareBySort);
     if (!unreadFirst || !currentUserId) return sorted;
-    const unread = (task: TaskItem) => Number(!(taskReads[task.id] ?? []).includes(currentUserId));
+    const isEffectivelyUnread = (task: TaskItem) =>
+      Number(
+        !(taskReads[task.id] ?? []).includes(currentUserId) ||
+          stickyUnreadIds.has(task.id) ||
+          task.id === openTaskId,
+      );
     return sorted.sort((a, b) => {
-      const diff = unread(b) - unread(a);
+      const diff = isEffectivelyUnread(b) - isEffectivelyUnread(a);
       return diff !== 0 ? diff : compareBySort(a, b);
     });
   }, [tasks, clients, sortBy, selectedClientIdSet, assigneeScope, onlyToday, currentUserId, searchQuery,
-    archivedClientIds, unreadFirst, taskReads, typeFilter, priorityFilter, pendingOnly, localDateKey, requestedTask]);
+    archivedClientIds, unreadFirst, taskReads, stickyUnreadIds, openTaskId, typeFilter, priorityFilter, pendingOnly, localDateKey, requestedTask]);
 
   const { columns, finalized } = useMemo(() => {
     const grouped = Object.fromEntries(
@@ -461,10 +469,18 @@ export function TasksView() {
         setOpenTaskId("");
       } else {
         setOpenTaskId(taskId);
+        if (currentUserId && !(taskReads[taskId] ?? []).includes(currentUserId)) {
+          setStickyUnreadIds((prev) => {
+            if (prev.has(taskId)) return prev;
+            const next = new Set(prev);
+            next.add(taskId);
+            return next;
+          });
+        }
         markTaskRead(taskId);
       }
     },
-    [openTaskId, markTaskRead, setOpenTaskId]
+    [openTaskId, currentUserId, taskReads, markTaskRead, setOpenTaskId]
   );
   const onStatus = useCallback(
     (taskId: string, status: TaskStatus) => updateTaskStatus(taskId, status),
@@ -742,7 +758,12 @@ export function TasksView() {
           <motion.button
             type="button"
             aria-pressed={unreadFirst}
-            onClick={() => changeFilter(() => setUnreadFirst((value) => !value))}
+            onClick={() =>
+              changeFilter(() => {
+                setStickyUnreadIds(new Set());
+                setUnreadFirst((value) => !value);
+              })
+            }
             className="ui-option inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs font-bold cursor-pointer"
           >
             <Eye className="relative z-10 w-3.5 h-3.5" />

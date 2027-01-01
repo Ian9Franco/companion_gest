@@ -3565,14 +3565,14 @@ html[data-theme-reveal]::view-transition-new(root) {
 
   .app-shell-root {
     transition:
-      padding-right 340ms cubic-bezier(0.22, 1, 0.36, 1),
-      gap 260ms cubic-bezier(0.22, 1, 0.36, 1);
+      padding-right 320ms cubic-bezier(0.34, 1.38, 0.64, 1),
+      gap 240ms cubic-bezier(0.34, 1.38, 0.64, 1);
   }
 
   .app-shell-root[data-motion-mode="liquid"] {
     transition:
-      padding-right 420ms cubic-bezier(0.18, 0.9, 0.24, 1),
-      gap 320ms cubic-bezier(0.18, 0.9, 0.24, 1);
+      padding-right 440ms cubic-bezier(0.22, 1, 0.36, 1),
+      gap 340ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 

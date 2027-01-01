@@ -13,6 +13,11 @@ import {
   saveNotifSeenState,
   type NotifSeenState,
 } from "@/lib/notifications/seenState";
+import {
+  isRealMention,
+  isTaskOrPlannerNotif,
+  isVisibleUnreadNotification,
+} from "@/lib/notifications/filters";
 import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { useAppStore } from "@/lib/store";
 import { MOTION_SPRINGS } from "@/lib/motion/presets";
@@ -46,26 +51,6 @@ function formatNotificationBody(raw: string): string {
   if (prefix && cleaned) return `${prefix} · ${cleaned}`.slice(0, 140);
   if (prefix) return prefix;
   return raw;
-}
-
-function isRealMention(n: { title: string; body: string; kind?: string }): boolean {
-  const titleLower = n.title.toLowerCase();
-  return n.body.includes("@") || titleLower.includes("mencion") || titleLower.includes("mención");
-}
-
-function isPlainChatMessage(n: { title: string; body: string; href: string; kind?: string }): boolean {
-  if (n.kind === "meet_invite") return false;
-  if (isRealMention(n)) return false;
-  const titleLower = n.title.toLowerCase();
-  return (
-    n.kind === "team_message" ||
-    n.href.startsWith("/team") ||
-    titleLower.includes("mensaje directo")
-  );
-}
-
-function isTaskOrPlannerNotif(n: { title: string; body: string; href: string; kind?: string }): boolean {
-  return !isRealMention(n) && !isPlainChatMessage(n);
 }
 
 /**
@@ -124,13 +109,7 @@ export function NotificationCenter() {
 
   // Las notificaciones leídas se ocultan automáticamente; el chat solo notifica si te mencionan
   const myNotifs = useMemo(
-    () =>
-      notifications.filter(
-        (n) =>
-          !n.read &&
-          (!currentUserId || n.recipientId === currentUserId) &&
-          !isPlainChatMessage(n),
-      ),
+    () => notifications.filter((n) => isVisibleUnreadNotification(n, currentUserId)),
     [notifications, currentUserId],
   );
   const mentionNotifs = useMemo(() => myNotifs.filter(isRealMention), [myNotifs]);

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { NotificationItem } from "@/lib/types";
+import { isVisibleUnreadNotification } from "@/lib/notifications/filters";
 import { DEFAULT_ACTIVITY_TTL_MS } from "./islandActivities";
 
 /**
@@ -51,8 +52,8 @@ export function useIslandIncomingNotification(params: {
   useEffect(() => {
     if (!hydrated) return;
 
-    const mine = notifications.filter(
-      (n) => !n.read && (!currentUserId || n.recipientId === currentUserId),
+    const mine = notifications.filter((n) =>
+      isVisibleUnreadNotification(n, currentUserId),
     );
 
     if (!seededRef.current) {

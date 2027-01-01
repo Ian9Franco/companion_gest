@@ -42,6 +42,7 @@ import {
   type ExpandedMode,
 } from "@/lib/dynamicIsland/islandStateMachine";
 import { useIslandIncomingNotification } from "@/lib/dynamicIsland/useIslandIncomingNotification";
+import { isVisibleUnreadNotification } from "@/lib/notifications/filters";
 
 export function useIslandState() {
   const pathname = usePathname();
@@ -121,9 +122,7 @@ export function useIslandState() {
   const unreadNotificationIds = useMemo(
     () =>
       notifications
-        .filter(
-          (n) => !n.read && (!currentUserId || n.recipientId === currentUserId),
-        )
+        .filter((n) => isVisibleUnreadNotification(n, currentUserId))
         .map((n) => n.id),
     [notifications, currentUserId],
   );

@@ -2,10 +2,10 @@
 
 import React, { useEffect, useId, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  getFluidShellTransition,
   MOTION_EASING,
+  useSurfaceMotion,
 } from "@/lib/motion/presets";
 import {
   parseDrawerWidthPx,
@@ -53,13 +53,38 @@ export function FluidDrawer({
   children,
 }: FluidDrawerProps) {
   const drawerId = useId();
-  const reducedMotion = useReducedMotion();
+  const surfaceMotion = useSurfaceMotion();
+  const reducedMotion = surfaceMotion.isReduced;
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,
     () => false,
   );
-  const shellTransition = getFluidShellTransition(reducedMotion);
+  const shellTransition = surfaceMotion.panel;
+  const enterState = reducedMotion
+    ? { opacity: 0 }
+    : surfaceMotion.isLiquid
+      ? { x: "104%", opacity: 0.88, scale: 0.98 }
+      : { x: "106%", opacity: 0.92, scaleX: 1.03, scaleY: 0.985 };
+  const openState = reducedMotion
+    ? { opacity: 1 }
+    : { x: 0, opacity: 1, scale: 1, scaleX: 1, scaleY: 1 };
+  const exitState = reducedMotion
+    ? { opacity: 0, transition: { duration: 0.12 } }
+    : surfaceMotion.isLiquid
+      ? {
+          x: "104%",
+          opacity: 0.82,
+          scale: 0.98,
+          transition: surfaceMotion.panel,
+        }
+      : {
+          x: "106%",
+          opacity: 0.88,
+          scaleX: 1.03,
+          scaleY: 0.985,
+          transition: surfaceMotion.panel,
+        };
 
   useEffect(() => {
     if (!open || !pushLayout) {
@@ -98,17 +123,9 @@ export function FluidDrawer({
             role="dialog"
             aria-modal={modal ? "true" : undefined}
             aria-label={ariaLabel}
-            initial={reducedMotion ? { opacity: 0 } : { x: "106%", opacity: 0.92 }}
-            animate={reducedMotion ? { opacity: 1 } : { x: 0, opacity: 1 }}
-            exit={
-              reducedMotion
-                ? { opacity: 0, transition: { duration: 0.12 } }
-                : {
-                    x: "106%",
-                    opacity: 0.85,
-                    transition: { duration: 0.28, ease: [0.32, 0.72, 0, 1] },
-                  }
-            }
+            initial={enterState}
+            animate={openState}
+            exit={exitState}
             transition={shellTransition}
             onClick={(e) => e.stopPropagation()}
             {...dataAttributes}

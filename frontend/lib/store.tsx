@@ -33,6 +33,7 @@ import {
   SEED_RESOURCES,
   SEED_TASKS,
 } from "./seedData";
+import { hrefTargetsTask } from "./notifications/filters";
 import { ProfileIconId } from "@/components/ui/ProfileIcon";
 import { formatMessageForClientNote, formatMessagePreview } from "./chatMedia";
 import { INVALID_LOGIN_MESSAGE } from "@/lib/auth/loginCredentials";
@@ -2786,6 +2787,23 @@ export function AppProvider({
     const supabase = remote();
     if (supabase) {
       void markTaskReadRemote(supabase, flavorKey(), taskId, currentUserId);
+    }
+    const matchingNotifs = notifications.filter(
+      (item) =>
+        !item.read &&
+        (!currentUserId || item.recipientId === currentUserId) &&
+        hrefTargetsTask(item.href, taskId),
+    );
+    if (matchingNotifs.length > 0) {
+      const matchedIds = new Set(matchingNotifs.map((item) => item.id));
+      setNotifications((prev) =>
+        prev.map((n) => (matchedIds.has(n.id) ? { ...n, read: true } : n)),
+      );
+      if (supabase) {
+        matchingNotifs.forEach((item) => {
+          void markNotificationReadRemote(supabase, item.id);
+        });
+      }
     }
   };
 
