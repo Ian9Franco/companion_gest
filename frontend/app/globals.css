@@ -24,9 +24,19 @@
   :root {
     --mobile-chrome-top-pad: 4.5rem;
     --mobile-chrome-bottom-pad: 7.5rem;
-    --mobile-chrome-duration: 300ms;
-    --mobile-nav-label-duration: 300ms;
-    --mobile-chrome-ease: cubic-bezier(0.32, 0.72, 0, 1);
+    /* Solid → squishy (ligero overshoot elástico y orgánico) */
+    --mobile-chrome-duration: 460ms;
+    --mobile-nav-label-duration: 380ms;
+    --mobile-chrome-ease: cubic-bezier(0.34, 1.38, 0.44, 1);
+    --mobile-chrome-scale-ease: cubic-bezier(0.28, 1.46, 0.38, 1);
+  }
+
+  /* Liquid Glass → liquid (fluido, sedoso, viscoso sin rebote brusco) */
+  html[data-glass-theme="on"] {
+    --mobile-chrome-duration: 580ms;
+    --mobile-nav-label-duration: 500ms;
+    --mobile-chrome-ease: cubic-bezier(0.18, 0.9, 0.22, 1);
+    --mobile-chrome-scale-ease: cubic-bezier(0.16, 0.92, 0.2, 1);
   }
 
   input,
@@ -80,11 +90,12 @@
 
   [data-dynamic-island-anchor] {
     transform-origin: center top;
-    transition: transform var(--mobile-chrome-duration) var(--mobile-chrome-ease);
+    transition: transform var(--mobile-chrome-duration) var(--mobile-chrome-scale-ease);
+    will-change: transform;
   }
 
   html[data-mobile-island-compact="1"]:not([data-island-expanded="1"]) [data-dynamic-island-anchor] {
-    transform: translate3d(0, 1px, 0) scale(0.88);
+    transform: translate3d(0, -1px, 0) scale(0.88);
   }
 
   .responsive-topbar-inner {
@@ -130,9 +141,10 @@
     transform: translate3d(0, 0, 0) scale(1);
     transform-origin: center bottom;
     transition:
-      transform var(--mobile-chrome-duration) var(--mobile-chrome-ease),
+      transform var(--mobile-chrome-duration) var(--mobile-chrome-scale-ease),
       padding var(--mobile-chrome-duration) var(--mobile-chrome-ease),
-      box-shadow var(--mobile-chrome-duration) var(--mobile-chrome-ease);
+      box-shadow var(--mobile-chrome-duration) var(--mobile-chrome-ease),
+      backdrop-filter var(--mobile-chrome-duration) var(--mobile-chrome-ease);
     will-change: transform;
   }
 
@@ -144,7 +156,7 @@
   }
 
   html[data-mobile-nav-compact="1"] .mobile-bottom-nav {
-    transform: translate3d(0, 5px, 0) scale(0.82);
+    transform: translate3d(0, 6px, 0) scale(0.84);
     padding: 0.2rem 0.24rem;
     box-shadow:
       0 8px 22px rgba(15, 15, 15, 0.22),
