@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import {
   Bricolage_Grotesque,
   DM_Sans,
@@ -6,6 +7,10 @@ import {
 } from "next/font/google";
 import "./globals.css";
 import { AppProviders } from "@/components/layout/AppProviders";
+import {
+  AUTH_SESSION_SNAPSHOT_COOKIE,
+  parseAuthSessionSnapshot,
+} from "@/lib/auth/sessionSnapshot";
 
 const bricolage = Bricolage_Grotesque({
   variable: "--font-display-custom",
@@ -47,11 +52,16 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const cookieStore = await cookies();
+  const initialAuthSnapshot = parseAuthSessionSnapshot(
+    cookieStore.get(AUTH_SESSION_SNAPSHOT_COOKIE)?.value ?? null,
+  );
+
   return (
     <html
       lang="es"
@@ -59,7 +69,7 @@ export default function RootLayout({
       className={`${bricolage.variable} ${dmSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-        <AppProviders>{children}</AppProviders>
+        <AppProviders initialAuthSnapshot={initialAuthSnapshot}>{children}</AppProviders>
       </body>
     </html>
   );

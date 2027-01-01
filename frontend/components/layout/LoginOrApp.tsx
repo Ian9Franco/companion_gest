@@ -9,6 +9,7 @@ import {
   AccountPendingScreen,
   AccountRejectedScreen,
 } from "@/components/auth/AccountApprovalScreens";
+import { resolveLoginOrAppView } from "@/lib/auth/loginOrAppGate";
 
 /** Si no hay sesión, login; si hay, deja pasar el árbol (layout servidor + slot de página). */
 export function LoginOrApp({ children }: { children: React.ReactNode }) {
@@ -23,7 +24,19 @@ export function LoginOrApp({ children }: { children: React.ReactNode }) {
     pendingFlavorSelection,
   } = useAppStore();
 
-  if (!hydrated || !authReady) {
+  const view = resolveLoginOrAppView({
+    hydrated,
+    authReady,
+    currentUserId,
+    hasCurrentUser: Boolean(currentUser),
+    allowedFlavorIds,
+    selectedFlavorId,
+    pendingFlavorSelection: Boolean(pendingFlavorSelection),
+    accountApprovalGate,
+    supabaseConfigured: isSupabaseConfigured(),
+  });
+
+  if (view === "skeleton") {
     return (
       <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 md:p-6">
         <div className="max-w-7xl mx-auto">
@@ -33,14 +46,8 @@ export function LoginOrApp({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (accountApprovalGate === "pending") return <AccountPendingScreen />;
-  if (accountApprovalGate === "rejected") return <AccountRejectedScreen />;
-  if (pendingFlavorSelection) return <LoginGate />;
-
-  const memberOfSelectedFlavor =
-    !isSupabaseConfigured() ||
-    Boolean(selectedFlavorId && allowedFlavorIds.includes(selectedFlavorId));
-  const sessionReady = Boolean(currentUser || currentUserId) && memberOfSelectedFlavor;
-  if (!sessionReady) return <LoginGate />;
+  if (view === "pending") return <AccountPendingScreen />;
+  if (view === "rejected") return <AccountRejectedScreen />;
+  if (view === "login") return <LoginGate />;
   return <>{children}</>;
 }
