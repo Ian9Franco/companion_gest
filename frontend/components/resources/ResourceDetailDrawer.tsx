@@ -1,12 +1,12 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ExternalLink, Pin, Send, Trash2, X } from "lucide-react";
 import { UncPathChips } from "@/components/ui/UncPathChips";
 import { useAppStore } from "@/lib/store";
 import { DRAWER_PANEL_VARIANTS, EXPAND_PANEL_VARIANTS } from "@/lib/motion/presets";
-import { edgeLightProps } from "@/components/ui/EdgeLight";
 import { ResourceComment, ResourceItem } from "@/lib/types";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ensureRealtimeAuth } from "@/lib/supabase/teamRealtime";
@@ -66,6 +66,11 @@ export function ResourceDetailDrawer({
   const [commentBody, setCommentBody] = useState("");
   const [commentError, setCommentError] = useState("");
   const [toast, setToast] = useState("");
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!resource) return;
@@ -194,7 +199,9 @@ export function ResourceDetailDrawer({
     setComments(rows);
   };
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <AnimatePresence>
       {resource && (
         <motion.div
@@ -203,21 +210,19 @@ export function ResourceDetailDrawer({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="fixed inset-0 z-[75] bg-black/35 backdrop-blur-[2px] flex justify-end"
+          className="fixed inset-0 z-[110] flex justify-end overflow-hidden bg-black/40 backdrop-blur-[2px]"
           onClick={onClose}
         >
           <motion.div
             key={`resource-drawer-${resource.id}`}
-            data-open
             variants={DRAWER_PANEL_VARIANTS}
             initial="hidden"
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            {...edgeLightProps()}
-            className="relative w-full max-w-2xl h-full overflow-y-auto overflow-x-hidden rounded-l-2xl bg-[#FAF8F3] border-l border-[#E6E2D8] p-5 space-y-5 shadow-2xl task-detail-card ui-edge-light [--task-detail-radius:1rem]"
+            className="relative h-dvh w-full max-w-2xl overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y [-webkit-overflow-scrolling:touch] rounded-none border-l border-[#E6E2D8] bg-[#FAF8F3] px-4 pb-[calc(env(safe-area-inset-bottom,0px)+1.75rem)] pt-[calc(env(safe-area-inset-top,0px)+1rem)] space-y-5 shadow-2xl sm:p-5 lg:h-full lg:rounded-l-2xl"
           >
-        <div className="flex items-start justify-between gap-3 border-b border-[#E6E2D8] pb-3">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E6E2D8] pb-3 sm:flex-nowrap">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 mb-1">
               <span className="rounded-md bg-[#141413] text-white px-2 py-0.5 text-[10px] font-bold uppercase">
@@ -538,11 +543,11 @@ export function ResourceDetailDrawer({
               value={commentBody}
               onChange={(e) => setCommentBody(e.target.value)}
               placeholder="Sumá contexto o hacé una pregunta..."
-              className="flex-1 rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
+              className="min-w-0 flex-1 rounded-xl border border-[#E6E2D8] px-3 py-2 text-xs"
             />
             <button
               type="submit"
-              className="rounded-xl bg-[#141413] text-white px-3 py-2 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="shrink-0 rounded-xl bg-[#141413] text-white px-3 py-2 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <Send className="w-3 h-3" /> Publicar
             </button>
@@ -554,6 +559,7 @@ export function ResourceDetailDrawer({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
