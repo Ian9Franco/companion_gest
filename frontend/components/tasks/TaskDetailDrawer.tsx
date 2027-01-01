@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Calendar, MailOpen, Tag, Users, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
@@ -46,30 +46,37 @@ export function TaskDetailDrawer({
   } = useAppStore();
 
   const [comments, setComments] = useState<TaskCommentRecord[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loadedTaskId, setLoadedTaskId] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<TaskCommentRecord | null>(null);
-
-  const loadComments = useCallback(async (taskId: string) => {
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/comments`, {
-        cache: "no-store",
-      });
-      const data = (await res.json()) as { ok?: boolean; comments?: TaskCommentRecord[] };
-      if (res.ok && data.ok && Array.isArray(data.comments)) {
-        setComments(data.comments);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loading = Boolean(open && task?.id && loadedTaskId !== task.id);
+  const activeReplyTo = replyTo && task?.id && replyTo.taskId === task.id ? replyTo : null;
 
   useEffect(() => {
     if (!open || !task?.id) return;
-    setReplyTo(null);
-    void loadComments(task.id);
-    markTaskRead(task.id);
-  }, [open, task?.id, loadComments, markTaskRead]);
+    const taskId = task.id;
+    let cancelled = false;
+    markTaskRead(taskId);
+    fetch(`/api/tasks/${encodeURIComponent(taskId)}/comments`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean; comments?: TaskCommentRecord[] } | null) => {
+        if (cancelled) return;
+        if (data?.ok && Array.isArray(data.comments)) {
+          setComments(data.comments);
+        } else {
+          setComments([]);
+        }
+        setLoadedTaskId(taskId);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setComments([]);
+          setLoadedTaskId(taskId);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, task?.id, markTaskRead]);
 
   useEffect(() => {
     if (!open) return;
@@ -305,8 +312,12 @@ export function TaskDetailDrawer({
             <TaskActivityComposer
               taskId={task.id}
               replyTo={
-                replyTo
-                  ? { id: replyTo.id, authorName: replyTo.authorName, body: replyTo.body }
+                activeReplyTo
+                  ? {
+                      id: activeReplyTo.id,
+                      authorName: activeReplyTo.authorName,
+                      body: activeReplyTo.body,
+                    }
                   : null
               }
               onCancelReply={() => setReplyTo(null)}

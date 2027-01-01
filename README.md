@@ -10,7 +10,7 @@ Resuelve un problema real de agencias de marketing, diseño y desarrollo: centra
 
 - **Demo en vivo:** [companion-gest.vercel.app](https://companion-gest.vercel.app/)
  feat/motion-squishy-liquid-system
-- **Versión:** `v0.7.35` (`frontend/package.json`) · **83 migraciones SQL** · **66 tablas con RLS**
+- **Versión:** `v0.7.36` (`frontend/package.json`) · **83 migraciones SQL** · **66 tablas con RLS**
 
 - **Privacidad:** [companion-gest.vercel.app/privacy](https://companion-gest.vercel.app/privacy)
 

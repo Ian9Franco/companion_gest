@@ -194,12 +194,17 @@ export function ClientsView() {
     });
   }, [scopedClients, showCategoryDivision, selectedCategory, isClientPrioritized]);
 
-  const [visibleClientsCount, setVisibleClientsCount] = useState(INITIAL_CLIENTS_BATCH);
+  const clientsBatchKey = `${selectedFlavorId}|${listMode}|${selectedCategory}|${showCategoryDivision}`;
+  const [clientsBatch, setClientsBatch] = useState({ key: clientsBatchKey, count: INITIAL_CLIENTS_BATCH });
+  const visibleClientsCount =
+    clientsBatch.key === clientsBatchKey ? clientsBatch.count : INITIAL_CLIENTS_BATCH;
+  const setVisibleClientsCount = (updater: (prev: number) => number) => {
+    setClientsBatch((prev) => {
+      const base = prev.key === clientsBatchKey ? prev.count : INITIAL_CLIENTS_BATCH;
+      return { key: clientsBatchKey, count: updater(base) };
+    });
+  };
   const clientsSentinelRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setVisibleClientsCount(INITIAL_CLIENTS_BATCH);
-  }, [selectedFlavorId, listMode, selectedCategory, showCategoryDivision]);
 
   const visibleClients = useMemo(
     () => filteredClients.slice(0, visibleClientsCount),

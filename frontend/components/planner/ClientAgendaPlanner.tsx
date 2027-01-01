@@ -338,19 +338,24 @@ export function ClientAgendaPlanner({
   const isGlobalAgenda = !clientId;
   const AGENDA_DAYS_INITIAL = 12;
   const AGENDA_DAYS_STEP = 10;
-  const [visibleDaysCount, setVisibleDaysCount] = useState(AGENDA_DAYS_INITIAL);
+  const targetAgendaDay =
+    (linkedId && !focusTodayTick
+      ? tasks.find((t) => t.id === linkedId)?.planDay
+      : today && today.year === year && today.month === month
+        ? today.day
+        : undefined) ?? 0;
+  const defaultVisibleDays = Math.max(AGENDA_DAYS_INITIAL, targetAgendaDay + 2);
+  const agendaDaysKey = `${isGlobalAgenda}|${month}|${year}|${agendaFilter}|${focusTodayTick}|${linkedId ?? ""}|${defaultVisibleDays}`;
+  const [daysBatch, setDaysBatch] = useState({ key: agendaDaysKey, count: defaultVisibleDays });
+  const visibleDaysCount =
+    daysBatch.key === agendaDaysKey ? daysBatch.count : defaultVisibleDays;
+  const setVisibleDaysCount = (updater: (prev: number) => number) => {
+    setDaysBatch((prev) => {
+      const base = prev.key === agendaDaysKey ? prev.count : defaultVisibleDays;
+      return { key: agendaDaysKey, count: updater(base) };
+    });
+  };
   const daysSentinelRef = React.useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!isGlobalAgenda) return;
-    const targetDay =
-      (linkedId && !focusTodayTick
-        ? tasks.find((t) => t.id === linkedId)?.planDay
-        : today && today.year === year && today.month === month
-          ? today.day
-          : undefined) ?? 0;
-    setVisibleDaysCount(Math.max(AGENDA_DAYS_INITIAL, targetDay + 2));
-  }, [isGlobalAgenda, month, year, agendaFilter, focusTodayTick, linkedId, today, tasks]);
 
   // Posiciona automáticamente la vista en el día actual al entrar o al tocar "Hoy"
   useEffect(() => {
