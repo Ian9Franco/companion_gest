@@ -10,6 +10,9 @@ import {
 
 type ActivityFilter = "all" | "comments" | "changes";
 
+const INITIAL_COMMENTS_BATCH = 15;
+const COMMENTS_BATCH_STEP = 15;
+
 interface TaskActivityFeedProps {
   comments: TaskCommentRecord[];
   currentUserId: string;
@@ -56,17 +59,24 @@ export function TaskActivityFeed({
   onDelete,
 }: TaskActivityFeedProps) {
   const [filter, setFilter] = useState<ActivityFilter>("all");
+  const [visibleLimit, setVisibleLimit] = useState(INITIAL_COMMENTS_BATCH);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [zoomUrl, setZoomUrl] = useState<string | null>(null);
 
   const byId = useMemo(() => new Map(comments.map((c) => [c.id, c])), [comments]);
 
-  const visible = useMemo(() => {
+  const filtered = useMemo(() => {
     if (filter === "comments") return comments.filter((c) => !isSystemTaskComment(c.kind));
     if (filter === "changes") return comments.filter((c) => isSystemTaskComment(c.kind));
     return comments;
   }, [comments, filter]);
+
+  const hiddenCount = Math.max(0, filtered.length - visibleLimit);
+  const visible = useMemo(
+    () => (hiddenCount > 0 ? filtered.slice(hiddenCount) : filtered),
+    [filtered, hiddenCount]
+  );
 
   const jumpTo = (id: string) => {
     const el = document.getElementById(`task-comment-${id}`);
@@ -74,9 +84,9 @@ export function TaskActivityFeed({
   };
 
   return (
-    <section className="flex min-h-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
+    <section className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
           Actividad ({comments.length})
         </h3>
         <div className="flex items-center gap-1">
@@ -90,7 +100,10 @@ export function TaskActivityFeed({
             <button
               key={f.id}
               type="button"
-              onClick={() => setFilter(f.id)}
+              onClick={() => {
+                setFilter(f.id);
+                setVisibleLimit(INITIAL_COMMENTS_BATCH);
+              }}
               aria-pressed={filter === f.id}
               className={`rounded-lg px-2 py-1 text-[10px] font-bold cursor-pointer transition-colors ${
                 filter === f.id
@@ -104,7 +117,16 @@ export function TaskActivityFeed({
         </div>
       </div>
 
-      <div className="max-h-96 overflow-y-auto overscroll-y-contain rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
+      <div className="min-h-[240px] flex-1 overflow-y-auto overscroll-y-contain rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-3 space-y-2.5">
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setVisibleLimit((prev) => prev + COMMENTS_BATCH_STEP)}
+            className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-bold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+          >
+            Cargar {Math.min(COMMENTS_BATCH_STEP, hiddenCount)} mensajes anteriores ({hiddenCount} ocultos)
+          </button>
+        )}
         {loading ? (
           <p className="py-6 text-center text-xs text-[var(--text-muted)]">Cargando actividad...</p>
         ) : visible.length === 0 ? (
