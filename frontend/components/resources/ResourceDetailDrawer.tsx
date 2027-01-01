@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ExternalLink, Pin, Send, Trash2, X } from "lucide-react";
@@ -66,11 +66,11 @@ export function ResourceDetailDrawer({
   const [commentBody, setCommentBody] = useState("");
   const [commentError, setCommentError] = useState("");
   const [toast, setToast] = useState("");
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   useEffect(() => {
     if (!resource) return;
