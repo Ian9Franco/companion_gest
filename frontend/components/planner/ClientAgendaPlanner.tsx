@@ -325,6 +325,33 @@ export function ClientAgendaPlanner({
     mode: PresetPickerMode;
   } | null>(null);
 
+  const tasksByDay = useMemo(() => {
+    const map = new Map<number, TaskItem[]>();
+    for (const t of tasks) {
+      const list = map.get(t.planDay) ?? [];
+      list.push(t);
+      map.set(t.planDay, list);
+    }
+    return map;
+  }, [tasks]);
+
+  const isGlobalAgenda = !clientId;
+  const AGENDA_DAYS_INITIAL = 12;
+  const AGENDA_DAYS_STEP = 10;
+  const [visibleDaysCount, setVisibleDaysCount] = useState(AGENDA_DAYS_INITIAL);
+  const daysSentinelRef = React.useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isGlobalAgenda) return;
+    const targetDay =
+      (linkedId && !focusTodayTick
+        ? tasks.find((t) => t.id === linkedId)?.planDay
+        : today && today.year === year && today.month === month
+          ? today.day
+          : undefined) ?? 0;
+    setVisibleDaysCount(Math.max(AGENDA_DAYS_INITIAL, targetDay + 2));
+  }, [isGlobalAgenda, month, year, agendaFilter, focusTodayTick, linkedId, today, tasks]);
+
   // Posiciona automáticamente la vista en el día actual al entrar o al tocar "Hoy"
   useEffect(() => {
     const current = today && today.year === year && today.month === month;
@@ -354,7 +381,33 @@ export function ClientAgendaPlanner({
   };
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+  const days = useMemo(
+    () => Array.from({ length: daysInMonth }, (_, i) => i + 1),
+    [daysInMonth]
+  );
+
+  const renderedDays = useMemo(
+    () => (isGlobalAgenda ? days.slice(0, visibleDaysCount) : days),
+    [isGlobalAgenda, days, visibleDaysCount]
+  );
+  const hasMoreDays = isGlobalAgenda && renderedDays.length < days.length;
+
+  useEffect(() => {
+    if (!hasMoreDays) return;
+    const sentinel = daysSentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === "undefined") return;
+    const root = document.getElementById("planner-agenda-scroll");
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleDaysCount((prev) => Math.min(days.length, prev + AGENDA_DAYS_STEP));
+        }
+      },
+      { root: root ?? undefined, rootMargin: "320px" }
+    );
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [hasMoreDays, days.length]);
 
   const cyclePlatformStatus = (task: TaskItem, platform: PublishPlatform) => {
     const active = platformSlotActive(task, platform);
@@ -693,10 +746,10 @@ export function ClientAgendaPlanner({
           <span className="text-right">Día</span>
         </div>
         <div className="divide-y divide-[var(--border-subtle)]">
-        {days.map((day, index) => {
+        {renderedDays.map((day, index) => {
           const jsDay = new Date(year, month, day).getDay();
           const weekday = WEEKDAY_SHORT[jsDay];
-          const allDayTasks = tasks.filter((t) => t.planDay === day);
+          const allDayTasks = tasksByDay.get(day) ?? [];
 
           const visibleTasks = allDayTasks.filter((t) => {
             if (agendaFilter === "drafts") return t.status === "borrador";
@@ -1415,6 +1468,19 @@ export function ClientAgendaPlanner({
             </motion.div>
           );
         })}
+        {hasMoreDays && (
+          <div ref={daysSentinelRef} className="flex justify-center py-3">
+            <button
+              type="button"
+              onClick={() =>
+                setVisibleDaysCount((prev) => Math.min(days.length, prev + AGENDA_DAYS_STEP))
+              }
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-1.5 text-xs font-bold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+            >
+              Cargar más días ({days.length - renderedDays.length} restantes)
+            </button>
+          </div>
+        )}
         </div>
         </div>
       </div>

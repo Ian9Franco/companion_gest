@@ -24,6 +24,9 @@ import { MOTION_SPRINGS } from "@/lib/motion/presets";
 import { RevealStack } from "@/components/motion/RevealStack";
 import { STATUS_COLUMNS, TaskColumn } from "@/components/tasks/TaskColumn";
 import { TaskList } from "./TaskList";
+import { TaskDetailDrawer } from "./TaskDetailDrawer";
+import { TaskToPlannerButton } from "./TaskToPlannerButton";
+import { ShareTaskToTeamChat } from "@/components/team/ShareTaskToTeamChat";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
 import { useWorkspacePresence, type PresencePeer } from "@/lib/supabase/useWorkspacePresence";
 import {
@@ -268,8 +271,10 @@ export function TasksView() {
   useEffect(() => {
     if (!openTaskId) return;
     const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if ((target as Element)?.closest?.('[role="dialog"]')) return;
       const card = document.getElementById(`task-${openTaskId}`);
-      if (card && !card.contains(e.target as Node)) {
+      if (card && !card.contains(target)) {
         setOpenTaskId("");
       }
     };
@@ -1065,6 +1070,30 @@ export function TasksView() {
         </motion.section>
       )}
       </div>
+
+      <TaskDetailDrawer
+        task={openTaskId ? (tasks.find((t) => t.id === openTaskId) ?? null) : null}
+        open={Boolean(openTaskId)}
+        onClose={() => setOpenTaskId("")}
+        extraActions={
+          openTaskId ? (() => {
+            const active = tasks.find((t) => t.id === openTaskId);
+            if (!active) return null;
+            return (
+              <div className="space-y-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Acciones rápidas
+                </p>
+                <TaskToPlannerButton task={active} />
+                <ShareTaskToTeamChat
+                  task={active}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors"
+                />
+              </div>
+            );
+          })() : null
+        }
+      />
     </RevealStack>
   );
 }

@@ -535,6 +535,95 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
+    name: "list_task_comments",
+    description:
+      "Lista comentarios, entregas, aprobaciones y eventos de sistema (`task_comments`) de una tarea de la agencia.",
+    requiredScope: "tasks:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        taskId: { type: "string", description: "UUID de la tarea." },
+        kind: {
+          type: "string",
+          enum: [
+            "comment",
+            "delivery",
+            "approval",
+            "changes_requested",
+            "status_change",
+            "assignment",
+            "subtask",
+          ],
+        },
+        limit: { type: "number", description: "Máximo de resultados (default 100, máx. 200)." },
+      },
+      required: ["taskId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_task_comment",
+    description:
+      "Agrega un comentario, entrega o decisión (`delivery`, `approval`, `changes_requested`, `comment`) al hilo de una tarea, con soporte de `replyToId` y `attachments` (URLs públicas).",
+    requiredScope: "tasks:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        taskId: { type: "string", description: "UUID de la tarea." },
+        body: { type: "string", description: "Texto del comentario o nota de revisión." },
+        kind: {
+          type: "string",
+          enum: [
+            "comment",
+            "delivery",
+            "approval",
+            "changes_requested",
+            "status_change",
+            "assignment",
+            "subtask",
+          ],
+        },
+        replyToId: { type: "string", description: "UUID opcional del comentario al que responde." },
+        attachments: {
+          type: "array",
+          description: "Adjuntos ya subidos vía upload_task_media.",
+          items: { type: "object" },
+        },
+      },
+      required: ["taskId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upload_task_media",
+    description:
+      "Sube una imagen al bucket `task-media` aislado por flavor, comprimiéndola automáticamente server-side a WebP q=72 (máx. 1200 px, sin EXIF). Devuelve `attachment` listo para `add_task_comment`.",
+    requiredScope: "tasks:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        taskId: { type: "string", description: "UUID de la tarea." },
+        fileName: { type: "string", description: "Nombre de archivo (ej. captura.png)." },
+        mimeType: {
+          type: "string",
+          enum: [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/gif",
+            "image/heic",
+            "image/heif",
+            "image/avif",
+          ],
+        },
+        sourceUrl: { type: "string", description: "URL pública https:// desde donde descargar la imagen." },
+        base64: { type: "string", description: "Alternativa: imagen en base64." },
+      },
+      required: ["taskId", "fileName", "mimeType"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "archive_resource",
     description: "Archiva un recurso (soft delete `deleted_at`) validando flavor y acceso al cliente.",
     requiredScope: "resources:write",

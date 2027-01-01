@@ -47,6 +47,11 @@ import {
   handleUpdateTask,
   handleUpdateTaskStatus,
 } from "./taskHandlers";
+import {
+  handleAddTaskComment,
+  handleListTaskComments,
+  handleUploadTaskMedia,
+} from "./taskCommentHandlers";
 import { MCP_TOOLS } from "./toolDefinitions";
 import {
   cloneSharedSkillToMine,
@@ -294,6 +299,12 @@ export async function executeMcpTool(
         return { ok: true, data: await handleArchiveTask(db, ctx, args) };
       case "update_task_status":
         return { ok: true, data: await handleUpdateTaskStatus(db, ctx, args) };
+      case "list_task_comments":
+        return { ok: true, data: await handleListTaskComments(db, ctx, args) };
+      case "add_task_comment":
+        return { ok: true, data: await handleAddTaskComment(db, ctx, args) };
+      case "upload_task_media":
+        return { ok: true, data: await handleUploadTaskMedia(db, ctx, args) };
 
       case "list_planner_entries":
         return { ok: true, data: await handleListPlannerEntries(db, ctx, args) };

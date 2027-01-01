@@ -44,8 +44,30 @@ function AsciiDefaultWaterLayer({
   seed?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [inView, setInView] = useState(variant === "dossier");
 
   useEffect(() => {
+    if (variant === "dossier" || inView) return;
+    const el = canvasRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInView(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "200px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [variant, inView]);
+
+  useEffect(() => {
+    if (!inView) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -174,7 +196,7 @@ function AsciiDefaultWaterLayer({
       window.removeEventListener("scroll", onScroll, { capture: true });
       ro.disconnect();
     };
-  }, [variant, seed]);
+  }, [variant, seed, inView]);
 
   return (
     <canvas
