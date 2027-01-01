@@ -117,9 +117,7 @@ export function IslandRippleAura({
           key={idx}
           className="island-ripple-wave pointer-events-none absolute inset-0 rounded-[inherit]"
           style={{
-            animationDelay: `${idx * 0.24}s`,
-            borderColor: `color-mix(in srgb, ${color} 72%, transparent)`,
-            boxShadow: `0 0 22px -4px color-mix(in srgb, ${color} 55%, transparent)`,
+            animationDelay: `${idx * 0.28}s`,
           }}
         />
       ))}

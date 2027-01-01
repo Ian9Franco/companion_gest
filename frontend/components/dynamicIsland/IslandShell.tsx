@@ -171,18 +171,14 @@ export function IslandShell({
           />
         ) : null}
       </AnimatePresence>
-      {activityPulseKey > 0 && !reducedMotion ? (
+      {activityPulseKey > 0 && !expandedMorph && !reducedMotion ? (
         <div
           aria-hidden="true"
-          className={`pointer-events-none ${
-            splitLayout ? "absolute left-1/2 top-0" : "absolute left-1/2 top-0"
-          } z-10 -translate-x-1/2`}
+          className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2"
           style={{
             width: shellWidth,
-            height: expandedMorph
-              ? Math.max(COMPACT_HEIGHT_PX, expandedContentHeight)
-              : COMPACT_HEIGHT_PX,
-            borderRadius: expandedMorph ? 32 : 22,
+            height: COMPACT_HEIGHT_PX,
+            borderRadius: 22,
             maxWidth: "calc(100vw - 1.25rem)",
           }}
         >

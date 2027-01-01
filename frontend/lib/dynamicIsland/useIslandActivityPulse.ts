@@ -1,22 +1,32 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
-/** Incrementa un contador cuando cambia la actividad visible (glow / modo). */
+const PULSE_GLOW_VARIANTS = new Set(["notification", "meta", "success"]);
+
+/**
+ * Emite un nuevo `pulseKey` únicamente ante eventos reales en segundo plano
+ * (notificación entrante, sync Meta iniciado/finalizado), NO al abrir/cerrar
+ * manualmente la Dynamic Island.
+ */
 export function useIslandActivityPulse(
   glowVariant: string,
-  expandedMode: string | null,
+  _expandedMode?: string | null,
+  eventId?: string | number | null,
 ): number {
-  const [pulseKey, setPulseKey] = useState(0);
-  const mounted = useRef(false);
+  const sig = `${glowVariant}:${eventId ?? ""}`;
+  const isEvent = PULSE_GLOW_VARIANTS.has(glowVariant) || Boolean(eventId);
+  const [state, setState] = useState<{ sig: string; pulseKey: number }>(() => ({
+    sig,
+    pulseKey: isEvent && eventId ? 1 : 0,
+  }));
 
-  useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      return;
-    }
-    setPulseKey((k) => k + 1);
-  }, [glowVariant, expandedMode]);
+  if (state.sig !== sig) {
+    setState({
+      sig,
+      pulseKey: isEvent ? state.pulseKey + 1 : state.pulseKey,
+    });
+  }
 
-  return pulseKey;
+  return state.pulseKey;
 }

@@ -91,7 +91,11 @@ export function TodayDynamicIsland({ seasonPaused, onSeasonPause }: Props = {}) 
           ? "spotify"
           : "default";
 
-  const activityPulseKey = useIslandActivityPulse(glowVariant, expandedMode);
+  const activityPulseKey = useIslandActivityPulse(
+    glowVariant,
+    expandedMode,
+    notificationActivityActive ? incomingNotification?.id ?? "notif" : metaDone ? "meta-done" : null,
+  );
 
   const contentVariants = useMemo(
     () => islandContentVariants(Boolean(reducedMotion)),
