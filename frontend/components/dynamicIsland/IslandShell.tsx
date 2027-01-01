@@ -171,6 +171,36 @@ export function IslandShell({
           />
         ) : null}
       </AnimatePresence>
+      {activityPulseKey > 0 && !reducedMotion ? (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none ${
+            splitLayout ? "absolute left-1/2 top-0" : "absolute left-1/2 top-0"
+          } z-10 -translate-x-1/2`}
+          style={{
+            width: shellWidth,
+            height: expandedMorph
+              ? Math.max(COMPACT_HEIGHT_PX, expandedContentHeight)
+              : COMPACT_HEIGHT_PX,
+            borderRadius: expandedMorph ? 32 : 22,
+            maxWidth: "calc(100vw - 1.25rem)",
+          }}
+        >
+          <IslandRippleAura
+            pulseKey={activityPulseKey}
+            tone={
+              (glowVariant === "notification"
+                ? "info"
+                : glowVariant === "success"
+                  ? "success"
+                  : glowVariant === "meta"
+                    ? "warning"
+                    : "accent") satisfies RippleTone
+            }
+            waves={3}
+          />
+        </div>
+      ) : null}
       <motion.div
         layoutRoot
         layout={splitLayout ? "position" : false}
@@ -280,21 +310,6 @@ export function IslandShell({
           }}
           transition={reducedMotion ? { duration: 0 } : MOTION_SPRINGS.gentle}
         />
-        {activityPulseKey > 0 && !reducedMotion ? (
-          <IslandRippleAura
-            pulseKey={activityPulseKey}
-            tone={
-              (glowVariant === "notification"
-                ? "info"
-                : glowVariant === "success"
-                  ? "success"
-                  : glowVariant === "meta"
-                    ? "warning"
-                    : "accent") satisfies RippleTone
-            }
-            waves={3}
-          />
-        ) : null}
         <IslandGlassLayers
           expanded={expandedMorph}
           pillClasses={pillClasses}
