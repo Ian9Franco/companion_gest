@@ -23,6 +23,36 @@ export interface WhatsNewRelease {
  */
 export const WHATS_NEW_RELEASES: WhatsNewRelease[] = [
   {
+    id: "2027-01-01-tareas-equipo-y-rendimiento",
+    date: "2027-01-01",
+    label: "Tareas 2 columnas, Equipo, MCP y carga rápida",
+    steps: [
+      {
+        id: "tasks",
+        route: "/tasks",
+        section: "Novedad · 1 ene",
+        title: "Detalle de tarea 2 columnas (sin perder el giro)",
+        body: "Las tarjetas girables se mantienen para vista rápida. Al abrir una tarea accedés al brief fijo, subtareas con progreso automático, actividad filtrable (Todos / Comentarios / Cambios), respuestas en 1 línea, imágenes WebP con Ctrl+V y botón Enviar a Planificador.",
+        mobileBody: "Brief fijo, subtareas automáticas, actividad filtrable e imágenes WebP en el detalle de cada tarea.",
+      },
+      {
+        id: "team",
+        route: "/team",
+        section: "Novedad · 1 ene",
+        title: "Equipo: Esperando revisión y carga por miembro",
+        body: "Ahora Equipo muestra la bandeja «Esperando revisión» para aprobar o pedir cambios en 1 clic, junto con la carga real por integrante (en curso, revisión, vencidas y completadas).",
+        mobileBody: "Aprobá o pedí cambios desde «Esperando revisión» y consultá la carga del equipo.",
+      },
+      {
+        id: "clients-perf",
+        route: "/clients",
+        section: "Novedad · 1 ene",
+        title: "Clientes y Planificador mucho más fluidos",
+        body: "Agregamos pre-indexado en memoria y lazy load progresivo al ver todos los clientes (Clientes y Planificador) y diferimos los fondos canvas ASCII fuera de pantalla para eliminar caídas de frames.",
+      },
+    ],
+  },
+  {
     id: "2026-12-31-planificador-smart-y-liquid-island",
     date: "2026-12-31",
     label: "Planificador Smart, Dynamic Island Liquid y más",

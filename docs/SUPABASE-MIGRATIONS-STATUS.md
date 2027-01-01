@@ -45,6 +45,12 @@ Migraciones aplicadas en el proyecto live (30 entradas en `schema_migrations`), 
 
 Varios archivos del repo (p. ej. fixes RLS, multi-agency, onboarding) pueden corresponder a entradas remotas con otro timestamp o estar agrupados en migraciones locales distintas.
 
+## Últimas migraciones aplicadas (2026-12-31 → 2027-01-01)
+
+- `20261231180000_resource_media_bucket.sql` — Bucket público `resource-media` (máx. 5 MB, lectura pública).
+- `20261231190000_fix_audit_log_read_policy.sql` — Ajuste de política de lectura de `audit_log`.
+- `20270101024500_tasks_links_comments_media.sql` — Vínculos `source_task_id`, `source_chat_message_id`, `source_chat_channel_id` en `tasks`, ampliación de `task_comments` (`author_name`, `via_agent`, `kind`, `reply_to_id`, `attachments`, `reactions`, `updated_at`, `deleted_at`) y bucket `task-media` (máx. 5 MB, lectura pública). `task_reads` ya existía.
+
 ## Cómo alinear
 
 1. Compará `supabase migration list` (local o remoto) con la lista anterior.

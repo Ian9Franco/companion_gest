@@ -1,10 +1,9 @@
 # Companion Gest — Contexto Técnico Completo para LLMs
 
-- Versión (`frontend/package.json`): `v0.7.34`
-
+- Versión (`frontend/package.json`): `v0.7.35`
 - Repositorio: https://github.com/Ian9Franco/companion_gest
 - Demo en vivo: https://companion-gest.vercel.app/
-- Generado automáticamente: 2026-12-31 por `scripts/generate-llms-txt.mjs`
+- Generado automáticamente: 2027-01-01 por `scripts/generate-llms-txt.mjs`
 - Documentos incluidos: README.md + grafo TVA (`frontend/lib/tva/tvaPipelineData.ts`) + 28 archivos de `docs/` (excluyendo `docs/env/`).
 
 ---
@@ -21,11 +20,11 @@
 Resuelve un problema real de agencias de marketing, diseño y desarrollo: centralizar en un solo sistema **clientes, planificación, tareas, chat interno, entregables en Drive, métricas reales de Meta Ads y ventas de Tiendanube** — con aislamiento estricto de datos y credenciales por agencia.
 
 - **Demo en vivo:** [companion-gest.vercel.app](https://companion-gest.vercel.app/)
-- **Versión:** `v0.7.34` (`frontend/package.json`) · **83 migraciones SQL** · **66 tablas con RLS**
+ feat/motion-squishy-liquid-system
+- **Versión:** `v0.7.35` (`frontend/package.json`) · **83 migraciones SQL** · **66 tablas con RLS**
 
-
-- **Versión:** `v0.7.14` (`frontend/package.json`) · **82 migraciones SQL** · **66 tablas con RLS**
 - **Privacidad:** [companion-gest.vercel.app/privacy](https://companion-gest.vercel.app/privacy)
+
 - **Contexto completo para IAs / LLMs:** [`llms.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms.txt) · [`llms-full.txt`](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt) (mapa técnico TVA + 28 docs)
 
 ---
@@ -117,7 +116,7 @@ companion_gest/
 │   ├── lib/                  # Store, flavors, crypto, meta, tiendanube, drive, pinterest, ai, activity, tva y caché SWR
 │   ├── public/               # Assets, Service Worker (sw.js), llms.txt y llms-full.txt
 │   └── styles/               # Tokens multi-flavor y temas horarios
-├── supabase/migrations/      # 67 migraciones SQL canónicas
+├── supabase/migrations/      # 83 migraciones SQL canónicas
 ├── edge/                     # Edge Functions (task-push, signup-approval)
 ├── db/tests/                 # Pruebas DB en memoria con PGlite
 ├── scripts/                  # bump-version.mjs, generate-llms-txt.mjs
@@ -152,7 +151,7 @@ Desarrollado por **Ian Pontorno** — [ian-pontorno-portfolio.vercel.app](https:
 
 Fuente canónica: `frontend/lib/tva/tvaPipelineData.ts` (en la app vive en `/tva`, protegida por sesión).
 
-Resumen: **23 nodos**, **33 conexiones**, **12 dominios** y **9 simulaciones end-to-end**.
+Resumen: **23 nodos**, **33 conexiones**, **12 dominios** y **11 simulaciones end-to-end**.
 
 ## Tronco central — Sagrada Línea del Tiempo (flujo obligatorio)
 
@@ -203,14 +202,15 @@ Protección de secretos en reposo con AES-256-GCM, IV aleatorio de 12 bytes, Aut
 - AAD Pinterest: pinterest:<aadContext>
 - Claves solo server-side (nunca expuestas al cliente)
 
-### Supabase PostgreSQL (66 Tablas) (`SLT-05` · Tablas DB · Badge: 66 TABLAS)
+### Supabase PostgreSQL (82 Migraciones) (`SLT-05` · Tablas DB · Badge: 82 SQL · RLS)
 
-Persistencia central multi-tenant con Row Level Security (RLS), Realtime WebSockets y migraciones versionadas.
+Persistencia central multi-tenant con Row Level Security (RLS), Realtime WebSockets, bucket resource-media (WebP) y 82 migraciones versionadas.
 
 - flavors · profiles · user_flavors · audit_log
+- mcp_agent_keys · rate_limits · resource-media
 - agency_profile_invitations · flavor_access_requests
 - signup_approval_tokens · flavor_categories
-- workspace_snapshots
+- workspace_snapshots · visual_verification
 
 ## Ramas superiores — Auto-Cron, Meta Ads, IG, Competencia y Tiendanube
 
@@ -523,6 +523,24 @@ Flujo de alta con correo transaccional Resend y aviso Push VAPID.
 3. **API-SV-01 · Resend & Push**: Envía email con Resend SDK (/signup-approval)
 4. **SLT-05 · Supabase DB**: Actualiza profiles.approval_status = 'approved'
 5. **DB-EQ-CL · DB Equipo/Cloud (26)**: Registra push_dispatches VAPID
+
+### Agente MCP (RBAC) (`mcp-agent-call`)
+
+Autenticación Bearer con expiración, verificación de membresía, rate-limit y auditoría.
+
+1. **SLT-01 · Auth & RLS**: authenticateMcpToken: valida hash, expiración y aprobación
+2. **SLT-02 · Tenant Router**: Confina la tool al flavor_id del token
+3. **SLT-03 · Policy & Locks**: Aplica RBAC por cliente + rate-limit persistente
+4. **SLT-05 · Supabase DB**: Ejecuta lectura/escritura y registra diff en audit_log
+
+### Subir Imagen WebP (`upload-resource-webp`)
+
+Optimización automática en servidor con sharp (1200px, q=72, sin EXIF).
+
+1. **SLT-00 · App UI**: Frontend o MCP envía base64 o sourceUrl
+2. **SLT-01 · Auth & RLS**: Valida scope resources:write y acceso al cliente
+3. **SLT-03 · Policy & Locks**: Rechaza SVG y limita entrada a 40M píxeles
+4. **SLT-05 · Supabase DB**: Sube .webp inmutable a resource-media + audita bytes
 
 ---
 
@@ -2501,6 +2519,12 @@ Migraciones aplicadas en el proyecto live (30 entradas en `schema_migrations`), 
 
 Varios archivos del repo (p. ej. fixes RLS, multi-agency, onboarding) pueden corresponder a entradas remotas con otro timestamp o estar agrupados en migraciones locales distintas.
 
+## Últimas migraciones aplicadas (2026-12-31 → 2027-01-01)
+
+- `20261231180000_resource_media_bucket.sql` — Bucket público `resource-media` (máx. 5 MB, lectura pública).
+- `20261231190000_fix_audit_log_read_policy.sql` — Ajuste de política de lectura de `audit_log`.
+- `20270101024500_tasks_links_comments_media.sql` — Vínculos `source_task_id`, `source_chat_message_id`, `source_chat_channel_id` en `tasks`, ampliación de `task_comments` (`author_name`, `via_agent`, `kind`, `reply_to_id`, `attachments`, `reactions`, `updated_at`, `deleted_at`) y bucket `task-media` (máx. 5 MB, lectura pública). `task_reads` ya existía.
+
 ## Cómo alinear
 
 1. Compará `supabase migration list` (local o remoto) con la lista anterior.
@@ -2950,6 +2974,8 @@ Aplicar en orden desde `supabase/migrations/`:
 supabase/migrations/20261231021500_agent_api_keys.sql
 supabase/migrations/20261231033000_mcp_user_skills.sql
 supabase/migrations/20261231100000_mcp_hardening_and_scopes.sql
+supabase/migrations/20261231180000_resource_media_bucket.sql
+supabase/migrations/20270101024500_tasks_links_comments_media.sql
 ```
 
 ## 2. Generar tu token personal de agente
@@ -3015,6 +3041,9 @@ La respuesta devuelve el token `cgm_...` **una sola vez**. En la base solo se gu
 | `update_task` | `tasks:write` | Edita título, descripción, prioridad, estado, `dueDate`, `assigneeIds` (`task_assignees`), `progress` 0–100 y subtareas |
 | `update_task_status` | `tasks:write` | Actualiza estado de una tarea activa (ignora archivadas con `deleted_at`) |
 | `archive_task` | `tasks:write` | Archiva (soft delete `deleted_at`) una tarea accesible |
+| `list_task_comments` | `tasks:read` | Lista comentarios, entregas, aprobaciones, cambios pedidos y eventos de sistema (`task_comments`) |
+| `add_task_comment` | `tasks:write` | Agrega comentario, entrega o decisión (`comment`, `delivery`, `approval`, `changes_requested`) con `replyToId` y `attachments` |
+| `upload_task_media` | `tasks:write` | Sube imagen al bucket `task-media` optimizada server-side a WebP q=72 (máx. 1200 px, sin EXIF) |
 
 ### Planificador (`item_type = 'publication'`)
 | Tool | Scope | Qué hace |
@@ -3028,8 +3057,10 @@ La respuesta devuelve el token `cgm_...` **una sola vez**. En la base solo se gu
 | Tool | Scope | Qué hace |
 | :--- | :--- | :--- |
 | `list_resources` | `resources:read` | Busca enlaces y SOPs activos accesibles según `client_id` / `task_id` |
+| `get_resource` | `resources:read` | Lee un recurso/SOP completo incluyendo `content` (Markdown) |
 | `create_resource` | `resources:write` | Crea enlace o SOP (opcionalmente ligado a `clientId` / `taskId`) |
-| `update_resource` | `resources:write` | Edita título, descripción, url, contenido, categorías, `pinned`, `clientId`, `taskId` |
+| `update_resource` | `resources:write` | Edita título, descripción, url, contenido, `entryType`, categorías, `pinned`, `clientId`, `taskId` |
+| `upload_resource_media` | `resources:write` | Sube imagen a `resource-media` optimizada a WebP q=72 (máx. 1200 px, sin EXIF) |
 | `archive_resource` | `resources:write` | Archiva (soft delete `deleted_at`) un recurso |
 | `delete_resource` | `resources:write` | Elimina definitivamente un recurso accesible |
 

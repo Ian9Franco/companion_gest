@@ -2,15 +2,14 @@
 
 > Plataforma web y PWA de gestión operativa multi-flavor (marca blanca) para agencias de marketing, diseño y desarrollo web. Construida con Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion y Supabase (Auth, PostgreSQL con RLS, Realtime, Storage y Edge Functions).
 
-- Versión de `frontend/package.json`: `v0.7.34`
-
+- Versión de `frontend/package.json`: `v0.7.35`
 - Demo en vivo: https://companion-gest.vercel.app/
 - Repositorio: https://github.com/Ian9Franco/companion_gest
-- Actualizado: 2026-12-31
+- Actualizado: 2027-01-01
 
 ## Contexto completo en un solo archivo
 
-- [llms-full.txt (GitHub raw)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt): README + mapa técnico completo de TVA (23 nodos, 33 conexiones, 9 simulaciones) + 28 documentos técnicos de `docs/` en un único archivo.
+- [llms-full.txt (GitHub raw)](https://raw.githubusercontent.com/Ian9Franco/companion_gest/main/llms-full.txt): README + mapa técnico completo de TVA (23 nodos, 33 conexiones, 11 simulaciones) + 28 documentos técnicos de `docs/` en un único archivo.
 - [llms-full.txt (Vercel)](https://companion-gest.vercel.app/llms-full.txt): misma versión servida desde el despliegue.
 
 ## Qué incluye la arquitectura TVA
