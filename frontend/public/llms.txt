@@ -2,7 +2,7 @@
 
 > Plataforma web y PWA de gestión operativa multi-flavor (marca blanca) para agencias de marketing, diseño y desarrollo web. Construida con Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion y Supabase (Auth, PostgreSQL con RLS, Realtime, Storage y Edge Functions).
 
-- Versión de `frontend/package.json`: `v0.7.25`
+- Versión de `frontend/package.json`: `v0.7.26`
 
 - Demo en vivo: https://companion-gest.vercel.app/
 - Repositorio: https://github.com/Ian9Franco/companion_gest
