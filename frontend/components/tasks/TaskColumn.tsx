@@ -1163,9 +1163,38 @@ export function TaskColumn({
         aria-label={meta.label}
       >
         {(() => {
+          const openIndex = openTaskId
+            ? tasks.findIndex((t) => t.id === openTaskId)
+            : -1;
+          const siblingStyle = (index: number): React.CSSProperties | undefined => {
+            if (openIndex < 0 || index === openIndex) return undefined;
+            if (index > openIndex) {
+              return {
+                transform: "translateY(14px)",
+                opacity: 0.45,
+                transition:
+                  "transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease",
+              };
+            }
+            return {
+              opacity: 0.55,
+              transition:
+                "transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease",
+            };
+          };
           const renderCard = (task: TaskItem, index: number) => {
             const readIds = taskReads[task.id] ?? [];
             return (
+              <div
+                style={
+                  siblingStyle(index) ?? {
+                    transform: "translateY(0px)",
+                    opacity: 1,
+                    transition:
+                      "transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease",
+                  }
+                }
+              >
               <TaskCard
                 task={task}
                 client={task.clientId ? clientById.get(task.clientId) : undefined}
@@ -1183,6 +1212,7 @@ export function TaskColumn({
                 onStatus={onStatus}
                 onToggleSubtask={onToggleSubtask}
               />
+              </div>
             );
           };
           if (naturalScroll) {

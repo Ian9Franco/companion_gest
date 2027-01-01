@@ -244,7 +244,7 @@ export function TaskDetailDrawer({
       onClose={onClose}
       ariaLabel={activeTask ? `Detalle de ${activeTask.title}` : "Detalle de tarea"}
       closeAriaLabel="Cerrar panel de tarea"
-      maxWidthClassName="sm:max-w-[33rem]"
+      maxWidthClassName="sm:max-w-[44rem] lg:max-w-[46rem]"
       modal={false}
       pushLayout={true}
       zIndexClassName="z-[90]"
