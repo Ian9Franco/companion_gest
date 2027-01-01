@@ -272,7 +272,7 @@ export function TasksView() {
     if (!openTaskId) return;
     const onPointerDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      if ((target as Element)?.closest?.('[role="dialog"]')) return;
+      if ((target as Element)?.closest?.('[role="dialog"], [data-task-drawer="true"]')) return;
       const card = document.getElementById(`task-${openTaskId}`);
       if (card && !card.contains(target)) {
         setOpenTaskId("");
