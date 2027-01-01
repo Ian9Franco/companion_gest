@@ -214,180 +214,168 @@ export function TaskDetailDrawer({
       ).padStart(2, "0")}`;
 
   return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={task.title}
-      onClick={onClose}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 backdrop-blur-xs md:p-6"
+    <aside
+      data-task-drawer="true"
+      aria-label={`Detalle de ${task.title}`}
+      className="fixed inset-y-0 right-0 z-[90] flex w-full max-w-[440px] flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] ui-panel shadow-[-12px_0_40px_rgba(0,0,0,0.18)] lg:top-[var(--topbar-h,0px)]"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[26px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl"
-      >
-        {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5">
-          <div className="min-w-0 flex-1 space-y-1">
-            <h2 className="font-editorial text-lg font-bold text-[var(--text-primary)] truncate">
-              {task.title}
-            </h2>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className="keep-light rounded-full px-2.5 py-0.5 text-[10px] font-bold"
-                style={{ backgroundColor: statusMeta.bg, color: statusMeta.fg }}
-              >
-                {statusMeta.label}
+      {/* Header compacto */}
+      <header className="flex shrink-0 items-start justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <h2 className="font-editorial text-base font-bold leading-snug text-[var(--text-primary)] line-clamp-2">
+            {task.title}
+          </h2>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className="keep-light rounded-full px-2 py-0.5 text-[10px] font-bold"
+              style={{ backgroundColor: statusMeta.bg, color: statusMeta.fg }}
+            >
+              {statusMeta.label}
+            </span>
+            <span
+              className="keep-light rounded-full px-2 py-0.5 text-[10px] font-bold"
+              style={{ backgroundColor: priorityMeta.bg, color: priorityMeta.fg }}
+            >
+              {priorityMeta.label}
+            </span>
+            {client && (
+              <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
+                {client.name}
               </span>
-              <span
-                className="keep-light rounded-full px-2.5 py-0.5 text-[10px] font-bold"
-                style={{ backgroundColor: priorityMeta.bg, color: priorityMeta.fg }}
-              >
-                {priorityMeta.label}
+            )}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => markTaskRead(task.id)}
+            title="Marcar como leída"
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <MailOpen className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar panel de tarea"
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      </header>
+
+      {/* Body scrolleable en 1 columna (estilo sidebar Editor del Planificador) */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain p-4">
+        {/* Propiedades compactas */}
+        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block space-y-1">
+              <span className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
+                Estado
               </span>
-              {client && (
-                <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
-                  {client.name}
-                </span>
-              )}
+              <select
+                value={task.status}
+                onChange={(e) => handleStatusChange(e.target.value as TaskStatus)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-xs font-bold text-[var(--text-primary)] focus:outline-none"
+              >
+                {(Object.keys(TASK_STATUS_META) as TaskStatus[]).map((st) => (
+                  <option key={st} value={st}>
+                    {TASK_STATUS_META[st].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--text-muted)]">
+                <Calendar className="size-3" /> Fecha
+              </span>
+              <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-xs font-bold tabular-nums text-[var(--text-primary)]">
+                {dateLabel}
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => markTaskRead(task.id)}
-              title="Marcar como leída"
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <MailOpen className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Cerrar detalle de tarea"
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <X className="size-4" />
-            </button>
-          </div>
-        </header>
-
-        {/* Body 2 columnas */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-5 lg:grid-cols-[minmax(0,2fr)_minmax(250px,1fr)]">
-          {/* Izquierda: Brief fijo + Subtareas + Actividad + Composer */}
-          <div className="flex min-w-0 flex-col gap-4">
-            <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 space-y-1.5">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
-                Brief / Descripción
-              </h3>
-              {task.description?.trim() ? (
-                <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--text-primary)]">
-                  {task.description}
-                </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--text-muted)]">
+              <Tag className="size-3" />
+              <strong className="text-[var(--text-primary)]">{task.category || "General"}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+              <Users className="size-3" />
+              {assignees.length > 0 ? (
+                <AvatarStack members={assignees} max={4} size="xs" />
               ) : (
-                <p className="text-xs italic text-[var(--text-muted)]">
-                  Sin descripción cargada.
-                </p>
+                <span>Sin asignar</span>
               )}
-            </section>
-
-            <TaskSubtasksCard
-              subtasks={task.subtasks ?? []}
-              fallbackProgress={task.progress ?? 0}
-              onToggle={handleToggleSubtask}
-              onAdd={handleAddSubtask}
-              onRemove={handleRemoveSubtask}
-            />
-
-            <TaskActivityFeed
-              comments={comments}
-              currentUserId={currentUserId ?? ""}
-              loading={loading}
-              onReply={(c) => setReplyTo(c)}
-              onToggleReaction={handleToggleReaction}
-              onEdit={handleEditComment}
-              onDelete={handleDeleteComment}
-            />
-
-            <TaskActivityComposer
-              taskId={task.id}
-              replyTo={
-                activeReplyTo
-                  ? {
-                      id: activeReplyTo.id,
-                      authorName: activeReplyTo.authorName,
-                      body: activeReplyTo.body,
-                    }
-                  : null
-              }
-              onCancelReply={() => setReplyTo(null)}
-              onSubmit={handleSubmitComment}
-            />
+            </span>
           </div>
+        </section>
 
-          {/* Derecha: Propiedades fijas */}
-          <aside className="space-y-3">
-            <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 space-y-3">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
-                Propiedades
-              </h3>
+        {/* Brief fijo */}
+        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-1">
+          <h3 className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
+            Brief / Descripción
+          </h3>
+          {task.description?.trim() ? (
+            <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--text-primary)]">
+              {task.description}
+            </p>
+          ) : (
+            <p className="text-xs italic text-[var(--text-muted)]">
+              Sin descripción cargada.
+            </p>
+          )}
+        </section>
 
-              <label className="block space-y-1">
-                <span className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
-                  Estado
-                </span>
-                <select
-                  value={task.status}
-                  onChange={(e) => handleStatusChange(e.target.value as TaskStatus)}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-bold text-[var(--text-primary)] focus:outline-none"
-                >
-                  {(Object.keys(TASK_STATUS_META) as TaskStatus[]).map((st) => (
-                    <option key={st} value={st}>
-                      {TASK_STATUS_META[st].label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+        {/* Subtareas + progreso automático */}
+        <TaskSubtasksCard
+          subtasks={task.subtasks ?? []}
+          fallbackProgress={task.progress ?? 0}
+          onToggle={handleToggleSubtask}
+          onAdd={handleAddSubtask}
+          onRemove={handleRemoveSubtask}
+        />
 
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)] font-semibold">
-                  <Calendar className="size-3.5" /> Fecha
-                </span>
-                <span className="font-bold tabular-nums text-[var(--text-primary)]">
-                  {dateLabel}
-                </span>
-              </div>
+        {/* Acciones rápidas (Planificador / Chat) */}
+        {extraActions && (
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+            {extraActions}
+          </section>
+        )}
 
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)] font-semibold">
-                  <Tag className="size-3.5" /> Servicio
-                </span>
-                <span className="font-bold text-[var(--text-primary)]">
-                  {task.category || "General"}
-                </span>
-              </div>
-
-              <div className="space-y-1.5 pt-1 border-t border-[var(--border-subtle)]">
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase text-[var(--text-muted)]">
-                  <Users className="size-3.5" /> Asignados
-                </span>
-                {assignees.length > 0 ? (
-                  <AvatarStack members={assignees} max={5} size="sm" />
-                ) : (
-                  <p className="text-[11px] text-[var(--text-muted)]">Sin asignar</p>
-                )}
-              </div>
-            </section>
-
-            {extraActions && (
-              <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 space-y-2">
-                {extraActions}
-              </section>
-            )}
-          </aside>
-        </div>
+        {/* Actividad */}
+        <TaskActivityFeed
+          comments={comments}
+          currentUserId={currentUserId ?? ""}
+          loading={loading}
+          onReply={(c) => setReplyTo(c)}
+          onToggleReaction={handleToggleReaction}
+          onEdit={handleEditComment}
+          onDelete={handleDeleteComment}
+        />
       </div>
-    </div>,
+
+      {/* Composer fijo al pie de la sidebar */}
+      <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+        <TaskActivityComposer
+          taskId={task.id}
+          replyTo={
+            activeReplyTo
+              ? {
+                  id: activeReplyTo.id,
+                  authorName: activeReplyTo.authorName,
+                  body: activeReplyTo.body,
+                }
+              : null
+          }
+          onCancelReply={() => setReplyTo(null)}
+          onSubmit={handleSubmitComment}
+        />
+      </div>
+    </aside>,
     document.body
   );
 }

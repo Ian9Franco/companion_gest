@@ -149,7 +149,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
             ? ({ "--drawer-push-offset": `${drawerPushPx}px` } as React.CSSProperties)
             : undefined
         }
-        className={`app-shell-root relative flex h-dvh w-full max-w-[100vw] gap-3 xl:gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:p-3 xl:p-3.5 transition-[gap,padding] duration-300 ${
+        className={`app-shell-root relative flex h-dvh w-full max-w-[100vw] gap-3 xl:gap-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:overflow-hidden lg:p-3 xl:p-3.5 transition-[gap,padding] duration-300 ${
           sidebarSide === "right" ? "lg:flex-row-reverse" : "lg:flex-row"
         }`}
       >

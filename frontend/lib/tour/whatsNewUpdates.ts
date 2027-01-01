@@ -28,15 +28,15 @@ export const WHATS_NEW_RELEASES: WhatsNewRelease[] = [
     label: "Tareas 2 columnas, Equipo, MCP y carga rápida",
     steps: [
       {
-        id: "tasks",
+        id: "views",
         route: "/tasks",
         section: "Novedad · 1 ene",
-        title: "Detalle de tarea 2 columnas (sin perder el giro)",
-        body: "Las tarjetas girables se mantienen para vista rápida. Al abrir una tarea accedés al brief fijo, subtareas con progreso automático, actividad filtrable (Todos / Comentarios / Cambios), respuestas en 1 línea, imágenes WebP con Ctrl+V y botón Enviar a Planificador.",
-        mobileBody: "Brief fijo, subtareas automáticas, actividad filtrable e imágenes WebP en el detalle de cada tarea.",
+        title: "Detalle de tarea en sidebar derecha",
+        body: "Las tarjetas girables se mantienen para vista rápida. Al abrir una tarea se despliega una sidebar lateral con brief fijo, subtareas con progreso automático, actividad filtrable (Todos / Comentarios / Cambios), respuestas en 1 línea, imágenes WebP con Ctrl+V y botón Enviar a Planificador.",
+        mobileBody: "Brief fijo, subtareas automáticas, actividad filtrable e imágenes WebP en el panel lateral de cada tarea.",
       },
       {
-        id: "team",
+        id: "channels",
         route: "/team",
         section: "Novedad · 1 ene",
         title: "Equipo: Esperando revisión y carga por miembro",
@@ -44,7 +44,7 @@ export const WHATS_NEW_RELEASES: WhatsNewRelease[] = [
         mobileBody: "Aprobá o pedí cambios desde «Esperando revisión» y consultá la carga del equipo.",
       },
       {
-        id: "clients-perf",
+        id: "dossier",
         route: "/clients",
         section: "Novedad · 1 ene",
         title: "Clientes y Planificador mucho más fluidos",
