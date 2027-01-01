@@ -118,13 +118,16 @@ export function useIslandState() {
     agendaHoverDismissableRaw && expandedMode === "agenda";
   const reducedMotion = useReducedMotion();
 
-  const unreadNotifications = useMemo(
+  const unreadNotificationIds = useMemo(
     () =>
-      notifications.filter(
-        (n) => !n.read && (!currentUserId || n.recipientId === currentUserId),
-      ).length,
+      notifications
+        .filter(
+          (n) => !n.read && (!currentUserId || n.recipientId === currentUserId),
+        )
+        .map((n) => n.id),
     [notifications, currentUserId],
   );
+  const unreadNotifications = unreadNotificationIds.length;
 
   const { incomingNotification, dismissIncomingNotification } =
     useIslandIncomingNotification({
@@ -542,6 +545,7 @@ export function useIslandState() {
     syncNow,
     logout,
     unreadNotifications,
+    unreadNotificationIds,
     incomingNotification,
     notificationActivityActive,
     dismissIncomingNotification,

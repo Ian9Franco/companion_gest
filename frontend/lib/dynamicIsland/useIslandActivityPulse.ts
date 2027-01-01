@@ -1,32 +1,47 @@
 "use client";
 
-import { useState } from "react";
-
-const PULSE_GLOW_VARIANTS = new Set(["notification", "meta", "success"]);
+import { useEffect, useState } from "react";
+import {
+  ISLAND_NOTIFICATIONS_OPENED_EVENT,
+  ISLAND_OPEN_NOTIFICATIONS_EVENT,
+} from "./islandConstants";
 
 /**
- * Emite un nuevo `pulseKey` únicamente ante eventos reales en segundo plano
- * (notificación entrante, sync Meta iniciado/finalizado), NO al abrir/cerrar
- * manualmente la Dynamic Island.
+ * Activa el beam líquido de la Dynamic Island únicamente cuando existen
+ * notificaciones sin leer que el usuario aún no vio (no abrió el panel de
+ * notificaciones desde que llegaron).
+ *
+ * - NO se acciona ni se re-emite al desplegar/contraer la Dynamic Island.
+ * - Al abrir las notificaciones (desde la isla o desde la campana), marca los
+ *   IDs actuales como vistos y deja de emitir de inmediato.
+ * - Si llega una nueva notificación sin leer (ID nuevo), vuelve a activarse.
  */
-export function useIslandActivityPulse(
-  glowVariant: string,
-  _expandedMode?: string | null,
-  eventId?: string | number | null,
-): number {
-  const sig = `${glowVariant}:${eventId ?? ""}`;
-  const isEvent = PULSE_GLOW_VARIANTS.has(glowVariant) || Boolean(eventId);
-  const [state, setState] = useState<{ sig: string; pulseKey: number }>(() => ({
-    sig,
-    pulseKey: isEvent && eventId ? 1 : 0,
-  }));
+export function useIslandNotificationBeam(unreadNotificationIds: string[]): boolean {
+  const [seenIds, setSeenIds] = useState<Set<string>>(() => new Set());
 
-  if (state.sig !== sig) {
-    setState({
-      sig,
-      pulseKey: isEvent ? state.pulseKey + 1 : state.pulseKey,
-    });
-  }
+  useEffect(() => {
+    const acknowledgeCurrent = () => {
+      if (unreadNotificationIds.length === 0) return;
+      setSeenIds((prev) => {
+        let changed = false;
+        const next = new Set(prev);
+        for (const id of unreadNotificationIds) {
+          if (!next.has(id)) {
+            next.add(id);
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    };
 
-  return state.pulseKey;
+    window.addEventListener(ISLAND_OPEN_NOTIFICATIONS_EVENT, acknowledgeCurrent);
+    window.addEventListener(ISLAND_NOTIFICATIONS_OPENED_EVENT, acknowledgeCurrent);
+    return () => {
+      window.removeEventListener(ISLAND_OPEN_NOTIFICATIONS_EVENT, acknowledgeCurrent);
+      window.removeEventListener(ISLAND_NOTIFICATIONS_OPENED_EVENT, acknowledgeCurrent);
+    };
+  }, [unreadNotificationIds]);
+
+  return unreadNotificationIds.some((id) => !seenIds.has(id));
 }

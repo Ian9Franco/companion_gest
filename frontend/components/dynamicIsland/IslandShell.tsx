@@ -26,7 +26,7 @@ import { useIslandFocusTrap } from "@/lib/dynamicIsland/useIslandFocusTrap";
 import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileViewport";
 import { getFluidShellTransition, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { IslandCollapseHandle } from "./IslandCollapseHandle";
-import { IslandRippleAura, type RippleTone } from "@/components/ui/ripple-pulse-loader";
+import { IslandRippleAura } from "@/components/ui/ripple-pulse-loader";
 import { IslandExpandBackdrop } from "./IslandExpandBackdrop";
 import { IslandGlassLayers } from "./IslandGlassLayers";
 import { IslandWeatherCanvas } from "./IslandWeatherCanvas";
@@ -46,7 +46,7 @@ type Props = {
   textPrimary: string;
   tone: IslandGlassTone;
   glowVariant: IslandGlowVariant;
-  activityPulseKey: number;
+  notificationBeamActive?: boolean;
   onShellPointerEnter: (pointerType: string, target?: EventTarget | null) => void;
   onShellPointerLeave: (pointerType: string) => void;
   onLongPress?: () => void;
@@ -74,7 +74,7 @@ export function IslandShell({
   textPrimary,
   tone,
   glowVariant,
-  activityPulseKey,
+  notificationBeamActive = false,
   onShellPointerEnter,
   onShellPointerLeave,
   onLongPress,
@@ -171,32 +171,22 @@ export function IslandShell({
           />
         ) : null}
       </AnimatePresence>
-      {activityPulseKey > 0 && !expandedMorph && !reducedMotion ? (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2"
-          style={{
-            width: shellWidth,
-            height: COMPACT_HEIGHT_PX,
-            borderRadius: 22,
-            maxWidth: "calc(100vw - 1.25rem)",
-          }}
-        >
-          <IslandRippleAura
-            pulseKey={activityPulseKey}
-            tone={
-              (glowVariant === "notification"
-                ? "info"
-                : glowVariant === "success"
-                  ? "success"
-                  : glowVariant === "meta"
-                    ? "warning"
-                    : "accent") satisfies RippleTone
-            }
-            waves={3}
-          />
-        </div>
-      ) : null}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2"
+        style={{
+          width: shellWidth,
+          height: COMPACT_HEIGHT_PX,
+          borderRadius: 22,
+          maxWidth: "calc(100vw - 1.25rem)",
+        }}
+      >
+        <IslandRippleAura
+          active={notificationBeamActive && !expandedMorph}
+          reducedMotion={reducedMotion}
+          tone="info"
+        />
+      </div>
       <motion.div
         layoutRoot
         layout={splitLayout ? "position" : false}

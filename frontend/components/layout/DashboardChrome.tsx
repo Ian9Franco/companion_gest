@@ -184,7 +184,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
         />
         <div
           id="app-scroll-capture-root"
-          className="app-main-column relative z-10 flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden"
+          className="app-main-column relative z-10 flex-1 min-w-0 min-h-0 flex flex-col"
         >
           <ResponsiveTopbar paused={paused} onPause={setPaused} />
 
