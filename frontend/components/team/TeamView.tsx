@@ -30,7 +30,6 @@ import {
   ChatMediaAttachment,
 } from "@/lib/chatMedia";
 import { ProfileAvatar } from "@/components/ui/ProfileIcon";
-import { LivePulsePill } from "@/components/ui/live-pulse-pill";
 import { ChatMessageCard } from "@/components/team/ChatMessageCard";
 import { flashChatMessage } from "@/lib/flashHighlight";
 import { MentionComposer } from "@/components/team/MentionComposer";
@@ -601,30 +600,6 @@ export function TeamView() {
         <h1 className="font-editorial text-2xl md:text-3xl font-bold text-[#141413]">
           Equipo
         </h1>
-        <LivePulsePill
-          participants={members.map((m) => ({
-            id: m.id,
-            name: m.name,
-            avatarUrl: m.avatarUrl,
-            icon: m.icon,
-            color: m.color,
-            role: m.role,
-            status: m.status,
-            isActive: m.status === "meeting",
-          }))}
-          title={`Equipo ${activeFlavor.agencyName}`}
-          actionLabel="Ver directorio del equipo"
-          onAction={() => setMobilePanel("directory")}
-          onSelectParticipant={(p) => {
-            const member = members.find((m) => m.id === p.id);
-            if (member) {
-              setMobilePanel("directory");
-              if (member.status === "online" || member.status === "meeting") {
-                void handleStartDirectMeet(member);
-              }
-            }
-          }}
-        />
         <button type="button" className="ui-accent-soft ml-auto inline-flex min-h-10 items-center gap-2 rounded-xl px-3 text-xs font-bold cursor-pointer"
           onClick={() => setDriveOpen(true)}>
           <Cloud className="size-4" /> Archivos

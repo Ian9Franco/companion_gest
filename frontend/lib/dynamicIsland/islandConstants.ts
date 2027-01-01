@@ -25,11 +25,11 @@ export const ISLAND_SPLIT_GAP_PX = 10;
 /** Achica más la píldora principal cuando el satélite Spotify está visible. */
 export const SPOTIFY_SPLIT_MAIN_EXTRA_SHRINK_PX = 44;
 
-export const COMPACT_WIDTH_PX = 368;
-export const COMPACT_IDLE_WIDTH_PX = 352;
-export const DESKTOP_COMPACT_WIDTH_PX = 480;
-export const DESKTOP_COMPACT_IDLE_WIDTH_PX = 420;
-export const NOTIFICATION_COMPACT_WIDTH_PX = 408;
+export const COMPACT_WIDTH_PX = 286;
+export const COMPACT_IDLE_WIDTH_PX = 268;
+export const DESKTOP_COMPACT_WIDTH_PX = 340;
+export const DESKTOP_COMPACT_IDLE_WIDTH_PX = 296;
+export const NOTIFICATION_COMPACT_WIDTH_PX = 416;
 export const HOVER_WIDTH_PX = 400;
 export const AGENDA_WIDTH_PX = 468;
 export const SPOTIFY_WIDTH_PX = 448;
