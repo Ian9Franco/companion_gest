@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
-import { GitCommitHorizontal, History, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { ArrowUpRight, GitCommitHorizontal, History, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { AppSection } from "@/lib/types";
 import { ISLAND_OPEN_HISTORY_EVENT } from "@/lib/dynamicIsland/islandConstants";
@@ -91,13 +91,37 @@ const TONE_STYLES = {
  * El overlay se porta a `document.body` para no quedar recortado por el
  * `transform` del topbar móvil (`.responsive-topbar`).
  */
+function resolveEntryHref(
+  section: AppSection,
+  target: string,
+  clients: { id: string; name: string }[],
+): { href: string; label: string } {
+  const normalizedTarget = target.trim().toLowerCase();
+  if (section === "clients") {
+    const matched = clients.find(
+      (c) =>
+        c.name.trim().toLowerCase() === normalizedTarget ||
+        normalizedTarget.includes(c.name.trim().toLowerCase()),
+    );
+    if (matched) return { href: `/clients/${matched.id}`, label: "Ver ficha" };
+    return { href: "/clients", label: "Ir a Clientes" };
+  }
+  if (section === "planner") return { href: "/planner", label: "Ver en Planificador" };
+  if (section === "tasks") return { href: "/tasks", label: "Ver en Tareas" };
+  if (section === "resources") return { href: "/resources", label: "Ver en Recursos" };
+  if (section === "team") return { href: "/team", label: "Ver en Equipo" };
+  if (section === "commissions") return { href: "/commissions", label: "Ver en Comisiones" };
+  return { href: "/", label: "Ir al Dashboard" };
+}
+
 export function ActivityHistoryDrawer({
   triggerClassName = "",
 }: {
   triggerClassName?: string;
 } = {}) {
   const pathname = usePathname();
-  const { auditLog } = useAppStore();
+  const router = useRouter();
+  const { auditLog, clients } = useAppStore();
   const [open, setOpen] = useState(false);
 
   const section = resolveSection(pathname);
@@ -177,12 +201,13 @@ export function ActivityHistoryDrawer({
           ) : (
             sectionLogs.map((entry) => {
               const tone = TONE_STYLES[getActionTone(entry.action)];
+              const link = resolveEntryHref(entry.section, entry.target, clients);
               return (
                 <EdgeLightCard
                   key={entry.id}
-                  interactive={false}
+                  interactive
                   edgeColor={tone.edge}
-                  className={`relative space-y-1 rounded-xl border px-3 py-2.5 transition-colors ${tone.card}`}
+                  className={`relative space-y-1.5 rounded-xl border px-3 py-2.5 transition-colors ${tone.card}`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
@@ -201,14 +226,29 @@ export function ActivityHistoryDrawer({
                       {entry.timestamp}
                     </span>
                   </div>
-                  <p className="break-words text-xs font-bold text-[var(--text-primary)]">
-                    {entry.target}
-                  </p>
-                  {entry.detail && (
-                    <p className="break-words text-[11px] text-[var(--text-secondary)]">
-                      {formatAuditDetail(entry.detail)}
-                    </p>
-                  )}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <p className="break-words text-xs font-bold text-[var(--text-primary)]">
+                        {entry.target}
+                      </p>
+                      {entry.detail && (
+                        <p className="break-words text-[11px] text-[var(--text-secondary)]">
+                          {formatAuditDetail(entry.detail)}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        router.push(link.href);
+                      }}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-2 py-1 text-[10px] font-bold text-[var(--text-primary)] transition-colors hover:border-[var(--ui-accent)]/60 hover:text-[var(--ui-accent-ink)]"
+                    >
+                      <span>{link.label}</span>
+                      <ArrowUpRight className="h-3 w-3" />
+                    </button>
+                  </div>
                 </EdgeLightCard>
               );
             })

@@ -24,8 +24,9 @@ import type { IslandGlassTone } from "@/lib/dynamicIsland/islandGlass";
 import { useIslandBodyScrollLock } from "@/lib/dynamicIsland/useIslandBodyScrollLock";
 import { useIslandFocusTrap } from "@/lib/dynamicIsland/useIslandFocusTrap";
 import { useIslandMobileViewport } from "@/lib/dynamicIsland/useIslandMobileViewport";
-import { getFluidShellTransition, MOTION_EASING, MOTION_SPRINGS } from "@/lib/motion/presets";
+import { getFluidShellTransition, MOTION_SPRINGS } from "@/lib/motion/presets";
 import { IslandCollapseHandle } from "./IslandCollapseHandle";
+import { IslandRippleAura, type RippleTone } from "@/components/ui/ripple-pulse-loader";
 import { IslandExpandBackdrop } from "./IslandExpandBackdrop";
 import { IslandGlassLayers } from "./IslandGlassLayers";
 import { IslandWeatherCanvas } from "./IslandWeatherCanvas";
@@ -280,13 +281,18 @@ export function IslandShell({
           transition={reducedMotion ? { duration: 0 } : MOTION_SPRINGS.gentle}
         />
         {activityPulseKey > 0 && !reducedMotion ? (
-          <motion.span
-            key={activityPulseKey}
-            aria-hidden
-            className="pointer-events-none absolute inset-0 origin-center rounded-[inherit] ring-2 ring-amber-300/35"
-            initial={{ opacity: 0.55, scale: 1 }}
-            animate={{ opacity: 0, scale: 1.045 }}
-            transition={{ duration: 0.72, ease: MOTION_EASING.editorial }}
+          <IslandRippleAura
+            pulseKey={activityPulseKey}
+            tone={
+              (glowVariant === "notification"
+                ? "info"
+                : glowVariant === "success"
+                  ? "success"
+                  : glowVariant === "meta"
+                    ? "warning"
+                    : "accent") satisfies RippleTone
+            }
+            waves={3}
           />
         ) : null}
         <IslandGlassLayers
